@@ -1,22 +1,24 @@
-//! The config tab: which options apply for the saved inputs and placeholders, the boss preset's
-//! enemy level, and what the engine reports it cannot apply. The goldens check the default
-//! config byte for byte (`tc-crosscheck`'s `setup_mods` test).
+//! The config stage's options: which apply for the saved inputs and placeholders, the mods they
+//! add, the boss preset's enemy placeholders and level, and what the engine reports it cannot
+//! apply. The goldens check the default config and the fixtures' options byte for byte
+//! (`tc-crosscheck`'s `setup_mods` test).
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
 
-use tc_core::RequestBudget;
 use tc_core::budget::BudgetLimits;
 use tc_core::canon::{self, CanonKey, CanonValue};
+use tc_core::model::Modifier;
+use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{ActorRef, DiagnosticKind, Envs, PassEnv, State};
 
 use common::{DATA, WITCH, Xml};
 
 /// The main state after setup of a level-1 Witch whose config set holds `inputs`.
-fn set_up(inputs: &str) -> Envs {
+fn set_up_with(inputs: &str, source: &dyn ModSource) -> Envs {
     let rest =
         format!(r##"<Config activeConfigSet="1"><ConfigSet id="1">{inputs}</ConfigSet></Config>"##);
     let spec = format!(r##"{WITCH} nodes="""##);
@@ -28,11 +30,15 @@ fn set_up(inputs: &str) -> Envs {
     .build();
     let mut budget = RequestBudget::new(BudgetLimits::default());
     let setup = resolve(&build, &DATA, &mut budget).unwrap();
-    let stages = SetupStages::new(&build, &DATA, &setup, DATA.oracle());
+    let stages = SetupStages::new(&build, &DATA, &setup, source);
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
     schedule.run(&mut envs, &mut budget).unwrap();
     envs
+}
+
+fn set_up(inputs: &str) -> Envs {
+    set_up_with(inputs, DATA.oracle())
 }
 
 /// `actor`'s mods named `name`, in canon.
@@ -83,23 +89,157 @@ fn accuracy(value: f64) -> String {
     )
 }
 
+fn touched(value: i32, stacks: u32) -> String {
+    format!(
+        r##"[{{"#1":{{"effectType":"Debuff","type":"GlobalEffect"}},"#2":{{"type":"Condition","var":"AffectedByGloriousMadness"}},"flags":0,"keywordFlags":0,"name":"FlaskEffect","source":"{stacks} Diluting Touch Stacks","type":"INC","value":{value}}}]"##
+    )
+}
+
+const COMBAT: &str = r##""#1":{"type":"Condition","var":"Combat"},"##;
+
 #[test]
-fn config_enemy_level_follows_the_input_the_boss_preset_and_the_character() {
+fn config_options_add_their_mods_for_the_saved_value() {
+    for (input, actor, name, want) in [
+        (
+            r##"<Input name="conditionMoving" boolean="true"/>"##,
+            ActorRef::Player,
+            "Condition:Moving",
+            r##"[{"flags":0,"keywordFlags":0,"name":"Condition:Moving","source":"Config","type":"FLAG","value":true}]"##.to_owned(),
+        ),
+        (
+            r##"<Input name="overridePowerCharges" number="2"/>"##,
+            ActorRef::Player,
+            "PowerCharges",
+            format!(r##"[{{{COMBAT}"flags":0,"keywordFlags":0,"name":"PowerCharges","source":"Config","type":"OVERRIDE","value":2}}]"##),
+        ),
+        (
+            r##"<Input name="multiplierCurrentManaPercentage" number="150"/>"##,
+            ActorRef::Player,
+            "Multiplier:CurrentManaPercentage",
+            r##"[{"flags":0,"keywordFlags":0,"name":"Multiplier:CurrentManaPercentage","source":"Config","type":"BASE","value":100}]"##.to_owned(),
+        ),
+        (
+            r##"<Input name="touchedDebuffsCount" number="3"/>"##,
+            ActorRef::Player,
+            "FlaskEffect",
+            touched(-27, 3),
+        ),
+        (
+            r##"<Input name="touchedDebuffsCount" number="12"/>"##,
+            ActorRef::Player,
+            "FlaskEffect",
+            touched(-90, 10),
+        ),
+        (
+            r##"<Input name="conditionEnemyFrozen" boolean="true"/>"##,
+            ActorRef::Enemy,
+            "Condition:Frozen",
+            r##"[{"#1":{"type":"Condition","var":"Effective"},"flags":0,"keywordFlags":0,"name":"Condition:Frozen","source":"Config","type":"FLAG","value":true}]"##.to_owned(),
+        ),
+        (
+            r##"<Input name="repeatMode" string="FINAL"/>"##,
+            ActorRef::Player,
+            "MinionModifier",
+            r##"[{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Condition:alwaysFinalRepeat","source":"Config","type":"FLAG","value":true}}}]"##.to_owned(),
+        ),
+        (
+            r##"<Input name="SecondsSinceInevitableCrit" number="2"/>"##,
+            ActorRef::Player,
+            "Condition:CritRecently",
+            format!(r##"[{{{COMBAT}"flags":0,"keywordFlags":0,"name":"Condition:CritRecently","source":"Config","type":"FLAG","value":true}}]"##),
+        ),
+    ] {
+        let envs = set_up(input);
+        let state = envs.get(PassEnv::Main);
+        assert_eq!(mods(state, actor, name), Some(want), "{input}");
+        assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
+    }
+}
+
+#[test]
+fn config_options_that_do_not_apply_add_nothing() {
+    for (input, actor, name) in [
+        (
+            r##"<Input name="conditionMoving" boolean="false"/>"##,
+            ActorRef::Player,
+            "Condition:Moving",
+        ),
+        (
+            r##"<Input name="overridePowerCharges" number="0"/>"##,
+            ActorRef::Player,
+            "PowerCharges",
+        ),
+        ("", ActorRef::Player, "Condition:CritRecently"),
+        (
+            r##"<Input name="repeatMode" string="NONE"/>"##,
+            ActorRef::Player,
+            "MinionModifier",
+        ),
+    ] {
+        let envs = set_up(input);
+        assert_eq!(mods(envs.get(PassEnv::Main), actor, name), None, "{input}");
+    }
+}
+
+#[test]
+fn config_count_at_zero_takes_its_placeholder_and_count_allow_zero_applies_zero() {
+    let distance = |value: u32| {
+        format!(
+            r##"[{{"#1":{{"type":"Condition","var":"Effective"}},"flags":0,"keywordFlags":0,"name":"Multiplier:enemyDistance","source":"Config","type":"BASE","value":{value}}}]"##
+        )
+    };
+    for (input, want) in [
+        (
+            r##"<Input name="enemyDistance" number="0"/>"##,
+            distance(20),
+        ),
+        (
+            r##"<Input name="enemyDistance" number="0"/><Placeholder name="enemyDistance" number="30"/>"##,
+            distance(30),
+        ),
+        (
+            r##"<Input name="enemyDistance" number="45"/>"##,
+            distance(45),
+        ),
+    ] {
+        let envs = set_up(input);
+        let state = envs.get(PassEnv::Main);
+        assert_eq!(
+            mods(state, ActorRef::Player, "Multiplier:enemyDistance"),
+            Some(want),
+            "{input}"
+        );
+    }
+    let envs = set_up(
+        r##"<Input name="enemyIsBoss" string="None"/><Input name="enemyFireResist" number="0"/>"##,
+    );
+    let fire = r##"[{"flags":0,"keywordFlags":0,"name":"FireResist","source":"EnemyConfig","type":"BASE","value":0}]"##;
+    assert_eq!(
+        mods(envs.get(PassEnv::Main), ActorRef::Enemy, "FireResist"),
+        Some(fire.to_owned())
+    );
+}
+
+#[test]
+fn config_boss_preset_sets_the_enemy_level_resists_and_defences() {
     let none = r##"<Input name="enemyIsBoss" string="None"/>"##;
     for (input, level) in [
-        (String::new(), 82),
-        (r##"<Input name="enemyLevel" number="50"/>"##.to_owned(), 50),
-        (r##"<Input name="enemyLevel" number="90"/>"##.to_owned(), 85),
-        (r##"<Input name="enemyLevel" number="-5"/>"##.to_owned(), 82),
         (none.to_owned(), 1),
         (
             format!(r##"{none}<Input name="enemyLevel" number="60"/>"##),
             60,
         ),
         (
+            format!(r##"{none}<Input name="enemyLevel" number="90"/>"##),
+            85,
+        ),
+        (
             format!(r##"{none}<Placeholder name="enemyLevel" number="70"/>"##),
             1,
         ),
+        (String::new(), 82),
+        (r##"<Input name="enemyLevel" number="50"/>"##.to_owned(), 50),
+        (r##"<Input name="enemyLevel" number="-5"/>"##.to_owned(), 82),
     ] {
         let envs = set_up(&input);
         let state = envs.get(PassEnv::Main);
@@ -109,42 +249,109 @@ fn config_enemy_level_follows_the_input_the_boss_preset_and_the_character() {
             Some(want),
             "{input}"
         );
+        assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
     }
+    let envs = set_up(none);
+    let state = envs.get(PassEnv::Main);
+    for resist in ["LightningResist", "ColdResist", "FireResist", "ChaosResist"] {
+        assert_eq!(mods(state, ActorRef::Enemy, resist), None, "{resist}");
+    }
+    let armour = monster_table("monsterArmourTable", 1);
+    let want = format!(
+        r##"[{{"flags":0,"keywordFlags":0,"name":"Armour","source":"Config","type":"BASE","value":{}}}]"##,
+        canon::encode(&CanonValue::Number(armour))
+    );
+    assert_eq!(mods(state, ActorRef::Enemy, "Armour"), Some(want));
+    let envs = set_up(r##"<Input name="enemyIsBoss" string="Boss"/>"##);
+    let state = envs.get(PassEnv::Main);
+    let resist = |name: &str, value: u32| {
+        format!(
+            r##"[{{"flags":0,"keywordFlags":0,"name":"{name}","source":"EnemyConfig","type":"BASE","value":{value}}}]"##
+        )
+    };
+    assert_eq!(
+        mods(state, ActorRef::Enemy, "ColdResist"),
+        Some(resist("ColdResist", 30))
+    );
+    assert_eq!(
+        mods(state, ActorRef::Enemy, "ChaosResist"),
+        Some(resist("ChaosResist", 0))
+    );
+    assert_eq!(mods(state, ActorRef::Enemy, "Condition:PinnacleBoss"), None);
 }
 
 #[test]
 fn config_reports_options_and_inputs_it_cannot_apply() {
     let reported = [
-        r##"<Input name="conditionMoving" boolean="true"/>"##,
+        r##"<Input name="conditionStationary" number="5"/>"##,
+        r##"<Input name="enemySpeed" number="900"/>"##,
         r##"<Input name="enemyIsBoss" string="Uber"/>"##,
-        r##"<Input name="presetBossSkills" string="Uber Atziri"/>"##,
-        r##"<Input name="multiplierCombo" string="x"/>"##,
-        r##"<Input name="questAct 4Abandoned PrisonGoddess of Justice" string="10% increased Spirit"/>"##,
         r##"<Input name="enemyLevel" number="84"/>"##,
         r##"<Input name="enemyLevel" number="50.5"/>"##,
-        r##"<Input name="enemySpeed" number="900"/>"##,
+        r##"<Input name="presetBossSkills" string="Atziri Flameblast"/>"##,
+        r##"<Input name="elementalConfluxElement" number="7"/>"##,
+        r##"<Input name="multiplierCombo" string="x"/>"##,
         r##"<Input name="noSuchOption" boolean="false"/>"##,
     ];
     for input in reported {
         let envs = set_up(input);
-        let state = envs.get(PassEnv::Main);
-        assert_eq!(unsupported(state), ["config.options"], "{input}");
+        assert_eq!(
+            unsupported(envs.get(PassEnv::Main)),
+            ["config.options"],
+            "{input}"
+        );
     }
     let read = [
-        r##"<Input name="conditionMoving" boolean="false"/>"##,
-        r##"<Input name="enemyIsBoss" string="None"/>"##,
-        r##"<Input name="multiplierCombo" number="3"/>"##,
-        r##"<Input name="overridePowerCharges" number="0"/>"##,
-        r##"<Input name="enemyDistance" number="0"/>"##,
-        r##"<Input name="enemyDistance" number="20"/>"##,
-        r##"<Input name="enemyDistance" number="0"/><Placeholder name="enemyDistance" number="30"/>"##,
-        r##"<Input name="enemyIsBoss" string="Pinnacle"/><Input name="enemyLevel" number="82"/>"##,
         r##"<Input name="resistancePenalty" number="-30"/>"##,
         r##"<Placeholder name="enemyLevel" number="1"/>"##,
+        r##"<Input name="enemyIsBoss" string="Pinnacle"/><Input name="enemyLevel" number="82"/>"##,
     ];
     for input in read {
         let envs = set_up(input);
-        let state = envs.get(PassEnv::Main);
-        assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
+        assert_eq!(
+            unsupported(envs.get(PassEnv::Main)),
+            Vec::<&str>::new(),
+            "{input}"
+        );
     }
+}
+
+/// A mod source that knows one line.
+struct Life;
+
+impl ModSource for Life {
+    fn parse(
+        &self,
+        line: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let life = r##"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}"##;
+        let life = Modifier::try_from(&canon::decode(life.as_bytes()).unwrap()).unwrap();
+        Ok((line == "life").then(|| ParseResult {
+            mods: Some(vec![life]),
+            extra: None,
+        }))
+    }
+}
+
+#[test]
+fn config_quest_rewards_add_their_mods_with_the_quest_as_source() {
+    let source = |state: &State| mods(state, ActorRef::Player, "Life").unwrap_or_default();
+    let envs = set_up("");
+    assert!(source(envs.get(PassEnv::Main)).contains(r##""source":"Quest:Act 1: Ogham Manor""##));
+    let skipped = r##"<Input name="questAct 1Ogham ManorCandlemass" boolean="false"/>"##;
+    let envs = set_up(skipped);
+    assert!(!source(envs.get(PassEnv::Main)).contains("Ogham Manor"));
+    let choice = |text: &str| {
+        format!(r##"<Input name="questAct 4Halls Of The DeadTawhoa's Test" string="{text}"/>"##)
+    };
+    let envs = set_up_with(&choice("^7life?"), &Life);
+    let state = envs.get(PassEnv::Main);
+    assert!(
+        source(state)
+            .contains(r##""source":"Quest:Act 4: Halls Of The Dead","type":"BASE","value":1"##)
+    );
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+    let envs = set_up_with(&choice("unknown"), &Life);
+    assert_eq!(unsupported(envs.get(PassEnv::Main)), ["config.options"]);
 }

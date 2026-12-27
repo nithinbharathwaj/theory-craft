@@ -16,7 +16,7 @@ pub use limits::Limits;
 pub use model::{
     AscendancyId, Attribute, Build, ClassId, ConfigSet, ConfigValue, CustomModBlock, EffectId,
     InactiveSpecClass, LegacyId, Level, NodeId, PassiveSpec, RemovedKey, SavedGem, Skills,
-    SocketGroup, TreeVersion, VariantOverride, WeaponSet,
+    SocketGroup, TreeVersion, VariantOverride, WeaponSet, strip_escapes,
 };
 pub use xml::{Element, Node, parse};
 

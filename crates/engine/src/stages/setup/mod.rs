@@ -110,6 +110,7 @@ impl<'d> SetupStages<'d> {
             config: Config {
                 tab: setup.config(),
                 snapshot: data.config_defaults(),
+                source,
                 tables,
             },
             custom_mods: CustomMods {

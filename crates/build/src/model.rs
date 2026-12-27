@@ -18,7 +18,7 @@ use tc_core::RequestBudget;
 use tc_core::budget::reserve_btree_entry;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 
-pub use config::{ConfigSet, ConfigValue, CustomModBlock};
+pub use config::{ConfigSet, ConfigValue, CustomModBlock, strip_escapes};
 pub use inactive::{InactiveSpecClass, LegacyId};
 pub use skills::{RemovedKey, SavedGem, Skills, SocketGroup};
 

@@ -10,10 +10,13 @@ mod tab;
 
 pub(in crate::stages) use tab::ConfigTab;
 
+use tc_build::strip_escapes;
+use tc_core::{ModSource, ParseResult};
 use tc_data::{ConfigDefaults, ConfigInput};
 
 use self::rules::Effect;
 use self::tab::Applied;
+use super::new_mod::set_source;
 use super::tables::Tables;
 use crate::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId,
@@ -25,6 +28,7 @@ use crate::{
 pub(super) struct Config<'d> {
     pub(super) tab: &'d ConfigTab<'d>,
     pub(super) snapshot: &'d ConfigDefaults,
+    pub(super) source: &'d dyn ModSource,
     pub(super) tables: Tables<'d>,
 }
 
@@ -101,7 +105,49 @@ impl Config<'_> {
             (Some(Effect::QuestChoice), ConfigInput::Text(choice)) if &**choice == "None" => {
                 Ok(true)
             }
+            (Some(Effect::QuestChoice), ConfigInput::Text(choice)) if player => {
+                self.add_lines(ctx, choice, &source)
+            }
+            (Some(Effect::QuestChoice), ConfigInput::Text(_)) => Ok(true),
             _ => Ok(false),
         }
     }
+
+    /// `questModsRewards` on each line of `text`: the mods of each line the source parses fully;
+    /// `false` when the source does not know a line.
+    fn add_lines(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        text: &str,
+        source: &str,
+    ) -> Result<bool, CalcError> {
+        let lines: Vec<String> = text
+            .split(['\r', '\n'])
+            .map(|line| strip_escapes(line).trim_matches(quest_trim).to_owned())
+            .filter(|line| !line.is_empty())
+            .collect();
+        ctx.charge_iter(lines.len())?;
+        let mut known = true;
+        for line in lines {
+            match ctx.parse(self.source, &line)? {
+                Some(ParseResult {
+                    mods: Some(mods),
+                    extra: None,
+                }) => {
+                    for mut modifier in mods {
+                        set_source(&mut modifier, source);
+                        ctx.add_mod(ActorRef::Player, modifier)?;
+                    }
+                }
+                Some(_) => {}
+                None => known = false,
+            }
+        }
+        Ok(known)
+    }
+}
+
+/// What `questModsRewards` trims from a line: Lua's `%s` set and `?`.
+fn quest_trim(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r' | '?')
 }

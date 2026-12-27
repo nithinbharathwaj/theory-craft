@@ -286,10 +286,52 @@ pub(super) static RULES: &[Rule] = &[
         always: &[],
         groups: &[],
     },
+    always("conditionMoving", &[player_flag("Condition:Moving")]),
+    always("conditionFullLife", &[player_flag("Condition:FullLife")]),
+    always("conditionLowLife", &[player_flag("Condition:LowLife")]),
+    always("conditionFullMana", &[player_flag("Condition:FullMana")]),
+    always("conditionLowMana", &[player_flag("Condition:LowMana")]),
+    always(
+        "conditionFullEnergyShield",
+        &[player_flag("Condition:FullEnergyShield")],
+    ),
+    always(
+        "conditionLowEnergyShield",
+        &[player_flag("Condition:LowEnergyShield")],
+    ),
+    always(
+        "conditionHaveEnergyShield",
+        &[player_flag("Condition:HaveEnergyShield")],
+    ),
+    always(
+        "usePowerCharges",
+        &[player_flag("Condition:UsePowerCharges")],
+    ),
     always("overridePowerCharges", &[charges("PowerCharges")]),
+    always(
+        "useFrenzyCharges",
+        &[player_flag("Condition:UseFrenzyCharges")],
+    ),
+    always("overrideFrenzyCharges", &[charges("FrenzyCharges")]),
+    always(
+        "useEnduranceCharges",
+        &[player_flag("Condition:UseEnduranceCharges")],
+    ),
+    always("overrideEnduranceCharges", &[charges("EnduranceCharges")]),
     always(
         "multiplierCombo",
         &[player_base("Multiplier:ComboStacks").tags(&[T::IgnoreCond, COMBAT])],
+    ),
+    always(
+        "skillPierceCount",
+        &[player_base("PiercedCount").tags(&[EFFECTIVE])],
+    ),
+    always(
+        "conditionEnemyFrozen",
+        &[
+            enemy_flag("Condition:Frozen").tags(&[EFFECTIVE]),
+            enemy_flag("Condition:Immobilised").tags(&[EFFECTIVE]),
+        ],
     ),
     always(
         "conditionEnemyArmourBroken",
@@ -309,8 +351,6 @@ pub(super) static RULES: &[Rule] = &[
                 ]),
         ],
     ),
-    always("overrideFrenzyCharges", &[charges("FrenzyCharges")]),
-    always("overrideEnduranceCharges", &[charges("EnduranceCharges")]),
 ];
 
 const COMBAT: T = T::Cond("Combat");

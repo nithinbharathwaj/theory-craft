@@ -366,7 +366,8 @@ fn only_block(text: String, budget: &mut RequestBudget) -> Result<Vec<CustomModB
 
 /// Removes `^` + digit, then `^x` + six hex digits, each in one left-to-right pass (PoB2's
 /// `StripEscapes`).
-fn strip_escapes(line: &str) -> String {
+#[must_use]
+pub fn strip_escapes(line: &str) -> String {
     let digits = remove_escapes(line.as_bytes(), 1, |b| {
         b.first().is_some_and(u8::is_ascii_digit)
     });

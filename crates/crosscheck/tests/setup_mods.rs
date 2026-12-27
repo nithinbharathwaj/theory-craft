@@ -156,3 +156,24 @@ fn setup_matches_every_slice_golden_byte_for_byte() {
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
 }
+
+/// The fixtures that set config options, without items or skills setup reports: their setup
+/// mods hold the options' mods and the enemy's boss preset.
+const CONFIG_FIXTURES: [&str; 6] = [
+    "port-attacks-accuracy-long-distance-warrior-l50",
+    "port-offence-armour-break-fulldps-witch-l50",
+    "port-skills-inverted-resist-frozen-half-sorceress-l50",
+    "port-skills-inverted-resist-frozen-sorceress-l50",
+    "port-skills-inverted-resist-lowest-sorceress-l50",
+    "port-skills-inverted-resist-penetration-sorceress-l50",
+];
+
+#[test]
+fn setup_matches_the_config_option_goldens_byte_for_byte() {
+    let failed: Vec<_> = CONFIG_FIXTURES
+        .iter()
+        .map(|id| (differences(id), id))
+        .filter(|(differences, _)| !differences.is_empty())
+        .collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+}
