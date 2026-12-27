@@ -1,6 +1,6 @@
 # 0010 · Offence family framework (M3-08)
 
-- Status: proposed; implemented by M3-08 (`m3-08b` onwards; §7 by `m3-08f`).
+- Status: proposed; implemented by M3-08 (`m3-08b` onwards; §7 by `m3-08f` to `m3-08i`).
 - Task: PLAN M3-08; consumed by M3-09 to M3-16 and M3-24
 - Requires: M1-14 (schedule, design note 0002), M1-09; gated by M3-01 (line capture points) and
   M3-17 (offence and pass-validation fixtures)
@@ -196,9 +196,18 @@ no output, so it has no point: `offence.pass_list` closes costs.
 
 Conversion and gain have **no reliable trace boundary**: they write
 `activeSkill.conversionTable` and `activeSkill.gainTable`, not output, and trace v2's skill
-state (note 0011 §2: flags, cfg, data, ModList and weapons) holds neither table. M3-11
-therefore delivers the matrix's unit tests, and M3-12 owns the coupled slice (conversion, the
-gain table and hit damage).
+state (note 0011 §2: flags, cfg, data, ModList and weapons) holds neither table. So:
+
+- M3-11 delivers the `offence.conversion` stage, the matrix unit tests and an entry-injected
+  comparison. It has no slice of its own: it writes no output, and `offence.pass_list` closes the
+  costs slice.
+- The M3-12 slice (`offence.hit_damage` → `offence.leech`) needs the conversion and gain tables.
+  Until M3-24 captures them, the slice runs `offence.conversion` on the captured skill mod list as
+  a coupled prefix. This is valid only if no mod added between `CalcOffence.lua:2583` and the gain
+  table (`:4272`) matches a conversion name. The prelude's random conversion and gain mods
+  (`:1483–1540`) come before `:2583`; Infernal Cry's `DamageGainAsFire` (`:3653`) changes the gain
+  table, not the matrix.
+- Entry states with weapon mods need the mod model to read `sourceSlot` first.
 
 ## 5. Order-sensitive arithmetic
 
@@ -274,8 +283,14 @@ reads and changes them.
 | skill cfg, hand cfgs, `skillData`, `skillFlags` | `State`, beside each `SkillState`, set by setup | `SkillCalc` |
 | `skillModList` | the existing `SkillState::mod_list()` store | a World ModList |
 | `weaponData1`/`weaponData2` | `State`, on the actor | `[Option<WeaponSource>; 2]` |
+| `actor.weaponRange1`/`weaponRange2` (set by the skill data stage, `CalcOffence.lua:1662`, `:1665`; read by `calcAreaOfEffect` from later stages) | `State`, on the actor | `[Option<f64>; 2]` |
 | pass list, hand sources, conversion table, loop A's carry | `State`, on the actor | `OffenceCall` |
 | pass output | the actor's `StatStore` (existing) | `HandStat`; the `Skill` pass writes its twin `OutStat` (§7.5) |
+
+`OffenceCall` also records the skill whose pass list attached the hands. `offence.pass_list` sets
+it with the passes, and every hand stat write (`set_hand_stat`, which `set_pass_stat` uses) is
+mirrored into that skill's hand cfg, as PoB's `weaponNCfg.skillStats` is `output.<Hand>` itself
+(`:2677`, `:2707`); no writer can skip the mirror.
 
 Stages share nothing but the `State` (ADR-0001 §5), and §3 rule 2 forbids copies, so every piece
 of shared offence state is one mutable record in the `State` with the lifetime PoB gives it: what
@@ -291,14 +306,16 @@ In `tc-engine`:
 
 - **`SkillCalc`** (`skill_calc.rs`): `flags: SkillFlags`, `data: SkillData`, the skill cfg and
   one optional cfg per hand. A hand cfg is stored materialised: its own skill conditions, the skill
-  cfg's conditions it does not shadow, and its skill stats. A skill-cfg condition write is copied
+  cfg's conditions it does not shadow, and its skill stats. The set of its own entries is a
+  `Vec<VarId>` (`VarId` has no `Ord`). A skill-cfg condition write is copied
   into every hand cfg that has no own entry for it, which is `__index` evaluated at write time; a
   hand-cfg write sets the hand's own entry. A hand's skill stats are its output table: once the pass
   list **attaches** the hand (PoB's `skillStats = output.<Hand>`), every write to that table is
   mirrored into the cfg; attaching clears earlier mirrors, as PoB points the cfg at a new table on
   each call.
 - **`SkillData`**: PoB's open `skillData`, a map from name to `ModValue` restricted to numbers,
-  booleans and strings (a table value fails closed). `number`, `truthy`, `get`, `set`, `remove`.
+  booleans and strings (a table or function value fails closed with
+  `CalcError::SkillDataValue { stage, key }`). `number`, `truthy`, `get`, `set`, `remove`.
   Keys are `&str` constants in the owner stage's module. No PoB reader iterates it, so key order is
   free.
 - **`WeaponSource`** (`weapon.rs`): typed `weapon_type`, `attack_rate`, `attack_speed_inc`,
@@ -324,13 +341,14 @@ In `tc-engine`:
 `StageCtx` gains the offence methods in a child module of `stage`, so every write still reserves
 budget and checks families:
 
-- reads: `skill_calc`, `weapon`, `offence_call`, `pass_source`, `pass_stat`;
+- reads: `skill_calc`, `weapon`, `weapon_range`, `offence_call`, `pass_source`, `pass_stat`;
 - queries: `query_skill(skill, cfg, |world, store, cfg, budget| …)` and
   `query_store(store, cfg, …)`, which lend the selected cfg from the state for the closure, so a
   query never clones a cfg;
 - skill writes: `add_skill_mod`, `replace_skill_mod` (PoB's `ReplaceMod`), `set_skill_list_condition`,
   `set_skill_data`, `remove_skill_data`, `set_skill_flag`, `set_cfg_condition(skill, sel, var, value)`;
 - call writes: `set_conversion`, `set_passes`, `set_main_hand_accuracy`;
+- actor writes: `set_weapon_range`;
 - setup writes: `set_skill_calc`, `set_weapon`;
 - output: `set_pass_stat(at, stat, value)`.
 
@@ -374,16 +392,19 @@ cfg as `CfgCheckpoint { flags, keyword_flags, skill: SkillCfg, conditions }`.
 references resolved through the game data by the builder setup uses; per hand, `weapons.<Hand>.data`
 as the actor's weapon (it is `actor.weaponDataN`) and `weapons.<Hand>.cfg` as the hand cfg, whose
 `skillCond` object must inherit (`index`) the skill cfg's. Any other cfg field fails the decode.
-`ctx_from_checkpoint` installs them and `Injected::checkpoint` reads them back.
+`ctx_from_checkpoint` installs them, fills each actor's `StatStore` with the checkpoint's output
+numbers that have an `OutStat`, and `Injected::checkpoint` reads the state back.
 
 Trace v2 captures weapon data only for a hand with a cfg, so a spell's `weaponData1` (read by crit
 and by Battlemage) is not in its entry state; an injected slice that reads it needs that capture
-added first.
+added first. Trace v2 does not capture `actor.weaponRange1`/`weaponRange2` either; an injected
+slice that reads them needs that capture added first.
 
 ### 7.9 Stage files
 
 Each owner writes only its stage module, its own output family and its tests; the shared files are
-done by `m3-08f`:
+done by four branches: `m3-08f` (types), `m3-08g` (`StageCtx`), `m3-08h` (the mods helper and
+weapon ranges; the base of the stage tasks) and `m3-08i` (checkpoints).
 
 | Owner | Module under `stages/offence/` | Output family |
 |---|---|---|
