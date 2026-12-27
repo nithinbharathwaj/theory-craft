@@ -66,7 +66,7 @@ function useSavedBuild(buildId: string): "opening" | "gone" {
   return gone === buildId ? "gone" : "opening";
 }
 
-function OpeningBuild({ buildId }: { readonly buildId: string }) {
+export function OpeningBuild({ buildId }: { readonly buildId: string }) {
   const state = useSavedBuild(buildId);
   if (state === "gone") return <Navigate to="/" replace />;
   return (
