@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Lod } from "./lod.ts";
 import type { TreeNode } from "./model.ts";
 import {
-  edgeWidth,
+  edgeStates,
   effectArtAlpha,
   isEdgeAllocated,
   isEffectArtShownAt,
@@ -59,12 +59,13 @@ describe("effectArtAlpha", () => {
   });
 });
 
-describe("edgeWidth", () => {
-  it.each([
-    ["inside the clamp", 1.5, 0.5, 3],
-    ["below the clamp", 0.5, 1, 1],
-    ["above the clamp", 5, 2, 1.5],
-  ])("keeps the screen width %s", (_, px, scale, expected) => {
-    expect(edgeWidth(px, scale)).toBe(expected);
+describe("edgeStates", () => {
+  it("marks the edges with both ends allocated, in edge order", () => {
+    const edges = [
+      { shape: "line", from: 2, to: 3 },
+      { shape: "line", from: 1, to: 2 },
+    ] as const;
+
+    expect(edgeStates(edges, allocated)).toEqual(["unallocated", "allocated"]);
   });
 });

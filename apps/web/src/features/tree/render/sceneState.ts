@@ -1,4 +1,5 @@
 import { NUMBER } from "../../../styles/tokens.ts";
+import type { EdgeState } from "./edgeMesh.ts";
 import type { Lod } from "./lod.ts";
 import type { NodeKind, TreeEdge, TreeNode } from "./model.ts";
 
@@ -10,6 +11,13 @@ export const SMALL_KINDS: ReadonlySet<NodeKind> = new Set([
 
 export function isEdgeAllocated(edge: TreeEdge, allocated: ReadonlySet<number>): boolean {
   return allocated.has(edge.from) && allocated.has(edge.to);
+}
+
+export function edgeStates(
+  edges: readonly TreeEdge[],
+  allocated: ReadonlySet<number>,
+): EdgeState[] {
+  return edges.map((edge) => (isEdgeAllocated(edge, allocated) ? "allocated" : "unallocated"));
 }
 
 export function isNodeShownAt(kind: NodeKind, lod: Lod): boolean {
@@ -25,8 +33,4 @@ export function effectArtAlpha(node: TreeNode, allocated: ReadonlySet<number>): 
   return allocated.has(node.id)
     ? NUMBER["effect.tree.effectActiveAlpha"]
     : NUMBER["effect.tree.effectIdleAlpha"];
-}
-
-export function edgeWidth(tokenPx: number, scale: number): number {
-  return Math.min(3, Math.max(1, tokenPx)) / scale;
 }

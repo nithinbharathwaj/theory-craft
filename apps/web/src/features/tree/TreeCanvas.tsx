@@ -2,76 +2,107 @@ import { useEffect, useRef, useState } from "react";
 
 import { Banner } from "../../ui/Banner.tsx";
 import type { TreeModel } from "./render/model.ts";
-import { TreeController, TreeUnavailableError } from "./render/TreeController.ts";
+import {
+  TreeController,
+  TreeUnavailableError,
+  type TreeControllerDeps,
+} from "./render/TreeController.ts";
 import styles from "./TreeCanvas.module.css";
+import type { TreeViewStore } from "./treeViewStore.ts";
+
+export interface TreeRenderer {
+  destroy(): void;
+}
+
+export type CreateTreeRenderer = (deps: TreeControllerDeps) => Promise<TreeRenderer>;
 
 interface TreeCanvasProps {
   readonly model: TreeModel;
-  readonly allocated: ReadonlySet<number>;
+  readonly store: TreeViewStore;
+  readonly create?: CreateTreeRenderer;
 }
 
-type Failure = "webgl" | "other";
+type Phase = "drawing" | "restoring" | "webgl" | "failed";
+
+export const MAX_REBUILD_ATTEMPTS = 3;
+
+const createController: CreateTreeRenderer = (deps) => TreeController.create(deps);
 
 function prefersReducedMotion(): boolean {
   return document.documentElement.dataset.motion === "reduce";
 }
 
-export function TreeCanvas({ model, allocated }: TreeCanvasProps) {
+export function TreeCanvas({ model, store, create = createController }: TreeCanvasProps) {
   const host = useRef<HTMLDivElement>(null);
-  const controller = useRef<TreeController | undefined>(undefined);
-  const latest = useRef(allocated);
-  const [failure, setFailure] = useState<Failure>();
+  const failedRebuilds = useRef(0);
+  const [generation, setGeneration] = useState(0);
+  const [phase, setPhase] = useState<Phase>("drawing");
 
   useEffect(() => {
     const element = host.current;
     if (element === null) return;
     let disposed = false;
-    TreeController.create({
+    let renderer: TreeRenderer | undefined;
+    const rebuild = () => {
+      if (!disposed) setGeneration((g) => g + 1);
+    };
+    create({
       host: element,
       model,
-      allocated: latest.current,
+      store,
       reducedMotion: prefersReducedMotion,
+      onContextLost: () => {
+        if (!disposed) setPhase("restoring");
+      },
+      onContextRestored: rebuild,
     }).then(
       (created) => {
         if (disposed) {
           created.destroy();
           return;
         }
-        created.setAllocated(latest.current);
-        controller.current = created;
+        renderer = created;
+        failedRebuilds.current = 0;
+        setPhase("drawing");
       },
       (error: unknown) => {
-        if (!disposed) setFailure(error instanceof TreeUnavailableError ? "webgl" : "other");
+        if (disposed) return;
+        if (error instanceof TreeUnavailableError) setPhase("webgl");
+        else if (generation > 0 && failedRebuilds.current < MAX_REBUILD_ATTEMPTS) {
+          failedRebuilds.current += 1;
+          rebuild();
+        } else setPhase("failed");
       },
     );
     return () => {
       disposed = true;
-      controller.current?.destroy();
-      controller.current = undefined;
+      renderer?.destroy();
     };
-  }, [model]);
+  }, [model, store, create, generation]);
 
-  useEffect(() => {
-    latest.current = allocated;
-    controller.current?.setAllocated(allocated);
-  }, [allocated]);
-
-  if (failure !== undefined) {
+  if (phase === "webgl" || phase === "failed") {
     return (
       <Banner tone="error" title="The passive tree can't be drawn">
-        {failure === "webgl"
+        {phase === "webgl"
           ? "This browser can't draw the passive tree because WebGL 2 is unavailable."
           : "Something went wrong while drawing the passive tree. Reload to try again."}
       </Banner>
     );
   }
   return (
-    <div
-      ref={host}
-      className={styles.canvas}
-      role="application"
-      aria-label="Passive tree"
-      tabIndex={0}
-    />
+    <div className={styles.frame}>
+      <div
+        ref={host}
+        className={styles.canvas}
+        role="application"
+        aria-label="Passive tree"
+        tabIndex={0}
+      />
+      {phase === "restoring" && (
+        <p role="status" className={styles.overlay}>
+          Restoring the tree…
+        </p>
+      )}
+    </div>
   );
 }
