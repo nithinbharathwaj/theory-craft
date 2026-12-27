@@ -64,6 +64,7 @@
 {"line":"+1% to Maximum Lightning Resistance per 3 Green Support Gems Socketed","mods":[{"#1":{"div":3,"type":"Multiplier","var":"GreenSupportGems"},"flags":0,"keywordFlags":0,"name":"LightningResistMax","type":"BASE","value":1}],"origin":"tree"}
 {"line":"+1% to Maximum Lightning Resistance while Shapeshifted","mods":[{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"LightningResistMax","type":"BASE","value":1}],"origin":"tree"}
 {"extra":" Maximum Resistances of each  Type you have been Hit with Recently ","line":"+1% to Maximum Resistances of each Elemental Damage Type you have been Hit with Recently","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalDamage","type":"BASE","value":1}],"origin":"tree"}
+{"line":"+1% to all Maximum Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResistMax","type":"BASE","value":1}],"origin":"fixture"}
 {"extra":"  if you have at ","line":"+1% to all Maximum Elemental Resistances if you have at","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResistMax","type":"BASE","value":1}],"origin":"tree"}
 {"line":"+1% to all Maximum Elemental Resistances if you have at least 5 Red, Green and Blue Support Gems Socketed","mods":[{"#1":{"threshold":5,"type":"MultiplierThreshold","var":"RedSupportGems"},"#2":{"threshold":5,"type":"MultiplierThreshold","var":"GreenSupportGems"},"#3":{"threshold":5,"type":"MultiplierThreshold","var":"BlueSupportGems"},"flags":0,"keywordFlags":0,"name":"ElementalResistMax","type":"BASE","value":1}],"origin":"tree"}
 {"line":"+1% to all maximum Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResistMax","type":"BASE","value":1}],"origin":"fixture"}
@@ -91,15 +92,20 @@
 {"line":"+10% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":10}],"origin":"tree"}
 {"line":"+10% to Lightning Resistance while you have a Totem","mods":[{"#1":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":10}],"origin":"tree"}
 {"line":"+10% to Maximum Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResistMax","type":"BASE","value":10}],"origin":"tree"}
+{"line":"+10% to all Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":10}],"origin":"fixture"}
 {"line":"+10% to critical hit chance","mods":[{"flags":0,"keywordFlags":0,"name":"CritChance","type":"BASE","value":10}],"origin":"fixture"}
+{"line":"+100 Intelligence Requirement","mods":[{"flags":0,"keywordFlags":0,"name":"IntRequirement","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"+100 to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"+100 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"+100 to maximum Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":100}],"origin":"fixture"}
+{"line":"+100 to maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"+100 to maximum Runic Ward","mods":[{"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"+1000 Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":1000}],"origin":"fixture"}
+{"line":"+1000 to maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1000}],"origin":"fixture"}
 {"line":"+12 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":12}],"origin":"tree"}
 {"line":"+12 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":12}],"origin":"tree"}
 {"line":"+12 to maximum Rage while Shapeshifted","mods":[{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":12}],"origin":"tree"}
+{"line":"+12% chance to Block Spell Damage","mods":[{"flags":0,"keywordFlags":0,"name":"SpellBlockChance","type":"BASE","value":12}],"origin":"fixture"}
 {"line":"+12% of Armour also applies to Elemental Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":12},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":12},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":12}],"origin":"tree"}
 {"line":"+12% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":12}],"origin":"tree"}
 {"line":"+13 to all Attributes","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":13},{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":13},{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":13},{"flags":0,"keywordFlags":0,"name":"All","type":"BASE","value":13}],"origin":"tree"}
@@ -116,6 +122,7 @@
 {"line":"+15% of Armour also applies to Lightning Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":15}],"origin":"tree"}
 {"line":"+15% to Block chance","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChance","type":"BASE","value":15}],"origin":"tree"}
 {"line":"+15% to Cold and Lightning Resistances per Equipped Item with a Fire Resistance Modifier","mods":[{"#1":{"type":"Multiplier","var":"FireResistModItem"},"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":15},{"#1":{"type":"Multiplier","var":"FireResistModItem"},"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":15}],"origin":"bindings"}
+{"line":"+15% to Fire Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":15}],"origin":"fixture"}
 {"line":"+15% to all Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":15}],"origin":"fixture"}
 {"line":"+150% to Cold Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":150}],"origin":"fixture"}
 {"line":"+16 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":16}],"origin":"tree"}
@@ -145,21 +152,29 @@
 {"line":"+2% to maximum Block chance","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChanceMax","type":"BASE","value":2}],"origin":"tree"}
 {"line":"+2% to maximum Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResistMax","type":"BASE","value":2}],"origin":"fixture"}
 {"line":"+20 to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":20}],"origin":"tree"}
+{"line":"+20 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":20}],"origin":"fixture"}
 {"line":"+20 to maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":20}],"origin":"tree"}
 {"line":"+20 to maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":20}],"origin":"tree"}
 {"line":"+20% of Armour also applies to Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToChaosDamageTaken","type":"BASE","value":20}],"origin":"tree"}
 {"line":"+20% of Armour also applies to Elemental Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":20},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":20},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":20}],"origin":"tree"}
 {"line":"+20% of Armour also applies to Elemental Damage while Shapeshifted","mods":[{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":20},{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":20},{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":20}],"origin":"tree"}
+{"line":"+20% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":20}],"origin":"fixture"}
 {"line":"+20% to Fire Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":20}],"origin":"tree"}
 {"line":"+20% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":20}],"origin":"fixture"}
+{"line":"+20% to all Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":20}],"origin":"fixture"}
 {"line":"+200 to Armour for each Connected Notable Passive Skill Allocated","mods":[{"#1":{"type":"Multiplier","var":"AllocatedConnectedNotable"},"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":200}],"origin":"tree"}
 {"line":"+200 to maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":200}],"origin":"tree"}
 {"line":"+225 Energy Shield gained on killing a Shocked enemy","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Shocked"},"flags":0,"keywordFlags":0,"name":"EnergyShieldOnKill","type":"BASE","value":225}],"origin":"bindings"}
 {"line":"+23 Mana gained on Killing a Frozen Enemy","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"ManaOnKill","type":"BASE","value":23}],"origin":"bindings"}
+{"line":"+23% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":23}],"origin":"fixture"}
 {"line":"+24% Surpassing chance to fire an additional Projectile","mods":[{"flags":0,"keywordFlags":0,"name":"SurpassingProjectileChance","type":"BASE","value":24}],"origin":"tree"}
 {"line":"+25 to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":25}],"origin":"tree"}
 {"line":"+25 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":25}],"origin":"tree"}
+{"line":"+25 to Spirit","mods":[{"flags":0,"keywordFlags":0,"name":"Spirit","type":"BASE","value":25}],"origin":"fixture"}
 {"line":"+25 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":25}],"origin":"tree"}
+{"line":"+25 to maximum Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":25}],"origin":"fixture"}
+{"line":"+25 to maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":25}],"origin":"fixture"}
+{"line":"+26% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":26}],"origin":"fixture"}
 {"extra":"Limit ","line":"+3 to Buried Blade Limit","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":" Maximum Darkness ","line":"+3 to Maximum Darkness","mods":{"$t":"empty"},"origin":"tree"}
 {"line":"+3 to Maximum Rage","mods":[{"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":3}],"origin":"tree"}
@@ -173,22 +188,29 @@
 {"line":"+3% to maximum Cold Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ColdResistMax","type":"BASE","value":3}],"origin":"fixture"}
 {"line":"+30 to Accuracy Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Accuracy","type":"BASE","value":30}],"origin":"tree"}
 {"line":"+30 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":30}],"origin":"tree"}
+{"line":"+30 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":30}],"origin":"fixture"}
 {"line":"+30 to Spirit","mods":[{"flags":0,"keywordFlags":0,"name":"Spirit","type":"BASE","value":30}],"origin":"fixture"}
+{"line":"+30 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":30}],"origin":"fixture"}
+{"line":"+30 to maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":30}],"origin":"fixture"}
 {"line":"+30 to maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":30}],"origin":"tree"}
 {"line":"+30% of Armour also applies to Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":30}],"origin":"tree"}
 {"line":"+30% of Armour also applies to Elemental Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":30},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":30},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":30}],"origin":"tree"}
 {"line":"+30% of Armour also applies to Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":30}],"origin":"tree"}
 {"line":"+30% of Armour also applies to Lightning Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":30}],"origin":"tree"}
 {"line":"+30% to Critical Damage Bonus with Two Handed Melee Weapons","mods":[{"flags":38654705668,"keywordFlags":0,"name":"CritMultiplier","type":"BASE","value":30}],"origin":"tree"}
+{"line":"+30% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":30}],"origin":"fixture"}
 {"line":"+4 to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":4}],"origin":"tree"}
 {"line":"+4 to Maximum Rage","mods":[{"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":4}],"origin":"tree"}
 {"line":"+4 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":4}],"origin":"tree"}
 {"line":"+4 to Total Mana Cost","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCost","type":"BASE","value":4}],"origin":"fixture"}
 {"line":"+4% of Armour also applies to Elemental Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":4},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":4},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":4}],"origin":"tree"}
 {"line":"+4% to maximum Block chance","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChanceMax","type":"BASE","value":4}],"origin":"tree"}
+{"line":"+4% to maximum chance to Block Spell Damage","mods":[{"flags":0,"keywordFlags":0,"name":"SpellBlockChanceMax","type":"BASE","value":4}],"origin":"fixture"}
+{"line":"+40 to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":40}],"origin":"fixture"}
 {"line":"+40 to Spirit for each of your empty Charm slots","mods":[{"#1":{"stat":"EmptyCharms","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"Spirit","type":"BASE","value":40}],"origin":"tree"}
 {"line":"+40 to Spirit while you have at least 200 Dexterity","mods":[{"#1":{"stat":"Dex","threshold":200,"type":"StatThreshold"},"flags":0,"keywordFlags":0,"name":"Spirit","type":"BASE","value":40}],"origin":"bindings"}
 {"line":"+40 to maximum Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":40}],"origin":"fixture"}
+{"line":"+40 to maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":40}],"origin":"fixture"}
 {"line":"+40 to maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":40}],"origin":"fixture"}
 {"line":"+40% to Maximum Effect of Shock","mods":[{"flags":0,"keywordFlags":0,"name":"ShockMax","type":"BASE","value":40}],"origin":"bindings"}
 {"line":"+4000 to accuracy","mods":[{"flags":0,"keywordFlags":0,"name":"Accuracy","type":"BASE","value":4000}],"origin":"fixture"}
@@ -207,14 +229,19 @@
 {"line":"+5% of Armour also applies to Elemental Damage while Shapeshifted","mods":[{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":5},{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":5},{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":5}],"origin":"tree"}
 {"line":"+5% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":5}],"origin":"tree"}
 {"line":"+5% to Cold Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":5}],"origin":"tree"}
+{"line":"+5% to Critical Hit Chance","mods":[{"flags":0,"keywordFlags":0,"name":"CritChance","type":"BASE","value":5}],"origin":"fixture"}
 {"line":"+5% to Fire Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":5}],"origin":"tree"}
 {"line":"+5% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":5}],"origin":"tree"}
 {"line":"+5% to Quality of all Skills","mods":[{"flags":0,"keywordFlags":0,"name":"GemProperty","type":"LIST","value":{"key":"quality","keyOfScaledMod":"value","keyword":"all","value":5}}],"origin":"tree"}
 {"line":"+5% to all Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":5}],"origin":"tree"}
+{"line":"+5% to maximum Block chance","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChanceMax","type":"BASE","value":5}],"origin":"fixture"}
 {"line":"+5. to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}],"origin":"forms"}
 {"line":"+50 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":50}],"origin":"fixture"}
+{"line":"+50 to Spirit","mods":[{"flags":0,"keywordFlags":0,"name":"Spirit","type":"BASE","value":50}],"origin":"fixture"}
 {"line":"+50 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":50}],"origin":"fixture"}
 {"line":"+50 to maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":50}],"origin":"fixture"}
+{"line":"+50% chance to Ignite","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyIgniteChance","type":"BASE","value":50}],"origin":"fixture"}
+{"line":"+50% to Critical Damage Bonus","mods":[{"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"BASE","value":50}],"origin":"fixture"}
 {"line":"+50% to critical hit chance","mods":[{"flags":0,"keywordFlags":0,"name":"CritChance","type":"BASE","value":50}],"origin":"fixture"}
 {"line":"+500 to Armour while Frozen","mods":[{"#1":{"type":"Condition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":500}],"origin":"tree"}
 {"line":"+6% of Armour also applies to Elemental Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":6},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":6},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":6}],"origin":"tree"}
@@ -222,6 +249,7 @@
 {"line":"+60 to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":60}],"origin":"fixture"}
 {"line":"+7 to Maximum Rage","mods":[{"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":7}],"origin":"tree"}
 {"line":"+7% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":7}],"origin":"tree"}
+{"line":"+7% to Fire and Cold Resistances per Equipped Item with a Lightning Resistance Modifier","mods":[{"#1":{"type":"Multiplier","var":"LightningResistModItem"},"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":7},{"#1":{"type":"Multiplier","var":"LightningResistModItem"},"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":7}],"origin":"fixture"}
 {"line":"+8 to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":8}],"origin":"tree"}
 {"line":"+8 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":8}],"origin":"tree"}
 {"line":"+8 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":8}],"origin":"tree"}
@@ -230,12 +258,14 @@
 {"line":"+8% Surpassing chance to fire an additional Projectile","mods":[{"flags":0,"keywordFlags":0,"name":"SurpassingProjectileChance","type":"BASE","value":8}],"origin":"tree"}
 {"line":"+8% of Armour also applies to Elemental Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":8},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":8},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":8}],"origin":"tree"}
 {"line":"+8% of Armour also applies to Elemental Damage while Shapeshifted","mods":[{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":8},{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":8},{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":8}],"origin":"tree"}
+{"line":"+8% to Block chance","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChance","type":"BASE","value":8}],"origin":"fixture"}
 {"line":"+8% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":8}],"origin":"tree"}
 {"line":"+8% to Cold Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":8}],"origin":"tree"}
 {"line":"+8% to Critical Hit Chance of Herald Skills","mods":[{"#1":{"skillType":52,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"CritChance","type":"BASE","value":8}],"origin":"tree"}
 {"line":"+8% to Fire Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":8}],"origin":"tree"}
 {"line":"+8% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":8}],"origin":"tree"}
 {"line":"+80 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":80}],"origin":"fixture"}
+{"line":"+90 to maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":90}],"origin":"fixture"}
 {"line":"+90% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":90}],"origin":"fixture"}
 {"line":"-.5 to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":-0.5}],"origin":"forms"}
 {"extra":" seconds to current  Recharge delay per Combo expended when using Skills ","line":"-0.2 seconds to current Energy Shield Recharge delay per Combo expended when using Skills","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":-0.20000000000000001}],"origin":"tree"}
@@ -276,6 +306,7 @@
 {"line":"1% increased Movement Speed per 600 Evasion Rating, up to 75%","mods":[{"#1":{"div":600,"limit":75,"limitTotal":true,"stat":"Evasion","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"MovementSpeed","type":"INC","value":1}],"origin":"bindings"}
 {"line":"1% increased Projectile Attack Damage per 200 Accuracy Rating","mods":[{"#1":{"div":200,"stat":"Accuracy","type":"PerStat"},"flags":1025,"keywordFlags":0,"name":"Damage","type":"INC","value":1}],"origin":"bindings"}
 {"line":"1% increased maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"INC","value":1}],"origin":"tree"}
+{"line":"1% increased spell damage per 10 intelligence","mods":[{"#1":{"div":10,"stat":"Int","type":"PerStat"},"flags":2,"keywordFlags":0,"name":"Damage","type":"INC","value":1}],"origin":"fixture"}
 {"line":"1.2.3 Chaos Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDegen","type":"BASE","value":"1.2.3"}],"origin":"forms"}
 {"line":"1.5 Cold Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"ColdDegen","type":"BASE","value":1.5}],"origin":"forms"}
 {"line":"1.5 Energy Shield lost per second","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldDegen","type":"BASE","value":1.5}],"origin":"forms"}
@@ -394,6 +425,7 @@
 {"line":"10% increased Flask Effect Duration","mods":[{"flags":0,"keywordFlags":0,"name":"FlaskDuration","type":"INC","value":10}],"origin":"tree"}
 {"line":"10% increased Freeze Buildup","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyFreezeBuildup","type":"INC","value":10}],"origin":"tree"}
 {"line":"10% increased Freeze Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"FreezeThreshold","type":"INC","value":10}],"origin":"tree"}
+{"line":"10% increased Global Evasion Rating","mods":[{"#1":{"type":"Global"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"INC","value":10}],"origin":"fixture"}
 {"line":"10% increased Grenade Area of Effect","mods":[{"#1":{"skillType":159,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":10}],"origin":"tree"}
 {"line":"10% increased Hazard Area of Effect","mods":[{"#1":{"skillType":203,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":10}],"origin":"tree"}
 {"line":"10% increased Ignite Duration on Enemies","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyIgniteDuration","type":"INC","value":10}],"origin":"tree"}
@@ -454,6 +486,7 @@
 {"line":"10% increased Withered Magnitude","mods":[{"flags":0,"keywordFlags":0,"name":"WitherEffect","type":"INC","value":10}],"origin":"tree"}
 {"line":"10% increased amount of Life Leeched while Shapeshifted","mods":[{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"INC","value":10}],"origin":"tree"}
 {"line":"10% increased amount of Mana Leeched","mods":[{"flags":0,"keywordFlags":0,"name":"ManaLeechAmount","type":"INC","value":10}],"origin":"tree"}
+{"line":"10% increased attack damage","mods":[{"flags":1,"keywordFlags":0,"name":"Damage","type":"INC","value":10}],"origin":"fixture"}
 {"line":"10% increased chance to Shock","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyShockChance","type":"INC","value":10}],"origin":"tree"}
 {"line":"10% increased chance to inflict Ailments","mods":[{"flags":0,"keywordFlags":0,"name":"AilmentChance","type":"INC","value":10}],"origin":"tree"}
 {"extra":"  on Beasts ","line":"10% increased duration of Ailments on Beasts","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyAilmentDuration","type":"INC","value":10}],"origin":"tree"}
@@ -463,6 +496,7 @@
 {"extra":"  of","line":"10% increased effect of Intimidate","mods":[{"#1":{"includeTransfigured":true,"skillName":"Intimidate","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"LocalEffect","type":"INC","value":10}],"origin":"tree"}
 {"extra":"  ofEmpowered Attacks deal 35% increased Damage ","line":"10% increased effect of Intimidate Empowered Attacks deal 35% increased Damage","mods":[{"#1":{"includeTransfigured":true,"skillName":"Intimidate","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"LocalEffect","type":"INC","value":10}],"origin":"tree"}
 {"line":"10% increased maximum Energy Shield","mods":[{"#1":{"type":"Global"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":10}],"origin":"tree"}
+{"line":"10% increased spell damage","mods":[{"flags":2,"keywordFlags":0,"name":"Damage","type":"INC","value":10}],"origin":"fixture"}
 {"line":"10% increased total Power counted by Warcries","mods":[{"flags":0,"keywordFlags":0,"name":"WarcryPower","type":"INC","value":10}],"origin":"tree"}
 {"extra":"  of each Elemental Damage Type per matching Adaptation ","line":"10% less Damage taken of each Elemental Damage Type per matching Adaptation","mods":[{"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-10}],"origin":"tree"}
 {"line":"10% less Elemental Damage taken","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalDamageTaken","type":"MORE","value":-10}],"origin":"tree"}
@@ -503,7 +537,9 @@
 {"line":"100 Passive Skill Points become Weapon Set Skill Points","mods":[{"flags":0,"keywordFlags":0,"name":"PassivePointsToWeaponSetPoints","type":"BASE","value":100}],"origin":"tree"}
 {"extra":"% Surpassing chance per enemy Power to gain Mountain's Teachings on Immobilising an enemy, up to a maximum of 30 ","line":"100% Surpassing chance per enemy Power to gain Mountain's Teachings on Immobilising an enemy, up to a maximum of 30","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":"% Surpassing chance per enemy Power to gain Mountain's Teachings on Immobilising an enemy, up to a maximum of 30 Lose a Mountain's Teaching when you are Hit, or when you use or Sustain an Attack that benefits from Mountain's Teachings ","line":"100% Surpassing chance per enemy Power to gain Mountain's Teachings on Immobilising an enemy, up to a maximum of 30 Lose a Mountain's Teaching when you are Hit, or when you use or Sustain an Attack that benefits from Mountain's Teachings","mods":{"$t":"empty"},"origin":"tree"}
+{"line":"100% chance to Pierce an Enemy","mods":[{"flags":0,"keywordFlags":0,"name":"PierceChance","type":"BASE","value":100}],"origin":"fixture"}
 {"extra":"  Break Duration ","line":"100% increased Armour Break Duration","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":100}],"origin":"tree"}
+{"line":"100% increased Armour and Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAndEnergyShield","type":"INC","value":100}],"origin":"fixture"}
 {"line":"100% increased Armour, Evasion and Energy Shield from Equipped Shield","mods":[{"#1":{"slotName":"Weapon 2","type":"SlotName"},"#2":{"type":"Condition","var":"UsingShield"},"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":100},{"#1":{"slotName":"Weapon 2","type":"SlotName"},"#2":{"type":"Condition","var":"UsingShield"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"INC","value":100},{"#1":{"slotName":"Weapon 2","type":"SlotName"},"#2":{"type":"Condition","var":"UsingShield"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":100}],"origin":"tree"}
 {"line":"100% increased Attack Damage while Surrounded","mods":[{"#1":{"type":"Condition","var":"Surrounded"},"flags":1,"keywordFlags":0,"name":"Damage","type":"INC","value":100}],"origin":"tree"}
 {"extra":"  of bonuses gained from Socketed Jewel ","line":"100% increased Effect of bonuses gained from Socketed Jewel","mods":[{"flags":0,"keywordFlags":0,"name":"LocalEffect","type":"INC","value":100}],"origin":"tree"}
@@ -517,8 +553,12 @@
 {"extra":"  during Empowered Attacks Empowered Attacks have 50% increased Stun Buildup ","line":"100% increased Stun Threshold during Empowered Attacks Empowered Attacks have 50% increased Stun Buildup","mods":[{"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":100}],"origin":"tree"}
 {"line":"100% increased Stun Threshold for each time you've been Stunned Recently","mods":[{"#1":{"type":"Multiplier","var":"StunnedRecently"},"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":100}],"origin":"tree"}
 {"line":"100% increased attack speed","mods":[{"flags":1,"keywordFlags":0,"name":"Speed","type":"INC","value":100}],"origin":"fixture"}
+{"line":"100% increased critical hit chance","mods":[{"flags":0,"keywordFlags":0,"name":"CritChance","type":"INC","value":100}],"origin":"fixture"}
+{"line":"100% increased effect of Socketed Augment Items","mods":[{"flags":0,"keywordFlags":0,"name":"SocketedAugmentItemEffect","type":"INC","value":100}],"origin":"fixture"}
 {"line":"100% more Maximum Rage","mods":[{"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"MORE","value":100}],"origin":"tree"}
 {"line":"100% of Elemental Damage is taken from Mana before Life","mods":[{"flags":0,"keywordFlags":0,"name":"LightningDamageTakenFromManaBeforeLife","type":"BASE","value":100},{"flags":0,"keywordFlags":0,"name":"ColdDamageTakenFromManaBeforeLife","type":"BASE","value":100},{"flags":0,"keywordFlags":0,"name":"FireDamageTakenFromManaBeforeLife","type":"BASE","value":100}],"origin":"tree"}
+{"line":"100% reduced critical hit chance","mods":[{"flags":0,"keywordFlags":0,"name":"CritChance","type":"INC","value":-100}],"origin":"fixture"}
+{"line":"100% reduced physical damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamage","type":"INC","value":-100}],"origin":"fixture"}
 {"line":"11% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":11}],"origin":"tree"}
 {"line":"11% increased Elemental Ailment Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"AilmentThreshold","type":"INC","value":11}],"origin":"tree"}
 {"line":"11% increased Life Cost of Skills","mods":[{"flags":0,"keywordFlags":0,"name":"LifeCost","type":"INC","value":11}],"origin":"tree"}
@@ -611,6 +651,8 @@
 {"line":"12% of Physical Damage taken Recouped as Life","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalLifeRecoup","type":"BASE","value":12}],"origin":"tree"}
 {"line":"12% reduced Slowing Potency of Debuffs on You","mods":[{"flags":0,"keywordFlags":0,"name":"SlowEffectOnSelf","type":"INC","value":-12}],"origin":"tree"}
 {"line":"120 to 160 Physical Thorns damage","mods":[{"flags":32,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":120},{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":160}],"origin":"forms"}
+{"line":"120% increased Armour and Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAndEnergyShield","type":"INC","value":120}],"origin":"fixture"}
+{"line":"120% increased Physical Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamage","type":"INC","value":120}],"origin":"fixture"}
 {"line":"125% increased Rarity of Items Dropped by Slain Magic Enemies","mods":[{"flags":0,"keywordFlags":0,"name":"LootRarityMagicEnemies","type":"INC","value":125}],"origin":"bindings"}
 {"line":"13% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":13}],"origin":"tree"}
 {"line":"13% increased Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireDamage","type":"INC","value":13}],"origin":"tree"}
@@ -620,6 +662,7 @@
 {"line":"14% increased Damage with Hits against Burning Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Burning"},"flags":0,"keywordFlags":262144,"name":"Damage","type":"INC","value":14}],"origin":"tree"}
 {"line":"14% increased Lightning Damage","mods":[{"flags":0,"keywordFlags":0,"name":"LightningDamage","type":"INC","value":14}],"origin":"tree"}
 {"line":"14% increased Mana Regeneration Rate","mods":[{"flags":0,"keywordFlags":0,"name":"ManaRegen","type":"INC","value":14}],"origin":"tree"}
+{"line":"15% Life Recovery from Flasks also applies to Runic Ward","mods":[{"flags":0,"keywordFlags":0,"name":"LifeFlaskRecoveryAppliesToWard","type":"BASE","value":15}],"origin":"fixture"}
 {"extra":"% Surpassing Chance to create an additional Fissure ","line":"15% Surpassing Chance to create an additional Fissure","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":"% Surpassing Chance to create an additional Fissure 10% Surpassing chance for Slam Skills you use yourself to cause an Aftershock ","line":"15% Surpassing Chance to create an additional Fissure 10% Surpassing chance for Slam Skills you use yourself to cause an Aftershock","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":"% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill ","line":"15% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill","mods":{"$t":"empty"},"origin":"tree"}
@@ -798,6 +841,7 @@
 {"extra":"  while a single Rare or Unique enemy is in your Presence ","line":"15% more Damage while a single Rare or Unique enemy is in your Presence","mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":15}],"origin":"tree"}
 {"extra":"  while a single Rare or Unique enemy is in your Presence 15% less Damage taken  ","line":"15% more Damage while a single Rare or Unique enemy is in your Presence 15% less Damage taken while Surrounded","mods":[{"#1":{"type":"Condition","var":"Surrounded"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":15}],"origin":"tree"}
 {"line":"15% more Maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"MORE","value":15}],"origin":"tree"}
+{"line":"15% of Damage taken Recouped as Life","mods":[{"flags":0,"keywordFlags":0,"name":"LifeRecoup","type":"BASE","value":15}],"origin":"fixture"}
 {"line":"15% of Elemental Damage taken Recouped as Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"LightningEnergyShieldRecoup","type":"BASE","value":15},{"flags":0,"keywordFlags":0,"name":"ColdEnergyShieldRecoup","type":"BASE","value":15},{"flags":0,"keywordFlags":0,"name":"FireEnergyShieldRecoup","type":"BASE","value":15}],"origin":"tree"}
 {"line":"15% of Physical Damage taken as Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageTakenAsFire","type":"BASE","value":15}],"origin":"tree"}
 {"line":"15% of Spell Mana Cost Converted to Life Cost","mods":[{"#1":{"skillType":2,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"HybridManaAndLifeCost_Life","type":"BASE","value":15}],"origin":"tree"}
@@ -834,6 +878,7 @@
 {"line":"16% increased Melee Damage","mods":[{"flags":256,"keywordFlags":0,"name":"Damage","type":"INC","value":16}],"origin":"tree"}
 {"line":"16% increased Minion Duration","mods":[{"#1":{"skillType":77,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":16}],"origin":"tree"}
 {"line":"16% increased Physical Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamage","type":"INC","value":16}],"origin":"tree"}
+{"line":"16% increased Rarity of Items found","mods":[{"flags":0,"keywordFlags":0,"name":"LootRarity","type":"INC","value":16}],"origin":"fixture"}
 {"line":"16% increased Skill Effect Duration","mods":[{"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":16}],"origin":"tree"}
 {"line":"16% increased Spell Damage","mods":[{"flags":2,"keywordFlags":0,"name":"Damage","type":"INC","value":16}],"origin":"tree"}
 {"line":"16% increased Stun Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":16}],"origin":"tree"}
@@ -842,9 +887,11 @@
 {"line":"16% increased Warcry Speed","mods":[{"flags":0,"keywordFlags":4,"name":"WarcrySpeed","type":"INC","value":16}],"origin":"tree"}
 {"line":"16% increased maximum Energy Shield","mods":[{"#1":{"type":"Global"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":16}],"origin":"tree"}
 {"line":"16% reduced Skill Effect Duration","mods":[{"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":-16}],"origin":"tree"}
+{"line":"160% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":160}],"origin":"fixture"}
 {"line":"17% increased Decay inflicted","mods":[{"flags":0,"keywordFlags":0,"name":"DecayInflicted","type":"INC","value":17}],"origin":"tree"}
 {"line":"17% increased Elemental Ailment Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"AilmentThreshold","type":"INC","value":17}],"origin":"tree"}
 {"line":"17% increased Stun Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":17}],"origin":"tree"}
+{"line":"175% increased Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":175}],"origin":"fixture"}
 {"line":"175% increased Critical Hit Chance with arrows that Fork","mods":[{"#1":{"stat":"ForkRemaining","threshold":1,"type":"StatThreshold"},"#2":{"stat":"PierceCount","threshold":0,"type":"StatThreshold","upper":true},"flags":0,"keywordFlags":2048,"name":"CritChance","type":"INC","value":175}],"origin":"bindings"}
 {"line":"18% increased Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":18}],"origin":"tree"}
 {"line":"18% increased Curse Magnitudes","mods":[{"flags":0,"keywordFlags":0,"name":"CurseEffect","type":"INC","value":18}],"origin":"tree"}
@@ -943,10 +990,12 @@
 {"extra":" Blind Durati are Intimidated  when you Immobilise them ","line":"20% increased Blind Duration Enemies are Intimidated for 4 seconds when you Immobilise them","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":" Blind Durati are Intimidated  when you Immobilise them 20% increased  ","line":"20% increased Blind Duration Enemies are Intimidated for 4 seconds when you Immobilise them 20% increased Immobilisation Buildup","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyImmobilisationBuildup","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Blind Effect","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"BlindEffect","type":"INC","value":20}}}],"origin":"tree"}
+{"line":"20% increased Cast Speed","mods":[{"flags":16,"keywordFlags":0,"name":"Speed","type":"INC","value":20}],"origin":"fixture"}
 {"line":"20% increased Cast Speed when on Low Life","mods":[{"#1":{"type":"Condition","var":"LowLife"},"flags":16,"keywordFlags":0,"name":"Speed","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Chill Duration on Enemies","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyChillDuration","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ColdDamage","type":"INC","value":20}],"origin":"tree"}
+{"line":"20% increased Cold Damage per 1% Missing Cold Resistance, up to a maximum of 300%","mods":[{"#1":{"div":1,"globalLimit":300,"globalLimitKey":"ReplicaNebulisCold","stat":"MissingColdResist","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"ColdDamage","type":"INC","value":20}],"origin":"fixture"}
 {"line":"20% increased Cooldown Recovery Rate","mods":[{"flags":0,"keywordFlags":0,"name":"CooldownRecovery","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Critical Damage Bonus","mods":[{"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Critical Damage Bonus against Unique Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"RareOrUnique"},"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"INC","value":20}],"origin":"tree"}
@@ -995,6 +1044,7 @@
 {"line":"20% increased Evasion Rating while you have Energy Shield","mods":[{"#1":{"type":"Condition","var":"HaveEnergyShield"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Exposure Effect","mods":[{"flags":0,"keywordFlags":0,"name":"FireExposureEffect","type":"INC","value":20},{"flags":0,"keywordFlags":0,"name":"ColdExposureEffect","type":"INC","value":20},{"flags":0,"keywordFlags":0,"name":"LightningExposureEffect","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireDamage","type":"INC","value":20}],"origin":"tree"}
+{"line":"20% increased Fire Damage per 1% Missing Fire Resistance, up to a maximum of 300%","mods":[{"#1":{"div":1,"globalLimit":300,"globalLimitKey":"ReplicaNebulisFire","stat":"MissingFireResist","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"FireDamage","type":"INC","value":20}],"origin":"fixture"}
 {"line":"20% increased Flammability Magnitude","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyIgniteChance","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Flask Effect Duration","mods":[{"flags":0,"keywordFlags":0,"name":"FlaskDuration","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Flask and Charm Charges gained","mods":[{"flags":0,"keywordFlags":0,"name":"CharmChargesGained","type":"INC","value":20},{"flags":0,"keywordFlags":0,"name":"FlaskChargesGained","type":"INC","value":20}],"origin":"tree"}
@@ -1060,6 +1110,7 @@
 {"line":"20% increased Projectile Speed while wielding a Dagger","mods":[{"#1":{"type":"Condition","var":"UsingDagger"},"flags":0,"keywordFlags":0,"name":"ProjectileSpeed","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Projectile Stun Buildup","mods":[{"flags":1024,"keywordFlags":0,"name":"EnemyHeavyStunBuildup","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Reservation Efficiency of Herald Skills","mods":[{"#1":{"skillType":52,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":20}],"origin":"tree"}
+{"line":"20% increased Runic Ward Regeneration Rate if you've dealt a Critical Hit Recently","mods":[{"#1":{"type":"Condition","var":"CritRecently"},"flags":0,"keywordFlags":0,"name":"WardRegen","type":"INC","value":20}],"origin":"fixture"}
 {"extra":" Sand Disk Travel Distance ","line":"20% increased Sand Disk Travel Distance","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":" Shade  ","line":"20% increased Shade duration","mods":[{"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Shock Duration","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyShockDuration","type":"INC","value":20}],"origin":"tree"}
@@ -1117,6 +1168,7 @@
 {"line":"20% of Damage is taken from Mana before Life","mods":[{"flags":0,"keywordFlags":0,"name":"DamageTakenFromManaBeforeLife","type":"BASE","value":20}],"origin":"tree"}
 {"extra":"  if you've ","line":"20% of Damage is taken from Mana before Life if you've","mods":[{"flags":0,"keywordFlags":0,"name":"DamageTakenFromManaBeforeLife","type":"BASE","value":20}],"origin":"tree"}
 {"line":"20% of Damage is taken from Mana before Life if you've used a Mana Flask in the past 8 seconds","mods":[{"#1":{"type":"Condition","var":"UsingManaFlask"},"flags":0,"keywordFlags":0,"name":"DamageTakenFromManaBeforeLife","type":"BASE","value":20}],"origin":"tree"}
+{"line":"20% of Damage taken Recouped as Life","mods":[{"flags":0,"keywordFlags":0,"name":"LifeRecoup","type":"BASE","value":20}],"origin":"fixture"}
 {"line":"20% of Damage taken Recouped as Mana","mods":[{"flags":0,"keywordFlags":0,"name":"ManaRecoup","type":"BASE","value":20}],"origin":"tree"}
 {"extra":"  from Deflected Hits Recouped as Life ","line":"20% of Damage taken from Deflected Hits Recouped as Life","mods":[{"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"BASE","value":20}],"origin":"tree"}
 {"line":"20% of Elemental Damage taken Recouped as Life","mods":[{"flags":0,"keywordFlags":0,"name":"LightningLifeRecoup","type":"BASE","value":20},{"flags":0,"keywordFlags":0,"name":"ColdLifeRecoup","type":"BASE","value":20},{"flags":0,"keywordFlags":0,"name":"FireLifeRecoup","type":"BASE","value":20}],"origin":"tree"}
@@ -1141,10 +1193,15 @@
 {"line":"20% reduced maximum Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":-20}],"origin":"tree"}
 {"line":"20% slower start of Energy Shield Recharge","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldRechargeFaster","type":"INC","value":-20}],"origin":"tree"}
 {"extra":" start of inherent Rage loss ","line":"200% faster start of inherent Rage loss","mods":{"$t":"empty"},"origin":"tree"}
+{"line":"200% increased Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":200}],"origin":"fixture"}
 {"line":"200% increased Ice Crystal Life","mods":[{"flags":0,"keywordFlags":0,"name":"IceCrystalLife","type":"INC","value":200}],"origin":"tree"}
+{"line":"200% increased effect of Socketed Runes","mods":[{"flags":0,"keywordFlags":0,"name":"SocketedRuneEffect","type":"INC","value":200}],"origin":"fixture"}
+{"line":"200% increased physical damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamage","type":"INC","value":200}],"origin":"fixture"}
 {"line":"21% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":21}],"origin":"tree"}
 {"line":"21% increased Elemental Ailment Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"AilmentThreshold","type":"INC","value":21}],"origin":"tree"}
 {"line":"21% increased Stun Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":21}],"origin":"tree"}
+{"line":"221% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":221}],"origin":"fixture"}
+{"line":"23% chance to chain an additional time","mods":[{"flags":0,"keywordFlags":0,"name":"ChainChance","type":"BASE","value":23}],"origin":"fixture"}
 {"line":"24% increased Damage with Hits against Enemies affected by Elemental Ailments","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","varList":["Frozen","Chilled","Shocked","Ignited","Scorched","Brittle","Sapped"]},"flags":0,"keywordFlags":262144,"name":"Damage","type":"INC","value":24}],"origin":"tree"}
 {"line":"24% increased Damage with Hits against Enemies that are on Low Life","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"LowLife"},"flags":0,"keywordFlags":262144,"name":"Damage","type":"INC","value":24}],"origin":"tree"}
 {"line":"24% increased Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"INC","value":24}],"origin":"tree"}
@@ -1292,6 +1349,7 @@
 {"line":"25% reduced Reservation Efficiency of Minion Skills","mods":[{"#1":{"skillType":6,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":-25}],"origin":"tree"}
 {"line":"25% reduced Shock duration on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfShockDuration","type":"INC","value":-25}],"origin":"tree"}
 {"line":"25% reduced Spirit","mods":[{"flags":0,"keywordFlags":0,"name":"Spirit","type":"INC","value":-25}],"origin":"tree"}
+{"line":"25% reduced attack speed","mods":[{"flags":1,"keywordFlags":0,"name":"Speed","type":"INC","value":-25}],"origin":"fixture"}
 {"line":"25% reduced duration of Ailments on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfAilmentDuration","type":"INC","value":-25}],"origin":"tree"}
 {"line":"25% reduced effect of Curses on you","mods":[{"flags":0,"keywordFlags":0,"name":"CurseEffectOnSelf","type":"INC","value":-25}],"origin":"tree"}
 {"line":"250 Chaos Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDegen","type":"BASE","value":250}],"origin":"forms"}
@@ -1417,6 +1475,7 @@
 {"line":"30% increased Freeze Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"FreezeThreshold","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased Hazard Duration","mods":[{"#1":{"skillType":203,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased Hazard Immobilisation buildup","mods":[{"#1":{"skillType":203,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"EnemyImmobilisationBuildup","type":"INC","value":30}],"origin":"tree"}
+{"line":"30% increased Ignite Magnitude","mods":[{"flags":0,"keywordFlags":8388608,"name":"AilmentMagnitude","type":"INC","value":30}],"origin":"fixture"}
 {"line":"30% increased Life Cost of Skills","mods":[{"flags":0,"keywordFlags":0,"name":"LifeCost","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased Life Recovery from Flasks","mods":[{"flags":0,"keywordFlags":0,"name":"FlaskLifeRecovery","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased Life Regeneration Rate while stationary","mods":[{"#1":{"type":"Condition","var":"Stationary"},"flags":0,"keywordFlags":0,"name":"LifeRegen","type":"INC","value":30}],"origin":"tree"}
@@ -1520,6 +1579,7 @@
 {"line":"35% increased Spell Damage if you have consumed an Elemental Infusion Recently","mods":[{"#1":{"type":"Condition","var":"InfusionConsumedRecently"},"flags":2,"keywordFlags":0,"name":"Damage","type":"INC","value":35}],"origin":"tree"}
 {"line":"35% increased amount of Life Leeched","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"INC","value":35}],"origin":"tree"}
 {"line":"35% reduced Effect of Non-Damaging Ailments on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfChillEffect","type":"INC","value":-35},{"flags":0,"keywordFlags":0,"name":"SelfFreezeEffect","type":"INC","value":-35},{"flags":0,"keywordFlags":0,"name":"SelfShockEffect","type":"INC","value":-35}],"origin":"tree"}
+{"line":"36% increased Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireDamage","type":"INC","value":36}],"origin":"fixture"}
 {"line":"36% increased Mana Cost Efficiency","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCostEfficiency","type":"INC","value":36}],"origin":"fixture"}
 {"extra":" seconds after being d by an Enemy Hit, take Damage equal to 30% of that Hit's Damage ","line":"4 seconds after being Damaged by an Enemy Hit, take Damage equal to 30% of that Hit's Damage","mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"BASE","value":4}],"origin":"tree"}
 {"line":"4% chance for Spell Skills to fire 2 additional Projectiles","mods":[{"flags":2,"keywordFlags":0,"name":"TwoAdditionalProjectilesChance","type":"BASE","value":4}],"origin":"tree"}
@@ -1595,7 +1655,9 @@
 {"line":"40% increased Duration of Poisons you inflict against Slowed Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Slowed"},"flags":0,"keywordFlags":0,"name":"EnemyPoisonDuration","type":"INC","value":40}],"origin":"tree"}
 {"extra":" Elemental Ailment Application  ","line":"40% increased Elemental Ailment Application if you have Shapeshifted to an Animal form Recently","mods":{"$t":"empty"},"origin":"tree"}
 {"line":"40% increased Elemental Ailment Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"AilmentThreshold","type":"INC","value":40}],"origin":"tree"}
+{"line":"40% increased Elemental Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalDamage","type":"INC","value":40}],"origin":"fixture"}
 {"line":"40% increased Endurance, Frenzy and Power Charge Duration","mods":[{"flags":0,"keywordFlags":0,"name":"PowerChargesDuration","type":"INC","value":40},{"flags":0,"keywordFlags":0,"name":"FrenzyChargesDuration","type":"INC","value":40},{"flags":0,"keywordFlags":0,"name":"EnduranceChargesDuration","type":"INC","value":40}],"origin":"tree"}
+{"line":"40% increased Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":40}],"origin":"fixture"}
 {"line":"40% increased Energy Shield from Equipped Focus","mods":[{"#1":{"slotName":"Weapon 2","type":"SlotName"},"#2":{"type":"Condition","var":"UsingFocus"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":40}],"origin":"tree"}
 {"line":"40% increased Evasion Rating if you have been Hit Recently","mods":[{"#1":{"type":"Condition","var":"BeenHitRecently"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"INC","value":40}],"origin":"tree"}
 {"line":"40% increased Evasion Rating if you've Dodge Rolled Recently","mods":[{"#1":{"type":"Condition","var":"DodgeRolledRecently"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"INC","value":40}],"origin":"tree"}
@@ -1681,6 +1743,7 @@
 {"line":"5% increased Attack and Cast Speed with Elemental Skills","mods":[{"flags":0,"keywordFlags":224,"name":"Speed","type":"INC","value":5}],"origin":"tree"}
 {"line":"5% increased Attack and Cast Speed with Lightning Skills","mods":[{"flags":0,"keywordFlags":128,"name":"Speed","type":"INC","value":5}],"origin":"tree"}
 {"line":"5% increased Bleeding Duration","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyBleedDuration","type":"INC","value":5}],"origin":"tree"}
+{"line":"5% increased Block Chance per 100 Total Item Armour on Equipped Armour Items","mods":[{"#1":{"div":100,"stat":"ArmourOnAllArmourItems","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"BlockChance","type":"INC","value":5}],"origin":"fixture"}
 {"line":"5% increased Block chance","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChance","type":"INC","value":5}],"origin":"tree"}
 {"line":"5% increased Cast Speed","mods":[{"flags":16,"keywordFlags":0,"name":"Speed","type":"INC","value":5}],"origin":"tree"}
 {"line":"5% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":5}],"origin":"tree"}
@@ -1758,6 +1821,7 @@
 {"extra":" ing Blow  ","line":"50% chance to gain Onslaught on Killing Blow with Axes","mods":[{"#1":{"type":"Condition","var":"KilledRecently"},"flags":65540,"keywordFlags":0,"name":"Condition:Onslaught","type":"FLAG","value":true}],"origin":"tree"}
 {"extra":" when you gain a Frenzy Charge to gain an additional Frenzy Charge ","line":"50% chance when you gain a Frenzy Charge to gain an additional Frenzy Charge","mods":{"$t":"empty"},"origin":"tree"}
 {"line":"50% increased Accuracy Rating if you've used a Life Flask in the past 8 seconds","mods":[{"#1":{"type":"Condition","var":"UsingLifeFlask"},"flags":0,"keywordFlags":0,"name":"Accuracy","type":"INC","value":50}],"origin":"tree"}
+{"line":"50% increased Armour and Evasion","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAndEvasion","type":"INC","value":50}],"origin":"fixture"}
 {"line":"50% increased Armour while Bleeding","mods":[{"#1":{"type":"Condition","var":"Bleeding"},"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":50}],"origin":"tree"}
 {"line":"50% increased Armour while Ignited","mods":[{"#1":{"type":"Condition","var":"Ignited"},"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":50}],"origin":"tree"}
 {"line":"50% increased Armour, Evasion and Energy Shield from Equipped Shield","mods":[{"#1":{"slotName":"Weapon 2","type":"SlotName"},"#2":{"type":"Condition","var":"UsingShield"},"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":50},{"#1":{"slotName":"Weapon 2","type":"SlotName"},"#2":{"type":"Condition","var":"UsingShield"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"INC","value":50},{"#1":{"slotName":"Weapon 2","type":"SlotName"},"#2":{"type":"Condition","var":"UsingShield"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":50}],"origin":"tree"}
@@ -1780,6 +1844,7 @@
 {"line":"50% increased Effect of non-Keystone Passive Skills in Radius","mods":[{"flags":0,"keywordFlags":0,"name":"JewelFunc","type":"LIST","value":{"func":{"$fn":"Modules/ModParser.lua:7456","key":"l1:f8a09ccfde43152e04e4bb05579de61d9b894941/value/func"},"type":"Other"}}],"origin":"bindings"}
 {"line":"50% increased Electrocute Buildup against Shocked Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Shocked"},"flags":0,"keywordFlags":0,"name":"EnemyElectrocuteBuildup","type":"INC","value":50}],"origin":"tree"}
 {"line":"50% increased Elemental Damage with Attack Skills if you've used a Flask in the past 8 seconds","mods":[{"#1":{"type":"Condition","var":"UsingFlask"},"flags":0,"keywordFlags":65536,"name":"ElementalDamage","type":"INC","value":50}],"origin":"tree"}
+{"line":"50% increased Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"INC","value":50}],"origin":"fixture"}
 {"line":"50% increased Evasion Rating if Energy Shield Recharge has started in the past 2 seconds","mods":[{"#1":{"type":"Condition","var":"EnergyShieldRechargePastTwoSec"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"INC","value":50}],"origin":"tree"}
 {"line":"50% increased Evasion Rating when on Full Life","mods":[{"#1":{"type":"Condition","var":"FullLife"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"INC","value":50}],"origin":"tree"}
 {"line":"50% increased Fire Damage while Ignited","mods":[{"#1":{"type":"Condition","var":"Ignited"},"flags":0,"keywordFlags":0,"name":"FireDamage","type":"INC","value":50}],"origin":"tree"}
@@ -1796,6 +1861,7 @@
 {"line":"50% increased Shock Duration","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyShockDuration","type":"INC","value":50}],"origin":"tree"}
 {"line":"50% increased Stun Threshold while Channelling","mods":[{"#1":{"type":"Condition","var":"Channelling"},"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":50}],"origin":"tree"}
 {"line":"50% increased Surrounded Area of Effect","mods":[{"flags":0,"keywordFlags":0,"name":"SurroundedArea","type":"INC","value":50}],"origin":"tree"}
+{"line":"50% increased attack speed","mods":[{"flags":1,"keywordFlags":0,"name":"Speed","type":"INC","value":50}],"origin":"fixture"}
 {"line":"50% increased chance to inflict Ailments against Enemies affected by Abyssal Wasting","mods":[{"flags":0,"keywordFlags":0,"name":"AbyssalWastingAlsoGrants","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"AilmentChance","type":"INC","value":50},"unscalable":true}}],"origin":"bindings"}
 {"extra":"  against Demons ","line":"50% increased damage against Demons","mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":50}],"origin":"tree"}
 {"extra":"  against Demons 50% increased duration of Ailments on Beasts ","line":"50% increased damage against Demons 50% increased duration of Ailments on Beasts","mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":50}],"origin":"tree"}
@@ -1837,6 +1903,7 @@
 {"line":"50% reduced effect of Curses on you","mods":[{"flags":0,"keywordFlags":0,"name":"CurseEffectOnSelf","type":"INC","value":-50}],"origin":"tree"}
 {"line":"50% reduced effect of Shock on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfShockEffect","type":"INC","value":-50}],"origin":"tree"}
 {"line":"50% reduced effect of Withered on you","mods":[{"flags":0,"keywordFlags":0,"name":"WitherEffectOnSelf","type":"INC","value":-50}],"origin":"tree"}
+{"line":"50% reduced physical damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamage","type":"INC","value":-50}],"origin":"fixture"}
 {"line":"53% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":53}],"origin":"tree"}
 {"line":"53% increased Life Cost of Skills","mods":[{"flags":0,"keywordFlags":0,"name":"LifeCost","type":"INC","value":53}],"origin":"tree"}
 {"line":"6 Passive Skill Points become Weapon Set Skill Points","mods":[{"flags":0,"keywordFlags":0,"name":"PassivePointsToWeaponSetPoints","type":"BASE","value":6}],"origin":"tree"}
@@ -1897,6 +1964,7 @@
 {"line":"6% reduced Movement Speed Penalty from using Skills while moving","mods":[{"flags":0,"keywordFlags":0,"name":"MovementSpeedPenalty","type":"INC","value":-6}],"origin":"tree"}
 {"line":"6% reduced Projectile Speed","mods":[{"flags":0,"keywordFlags":0,"name":"ProjectileSpeed","type":"INC","value":-6}],"origin":"tree"}
 {"line":"60% chance for Lightning Skills to Chain an additional time","mods":[{"flags":0,"keywordFlags":128,"name":"ChainChance","type":"BASE","value":60}],"origin":"tree"}
+{"line":"60% increased Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":60}],"origin":"fixture"}
 {"line":"60% increased Armour from Equipped Body Armour","mods":[{"#1":{"slotName":"Body Armour","type":"SlotName"},"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":60}],"origin":"tree"}
 {"line":"60% increased Attack Damage while on Low Life","mods":[{"#1":{"type":"Condition","var":"LowLife"},"flags":1,"keywordFlags":0,"name":"Damage","type":"INC","value":60}],"origin":"tree"}
 {"line":"60% increased Damage against Immobilised Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Immobilised"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":60}],"origin":"tree"}
@@ -1910,6 +1978,7 @@
 {"line":"60% increased Magnitude of Poison you inflict on targets that are not Poisoned","mods":[{"#1":{"actor":"enemy","threshold":1,"type":"MultiplierThreshold","upper":true,"var":"PoisonStacks"},"flags":0,"keywordFlags":2097152,"name":"AilmentMagnitude","type":"INC","value":60}],"origin":"tree"}
 {"line":"60% increased Mana Cost Efficiency of Marks","mods":[{"#1":{"skillType":99,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ManaCostEfficiency","type":"INC","value":60}],"origin":"tree"}
 {"line":"60% increased Stun Threshold while Channelling","mods":[{"#1":{"type":"Condition","var":"Channelling"},"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":60}],"origin":"tree"}
+{"line":"60% less Mana Regeneration Rate","mods":[{"flags":0,"keywordFlags":0,"name":"ManaRegen","type":"MORE","value":-60}],"origin":"fixture"}
 {"line":"60% of Evasion Rating also grants Elemental Damage reduction","mods":[{"flags":0,"keywordFlags":0,"name":"EvasionAppliesToFireDamageTaken","type":"BASE","value":60},{"flags":0,"keywordFlags":0,"name":"EvasionAppliesToColdDamageTaken","type":"BASE","value":60},{"flags":0,"keywordFlags":0,"name":"EvasionAppliesToLightningDamageTaken","type":"BASE","value":60}],"origin":"tree"}
 {"extra":" your current  is added to your Armour for ","line":"60% of your current Energy Shield is added to your Armour for","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":60}],"origin":"tree"}
 {"line":"60% of your current Energy Shield is added to your Armour for determining your Physical Damage Reduction from Armour","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldAppliesToPhysicalDamageTaken","type":"BASE","value":60}],"origin":"tree"}
@@ -1921,6 +1990,7 @@
 {"line":"7% increased Attributes","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"INC","value":7},{"flags":0,"keywordFlags":0,"name":"Dex","type":"INC","value":7},{"flags":0,"keywordFlags":0,"name":"Int","type":"INC","value":7},{"flags":0,"keywordFlags":0,"name":"All","type":"INC","value":7}],"origin":"tree"}
 {"line":"7% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":7}],"origin":"tree"}
 {"line":"70% increased Energy Shield from Equipped Helmet","mods":[{"#1":{"slotName":"Helmet","type":"SlotName"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":70}],"origin":"tree"}
+{"line":"70% increased implicit Modifier magnitudes","mods":{"$t":"empty"},"origin":"fixture"}
 {"line":"75% increased Energy Shield from Equipped Focus","mods":[{"#1":{"slotName":"Weapon 2","type":"SlotName"},"#2":{"type":"Condition","var":"UsingFocus"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"INC","value":75}],"origin":"tree"}
 {"line":"75% increased Melee Damage with Spears while Surrounded","mods":[{"#1":{"type":"Condition","var":"Surrounded"},"flags":268435716,"keywordFlags":0,"name":"Damage","type":"INC","value":75}],"origin":"tree"}
 {"line":"75% increased Thorns damage if you've Blocked Recently","mods":[{"#1":{"type":"Condition","var":"BlockedRecently"},"flags":32,"keywordFlags":0,"name":"Damage","type":"INC","value":75}],"origin":"tree"}
@@ -2007,6 +2077,7 @@
 {"line":"8% increased amount of Life Leeched","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"INC","value":8}],"origin":"tree"}
 {"line":"8% increased chance to Shock","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyShockChance","type":"INC","value":8}],"origin":"tree"}
 {"line":"8% increased effect of Arcane Surge on you","mods":[{"flags":0,"keywordFlags":0,"name":"ArcaneSurgeEffect","type":"INC","value":8}],"origin":"tree"}
+{"line":"8% increased maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"INC","value":8}],"origin":"fixture"}
 {"line":"8% increased maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"INC","value":8}],"origin":"tree"}
 {"extra":" speed of Recoup s ","line":"8% increased speed of Recoup Effects","mods":[{"flags":0,"keywordFlags":0,"name":"LocalEffect","type":"INC","value":8}],"origin":"tree"}
 {"line":"8% of Damage from Hits is taken from your nearest Totem's Life before you","mods":[{"#1":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"TakenFromTotemsBeforeYou","type":"BASE","value":8}],"origin":"tree"}
@@ -2058,14 +2129,17 @@
 {"line":"Adds 10 to 18 Physical Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":10},{"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":18}],"origin":"forms"}
 {"line":"Adds 10 to 20 Cold Damage to Spells per Power Charge","mods":[{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":131072,"name":"ColdMin","type":"BASE","value":10},{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":131072,"name":"ColdMax","type":"BASE","value":20}],"origin":"forms"}
 {"line":"Adds 100 to 100 Fire Damage to Spells","mods":[{"flags":0,"keywordFlags":131072,"name":"FireMin","type":"BASE","value":100},{"flags":0,"keywordFlags":131072,"name":"FireMax","type":"BASE","value":100}],"origin":"forms"}
+{"line":"Adds 100 to 100 Physical Damage to Spells","mods":[{"flags":0,"keywordFlags":131072,"name":"PhysicalMin","type":"BASE","value":100},{"flags":0,"keywordFlags":131072,"name":"PhysicalMax","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"Adds 113 to 187 Chaos damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":113},{"flags":0,"keywordFlags":0,"name":"ChaosMax","type":"BASE","value":187}],"origin":"forms"}
 {"line":"Adds 12-18 Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":12},{"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":18}],"origin":"forms"}
+{"line":"Adds 2 to 2 Physical Damage to Spells","mods":[{"flags":0,"keywordFlags":131072,"name":"PhysicalMin","type":"BASE","value":2},{"flags":0,"keywordFlags":131072,"name":"PhysicalMax","type":"BASE","value":2}],"origin":"fixture"}
 {"line":"Adds 2 to 22 Lightning Damage to Spells","mods":[{"flags":0,"keywordFlags":131072,"name":"LightningMin","type":"BASE","value":2},{"flags":0,"keywordFlags":131072,"name":"LightningMax","type":"BASE","value":22}],"origin":"forms"}
 {"line":"Adds 2 to 4 Physical Damage to Spells while Dual Wielding","mods":[{"#1":{"type":"Condition","var":"DualWielding"},"flags":0,"keywordFlags":131072,"name":"PhysicalMin","type":"BASE","value":2},{"#1":{"type":"Condition","var":"DualWielding"},"flags":0,"keywordFlags":131072,"name":"PhysicalMax","type":"BASE","value":4}],"origin":"forms"}
 {"line":"Adds 2 to 40 Lightning Damage to Hits","mods":[{"flags":0,"keywordFlags":196608,"name":"LightningMin","type":"BASE","value":2},{"flags":0,"keywordFlags":196608,"name":"LightningMax","type":"BASE","value":40}],"origin":"forms"}
 {"line":"Adds 3 to 5 Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":3},{"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":5}],"origin":"forms"}
 {"line":"Adds 3 to 5 Fire Damage if you've Killed Recently","mods":[{"#1":{"type":"Condition","var":"KilledRecently"},"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":3},{"#1":{"type":"Condition","var":"KilledRecently"},"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":5}],"origin":"forms"}
 {"line":"Adds 3 to 5 Fire Damage per Power Charge","mods":[{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":3},{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":5}],"origin":"forms"}
+{"line":"Adds 3 to 6 Physical Damage to Attacks","mods":[{"flags":0,"keywordFlags":65536,"name":"PhysicalMin","type":"BASE","value":3},{"flags":0,"keywordFlags":65536,"name":"PhysicalMax","type":"BASE","value":6}],"origin":"fixture"}
 {"line":"Adds 3 to 7 Fire Spell Damage","mods":[{"flags":0,"keywordFlags":131072,"name":"FireMin","type":"BASE","value":3},{"flags":0,"keywordFlags":131072,"name":"FireMax","type":"BASE","value":7}],"origin":"forms"}
 {"line":"Adds 3 to 9 Cold Damage to Spells and Attacks per Power Charge","mods":[{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":196608,"name":"ColdMin","type":"BASE","value":3},{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":196608,"name":"ColdMax","type":"BASE","value":9}],"origin":"forms"}
 {"line":"Adds 3-6 Cold Damage to Attacks and Spells","mods":[{"flags":0,"keywordFlags":196608,"name":"ColdMin","type":"BASE","value":3},{"flags":0,"keywordFlags":196608,"name":"ColdMax","type":"BASE","value":6}],"origin":"forms"}
@@ -2079,6 +2153,8 @@
 {"extra":" ","line":"Adds 5 to 10 Holy Damage to Spells","mods":{"$t":"empty"},"origin":"forms"}
 {"line":"Adds 5 to 9 Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ColdMin","type":"BASE","value":5},{"flags":0,"keywordFlags":0,"name":"ColdMax","type":"BASE","value":9}],"origin":"forms"}
 {"line":"Adds 6 to 11 Lightning Damage to Spells while you have Arcane Surge","mods":[{"#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"flags":0,"keywordFlags":131072,"name":"LightningMin","type":"BASE","value":6},{"#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"flags":0,"keywordFlags":131072,"name":"LightningMax","type":"BASE","value":11}],"origin":"forms"}
+{"line":"Adds 62 to 106 Physical Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":62},{"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":106}],"origin":"fixture"}
+{"line":"Adds 65 to 110 Physical Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":65},{"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":110}],"origin":"fixture"}
 {"line":"Adds 7 to 12 Chaos Damage to Spells and Attacks","mods":[{"flags":0,"keywordFlags":196608,"name":"ChaosMin","type":"BASE","value":7},{"flags":0,"keywordFlags":196608,"name":"ChaosMax","type":"BASE","value":12}],"origin":"forms"}
 {"line":"Adds 7 to 12 Physical Damage per 10 Strength","mods":[{"#1":{"div":10,"stat":"Str","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":7},{"#1":{"div":10,"stat":"Str","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":12}],"origin":"forms"}
 {"line":"Adds 7-12 Physical Damage to Spells and Attacks","mods":[{"flags":0,"keywordFlags":196608,"name":"PhysicalMin","type":"BASE","value":7},{"flags":0,"keywordFlags":196608,"name":"PhysicalMax","type":"BASE","value":12}],"origin":"forms"}
@@ -2155,7 +2231,7 @@
 {"extra":" to Maim  ","line":"Attacks have 10% chance to Maim on Hit","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":" to Maim  ","line":"Attacks have 25% chance to Maim on Hit","mods":{"$t":"empty"},"origin":"tree"}
 {"line":"Attacks have Added maximum Lightning Damage equal to 9% of maximum Mana","mods":[{"#1":{"percent":9,"stat":"Mana","type":"PercentStat"},"#2":{"skillType":1,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"LightningMax","type":"BASE","value":1}],"origin":"bindings"}
-{"line":"Attacks have added Chaos damage equal to 3% of maximum Life","mods":[{"#1":{"percent":3,"stat":"Life","type":"PercentStat"},"#2":{"skillType":1,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":1},{"#1":{"percent":3,"stat":"Life","type":"PercentStat"},"#2":{"skillType":1,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ChaosMax","type":"BASE","value":1}],"origin":"bindings"}
+{"line":"Attacks have added Chaos damage equal to 3% of maximum Life","mods":[{"#1":{"percent":3,"stat":"Life","type":"PercentStat"},"#2":{"skillType":1,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":1},{"#1":{"percent":3,"stat":"Life","type":"PercentStat"},"#2":{"skillType":1,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ChaosMax","type":"BASE","value":1}],"origin":"fixture"}
 {"line":"Attacks used by Ballistas have 10% increased Attack Speed","mods":[{"#1":{"type":"Condition","var":"BallistaSkill"},"flags":1,"keywordFlags":16384,"name":"Speed","type":"INC","value":10}],"origin":"tree"}
 {"line":"Attacks used by Ballistas have 4% increased Attack Speed","mods":[{"#1":{"type":"Condition","var":"BallistaSkill"},"flags":1,"keywordFlags":16384,"name":"Speed","type":"INC","value":4}],"origin":"tree"}
 {"line":"Attacks used by Totems have 2% increased Attack Speed","mods":[{"flags":1,"keywordFlags":16384,"name":"Speed","type":"INC","value":2}],"origin":"tree"}
@@ -2276,6 +2352,7 @@
 {"extra":"Can instead consume 20% of maximum Mana to trigger Charms with insufficient charges ","line":"Can instead consume 20% of maximum Mana to trigger Charms with insufficient charges","origin":"tree"}
 {"extra":"Can only use a Normal Body Armour ","line":"Can only use a Normal Body Armour","origin":"tree"}
 {"extra":"Can only use a Normal Body Armour +200 to Armour for each Connected Notable Passive Skill Allocated ","line":"Can only use a Normal Body Armour +200 to Armour for each Connected Notable Passive Skill Allocated","origin":"tree"}
+{"line":"Can roll Ring Modifiers","mods":{"$t":"empty"},"origin":"fixture"}
 {"line":"Can tattoo Runes onto your body, gaining","mods":[{"flags":0,"keywordFlags":0,"name":"SocketRunesOnCharacter","type":"FLAG","value":true}],"origin":"tree"}
 {"line":"Cannot Recover Life other than from Leech","mods":[{"flags":0,"keywordFlags":0,"name":"CannotRecoverLifeOutsideLeech","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"NoLifeRegen","type":"FLAG","value":true}],"origin":"tree"}
 {"line":"Cannot be Blinded","mods":[{"flags":0,"keywordFlags":0,"name":"Condition:CannotBeBlinded","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"BlindImmune","type":"FLAG","value":true}],"origin":"tree"}
@@ -2291,6 +2368,7 @@
 {"line":"Carry a Chest which adds 20 Inventory Slots","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":"Cascadable Spells have 20% chance to Echo ","line":"Cascadable Spells have 20% chance to Echo","origin":"tree"}
 {"extra":"Cascadable Spells have 20% chance to Echo Repeatable Spells have 20% chance to Repeat an additional time ","line":"Cascadable Spells have 20% chance to Echo Repeatable Spells have 20% chance to Repeat an additional time","origin":"tree"}
+{"line":"Catalysts can be applied to this item","mods":{"$t":"empty"},"origin":"fixture"}
 {"line":"Causes Enemies to Explode on Critical kill, for 10% of their Life as Physical Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ExplodeMod","type":"LIST","value":{"amount":10,"keyOfScaledMod":"value","type":"Physical","value":100}},{"flags":0,"keywordFlags":0,"name":"CanExplode","type":"FLAG","value":true}],"origin":"bindings"}
 {"extra":"Central Projectile of Owl Feather-Empowered Skills leaves a trail of Soaring Ground ","line":"Central Projectile of Owl Feather-Empowered Skills leaves a trail of Soaring Ground","origin":"tree"}
 {"extra":"Chance  against Undead and Demons ","line":"Chance is doubled against Undead and Demons","mods":{"$t":"empty"},"origin":"tree"}
@@ -2361,6 +2439,9 @@
 {"extra":"Consuming Redblade-Forged causes a Forged Mirage to Echo the Strike ","line":"Consuming Redblade-Forged causes a Forged Mirage to Echo the Strike","origin":"tree"}
 {"line":"Convert 1% of maximum Life to twice as much Armour per 1% Chaos Resistance above 0%","mods":[{"#1":{"div":1,"stat":"ChaosResist","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"LifeConvertToArmour","type":"BASE","value":1},{"#1":{"div":1,"stat":"ChaosResist","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"LifeGainAsArmour","type":"BASE","value":1}],"origin":"bindings"}
 {"line":"Convert 100% of maximum Energy Shield to maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldConvertToMana","type":"BASE","value":100}],"origin":"tree"}
+{"line":"Convert 40% of Requirements to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"AttributeRequirementsConverted","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"AttributeRequirementsConvertedToDexterity","type":"BASE","value":"40"}],"origin":"fixture"}
+{"line":"Convert 40% of Requirements to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"AttributeRequirementsConverted","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"AttributeRequirementsConvertedToIntelligence","type":"BASE","value":"40"}],"origin":"fixture"}
+{"line":"Convert 40% of Requirements to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"AttributeRequirementsConverted","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"AttributeRequirementsConvertedToStrength","type":"BASE","value":"40"}],"origin":"fixture"}
 {"line":"Converts all Evasion Rating to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"IronReflexes","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"EvasionConvertToArmour","type":"BASE","value":100}],"origin":"tree"}
 {"extra":"Create 3 Tempests with 40% less Durability ","line":"Create 3 Tempests with 40% less Durability","origin":"tree"}
 {"extra":"Create 3 Tempests with 40% less Durability Tempests no longer copy Projectiles ","line":"Create 3 Tempests with 40% less Durability Tempests no longer copy Projectiles","origin":"tree"}
@@ -2409,7 +2490,7 @@
 {"line":"Damage Penetrates 8% Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningPenetration","type":"BASE","value":8}],"origin":"tree"}
 {"line":"Damage Penetrates 8% of Enemy Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalPenetration","type":"BASE","value":8}],"origin":"tree"}
 {"extra":"Damage of Enemies Hitting you is Unlucky ","line":"Damage of Enemies Hitting you is Unlucky","origin":"tree"}
-{"line":"Damage taken Recouped as Life is also Recouped as Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"AddLifeRecoupToEnergyShieldRecoup","type":"FLAG","value":true}],"origin":"bindings"}
+{"line":"Damage taken Recouped as Life is also Recouped as Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"AddLifeRecoupToEnergyShieldRecoup","type":"FLAG","value":true}],"origin":"fixture"}
 {"line":"Damage with Hits is Lucky against Heavy Stunned Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"HeavyStunned"},"flags":0,"keywordFlags":0,"name":"LuckyHitsChance","type":"BASE","value":100}],"origin":"tree"}
 {"extra":"Damaging Ailments Cannot Be inflicted on you while you already have one ","line":"Damaging Ailments Cannot Be inflicted on you while you already have one","origin":"tree"}
 {"extra":"Damaging Ailments Cannot Be inflicted on you while you already have one 20% increased Magnitude of Damaging Ailments you inflict ","line":"Damaging Ailments Cannot Be inflicted on you while you already have one 20% increased Magnitude of Damaging Ailments you inflict","origin":"tree"}
@@ -2642,6 +2723,7 @@
 {"line":"Gain 10% of Damage as Extra Physical Damage","mods":[{"flags":0,"keywordFlags":0,"name":"DamageGainAsPhysical","type":"BASE","value":10}],"origin":"tree"}
 {"line":"Gain 100% of Evasion Rating as extra Ailment Threshold","mods":[{"#1":{"percent":100,"stat":"Evasion","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"AilmentThreshold","type":"BASE","value":1}],"origin":"tree"}
 {"line":"Gain 11% of Damage as Extra Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"DamageGainAsChaos","type":"BASE","value":11}],"origin":"tree"}
+{"line":"Gain 12% of Damage as Extra Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"DamageGainAsFire","type":"BASE","value":12}],"origin":"fixture"}
 {"line":"Gain 12% of Physical Damage as Extra Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageGainAsFire","type":"BASE","value":12}],"origin":"tree"}
 {"line":"Gain 15% of Damage as Extra Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"DamageGainAsCold","type":"BASE","value":15}],"origin":"tree"}
 {"line":"Gain 15% of Damage as Extra Cold Damage while on Chilled Ground","mods":[{"#1":{"type":"Condition","var":"OnChilledGround"},"flags":0,"keywordFlags":0,"name":"DamageGainAsCold","type":"BASE","value":15}],"origin":"tree"}
@@ -2658,6 +2740,7 @@
 {"line":"Gain 2 Rage when Hit by an Enemy","mods":[{"flags":0,"keywordFlags":0,"name":"Condition:CanGainRage","type":"FLAG","value":true}],"origin":"tree"}
 {"line":"Gain 20 Life per enemy killed","mods":[{"flags":0,"keywordFlags":0,"name":"LifeOnKill","type":"BASE","value":20}],"origin":"tree"}
 {"line":"Gain 21% of Damage as Extra Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"DamageGainAsChaos","type":"BASE","value":21}],"origin":"tree"}
+{"line":"Gain 24% of Damage as Extra Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"DamageGainAsFire","type":"BASE","value":24}],"origin":"fixture"}
 {"line":"Gain 25% increased Armour per 5 Power for 8 seconds when you Warcry, up to a maximum of 100%","mods":[{"#1":{"div":5,"globalLimit":100,"globalLimitKey":"WarningCall","type":"Multiplier","var":"WarcryPower"},"#2":{"type":"Condition","var":"UsedWarcryInPast8Seconds"},"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":25}],"origin":"fixture"}
 {"line":"Gain 25% of Cold Damage as Extra Fire Damage against Frozen targets","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"ColdDamageGainAsFire","type":"BASE","value":25}],"origin":"tree"}
 {"line":"Gain 25% of Physical Damage as Extra Fire Damage against Heavy Stunned Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"HeavyStunned"},"flags":0,"keywordFlags":0,"name":"PhysicalDamageGainAsFire","type":"BASE","value":25}],"origin":"tree"}
@@ -2670,6 +2753,7 @@
 {"extra":" Rage  Every Rage also grants 1% increased   Every Rage also grants 1% increased Totem Stun Buildup ","line":"Gain 3 Rage when you summon a Totem Every Rage also grants 1% increased Totem Damage Every Rage also grants 1% increased Totem Stun Buildup","mods":[{"#1":{"type":"Condition","var":"SummonedTotemRecently"},"flags":0,"keywordFlags":16384,"name":"Damage","type":"BASE","value":3}],"origin":"tree"}
 {"line":"Gain 3% of Physical Damage as extra Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageGainAsChaos","type":"BASE","value":3}],"origin":"tree"}
 {"line":"Gain 35% Base Chance to Block from Equipped Shield instead of the Shield's value","mods":[{"#1":{"type":"Condition","var":"UsingShield"},"flags":0,"keywordFlags":0,"name":"ReplaceShieldBlock","type":"OVERRIDE","value":35}],"origin":"tree"}
+{"line":"Gain 36% of Damage as Extra Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"DamageGainAsFire","type":"BASE","value":36}],"origin":"fixture"}
 {"extra":" Valour every 2 seconds while a Rare or Unique monster is in your Presence ","line":"Gain 4 Valour every 2 seconds while a Rare or Unique monster is in your Presence","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":" Valour every 2 seconds while a Rare or Unique monster is in your Presence Gain 4 Valour per 10 Glory consumed ","line":"Gain 4 Valour every 2 seconds while a Rare or Unique monster is in your Presence Gain 4 Valour per 10 Glory consumed","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":" Valour every 2 seconds while a Rare or Unique monster is in your Presence Gain 4 Valour per 10 Glory consumed Grants Skill:Blade ","line":"Gain 4 Valour every 2 seconds while a Rare or Unique monster is in your Presence Gain 4 Valour per 10 Glory consumed Grants Skill: Honourbound Blade","mods":{"$t":"empty"},"origin":"tree"}
@@ -2943,6 +3027,7 @@
 {"extra":"Hits with Empowered Attacks Impale Ambushing Hits inflict Corrupted Blood equal to 30% of Damage ","line":"Hits with Empowered Attacks Impale Ambushing Hits inflict Corrupted Blood equal to 30% of Damage","origin":"tree"}
 {"extra":"Hits with Empowered Attacks Impale Ambushing Hits inflict Corrupted Blood equal to 30% of Damage +5 to Maximum Darkness ","line":"Hits with Empowered Attacks Impale Ambushing Hits inflict Corrupted Blood equal to 30% of Damage +5 to Maximum Darkness","origin":"tree"}
 {"line":"Hits with this Weapon Shock Enemies as though dealing 300% more Damage","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"skillType":1,"type":"SkillType"},"flags":4,"keywordFlags":0,"name":"ShockAsThoughDealing","type":"MORE","value":300}],"origin":"bindings"}
+{"line":"Hits with this Weapon have 1 to 4 Added Physical Damage per 1% Block Chance","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"skillType":1,"type":"SkillType"},"#3":{"div":1,"stat":"BlockChance","type":"PerStat"},"flags":4,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":1},{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"skillType":1,"type":"SkillType"},"#3":{"div":1,"stat":"BlockChance","type":"PerStat"},"flags":4,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":4}],"origin":"fixture"}
 {"line":"Hits with this weapon have 2 to 5 Added Physical Damage per 1% Block Chance","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"skillType":1,"type":"SkillType"},"#3":{"div":1,"stat":"BlockChance","type":"PerStat"},"flags":4,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":2},{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"skillType":1,"type":"SkillType"},"#3":{"div":1,"stat":"BlockChance","type":"PerStat"},"flags":4,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":5}],"origin":"bindings"}
 {"extra":"If you would gain a Charge, that Charge instead ","line":"If you would gain a Charge, Allies in your Presence gain that Charge instead","origin":"tree"}
 {"extra":"If you would lose Energy Shield or Life from taking Damage, Reserve that much Nightguard instead if able ","line":"If you would lose Energy Shield or Life from taking Damage, Reserve that much Nightguard instead if able","origin":"tree"}
@@ -2986,6 +3071,7 @@
 {"extra":"Increases and Reductions to Mana Regeneration Rate also ","line":"Increases and Reductions to Mana Regeneration Rate also","origin":"tree"}
 {"line":"Increases and Reductions to Mana Regeneration Rate also apply to Rage Regeneration Rate","mods":[{"flags":0,"keywordFlags":0,"name":"ManaRegenAppliesToRageRegen","type":"FLAG","value":true}],"origin":"tree"}
 {"extra":"Increases and Reductions to Mana Regeneration Rate also apply to amount of Mana Recovered by Flasks ","line":"Increases and Reductions to Mana Regeneration Rate also apply to amount of Mana Recovered by Flasks","origin":"tree"}
+{"line":"Increases and Reductions to Minion Damage also affect you","mods":[{"flags":0,"keywordFlags":0,"name":"MinionDamageAppliesToPlayer","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ImprovedMinionDamageAppliesToPlayer","type":"MAX","value":100}],"origin":"fixture"}
 {"line":"Increases and Reductions to Projectile Speed also apply to Damage with Bows","mods":[{"flags":0,"keywordFlags":0,"name":"ProjectileSpeedAppliesToBowDamage","type":"FLAG","value":true}],"origin":"tree"}
 {"extra":"Increases and reductions to Magnitude of Bleeding also apply to Blood Ground damage over time ","line":"Increases and reductions to Magnitude of Bleeding also apply to Blood Ground damage over time","origin":"tree"}
 {"extra":"Increases and reductions to Magnitude of Bleeding also apply to Blood Ground damage over time 20% more Area of Effect of Ground Surfaces you create ","line":"Increases and reductions to Magnitude of Bleeding also apply to Blood Ground damage over time 20% more Area of Effect of Ground Surfaces you create","origin":"tree"}
@@ -3078,6 +3164,7 @@
 {"extra":"Mana Flasks also recover Life ","line":"Mana Flasks also recover Life","origin":"tree"}
 {"line":"Mana Flasks gain 0.25 charges per Second","mods":[{"flags":0,"keywordFlags":0,"name":"ManaFlaskChargesGenerated","type":"BASE","value":0.25}],"origin":"tree"}
 {"extra":"Mana Flasks gain 0.5 charges per Second while they have less than 10 charges ","line":"Mana Flasks gain 0.5 charges per Second while they have less than 10 charges","origin":"tree"}
+{"line":"Mana Recovery from Regeneration is also applied to Runic Ward","mods":[{"flags":0,"keywordFlags":0,"name":"ManaRegenerationRecoversWard","type":"FLAG","value":true}],"origin":"fixture"}
 {"line":"Mana Reservation of Herald Skills is always 45%","mods":[{"#1":{"skillType":52,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"ManaReservationPercentForced","value":45}}],"origin":"bindings"}
 {"line":"Mark Skills have 10% increased Use Speed","mods":[{"#1":{"skillType":99,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Speed","type":"INC","value":10}],"origin":"tree"}
 {"line":"Mark Skills have 25% increased Skill Effect Duration","mods":[{"#1":{"skillType":99,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":25}],"origin":"tree"}
@@ -3087,6 +3174,7 @@
 {"extra":"Martial Weapons have 30% reduced Attribute Requirements Life Leech recovers based on your Fire damage as well as Physical damage ","line":"Martial Weapons have 30% reduced Attribute Requirements Life Leech recovers based on your Fire damage as well as Physical damage","origin":"tree"}
 {"line":"Maximum Block chance is 75%","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChanceMax","type":"OVERRIDE","value":75}],"origin":"tree"}
 {"line":"Maximum Chance to Evade is 50%","mods":[{"flags":0,"keywordFlags":0,"name":"EvadeChanceMax","type":"MAX","value":50}],"origin":"tree"}
+{"line":"Maximum Energy Shield cannot be Converted","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldCannotBeConverted","type":"FLAG","value":true}],"origin":"fixture"}
 {"line":"Maximum Life is 1","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}],"origin":"tree"}
 {"line":"Maximum Physical Damage Reduction is 50%","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageReductionMax","type":"MAX","value":50}],"origin":"tree"}
 {"line":"Meta Skills gain 0% reduced Energy","mods":[{"#1":{"skillType":122,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"EnergyGenerated","type":"INC","value":{"$f":"-0"}}],"origin":"bindings"}
@@ -3255,6 +3343,7 @@
 {"line":"Projectile Damage builds Pin","mods":[{"flags":1024,"keywordFlags":0,"name":"CanPin","type":"FLAG","value":true}],"origin":"tree"}
 {"line":"Projectiles Pierce 2 additional Targets","mods":[{"flags":0,"keywordFlags":0,"name":"PierceCount","type":"BASE","value":2}],"origin":"bindings"}
 {"line":"Projectiles Pierce 5 additional Targets while you have Phasing","mods":[{"#1":{"type":"Condition","var":"Phasing"},"flags":0,"keywordFlags":0,"name":"PierceCount","type":"BASE","value":5}],"origin":"bindings"}
+{"line":"Projectiles Pierce an additional Target","mods":[{"flags":0,"keywordFlags":0,"name":"PierceCount","type":"BASE","value":1}],"origin":"fixture"}
 {"line":"Projectiles Pierce enemies with Fully Broken Armour","mods":[{"#1":{"type":"Condition","var":"ArmourFullyBroken"},"flags":0,"keywordFlags":0,"name":"PierceCount","type":"BASE","value":1}],"origin":"tree"}
 {"line":"Projectiles Split towards +2 targets","mods":[{"flags":0,"keywordFlags":0,"name":"SplitCount","type":"BASE","value":2}],"origin":"bindings"}
 {"line":"Projectiles deal 0% more Hit damage to targets in the first 3.5 metres of their movement, scaling up with distance travelled to reach 20% after 7 metres","mods":[{"#1":{"ramp":[[35,0],[70,0.20000000000000001]],"type":"DistanceRamp"},"flags":1028,"keywordFlags":0,"name":"Damage","type":"MORE","value":100}],"origin":"tree"}
@@ -3265,6 +3354,7 @@
 {"line":"Projectiles deal 25% increased Damage with Hits against Enemies further than 6m","mods":[{"#1":{"threshold":60,"type":"MultiplierThreshold","var":"enemyDistance"},"flags":1024,"keywordFlags":262144,"name":"Damage","type":"INC","value":25}],"origin":"tree"}
 {"line":"Projectiles deal 25% increased Damage with Hits against Enemies within 2m","mods":[{"#1":{"threshold":20,"type":"MultiplierThreshold","upper":true,"var":"enemyDistance"},"flags":1024,"keywordFlags":262144,"name":"Damage","type":"INC","value":25}],"origin":"tree"}
 {"line":"Projectiles deal 5% increased Damage with Hits for each time they have Pierced","mods":[{"#1":{"stat":"PiercedCount","type":"PerStat"},"flags":1024,"keywordFlags":262144,"name":"Damage","type":"INC","value":5}],"origin":"tree"}
+{"line":"Projectiles deal 50% increased Damage with Hits for each time they have Pierced","mods":[{"#1":{"stat":"PiercedCount","type":"PerStat"},"flags":1024,"keywordFlags":262144,"name":"Damage","type":"INC","value":50}],"origin":"fixture"}
 {"line":"Projectiles deal 75% increased Damage against Heavy Stunned Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"HeavyStunned"},"flags":1024,"keywordFlags":0,"name":"Damage","type":"INC","value":75}],"origin":"tree"}
 {"line":"Projectiles have 10% chance to Chain an additional time from terrain","mods":[{"flags":1024,"keywordFlags":0,"name":"TerrainChainChance","type":"BASE","value":10}],"origin":"tree"}
 {"line":"Projectiles have 15% chance to Chain an additional time from terrain","mods":[{"flags":1024,"keywordFlags":0,"name":"TerrainChainChance","type":"BASE","value":15}],"origin":"tree"}
@@ -3277,6 +3367,7 @@
 {"extra":" to Chain Targets can be affected by +1 of your Poisons at the same time ","line":"Projectiles have 50% additional chance to Chain Targets can be affected by +1 of your Poisons at the same time","mods":{"$t":"empty"},"origin":"tree"}
 {"line":"Projectiles have 50% increased Critical Damage Bonus against Enemies further than 6m","mods":[{"#1":{"threshold":60,"type":"MultiplierThreshold","var":"enemyDistance"},"flags":1024,"keywordFlags":0,"name":"CritMultiplier","type":"INC","value":50}],"origin":"tree"}
 {"line":"Projectiles have 50% increased Critical Damage Bonus against Enemies within 2m","mods":[{"#1":{"threshold":20,"type":"MultiplierThreshold","upper":true,"var":"enemyDistance"},"flags":1024,"keywordFlags":0,"name":"CritMultiplier","type":"INC","value":50}],"origin":"tree"}
+{"line":"Projectiles have 50% increased Critical Hit chance for each time they have Pierced","mods":[{"#1":{"stat":"PiercedCount","type":"PerStat"},"flags":1024,"keywordFlags":0,"name":"CritChance","type":"INC","value":50}],"origin":"fixture"}
 {"extra":" for an additional  when Forking ","line":"Projectiles have 75% chance for an additional Projectile when Forking","mods":[{"flags":1024,"keywordFlags":0,"name":"ProjectileCount","type":"BASE","value":75}],"origin":"tree"}
 {"line":"Quarterstaff Skills that consume Power Charges count as consuming an additional Power Charge","mods":[{"#1":{"type":"Condition","var":"UsingStaff"},"flags":1,"keywordFlags":0,"name":"Multiplier:ExtraConsumablePowerCharges","type":"BASE","value":1}],"origin":"tree"}
 {"line":"Rage Leech recovers based on your Fire damage instead of Physical damage","mods":{"$t":"empty"},"origin":"bindings"}
@@ -3332,7 +3423,7 @@
 {"line":"Regenerate 1% of maximum Life per second while stationary","mods":[{"#1":{"type":"Condition","var":"Stationary"},"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":1}],"origin":"tree"}
 {"line":"Regenerate 1% of maximum Life per second while you have a Totem","mods":[{"#1":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":1}],"origin":"tree"}
 {"line":"Regenerate 1.5% of maximum Life per second while on Low Life","mods":[{"#1":{"type":"Condition","var":"LowLife"},"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":1.5}],"origin":"tree"}
-{"line":"Regenerate 2 Life per second for every 10 Intelligence","mods":[{"#1":{"div":10,"stat":"Int","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"LifeRegen","type":"BASE","value":2}],"origin":"bindings"}
+{"line":"Regenerate 2 Life per second for every 10 Intelligence","mods":[{"#1":{"div":10,"stat":"Int","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"LifeRegen","type":"BASE","value":2}],"origin":"fixture"}
 {"extra":" if you have collected a Remnant Recently ","line":"Regenerate 2% of maximum Life per second if you have collected a Remnant Recently","mods":[{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":2}],"origin":"tree"}
 {"extra":" if you have collected a Remnant Recently ","line":"Regenerate 2% of maximum Mana per second if you have collected a Remnant Recently","mods":[{"flags":0,"keywordFlags":0,"name":"ManaRegenPercent","type":"BASE","value":2}],"origin":"tree"}
 {"line":"Regenerate 2.5% of maximum Life per second while Surrounded","mods":[{"#1":{"type":"Condition","var":"Surrounded"},"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":2.5}],"origin":"tree"}
@@ -3523,6 +3614,7 @@
 {"extra":"Storm and Plant Spells: deal 50% more damage ","line":"Storm and Plant Spells: deal 50% more damage","origin":"tree"}
 {"extra":"Storm and Plant Spells: deal 50% more damage % less ","line":"Storm and Plant Spells: deal 50% more damage cost 50% less","mods":{"$t":"empty"},"origin":"tree"}
 {"line":"Storm and Plant Spells: deal 50% more damage cost 50% less have 75% less duration","mods":[{"#1":{"skillTypeList":[254,251],"type":"SkillType"},"flags":0,"keywordFlags":131072,"name":"Damage","type":"MORE","value":50},{"#1":{"skillTypeList":[254,251],"type":"SkillType"},"flags":0,"keywordFlags":131072,"name":"Cost","type":"MORE","value":-50},{"#1":{"skillTypeList":[254,251],"type":"SkillType"},"flags":0,"keywordFlags":131072,"name":"Duration","type":"MORE","value":-75}],"origin":"tree"}
+{"line":"Strength can satisfy other Attribute Requirements of Melee Weapons and Melee Skills","mods":[{"flags":0,"keywordFlags":0,"name":"StrengthSatisfiesMeleeWeaponsAndSkills","type":"FLAG","value":true}],"origin":"fixture"}
 {"extra":"Strikes deal Splash Damage ","line":"Strikes deal Splash Damage","origin":"tree"}
 {"extra":"Strikes deal Splash Damage Generate 1 Glory when you kill an enemy ","line":"Strikes deal Splash Damage Generate 1 Glory when you kill an enemy","origin":"tree"}
 {"extra":"Strikes deal Splash Damage Generate 1 Glory when you kill an enemy Warcries Empower an additional Attack ","line":"Strikes deal Splash Damage Generate 1 Glory when you kill an enemy Warcries Empower an additional Attack","origin":"tree"}
@@ -3562,6 +3654,7 @@
 {"extra":"Third Trap: +40% Surpassing chance to Rearm ","line":"Third Trap: +40% Surpassing chance to Rearm","origin":"tree"}
 {"extra":"Third Trap: 50% increased Magnitude of Non-Damaging Ailments ","line":"Third Trap: 50% increased Magnitude of Non-Damaging Ailments","origin":"tree"}
 {"extra":"Third Trap: 66% chance for Damage with Hits to be Lucky ","line":"Third Trap: 66% chance for Damage with Hits to be Lucky","origin":"tree"}
+{"line":"This Weapon's Critical Hit Chance is 0%","mods":[{"flags":0,"keywordFlags":0,"name":"WeaponData","type":"LIST","value":{"key":"CritChance","value":0}}],"origin":"fixture"}
 {"line":"Thorns Damage has 25% chance to ignore Enemy Armour","mods":[{"flags":32,"keywordFlags":0,"name":"ChanceToIgnoreEnemyArmour","type":"BASE","value":25}],"origin":"tree"}
 {"line":"Thorns Damage has 50% chance to ignore Enemy Armour","mods":[{"flags":32,"keywordFlags":0,"name":"ChanceToIgnoreEnemyArmour","type":"BASE","value":50}],"origin":"tree"}
 {"line":"Totem Skills Cost 5 Mana","mods":[{"flags":0,"keywordFlags":16384,"name":"ManaCostNoMult","type":"BASE","value":5}],"origin":"forms"}
@@ -3741,17 +3834,22 @@
 {"extra":"Your Totems grant Onslaught to allies in their Presence if they have been Summoned for 4 seconds ","line":"Your Totems grant Onslaught to allies in their Presence if they have been Summoned for 4 seconds","origin":"tree"}
 {"extra":"Your Warcries cause your Molten Fissures to Aftershock ","line":"Your Warcries cause your Molten Fissures to Aftershock","origin":"tree"}
 {"line":"Your base Energy Shield Recharge Delay is 10 seconds","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldRechargeBase","type":"OVERRIDE","value":10}],"origin":"bindings"}
-{"line":"Your maximum Energy Shield is equal to 300% of your Strength","mods":[{"#1":{"percent":300,"stat":"Str","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"OVERRIDE","value":1}],"origin":"bindings"}
+{"line":"Your maximum Energy Shield is equal to 250% of your Strength","mods":[{"#1":{"percent":250,"stat":"Str","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"OVERRIDE","value":1}],"origin":"fixture"}
+{"line":"Your maximum Energy Shield is equal to 300% of your Strength","mods":[{"#1":{"percent":300,"stat":"Str","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"OVERRIDE","value":1}],"origin":"fixture"}
 {"extra":"Your next Strike Skill is Vampirically Boosted after using a Life Flask ","line":"Your next Strike Skill is Vampirically Boosted after using a Life Flask","origin":"tree"}
 {"line":"Your speed is unaffected by Slows","mods":[{"flags":0,"keywordFlags":0,"name":"UnaffectedBySlows","type":"FLAG","value":true}],"origin":"tree"}
+{"line":"Zealot's Oath","mods":[{"flags":0,"keywordFlags":0,"name":"Keystone","type":"LIST","value":"Zealot's Oath"},{"flags":0,"keywordFlags":0,"name":"Condition:HaveZealot'sOath","type":"FLAG","value":true}],"origin":"fixture"}
 {"extra":"additional Elemental Infusion of the same type ","line":"additional Elemental Infusion of the same type","origin":"tree"}
 {"line":"additional Rune-only sockets:","mods":{"$t":"empty"},"origin":"tree"}
+{"line":"adds 1 to 1 physical damage to attacks","mods":[{"flags":0,"keywordFlags":65536,"name":"PhysicalMin","type":"BASE","value":1},{"flags":0,"keywordFlags":65536,"name":"PhysicalMax","type":"BASE","value":1}],"origin":"fixture"}
 {"extra":"apply to amount of Mana Recovered by Flasks ","line":"apply to amount of Mana Recovered by Flasks","origin":"tree"}
 {"extra":"being Shapeshifted for at least 8 seconds ","line":"being Shapeshifted for at least 8 seconds","origin":"tree"}
 {"line":"bifurcates critical hits","mods":[{"flags":0,"keywordFlags":0,"name":"BifurcateCrit","type":"FLAG","value":true}],"origin":"fixture"}
 {"extra":" equal to 90% of their  ","line":"gain Fire Thorns damage equal to 90% of their maximum Life","mods":[{"flags":32,"keywordFlags":0,"name":"FireMin","type":"BASE","value":1},{"flags":32,"keywordFlags":0,"name":"FireMax","type":"BASE","value":1}],"origin":"forms"}
+{"line":"increases and reductions to spell damage also apply to attacks","mods":[{"flags":0,"keywordFlags":0,"name":"SpellDamageAppliesToAttacks","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ImprovedSpellDamageAppliesToAttacks","type":"MAX","value":100}],"origin":"fixture"}
 {"line":"inevitable critical hits","mods":[{"flags":0,"keywordFlags":0,"name":"InevitableCriticalHits","type":"FLAG","value":true}],"origin":"fixture"}
 {"line":"nearby enemies have 100% less armour","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Armour","type":"MORE","value":-100}}}],"origin":"fixture"}
+{"line":"nearby enemies have 100% less evasion","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Evasion","type":"MORE","value":-100}}}],"origin":"fixture"}
 {"line":"skills deal 99% increased damage per connected red support gem","mods":[{"flags":0,"keywordFlags":0,"name":"SkillDamageIncreasedPerRedSupport","type":"FLAG","value":99}],"origin":"fixture"}
 {"line":"skills have 99% increased critical hit chance per connected blue support gem","mods":[{"flags":0,"keywordFlags":0,"name":"SkillCritChanceIncreasedPerBlueSupport","type":"FLAG","value":99}],"origin":"fixture"}
 {"line":"skills have 99% increased skill speed per connected green support gem","mods":[{"flags":0,"keywordFlags":0,"name":"SkillSpeedIncreasedPerGreenSupport","type":"FLAG","value":99}],"origin":"fixture"}
