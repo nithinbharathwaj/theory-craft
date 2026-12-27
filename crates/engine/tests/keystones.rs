@@ -7,6 +7,7 @@ mod common;
 
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{Modifier, VarId};
+use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::perform::{KeystoneMerge, Keystones};
 use tc_engine::{CalcError, InvocationId, OutFamily, Stage, StageCtx, StageId, State};
 
@@ -132,13 +133,14 @@ fn merge_gives_a_keystone_from_elsewhere_its_listing_mods_source() {
 }
 
 #[test]
-fn merge_skips_a_name_no_keystone_has_and_a_value_that_is_not_a_name() {
+fn merge_reports_a_name_no_keystone_has_and_skips_a_value_that_is_not_a_name() {
     let mods = vec![
         keystone(r#""Not A Keystone""#, "Tree1", ""),
         keystone("5", "Tree1", ""),
     ];
     let state = run(&[&start()], mods);
     assert_eq!(keystones(&state), [] as [&str; 0]);
+    assert_eq!(unsupported(&state), ["perform.keystones_legacy"]);
     assert!(player_mods(&state, "Keystone").is_some());
     assert_eq!(player_mods(&state, "Life"), None);
 }
@@ -176,4 +178,43 @@ fn merge_after_buffs_reports_a_keystone_read_of_an_unmodelled_step() {
     assert_eq!(unsupported(&first), [] as [&str; 0]);
     let state = run(&[&start(), &after_buffs()], mods);
     assert_eq!(unsupported(&state), ["perform.charges_misc_buffs"]);
+}
+
+#[test]
+fn merge_skips_an_empty_name_and_a_number_without_a_diagnostic() {
+    let mods = vec![keystone(r#""""#, "Tree1", ""), keystone("5", "Tree1", "")];
+    let state = run(&[&start()], mods);
+    assert_eq!(keystones(&state), [] as [&str; 0]);
+    assert_eq!(unsupported(&state), [] as [&str; 0]);
+}
+
+/// A mod source that answers every line with a `CanExplode` flag.
+struct Exploding;
+
+impl ModSource for Exploding {
+    fn parse(&self, _: &str, _: &mut RequestBudget) -> Result<Option<ParseResult>, tc_core::Error> {
+        let json = r#"{"flags":0,"keywordFlags":0,"name":"CanExplode","type":"FLAG","value":true}"#;
+        let modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+        Ok(Some(ParseResult {
+            mods: Some(vec![modifier]),
+            extra: None,
+        }))
+    }
+}
+
+static EXPLODING: Exploding = Exploding;
+
+#[test]
+fn merge_reports_an_unmodelled_effect_of_a_merged_keystone_once() {
+    let first = Keystones::new(&DATA, &EXPLODING, KeystoneMerge::Start);
+    let second = Keystones::new(&DATA, &EXPLODING, KeystoneMerge::AfterBuffs);
+    let focused = r##""#1":{"type":"Condition","var":"Focused"},"##;
+    let mods = vec![
+        keystone(r#""Chaos Inoculation""#, "Tree56349", ""),
+        keystone(r#""Eldritch Battery""#, "Custom:A", focused),
+    ];
+    let state = run(&[&first, &Focus, &second], mods);
+    assert_eq!(keystones(&state), ["Chaos Inoculation", "Eldritch Battery"]);
+    assert_eq!(unsupported(&state), ["tree.explode"]);
+    assert!(player_mods(&state, "CanExplode").is_some());
 }

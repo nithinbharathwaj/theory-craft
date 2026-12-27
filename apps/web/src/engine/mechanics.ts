@@ -16,6 +16,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
+    "perform.keystones_legacy": "Keystones from legacy passive trees aren't calculated yet.",
     "perform.main_skill_conditions":
       "Effects that depend on your main skill aren't calculated yet.",
     "perform.shrines": "Shrine effects aren't calculated yet.",

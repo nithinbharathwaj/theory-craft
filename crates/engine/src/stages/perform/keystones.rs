@@ -16,8 +16,8 @@ use tc_moddb::{KindFilter, QueryCfg};
 use super::db::Db;
 use super::unmodelled;
 use crate::stages::setup::new_mod::set_source;
-use crate::stages::setup::tree::node_mod_list;
-use crate::{CalcError, InvocationId, OutFamily, Stage, StageCtx, StageId};
+use crate::stages::setup::tree::{node_effect, node_mod_list};
+use crate::{CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId};
 
 /// Which keystone merge a stage is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +84,9 @@ impl Stage for Keystones<'_> {
                 continue;
             }
             let Some(node) = self.by_name.get(&name) else {
+                if !name.is_empty() {
+                    report_once(ctx, "perform.keystones_legacy")?;
+                }
                 continue;
             };
             ctx.add_keystone(&name)?;
@@ -92,6 +95,9 @@ impl Stage for Keystones<'_> {
             };
             let from_elsewhere = source.filter(|source| !is_tree(source));
             ctx.charge_iter(mods.len())?;
+            for mechanic in mods.iter().filter_map(node_effect) {
+                report_once(ctx, mechanic)?;
+            }
             for mut modifier in mods {
                 if let Some(source) = &from_elsewhere {
                     set_source(&mut modifier, source.as_str());
@@ -101,6 +107,18 @@ impl Stage for Keystones<'_> {
         }
         Ok(())
     }
+}
+
+fn report_once(ctx: &mut StageCtx<'_>, mechanic: &'static str) -> Result<(), CalcError> {
+    let count = ctx.state().diagnostics().len();
+    ctx.charge_iter(count)?;
+    let reported = ctx.state().diagnostics().iter().any(|diagnostic| {
+        matches!(diagnostic.kind, DiagnosticKind::Unsupported { mechanic: m } if m == mechanic)
+    });
+    if reported {
+        return Ok(());
+    }
+    ctx.diagnose(DiagnosticKind::Unsupported { mechanic })
 }
 
 struct Listed {

@@ -94,7 +94,7 @@ impl Stage for Tree<'_> {
             let Some(mods) = self.node_mods(ctx, allocated)? else {
                 continue;
             };
-            for mechanic in mods.iter().filter_map(effect) {
+            for mechanic in mods.iter().filter_map(node_effect) {
                 if !reported.contains(&mechanic) {
                     reported.push(mechanic);
                     ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
@@ -228,7 +228,7 @@ fn is_gemling_quality(modifier: &Modifier) -> bool {
 }
 
 /// The mechanic `modifier` needs, if the engine does not model it.
-fn effect(modifier: &Modifier) -> Option<&'static str> {
+pub(in crate::stages) fn node_effect(modifier: &Modifier) -> Option<&'static str> {
     let ModName::Stat(stat) = &modifier.name else {
         return None;
     };
