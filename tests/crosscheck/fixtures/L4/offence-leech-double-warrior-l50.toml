@@ -1,0 +1,44 @@
+# Boneshatter hitting with both Marauding Maces (as port-attacks-dual-wield-double-warrior-l50)
+# with physical attack damage leeched as life and energy shield: the strongest or pooled instance
+# of both hands (CalcOffence.lua:653-665, :5180-5185). Not a port.
+# Control: port-attacks-dual-wield-double-warrior-l50.
+schema = "fixture-l4.v1"
+id = "offence-leech-double-warrior-l50"
+description = "Level 50 Warrior with Boneshatter, two Marauding Maces and life and energy shield leech"
+mechanics = ["offence.leech"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+leeches 8% of physical attack damage as life
+leeches 3% of physical attack damage as energy shield
+nearby enemies have 100% less armour
+your hits can't be evaded
+"""
+input = {}
+
+[[items]]
+raw = """
+Slow High Crit High Damage Mace
+Marauding Mace
+Quality: 0
+200% increased physical damage
+100% increased critical hit chance
+-25% increased attack speed
+"""
+
+[[items]]
+raw = """
+Fast Low Crit Low Damage Mace
+Marauding Mace
+Quality: 0
+-50% increased physical damage
+-100% increased critical hit chance
+50% increased attack speed
+"""
+
+[[skills]]
+paste = "Boneshatter 20/0  1"
+main = true

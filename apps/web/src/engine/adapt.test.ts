@@ -104,11 +104,11 @@ describe("toCalcResult", () => {
   it.each<[string, RawDiagnostic, Diagnostic]>([
     [
       "an unsupported mechanic",
-      { kind: "Unsupported", mechanic: "tree.keystones", invocation: INVOCATION },
+      { kind: "Unsupported", mechanic: "tree.explode", invocation: INVOCATION },
       {
         code: "unsupported-mechanic",
         severity: "warning",
-        message: "Keystone effects aren't calculated yet.",
+        message: "Passives that make enemies explode aren't calculated yet.",
       },
     ],
     [
@@ -176,6 +176,20 @@ describe("toCalcResult", () => {
         severity: "info",
         message: "2 passive nodes aren't connected to the tree and were left out.",
         source: "Tree",
+      },
+    ],
+    [
+      "a failed offence",
+      {
+        kind: "Failed",
+        mechanic: "offence.error",
+        message: "no skill level",
+        invocation: INVOCATION,
+      },
+      {
+        code: "unsupported-mechanic",
+        severity: "error",
+        message: "The skill's damage couldn't be calculated, so its offence results are left out.",
       },
     ],
     [
