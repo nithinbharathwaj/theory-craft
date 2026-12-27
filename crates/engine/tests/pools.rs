@@ -9,14 +9,12 @@ mod common;
 use std::num::NonZeroU32;
 
 use tc_core::RequestBudget;
-use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
 use tc_core::model::{Modifier, VarId};
-use tc_engine::perform::{DEFAULT_MAIN_SKILL, Pools};
+use tc_engine::perform::Pools;
 use tc_engine::setup::new_state;
 use tc_engine::{
-    ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, SkillId, Stage, StageCtx,
-    State,
+    ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, Stage, StageCtx, State,
 };
 
 use common::DATA;
@@ -46,32 +44,22 @@ fn invocation(stage: &Pools<'_>) -> InvocationId {
     }
 }
 
-/// Runs the stage for the player, whose skills are `skills` and mods `mods`, within `budget`.
-fn run_in(
-    mods: Vec<Modifier>,
-    skills: &[&str],
-    budget: &mut RequestBudget,
-) -> (State, Result<(), CalcError>) {
+/// Runs the stage for the player, whose mods are `mods`.
+fn run_in(mods: Vec<Modifier>) -> (State, Result<(), CalcError>) {
     let setup = &mut RequestBudget::default();
     let mut state = new_state(&DATA, setup).unwrap();
-    for skill in skills {
-        state
-            .add_skill(PLAYER, SkillId::new(skill).unwrap(), setup)
-            .unwrap();
-    }
     let stage = Pools::new(&DATA);
     let invocation = invocation(&stage);
     let mut ctx = StageCtx::new(&mut state, setup, &stage, &invocation);
     for modifier in mods {
         ctx.add_mod(PLAYER, modifier).unwrap();
     }
-    let mut ctx = StageCtx::new(&mut state, budget, &stage, &invocation);
     let result = stage.run(&mut ctx, &invocation);
     (state, result)
 }
 
 fn run(mods: Vec<Modifier>) -> State {
-    let (state, result) = run_in(mods, &[DEFAULT_MAIN_SKILL], &mut RequestBudget::default());
+    let (state, result) = run_in(mods);
     result.unwrap();
     state
 }
@@ -159,7 +147,7 @@ fn maxima_override_replaces_the_arithmetic_and_sets_the_override_flag() {
 #[test]
 fn maxima_override_that_is_not_a_number_is_an_error() {
     let mods = vec![modifier("Mana", "OVERRIDE", r#""12""#, "")];
-    let (_, result) = run_in(mods, &[], &mut RequestBudget::default());
+    let (_, result) = run_in(mods);
     assert!(
         matches!(
             result,
@@ -267,30 +255,6 @@ fn reservation_granted_as_aura_is_reported_unsupported() {
     assert_eq!(unsupported(&state), ["defence.reserved_pool_aura"]);
 }
 
-#[test]
-fn skill_other_than_the_default_attack_is_reported_as_unsupported_reservation() {
-    let skills = [DEFAULT_MAIN_SKILL, "Clarity"];
-    let (state, result) = run_in(vec![], &skills, &mut RequestBudget::default());
-    result.unwrap();
-    assert_eq!(unsupported(&state), ["defence.skill_reservation"]);
-}
-
-#[test]
-fn skill_scan_is_charged_before_any_pool_is_written() {
-    let limit = BudgetLimits::default().with(Counter::Iterations, 1);
-    let skills = [DEFAULT_MAIN_SKILL, DEFAULT_MAIN_SKILL];
-    let (state, result) = run_in(
-        vec![base("Life", 10.0)],
-        &skills,
-        &mut RequestBudget::new(limit),
-    );
-    assert!(
-        matches!(result, Err(CalcError::BudgetExceeded(_))),
-        "{result:?}"
-    );
-    assert_eq!(stats(&state, [OutStat::Life]), [None]);
-}
-
 /// How many times `state` reports `mechanic` unsupported.
 fn reported(state: &State, mechanic: &str) -> usize {
     unsupported(state)
@@ -325,9 +289,9 @@ fn assert_unmodelled_reads(cases: &[(&str, &str, &str, bool)]) {
 fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
     assert_unmodelled_reads(&[
         (
-            "condition set by doActorMisc",
+            "condition set by a buff",
             "Life",
-            r##""#1":{"type":"Condition","var":"Fortified"},"##,
+            r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##,
             true,
         ),
         (
@@ -337,9 +301,9 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
-            "multiplier set by doActorCharges",
+            "multiplier set by a buff",
             "ExtraLifeReserved",
-            r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##,
+            r##""#1":{"type":"Multiplier","var":"EmpoweringWarcryCount"},"##,
             true,
         ),
         (
@@ -349,33 +313,33 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
-            "multiplier set by doActorCharges as a limit",
+            "multiplier set by a hex as a limit",
             "Life",
-            r##""#1":{"type":"Multiplier","var":"Level","limitVar":"PowerChargeMax"},"##,
+            r##""#1":{"type":"Multiplier","var":"Level","limitVar":"HexDoom"},"##,
             true,
         ),
         (
             "condition in a variable list",
             "Life",
-            r##""#1":{"type":"Condition","varList":["Combat","Fortified"]},"##,
+            r##""#1":{"type":"Condition","varList":["Combat","AffectedByArcaneSurge"]},"##,
             true,
         ),
         (
-            "multiplier set by doActorCharges as a divisor",
+            "multiplier set by a buff as a divisor",
             "Life",
-            r##""#1":{"type":"Multiplier","var":"Level","divVar":"PowerCharge"},"##,
+            r##""#1":{"type":"Multiplier","var":"Level","divVar":"EmpoweringWarcryCount"},"##,
             true,
         ),
         (
-            "multiplier set by doActorCharges as a threshold variable",
+            "multiplier set by a buff as a threshold variable",
             "Mana",
-            r##""#1":{"type":"MultiplierThreshold","var":"Level","thresholdVar":"PowerCharge"},"##,
+            r##""#1":{"type":"MultiplierThreshold","var":"Level","thresholdVar":"EmpoweringWarcryCount"},"##,
             true,
         ),
         (
             "multiplier set before the attributes",
             "Mana",
-            r##""#1":{"type":"Multiplier","var":"WarcryPower"},"##,
+            r##""#1":{"type":"Multiplier","var":"BannerValour"},"##,
             true,
         ),
         (
@@ -393,6 +357,24 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
         (
             "mod the stage does not read",
             "Armour",
+            r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##,
+            false,
+        ),
+    ]);
+}
+
+#[test]
+fn modelled_condition_or_multiplier_read_by_a_pool_mod_is_not_reported() {
+    assert_unmodelled_reads(&[
+        (
+            "multiplier the charge stage sets",
+            "ExtraLifeReserved",
+            r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##,
+            false,
+        ),
+        (
+            "condition the misc buff stage sets",
+            "Life",
             r##""#1":{"type":"Condition","var":"Fortified"},"##,
             false,
         ),
@@ -403,9 +385,9 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
 fn unmodelled_multiplier_read_as_a_limit_tags_limit_is_reported_once() {
     assert_unmodelled_reads(&[
         (
-            "multiplier set by doActorCharges as a Limit tag's limit",
+            "multiplier set by a hex as a Limit tag's limit",
             "Life",
-            r##""#1":{"type":"Limit","limitVar":"PowerChargeMax"},"##,
+            r##""#1":{"type":"Limit","limitVar":"HexDoom"},"##,
             true,
         ),
         (
@@ -421,27 +403,33 @@ fn unmodelled_multiplier_read_as_a_limit_tags_limit_is_reported_once() {
 fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
     assert_unmodelled_reads(&[
         (
-            "output written by doActorCharges per stat",
+            "output written by the loot step per stat",
+            "Mana",
+            r##""#1":{"type":"PerStat","stat":"LootQuantityNormalEnemies","div":1},"##,
+            true,
+        ),
+        (
+            "output the charge stage writes per stat",
             "Mana",
             r##""#1":{"type":"PerStat","stat":"PowerCharges","div":1},"##,
-            true,
+            false,
         ),
         (
-            "multiplier set by doActorCharges as a per stat divisor",
+            "multiplier set by a buff as a per stat divisor",
             "Mana",
-            r##""#1":{"type":"PerStat","stat":"Str","divVar":"FrenzyCharge"},"##,
+            r##""#1":{"type":"PerStat","stat":"Str","divVar":"EmpoweringWarcryCount"},"##,
             true,
         ),
         (
-            "multiplier set by doActorMisc as a percentage",
+            "multiplier set by a buff as a percentage",
             "Life",
-            r##""#1":{"type":"PercentStat","stat":"Str","percentVar":"Rage"},"##,
+            r##""#1":{"type":"PercentStat","stat":"Str","percentVar":"EmpoweringWarcryCount"},"##,
             true,
         ),
         (
-            "multiplier set by doActorCharges as a threshold percentage",
+            "multiplier set by a buff as a threshold percentage",
             "Spirit",
-            r##""#1":{"type":"StatThreshold","stat":"Str","threshold":1,"thresholdPercentVar":"PowerCharge"},"##,
+            r##""#1":{"type":"StatThreshold","stat":"Str","threshold":1,"thresholdPercentVar":"EmpoweringWarcryCount"},"##,
             true,
         ),
         (
@@ -457,9 +445,9 @@ fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
             false,
         ),
         (
-            "output written by doActorMisc as a percentage",
+            "output written by the totem step as a percentage",
             "Life",
-            r##""#1":{"type":"PercentStat","stat":"Rage","percent":10},"##,
+            r##""#1":{"type":"PercentStat","stat":"TotemsSummoned","percent":10},"##,
             true,
         ),
         (
@@ -502,10 +490,10 @@ fn unmodelled_read_in_a_nested_mod_is_reported_once() {
             "",
         )
     };
-    let fortified = nested(r##""#1":{"type":"Condition","var":"Fortified"},"##);
+    let affected = nested(r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##);
     let untagged = nested("");
     let mechanic = "perform.charges_misc_buffs";
-    assert_eq!(reported(&run(vec![fortified]), mechanic), 1);
+    assert_eq!(reported(&run(vec![affected]), mechanic), 1);
     assert_eq!(reported(&run(vec![untagged]), mechanic), 0);
 }
 
@@ -551,6 +539,12 @@ fn pool_mod_reading_the_stage_own_or_later_results_is_reported_as_feedback() {
                 false,
             ),
             (
+                "output of the charge stage",
+                "Life",
+                r##""#1":{"type":"PerStat","stat":"PowerChargesMax"},"##,
+                false,
+            ),
+            (
                 "condition the stage does not set",
                 "Life",
                 r##""#1":{"type":"Condition","var":"Combat"},"##,
@@ -573,4 +567,26 @@ fn pool_total_or_conversion_to_a_pool_is_reported_as_readded_by_defence() {
         let times = usize::from(reported_name);
         assert_eq!(reported(&state, "defence.pool_conversion"), times, "{name}");
     }
+}
+
+#[test]
+fn enemy_modifiers_of_the_enemy_reach_the_player_after_its_pools() {
+    let life = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":100}"#;
+    let json = format!(
+        r#"{{"flags":0,"keywordFlags":0,"name":"EnemyModifier","source":"Boss","type":"LIST","value":{{"mod":{life}}}}}"#
+    );
+    let enemy_modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+    let setup = &mut RequestBudget::default();
+    let mut state = new_state(&DATA, setup).unwrap();
+    let stage = Pools::new(&DATA);
+    let invocation = invocation(&stage);
+    let mut ctx = StageCtx::new(&mut state, setup, &stage, &invocation);
+    ctx.add_mod(PLAYER, base("Life", 50.0)).unwrap();
+    ctx.add_mod(ActorRef::Enemy, enemy_modifier).unwrap();
+    stage.run(&mut ctx, &invocation).unwrap();
+    assert_eq!(stats(&state, [OutStat::Life]), [Some(50.0)]);
+    let snapshot = canon::encode(&state.mods_snapshot(PLAYER).unwrap());
+    let added =
+        r#"{"flags":0,"keywordFlags":0,"name":"Life","source":"Boss","type":"BASE","value":100}"#;
+    assert!(snapshot.contains(added), "{snapshot}");
 }
