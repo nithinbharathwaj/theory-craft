@@ -300,8 +300,8 @@ fn recovery_cap(
     let by_armour = db.flag(ctx, "ArmourESRecoveryCap")?;
     let by_evasion = db.flag(ctx, "EvasionESRecoveryCap")?;
     // PoB (CalcDefence.lua:1480, :1484) also caps under the `conditionLowEnergyShield` config
-    // input. Config options other than the defaults are reported as `config.options` by
-    // `setup.config`, so that input is never set here and is not modelled.
+    // input. It is not modelled: it is a direct read, so `setup.config` reports it as
+    // `config.options` (design note 0020).
     let capping = by_armour && armour < energy_shield || by_evasion && evasion < energy_shield;
     let cap = match (capping, by_armour, by_evasion) {
         (false, ..) => energy_shield,

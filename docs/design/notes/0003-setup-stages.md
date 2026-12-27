@@ -54,7 +54,7 @@ conditions and multipliers. `setup::new_state` adds the player and enemy and lin
 | 4 | `setup.character\|player` | the rest of `:984-1045`, resist penalty included |
 | 5 | `setup.base_mods\|enemy` | as 2 |
 | 6 | `setup.enemy\|enemy` | `Accuracy` by enemy level, `Condition:AgainstDamageOverTime` |
-| 7 | `setup.config\|player`, then `\|enemy` | the default-config mods (§5.3) |
+| 7 | `setup.config\|player`, then `\|enemy` | the applying options' mods (§5.3) |
 | 8 | `setup.custom_mods\|player` | custom mods (§5.1) |
 | 9 | `setup.tree\|player` | allocated counts, `Condition:WeaponSet<n>`, node mods (§3.3) |
 | – | checkpoint `SetupModDb\|player`, then `\|enemy` | – |
@@ -231,23 +231,12 @@ A `NotInSource` answer anywhere in a node's walk drops that node's mods and reco
 behaviour and are not diagnosed. `ParseMod`'s second argument only gates logging
 (`ModParser.lua:7376-7393`), so one oracle answer per string is exact.
 
-### 5.3 Config defaults (Q1)
+### 5.3 Config options
 
-The config tab's option mods come from about 520 `apply` functions in `ConfigOptions.lua` (quest
-rewards `:55-104`, the default boss `Pinnacle` `:2064-2100`), which PLAN schedules for M5-22/23.
-For M1, datagen dumps one **default-config snapshot**:
-
-- the player and enemy lists that `configTab:BuildModList()` builds for a new build with no custom
-  mods;
-- `configTab.enemyLevel` (82);
-- the default inputs and placeholders.
-
-`setup.config` adds those lists in order. The snapshot is the same for every M1 fixture (checked:
-levels 1, 50 and 90 and `resistancePenalty = 0` all give identical config mods). Any input
-other than `resistancePenalty` (read by `setup.character`) and the moved custom mods that differs
-from its default, and any placeholder that differs from the snapshot, records
-`Unsupported { mechanic: "config.options" }`. `M5-23` later replaces the snapshot with the
-declarative options.
+`setup.config` adds the mods of each applying option from declarative rules, and records
+`Unsupported { mechanic: "config.options" }` for a config it cannot apply. Design note
+[0020](0020-config-options.md) covers the inputs, rules, reports and what still comes from the
+default-config snapshot that M1 applied whole.
 
 ### 5.4 Diagnostics
 
@@ -294,7 +283,7 @@ Setup charges before it works (design note 0002 §5):
 
 - `Iterations`, once before each loop: one per custom-mod line and one per block; one per
   allocated node; one per string the walk will parse, including each combination attempt (`O(k²)`
-  for a node with `k` lines); one per snapshot mod.
+  for a node with `k` lines); the config tab's options, saved values and quest lines.
 - `Memory`:
   - `add_mod` reserves each mod's heap and slot;
   - `reserve_bytes(len)` before building each combined line;
@@ -362,7 +351,8 @@ branches are stacked in the order a, t, c, b, d, e1, e2, e3, f, g.
 - **Q1 · Config defaults in M1-17.** Every fixture's setup ModDB holds about 74 config-tab mods,
   and the M1-19 and M1-20 outputs depend on them (quest Life, Spirit and resistances). Decided:
   `setup.config` from a datagen snapshot (§5.3), with a `config.options` diagnostic for any
-  non-default config. PLAN M1-17 is amended, and M5-22/23 note that the snapshot exists.
+  non-default config. PLAN M1-17 is amended, and M5-22/23 note that the snapshot exists. M5-23
+  replaced the snapshot's mod lists with rules (§5.3).
 - **Q2 · Custom-mod source.** The scenario's goldens said `Custom`, because `scenario.lua` sets
   `input.customMods` and PoB takes the headless fallback (`ConfigTab.lua:1280-1292`). Loading the
   committed `build.xml` moves that text into the `Default` block (`ConfigTab.lua:988-1000`), which
