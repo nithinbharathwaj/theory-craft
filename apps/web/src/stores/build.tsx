@@ -19,6 +19,11 @@ import {
   resolveCharacter,
 } from "../features/new-build/buildXml.ts";
 import { type KpiHistory, recordHistory } from "../features/stats/kpiHistory.ts";
+import {
+  type BuildLibrary,
+  type SavedBuild,
+  createMemoryLibrary,
+} from "../lib/library/savedBuild.ts";
 
 export type EngineStatus = "starting" | "ready" | "calculating" | "unavailable";
 
@@ -49,6 +54,16 @@ export type LoadedBuild = ImportedBuild | NewBuild;
 
 export type NewBuildRequest = NewCharacter & { readonly name: string };
 
+export class BuildNotSavedError extends Error {
+  override readonly name = "BuildNotSavedError";
+  readonly buildId: string;
+
+  constructor(buildId: string) {
+    super(`build ${buildId} is not saved in the library`);
+    this.buildId = buildId;
+  }
+}
+
 export interface BuildState {
   readonly engineStatus: EngineStatus;
   readonly engineInfo: EngineInfo | undefined;
@@ -59,6 +74,7 @@ export interface BuildState {
   readonly importBuild: (input: BuildText) => Promise<ImportedBuild | undefined>;
   readonly createBuild: (request: NewBuildRequest) => Promise<NewBuild | undefined>;
   readonly updateBuild: (id: string, request: NewBuildRequest) => Promise<NewBuild | undefined>;
+  readonly openBuild: (id: string) => Promise<LoadedBuild | undefined>;
   readonly classes: () => Promise<readonly ClassInfo[]>;
   readonly explain: (build: LoadedBuild, stat: NumericOutputKey) => Promise<Breakdown>;
 }
@@ -70,13 +86,33 @@ interface Prepared<B extends LoadedBuild> {
 
 export interface BuildStoreDeps {
   readonly engine: EngineClient;
+  readonly library?: BuildLibrary;
+  readonly reportError?: (error: unknown) => void;
   readonly newId?: () => string;
   readonly now?: () => number;
 }
 
+function toSaved(build: LoadedBuild, updatedAt: number): SavedBuild {
+  const record = { id: build.id, input: build.input, createdAt: build.createdAt, updatedAt };
+  return build.origin === "new"
+    ? { ...record, origin: "new", name: build.name, character: build.character }
+    : { ...record, origin: "import" };
+}
+
+function toLoaded(saved: SavedBuild, result: CalcResult): LoadedBuild {
+  const record = { id: saved.id, input: saved.input, createdAt: saved.createdAt, result };
+  return saved.origin === "new"
+    ? { ...record, origin: "new", name: saved.name, character: saved.character }
+    : { ...record, origin: "import" };
+}
+
 export function createBuildStore({
   engine,
-  newId = () => crypto.randomUUID().slice(0, 8),
+  library = createMemoryLibrary(),
+  reportError = (error) => {
+    globalThis.reportError(error);
+  },
+  newId = () => crypto.randomUUID(),
   now = Date.now,
 }: BuildStoreDeps): StoreApi<BuildState> {
   let latest = 0;
@@ -120,6 +156,12 @@ export function createBuildStore({
         });
         throw err;
       }
+    }
+
+    async function save<B extends LoadedBuild>(build: B | undefined): Promise<B | undefined> {
+      if (build === undefined) return undefined;
+      await library.put(toSaved(build, now())).catch(reportError);
+      return build;
     }
 
     async function calculateNew(
@@ -174,7 +216,7 @@ export function createBuildStore({
               createdAt: now(),
             }),
           }),
-        ),
+        ).then(save),
       classes: () => engine.classes(),
       explain: (build, stat) => {
         const cache = explained.get(build) ?? new Map<NumericOutputKey, Promise<Breakdown>>();
@@ -188,13 +230,22 @@ export function createBuildStore({
         });
         return breakdown;
       },
-      createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }),
+      createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }).then(save),
       updateBuild: (id, request) => {
         const current = get().build;
         if (current?.id !== id || current.origin !== "new") {
           return Promise.reject(new Error(`build ${id} is not an open new build`));
         }
-        return calculateNew(request, { id, createdAt: current.createdAt });
+        return calculateNew(request, { id, createdAt: current.createdAt }).then(save);
+      },
+      openBuild: async (id) => {
+        const current = get().build;
+        if (current?.id === id) return current;
+        const saved = await library.get(id);
+        if (saved === undefined) throw new BuildNotSavedError(id);
+        return calculate(() =>
+          Promise.resolve({ input: saved.input, build: (result) => toLoaded(saved, result) }),
+        );
       },
     };
   });

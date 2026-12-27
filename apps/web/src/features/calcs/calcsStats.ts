@@ -1,9 +1,9 @@
 import type { Output } from "../../engine/contract.ts";
 import { formatStat } from "../../lib/format/formatStat.ts";
 import { typeset } from "../../lib/format/typography.ts";
-import { M1_STAT_GROUPS, type RowDef } from "../stats/displayStats.ts";
+import { STAT_GROUPS, type RowDef } from "../stats/displayStats.ts";
 
-const ROWS: readonly RowDef[] = M1_STAT_GROUPS.flatMap((group) => group.rows);
+const ROWS: readonly RowDef[] = STAT_GROUPS.flatMap((group) => group.rows);
 
 /** Return the sidebar row of the `stat` query parameter, or Total Life when it names none. */
 export function selectedRow(param: string | null): RowDef | undefined {

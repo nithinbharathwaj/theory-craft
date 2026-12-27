@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import type { NumericOutputKey, Output } from "../../engine/contract.ts";
 import { cx } from "../../ui/cx.ts";
-import { M1_STAT_GROUPS } from "../stats/displayStats.ts";
+import { STAT_GROUPS } from "../stats/displayStats.ts";
 import { NOT_CALCULATED } from "../stats/statValues.ts";
 import styles from "./Calcs.module.css";
 import { rowText } from "./calcsStats.ts";
@@ -16,7 +16,7 @@ interface StatIndexProps {
 export function StatIndex({ output, selected }: StatIndexProps) {
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
-  const groups = M1_STAT_GROUPS.map((group) => ({
+  const groups = STAT_GROUPS.map((group) => ({
     ...group,
     rows: group.rows.filter((row) => row.label.toLowerCase().includes(needle)),
   })).filter((group) => group.rows.length > 0);

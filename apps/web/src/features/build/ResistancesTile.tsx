@@ -4,13 +4,13 @@ import { Link } from "react-router";
 import type { Output } from "../../engine/contract.ts";
 import { BentoTile } from "../../ui/bento/BentoTile.tsx";
 import { cx } from "../../ui/cx.ts";
-import { M1_STAT_GROUPS, type ResistanceRowDef } from "../stats/displayStats.ts";
+import { STAT_GROUPS, type ResistanceRowDef } from "../stats/displayStats.ts";
 import { ResistanceMeter, isCapped } from "../stats/ResistanceRow.tsx";
 import { type ShownResistance, shownResistance } from "../stats/statValues.ts";
 import overview from "./BuildOverview.module.css";
 import styles from "./StatTiles.module.css";
 
-const RESISTANCES: readonly ResistanceRowDef[] = M1_STAT_GROUPS.flatMap((group) =>
+const RESISTANCES: readonly ResistanceRowDef[] = STAT_GROUPS.flatMap((group) =>
   group.rows.filter((row) => row.kind === "resistance"),
 );
 
@@ -38,7 +38,7 @@ function ResistanceItem({ row }: { readonly row: ShownResistance }) {
           {name}
         </span>
         <span className={cx(styles.resistanceValue, row.raw < 0 && !row.immune && styles.below)}>
-          {row.value}
+          {row.immune ? "Immune" : row.value}
         </span>
       </div>
       <ResistanceMeter row={row} label={name} className={cx(styles.meter)} />
