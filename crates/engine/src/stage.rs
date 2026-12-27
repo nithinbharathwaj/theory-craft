@@ -10,7 +10,8 @@ use crate::StageId;
 use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{
-    ActiveSkill, ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId, State,
+    ActiveSkill, ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId,
+    SkillId, SkillRef, State,
 };
 
 /// One step of the calculation, run by the schedule for each of its invocations.
@@ -121,6 +122,27 @@ impl<'a> StageCtx<'a> {
     /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
     pub fn add_mod(&mut self, actor: ActorRef, modifier: Modifier) -> Result<(), CalcError> {
         let store = self.state.mod_db(actor)?;
+        self.budget.reserve_bytes(modifier.heap_bytes())?;
+        let added = self.state.world_mut().add_mod(store, modifier, self.budget);
+        self.in_stage(added)
+    }
+
+    /// Adds a skill used by `actor`, with an empty mod list under the actor's ModDb.
+    pub(crate) fn add_skill(
+        &mut self,
+        actor: ActorRef,
+        id: SkillId,
+    ) -> Result<SkillRef, CalcError> {
+        self.state.add_skill(actor, id, self.budget)
+    }
+
+    /// Appends `modifier` to the mod list of `skill`, reserving its heap and slot first.
+    pub(crate) fn add_skill_mod(
+        &mut self,
+        skill: &SkillRef,
+        modifier: Modifier,
+    ) -> Result<(), CalcError> {
+        let store = self.state.skill(skill)?.mod_list();
         self.budget.reserve_bytes(modifier.heap_bytes())?;
         let added = self.state.world_mut().add_mod(store, modifier, self.budget);
         self.in_stage(added)

@@ -41,6 +41,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "skills.support_contexts":
       "Supports that only apply to some of a gem's skills aren't fully calculated yet.",
     "skills.support_effects": "Support gems that support each other aren't calculated yet.",
+    "skills.supported_gem_property":
+      "Supports that change the level or quality of the gems they support aren't calculated yet.",
     "skills.thorns": "Skills that deal thorns damage aren't calculated yet.",
     "skills.totem_base": "Totem skills aren't calculated yet.",
     "skills.weapon_flag": "Some weapon types aren't recognised for attacks yet.",
