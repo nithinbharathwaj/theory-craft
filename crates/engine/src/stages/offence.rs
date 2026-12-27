@@ -19,6 +19,7 @@ pub mod damage_effects;
 pub mod dot;
 pub mod hand_buffs;
 pub mod hit_damage;
+pub mod leech;
 pub(crate) mod mods;
 pub mod pass_list;
 pub mod per_second_costs;
@@ -186,10 +187,14 @@ pub struct OffenceStages<'s> {
     pub damage_effects: &'s dyn Stage,
     /// The gain table, base and hit damage, per pass (`offence.hit_damage`).
     pub hit_damage: &'s dyn Stage,
+    /// Leech, gain on hit and on kill, and enemy regeneration, per pass (`offence.leech`).
+    pub leech: &'s dyn Stage,
     /// Average damage and DPS, per pass (`offence.average_dps`).
     pub average_dps: &'s dyn Stage,
     /// The crit, damage and DPS of both hands combined (`offence.combine_dps`).
     pub combine_dps: &'s dyn Stage,
+    /// The leech of both hands combined, per hit and per second (`offence.combine_leech`).
+    pub combine_leech: &'s dyn Stage,
     /// The enemy's ailment threshold (`offence.ailment_threshold`).
     pub ailment_threshold: &'s dyn Stage,
     /// The chance of each ailment, per pass (`offence.ailment_chances`).
@@ -239,12 +244,14 @@ impl<'s> OffenceStages<'s> {
                 self.crit,
                 self.damage_effects,
                 self.hit_damage,
+                self.leech,
                 self.average_dps,
             ] {
                 schedule.invoke(stage, in_pass(pass), budget)?;
             }
         }
         schedule.invoke(self.combine_dps, scope.clone(), budget)?;
+        schedule.invoke(self.combine_leech, scope.clone(), budget)?;
         schedule.invoke(self.ailment_threshold, scope.clone(), budget)?;
         for pass in passes.passes() {
             for stage in [self.ailment_chances, self.damaging_ailments] {
@@ -278,7 +285,7 @@ impl<'s> OffenceStages<'s> {
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
 
-    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 19] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 21] {
         [
             self.skill_data,
             self.costs,
@@ -290,8 +297,10 @@ impl<'s> OffenceStages<'s> {
             self.crit,
             self.damage_effects,
             self.hit_damage,
+            self.leech,
             self.average_dps,
             self.combine_dps,
+            self.combine_leech,
             self.ailment_threshold,
             self.ailment_chances,
             self.damaging_ailments,
@@ -316,8 +325,10 @@ pub struct Offence<'d> {
     crit: crit::Crit,
     damage_effects: damage_effects::DamageEffects,
     hit_damage: hit_damage::HitDamage<'d>,
+    leech: leech::Leech,
     average_dps: average_dps::AverageDps,
     combine_dps: average_dps::CombineDps<'d>,
+    combine_leech: leech::CombineLeech,
     ailment_threshold: ailments::AilmentThreshold,
     ailment_chances: ailments::AilmentChances,
     damaging_ailments: ailments::DamagingAilments,
@@ -346,8 +357,10 @@ impl<'d> Offence<'d> {
             crit: crit::Crit::new(data, mode, config.crit_repeat)?,
             damage_effects: damage_effects::DamageEffects::new(data, mode)?,
             hit_damage: hit_damage::HitDamage::new(data, mode, config.hit_damage)?,
+            leech: leech::Leech::new(data)?,
             average_dps: average_dps::AverageDps::new(config.pvp),
             combine_dps: average_dps::CombineDps::new(data),
+            combine_leech: leech::CombineLeech::new(data, env.enemy_level)?,
             ailment_threshold: ailments::AilmentThreshold::new(data, env.enemy_level),
             ailment_chances: ailments::AilmentChances::new(data, config.ailment_mode)?,
             damaging_ailments: ailments::DamagingAilments::new(
@@ -376,8 +389,10 @@ impl<'d> Offence<'d> {
             crit: &self.crit,
             damage_effects: &self.damage_effects,
             hit_damage: &self.hit_damage,
+            leech: &self.leech,
             average_dps: &self.average_dps,
             combine_dps: &self.combine_dps,
+            combine_leech: &self.combine_leech,
             ailment_threshold: &self.ailment_threshold,
             ailment_chances: &self.ailment_chances,
             damaging_ailments: &self.damaging_ailments,
@@ -403,7 +418,7 @@ mod tests {
     use crate::test_data::DATA;
 
     #[test]
-    fn offence_lends_the_nineteen_stages_in_schedule_order() {
+    fn offence_lends_the_twenty_one_stages_in_schedule_order() {
         let env = CalcEnv {
             buffs: BuffMode::Effective,
             class_id: 1,
@@ -423,8 +438,10 @@ mod tests {
             "offence.crit",
             "offence.damage_effects",
             "offence.hit_damage",
+            "offence.leech",
             "offence.average_dps",
             "offence.combine_dps",
+            "offence.combine_leech",
             "offence.ailment_threshold",
             "offence.ailment_chances",
             "offence.damaging_ailments",

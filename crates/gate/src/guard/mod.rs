@@ -5,8 +5,9 @@
 //!   approval bound to the exact head SHA.
 //! - No symlink or submodule may be added or changed anywhere: either could later reach protected
 //!   content through a path that matches no rule.
-//! - Binary changes are allowed only for screenshots (images under `__screenshots__/`) and the
-//!   root `data/`, since git counts no lines for them.
+//! - Binary changes are allowed only for screenshots (images under `__screenshots__/`), the
+//!   self-hosted web fonts (`.woff2` and `.ttf` files under `apps/web/public/fonts/`, committed so
+//!   the web build fetches nothing) and the root `data/`, since git counts no lines for them.
 //! - The PR may change at most 1,000 lines outside generated paths, and gets a warning above 600.
 //! - A pin bump (a change to `harness/pob.lock.toml`) is scoped to the pin, `data/` and
 //!   `tests/crosscheck/`. Each path it changes outside that scope is an error unless the head
@@ -32,6 +33,9 @@ use crate::git;
 pub const WARN_LINES: u64 = 600;
 /// Above this many changed lines the guard fails.
 pub const MAX_LINES: u64 = 1000;
+
+/// Where approved L5 builds live: only `<id>.xml` files may change there.
+const L5: &str = "tests/crosscheck/fixtures/L5/";
 
 /// The pin whose change makes a PR a pin bump.
 const PIN: &str = "harness/pob.lock.toml";
@@ -100,6 +104,7 @@ const GENERATED: &[Pattern] = &[
     Pattern::Exactly("tests/crosscheck/meta/stages.static.toml"),
     Pattern::Exactly("tests/crosscheck/meta/headline_keys.toml"),
     Pattern::Exactly("tests/crosscheck/meta/parser_sections.toml"),
+    Pattern::Exactly("tests/crosscheck/meta/mechanic_discovery.toml"),
     Pattern::Exactly("crates/core/src/stats/generated.rs"),
 ];
 
@@ -112,6 +117,12 @@ const PIN_BUMP_SCOPE: &[Pattern] = &[
 
 /// Extensions of the images a binary change may have.
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "ico"];
+
+/// Where the self-hosted web fonts live.
+const FONTS: &str = "apps/web/public/fonts/";
+
+/// Extensions of the fonts a binary change under [`FONTS`] may have.
+const FONT_EXTENSIONS: &[&str] = &["woff2", "ttf"];
 
 /// The guard's findings for one PR.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -126,6 +137,8 @@ pub struct Assessment {
     pub lines: u64,
     /// Paths a pin bump changed outside its scope.
     pub outside_pin_bump: Vec<String>,
+    /// Paths under [`L5`] that are not `<id>.xml`.
+    pub not_l5_builds: Vec<String>,
 }
 
 impl Assessment {
@@ -156,6 +169,7 @@ impl Assessment {
                 })
                 .fold(0, u64::saturating_add),
             outside_pin_bump: paths(&|change| pin_bump && !any(PIN_BUMP_SCOPE, &change.path)),
+            not_l5_builds: paths(&|change| is_not_l5_build(&change.path)),
         }
     }
 
@@ -185,7 +199,12 @@ impl Assessment {
         each(
             Severity::Error,
             &self.binaries,
-            "binary change outside screenshots and data/",
+            "binary change outside screenshots, web fonts and data/",
+        );
+        each(
+            Severity::Error,
+            &self.not_l5_builds,
+            "only sanitised <id>.xml builds may change under tests/crosscheck/fixtures/L5/",
         );
         if inventory_approved {
             each(
@@ -230,6 +249,23 @@ fn is_protected(path: &str) -> bool {
         .any(|p| p.matches(path) || p.text().starts_with(&ancestor))
 }
 
+/// Whether `path` is under [`L5`] but not a fixture's `<id>.xml` directly in it.
+fn is_not_l5_build(path: &str) -> bool {
+    path.strip_prefix(L5)
+        .is_some_and(|rest| !rest.strip_suffix(".xml").is_some_and(is_fixture_id))
+}
+
+/// Whether `text` is a fixture id: up to 64 lowercase letters, digits, `.`, `_` and `-`, starting
+/// with a letter or digit.
+fn is_fixture_id(text: &str) -> bool {
+    let mut bytes = text.bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && text.len() <= 64
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
+}
+
 /// The last component of `path`.
 fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
@@ -238,11 +274,19 @@ fn file_name(path: &str) -> &str {
 /// Whether `path` is a screenshot: an image file under a `__screenshots__` directory. Anything
 /// else there is ordinary content.
 fn is_screenshot(path: &str) -> bool {
-    let extension = file_name(path)
+    path.split('/').any(|part| part == "__screenshots__") && has_extension(path, IMAGE_EXTENSIONS)
+}
+
+/// Whether `path` is a self-hosted web font: a font file under [`FONTS`].
+fn is_web_font(path: &str) -> bool {
+    path.starts_with(FONTS) && has_extension(path, FONT_EXTENSIONS)
+}
+
+/// Whether the file name of `path` ends in one of `extensions`, ignoring case.
+fn has_extension(path: &str, extensions: &[&str]) -> bool {
+    file_name(path)
         .rsplit_once('.')
-        .map(|(_, ext)| ext.to_ascii_lowercase());
-    path.split('/').any(|part| part == "__screenshots__")
-        && extension.is_some_and(|ext| IMAGE_EXTENSIONS.contains(&ext.as_str()))
+        .is_some_and(|(_, ext)| extensions.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
 /// Whether `path` is generated and so excluded from the size count.
@@ -253,10 +297,10 @@ fn is_generated(path: &str) -> bool {
         || matches!(file_name(path), "Cargo.lock" | "pnpm-lock.yaml")
 }
 
-/// Whether a binary change at `path` is allowed: data under the root `data/`, or a screenshot.
-/// An image extension alone is not enough, since `include!` compiles any file.
+/// Whether a binary change at `path` is allowed: data under the root `data/`, a screenshot, or a
+/// web font. An image or font extension alone is not enough, since `include!` compiles any file.
 fn is_allowed_binary(path: &str) -> bool {
-    path.starts_with("data/") || is_screenshot(path)
+    path.starts_with("data/") || is_screenshot(path) || is_web_font(path)
 }
 
 /// `cargo xtask guard --base <sha> --head <sha> --repository <owner/name> --pr <n>`: diffs
