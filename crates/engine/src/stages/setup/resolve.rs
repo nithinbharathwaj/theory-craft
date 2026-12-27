@@ -83,6 +83,7 @@ impl AllocatedNode<'_> {
             None => Some(0),
             Some(WeaponSet::First) => Some(1),
             Some(WeaponSet::Second) => Some(2),
+            Some(WeaponSet::Third) => Some(3),
             Some(_) => None,
         }
     }
