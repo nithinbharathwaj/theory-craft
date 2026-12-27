@@ -4,6 +4,8 @@
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § combineStat (lines 2752-2839)
 // @ 868135ae
 
+use super::pob_math::lua;
+
 /// The values of one stat in the main-hand and off-hand tables, `None` where the table does
 /// not hold it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -81,6 +83,26 @@ impl Combine {
             Self::Dps => Some((main + off) / 2.0),
         }
     }
+}
+
+/// Both hands' values of a stat that applies per inflicted instance, each weighted by its share of
+/// `weights`, the hands' inflict chances times their hit chances (PoB's `CHANCE` mode once both
+/// hands hold the stat).
+#[must_use]
+pub fn chance_weighted(main: f64, off: f64, weights: [f64; 2]) -> f64 {
+    let [main_weight, off_weight] = weights;
+    let main_portion = main_weight / (main_weight + off_weight);
+    let off_portion = off_weight / (main_weight + off_weight);
+    main * main_portion + off * off_portion
+}
+
+/// Both hands' DPS of an ailment (PoB's `CHANCE_AILMENT` mode once both hands hold it): the
+/// stronger hand's on `max_share` of the stacks, the weaker hand's on the rest.
+#[must_use]
+pub fn ailment_weighted(main: f64, off: f64, max_share: f64) -> f64 {
+    let strongest = lua::max(main, off);
+    let weakest = lua::min(main, off);
+    strongest * max_share + weakest * (1.0 - max_share)
 }
 
 #[cfg(test)]
@@ -171,5 +193,17 @@ mod tests {
         assert_eq!(bits(speed), bits(Some(1.400_000_000_000_000_1)));
         let dps = Combine::Dps.apply(hands(1201.2, 183.4), Wielding::Dual);
         assert_eq!(bits(dps), bits(Some(692.300_000_000_000_1)));
+    }
+
+    #[test]
+    fn chance_weighted_takes_each_hand_by_its_share_of_the_weights() {
+        let combined = chance_weighted(100.0, 40.0, [30.0, 10.0]);
+        assert_eq!(bits(Some(combined)), bits(Some(100.0 * 0.75 + 40.0 * 0.25)));
+    }
+
+    #[test]
+    fn ailment_weighted_puts_the_stronger_hand_on_its_share_of_stacks() {
+        assert_eq!(ailment_weighted(10.0, 30.0, 1.0), 30.0);
+        assert_eq!(ailment_weighted(30.0, 10.0, 0.5), 20.0);
     }
 }

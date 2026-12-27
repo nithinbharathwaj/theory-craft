@@ -1,0 +1,124 @@
+# 0024 · Ailments: the shared framework and ignite (M5-10)
+
+- Status: proposed; implemented by M5-10 (`m5-10a` onwards).
+- Task: PLAN M5-10; consumed by M5-11 (bleed), M5-12 (poison), M5-13 (non-damaging ailments and
+  thresholds) and M5-14 (skill DoT and the combined DPS)
+- Requires: M3-16 (offence in production, design note 0015), the offence stages of note 0010
+- Binding: ADR-0001 §4 and §5, `docs/standards/{architecture,rust}.md`, design notes 0002 and 0010
+  (§3 rules 2 to 4, §7), `docs/design/crosscheck.md` §6
+
+## 1. Behaviour reference (PoB @ 868135ae, `Modules/CalcOffence.lua`)
+
+| What | Where |
+|---|---|
+| Ailment skill flags reset, the enemy's ailment threshold | `:5311-5319` |
+| Loop C per pass: legacy chances, knockback, the flat chances of bleed and poison, chill, poise, the threshold chances of ignite and shock, exposure, `ailmentMode` | `:5322-6017` |
+| Shared helpers: `canDoAilment`, the unmitigated source damage, `calcAilmentDamage` | `:5348-5544` |
+| A damaging ailment, in the order bleed, poison, ignite: entry, its dot cfg, stacks, duration, stack potential and average roll, base damage, effective multiplier, DPS, burning and caustic ground | `:5546-5873`, called at `:6019-6031` |
+| Non-damaging effects, knockback, stun, impale | `:6033-6303` |
+| Combine C: an attack's two hands | `:6305-6327` (`combineStat` modes `CHANCE`, `CHANCE_AILMENT`, `:2773-2830`) |
+| Constants: `IgnitePercentBase`, `IgniteDurationBase`, `DotDpsCap`; `IgniteChanceMultiplier`, `BaseFlammabilityDuration`; `monsterAilmentThresholdTable`; `defaultAilmentDamageTypes` | `Modules/Data.lua:278-286`, `:456-488`; `Data/Misc.lua` |
+
+Done means: every ignite key PoB writes (`IgniteChanceOnHit`, `IgniteChanceOnCrit`, `IgniteChance`,
+`IgniteChancePerHit`, `IgniteDPS`, `IgniteDamage`, `IgniteDuration`, `IgniteStacksMax`,
+`IgniteStackPotential`, `IgniteStackPotentialPercent`, `IgniteRollAverage`,
+`IgniteMagnitudeEffect`, `IgniteEffMult`, `IgniteUnmitigatedDamage`, `Ignite<Type>Min` and `Max`)
+and `EnemyAilmentThreshold` match, bit for bit, on the L4 fixtures whose hit damage already
+matches (slice `M5-10`, §7).
+
+## 2. Stages and families
+
+Four stages join offence between `offence.combine_dps` and `offence.per_second_costs`, which is
+PoB's order (`:6569` follows loop C):
+
+| # | Stage | Runs | Writes | State it mutates |
+|---|---|---|---|---|
+| 1 | `offence.ailment_threshold` | once | `OffenceAilments` | skill flags `bleed`, `poison`, `ignite`, `chill`, `freeze`, `shock`, `impale` set false |
+| 2 | `offence.ailment_chances` | per pass (loop C) | `HandOffence`, `Offence` | the pass cfg's `CriticalStrike` (below); skill flags `inflictBleed`, `inflictPoison`, `inflictIgnite` |
+| 3 | `offence.damaging_ailments` | per pass (loop C) | `HandOffence`, `Offence`, `OffenceAilments` | the `Condition:Single<Ailment>` skill mod; skill flags `<ailment>`, `<ailment>CanStack` |
+| 4 | `offence.combine_ailments` | once, attacks only | `Offence` | none |
+
+`OffenceAilments` is a new actor family: `EnemyAilmentThreshold`, `BurningGroundDPS` and the flag
+`BurningGroundFromIgnite`, and per damaging ailment `ChancePerHit`, `Duration`, `StackPotential`,
+`StackPotentialPercent`, `RollAverage`, `MagnitudeEffect`, `EffMult` and `UnmitigatedDamage`.
+`HandOffence` and its twin `Offence` gain per damaging ailment `ChanceOnHit`, `ChanceOnCrit`,
+`Chance`, `DPS`, `Damage`, `Total…DPS` and `StacksMax`, and `Ignite<Type>Min`/`Max`. A loop C
+stage writes a pass stat to the pass (`set_pass_stat`) and a `globalOutput` stat to the actor, so
+for a spell both land on the actor, as in PoB.
+
+**The pass cfg's crit condition.** The flat chances copy the pass cfg with `copyTable(cfg, true)`,
+a shallow copy, so setting the copy's `skillCond.CriticalStrike` sets the pass cfg's: after the
+bleed and poison chances a hit skill's pass cfg holds `CriticalStrike = true` (its own entry on a
+hand cfg) for the rest of the call. `offence.ailment_chances` sets it with `set_cfg_condition`
+before each query, so every later query sees PoB's state.
+
+## 3. The framework (`tc_core::calc::ailment`, pure)
+
+- `DamagingAilment` (`Bleed`, `Poison`, `Ignite`, in PoB's order) with its damage type and the
+  types it scales from (`defaultAilmentDamageTypes`).
+- `InflictChance { on_hit, on_crit }`: `per_hit(crit)` (`ChancePerHit`, the chance
+  `calcAilmentDamage` writes), `application(crit)` (the fraction stacks use; PoB divides in
+  another order, so it is its own function) and `base(crit, hit, crit_damage)`, which is
+  `calcAilmentDamage`'s weighting of non-crit and crit sources.
+- `SourceRange` (non-crit and crit min and max): `rolled(roll)`, `midpoint()` (one application)
+  and `halfway()` (the threshold chance; `min + (max − min) / 2` is not `(min + max) / 2` in
+  floats).
+- `threshold_chance` and `flammability` (the ignite chance from other hits within
+  `BaseFlammabilityDuration`).
+- `StackInputs::stacking` gives `Stacking { stacks, max, single }`: the hit rate by cooldown or
+  speed, totems and the configured stacks, skipped for `triggeredOnDeath`. `Stacking` answers
+  `potential`, `roll_average`, `crit_chance` (PoB's `m_pow`, through `pob_math::lua::pow`) and
+  `active`.
+- `AilmentHit` (chance, stacking, range, percent base) gives `Infliction { chance, base,
+  application }`; `AilmentDps` gives the capped DPS, the unmitigated damage and the ground DPS.
+- `hands::chance_weighted` and `hands::ailment_weighted`: the two-hand forms of `CHANCE` and
+  `CHANCE_AILMENT`. `CHANCE_AILMENT` reads `globalOutput[<ailment>Stacks]`, which PoB never
+  writes, so the larger hand's share is `min(1, 1 / StacksMax)`.
+
+The engine (`stages/offence/ailments.rs` and its children) queries in PoB's order and hands the
+sums to these blocks. `DamagingAilments` runs one routine for each `DamagingAilment`; the dot cfg
+is built once per ailment and pass as PoB builds `activeSkill.<ailment>Cfg`: the skill cfg's name,
+part, types, summon name, slot and distance; `Dot | Ailment`, the pass cfg's weapon and
+`Weapon1H` flags and `MeleeHit` for a melee pass; the pass keyword flags without `Hit`, with the
+ailment's, `Ailment` and the damage type's DoT keyword; and `CriticalStrike = true` over the skill
+cfg's true conditions over the pass cfg's (PoB's `critMetatable`). Enemy resistance is PoB's
+`calcResistForType`, now shared by hit damage and ailments (`stages/offence/resist.rs`).
+
+## 4. Order-sensitive arithmetic and coupling
+
+`Condition:Single<Ailment>` is added between the stack count and the rest of the ailment, so the
+magnitude, the source damage, the effect and the ground queries see it and the duration does not;
+the stage queries in that order. Bleed's and poison's conditions precede ignite. Each damaging
+ailment is one coupled block: its globals, then its pass stats, in PoB's write order.
+
+## 5. Unsupported until their task
+
+| Mechanic | Reported when | Owner |
+|---|---|---|
+| `offence.bleed` | bleed would be calculated (it can deal its type and its chance is above 0) | M5-11 |
+| `offence.poison` | poison would be calculated | M5-12 |
+
+Non-damaging ailments, knockback, stun and impale write only their own keys (M5-13); skipping
+them changes no key M5-10 writes, so they report nothing. `WithIgniteDPS`, `TotalDotDPS` and
+`CombinedDPS` are written by M5-14. `ailmentMode` joins `OFFENCE_INPUTS` as a read input.
+
+## 6. Tests
+
+- Unit (`tc_core::calc::ailment`, `hands`): each block on hand-checked values, the float orders
+  above, the `CHANCE_AILMENT` share, NaN where PoB divides 0 by 0.
+- Stage: the dot cfg's flags and conditions; `CriticalStrike` left on the pass cfg; the
+  `Condition:SingleIgnite` mod seen by the magnitude query; the bleed and poison diagnostics;
+  `ailmentMode = CRIT`; combine C on two hands.
+- Production (`crates/engine/tests/offence_ailments.rs`): every ignite key on the trace.v2
+  fixtures whose hit damage matches, bit for bit.
+- Crosscheck: slice `M5-10` (§1's keys, parser mode) and `crates/crosscheck/tests/m5_10_slice.rs`
+  running it in oracle mode. Line points for injected slices are added with M5-27.
+
+## 7. Rejected
+
+- One stage for all of loop C: hides the order of chances, damaging and non-damaging sections and
+  leaves M5-11 to M5-13 editing one function.
+- A stage per damaging ailment: the three share every query and differ only in data; a routine
+  over `DamagingAilment` keeps one implementation, and M5-11 and M5-12 only lift a diagnostic.
+- Copying the pass cfg for the flat chances: PoB's copy shares its conditions, and a deep copy
+  would drop the `CriticalStrike` that later ignite queries read.

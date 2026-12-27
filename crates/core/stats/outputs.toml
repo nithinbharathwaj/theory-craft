@@ -10,6 +10,7 @@ schema = "outputs.v1"
 element = ["Fire", "Cold", "Lightning", "Chaos"]
 pool = ["Life", "Mana", "Spirit"]
 damage = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
+damaging = ["Bleed", "Poison", "Ignite"]
 leech = ["Life", "Mana", "EnergyShield"]
 cost = [
   "Mana", "Life", "ES", "Ward", "Soul", "Rage", "ManaPercent", "LifePercent", "WardPercent",
@@ -133,9 +134,9 @@ numbers = [
   "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
-  "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
-  "ChaosPoisonChance", "IgniteChance", "IgniteDPS", "IgniteChanceOnHit", "IgniteChanceOnCrit",
-  "IgniteFireMin", "IgniteFireMax", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
+  "{damaging}ChanceOnHit", "{damaging}ChanceOnCrit", "{damaging}Chance", "{damaging}DPS",
+  "{damaging}Damage", "Total{damaging}DPS", "{damaging}StacksMax", "Ignite{damage}Min",
+  "Ignite{damage}Max", "ChaosPoisonChance", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
   "ShockLightningMax", "ShockChance", "ShockDuration", "ShockEffectMod", "ChillChanceOnHit",
   "ChillChanceOnCrit", "chillMinimumThreshold",
   "FreezeChanceOnHit", "FreezeChanceOnCrit", "FreezeColdMin", "FreezeColdMax",
@@ -184,9 +185,9 @@ numbers = [
   "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
-  "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
-  "ChaosPoisonChance", "IgniteChance", "IgniteDPS", "IgniteChanceOnHit", "IgniteChanceOnCrit",
-  "IgniteFireMin", "IgniteFireMax", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
+  "{damaging}ChanceOnHit", "{damaging}ChanceOnCrit", "{damaging}Chance", "{damaging}DPS",
+  "{damaging}Damage", "Total{damaging}DPS", "{damaging}StacksMax", "Ignite{damage}Min",
+  "Ignite{damage}Max", "ChaosPoisonChance", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
   "ShockLightningMax", "ShockChance", "ShockDuration", "ShockEffectMod", "ChillChanceOnHit",
   "ChillChanceOnCrit", "chillMinimumThreshold",
   "FreezeChanceOnHit", "FreezeChanceOnCrit", "FreezeColdMin", "FreezeColdMax",
@@ -296,6 +297,18 @@ name = "OffenceDps"
 scope = "actor"
 numbers = ["AverageBurstDamage"]
 flags = ["ShowBurst"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § ailment thresholds (lines 5317-5319),
+# damaging ailments (lines 5546-5873) @ 868135ae
+[[family]]
+name = "OffenceAilments"
+scope = "actor"
+numbers = [
+  "EnemyAilmentThreshold", "BurningGroundDPS", "{damaging}ChancePerHit", "{damaging}Duration",
+  "{damaging}StackPotential", "{damaging}StackPotentialPercent", "{damaging}RollAverage",
+  "{damaging}MagnitudeEffect", "{damaging}EffMult", "{damaging}UnmitigatedDamage",
+]
+flags = ["BurningGroundFromIgnite"]
 
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a
