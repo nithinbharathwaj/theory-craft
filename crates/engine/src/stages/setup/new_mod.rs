@@ -44,12 +44,12 @@ impl NewMod {
         self
     }
 
-    pub(super) fn flags(mut self, flags: ModFlags) -> Self {
+    pub(in crate::stages) fn flags(mut self, flags: ModFlags) -> Self {
         self.0.flags = flags;
         self
     }
 
-    pub(super) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
+    pub(in crate::stages) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
         self.0.keyword_flags = flags;
         self
     }
@@ -97,7 +97,7 @@ impl From<ModValue> for Value {
 }
 
 /// `modLib.setSource`: sets the mod's source, and that of the mod nested in its value, if any.
-pub(super) fn set_source(modifier: &mut Modifier, source: &str) {
+pub(in crate::stages) fn set_source(modifier: &mut Modifier, source: &str) {
     modifier.source = Some(Source::new(source));
     if let ModValue::Table(table) = &mut modifier.value
         && let Some(mut nested) = table.set_nested_mod(None)
