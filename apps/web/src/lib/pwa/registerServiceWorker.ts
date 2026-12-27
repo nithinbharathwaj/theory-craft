@@ -34,6 +34,10 @@ export async function registerServiceWorker({
   });
   const offer = (worker: WorkerLike) => {
     onUpdateReady(() => {
+      if (worker.state !== "installed") {
+        reload();
+        return;
+      }
       applying = true;
       worker.postMessage(SKIP_WAITING);
     });

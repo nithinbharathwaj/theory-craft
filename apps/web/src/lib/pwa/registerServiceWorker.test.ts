@@ -120,4 +120,17 @@ describe("registerServiceWorker", () => {
     expect(isSkipWaiting(next.messages[0])).toBe(true);
     expect(reload).toHaveBeenCalledOnce();
   });
+
+  it("reloads at once when another tab already activated the offered worker", async () => {
+    const { container, updates, reload } = await setup(true);
+    const next = new FakeWorker();
+    container.registration.find(next);
+    next.become("installed");
+    next.become("activated");
+
+    updates[0]?.();
+
+    expect(next.messages).toEqual([]);
+    expect(reload).toHaveBeenCalledOnce();
+  });
 });

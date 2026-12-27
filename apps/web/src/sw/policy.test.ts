@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type RequestInfo, parsePrecache, routeFor, staleCaches } from "./policy.ts";
+import { type RequestInfo, parsePrecache, reusable, routeFor, staleCaches } from "./policy.ts";
 
 const SCOPE = "https://example.test/theory-craft/";
 
@@ -43,5 +43,21 @@ describe("staleCaches", () => {
     expect(
       staleCaches(["theory-craft-aaa", "theory-craft-bbb", "other-app"], "theory-craft-bbb"),
     ).toEqual(["theory-craft-aaa"]);
+  });
+});
+
+describe("reusable", () => {
+  it.each([
+    ["a hashed bundle asset", "assets/index-Ca6M8Ghb.js", true],
+    ["a content-addressed data file", "data/pob-868135ae/gems.280cb0b4f111be6f.jsonl", true],
+    [
+      "the data manifest, which can change under its name",
+      "data/pob-868135ae/manifest.json",
+      false,
+    ],
+    ["the shell", "index.html", false],
+    ["a font", "fonts/cinzel/Cinzel-wght.ttf", false],
+  ] as const)("%s is %s", (_name, path, expected) => {
+    expect(reusable(path)).toBe(expected);
   });
 });

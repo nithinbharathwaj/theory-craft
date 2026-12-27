@@ -25,6 +25,12 @@ export function routeFor({ method, mode, url }: RequestInfo, scope: string): Rou
   return path.startsWith("art/") ? "art" : "cached";
 }
 
+const HASHED_DATA = /^data\/.+\.[0-9a-f]{16}\.[a-z]+$/;
+
+export function reusable(path: string): boolean {
+  return path.startsWith("assets/") || HASHED_DATA.test(path);
+}
+
 export function parsePrecache(value: unknown): readonly string[] {
   const items: readonly unknown[] = Array.isArray(value) ? value : [];
   const paths = items.filter((item) => typeof item === "string");

@@ -5,14 +5,15 @@ import {
   cacheName,
   isSkipWaiting,
   parsePrecache,
+  reusable,
   routeFor,
   staleCaches,
 } from "./policy.ts";
 
 declare const self: ServiceWorkerGlobalScope;
-declare const __APP_COMMIT__: string;
 
-const CACHE = cacheName(__APP_COMMIT__);
+const VERSION = "__THEORY_CRAFT_PRECACHE_VERSION__";
+const CACHE = cacheName(VERSION);
 const scoped = (path: string) => new URL(path, self.registration.scope);
 
 async function precache(): Promise<void> {
@@ -20,9 +21,19 @@ async function precache(): Promise<void> {
   if (!response.ok) throw new Error(`${PRECACHE} answered ${String(response.status)}`);
   const body: unknown = await response.json();
   const cache = await caches.open(CACHE);
-  await cache.addAll(
-    parsePrecache(body).map((path) => new Request(scoped(path), { cache: "no-cache" })),
-  );
+  await Promise.all(parsePrecache(body).map((path) => fill(cache, path)));
+}
+
+async function fill(cache: Cache, path: string): Promise<void> {
+  const url = scoped(path);
+  const kept = reusable(path) ? await caches.match(url, { ignoreVary: true }) : undefined;
+  if (kept !== undefined) {
+    await cache.put(url, kept);
+    return;
+  }
+  const response = await fetch(url, { cache: "no-cache" });
+  if (!response.ok) throw new Error(`${path} answered ${String(response.status)}`);
+  await cache.put(url, response);
 }
 
 async function activate(): Promise<void> {
