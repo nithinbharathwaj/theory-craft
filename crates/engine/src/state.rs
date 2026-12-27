@@ -468,13 +468,8 @@ impl State {
         stat: tc_core::stats::HandStat,
         value: f64,
     ) -> Result<(), CalcError> {
-        let entry = self.entry(actor)?;
-        let Some(skill) = entry
-            .offence
-            .as_ref()
-            .and_then(|call| call.skill())
-            .cloned()
-        else {
+        let call = self.entry(actor)?.offence.as_deref();
+        let Some(skill) = call.and_then(OffenceCall::skill).cloned() else {
             return Ok(());
         };
         let name = OutputName::from_pob(stat.pob_name());

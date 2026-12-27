@@ -152,11 +152,11 @@ impl<'a> StageCtx<'a> {
     }
 
     /// Appends `modifier` to the mod list of `skill`, reserving its heap and slot first.
-    pub(crate) fn add_skill_mod(
-        &mut self,
-        skill: &SkillRef,
-        modifier: Modifier,
-    ) -> Result<(), CalcError> {
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownSkill`].
+    pub fn add_skill_mod(&mut self, skill: &SkillRef, modifier: Modifier) -> Result<(), CalcError> {
         let store = self.state.skill(skill)?.mod_list();
         self.budget.reserve_bytes(modifier.heap_bytes())?;
         let added = self.state.world_mut().add_mod(store, modifier, self.budget);
