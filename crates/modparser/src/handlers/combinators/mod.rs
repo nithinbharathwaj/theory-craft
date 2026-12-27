@@ -259,7 +259,7 @@ impl Per {
         }
     }
 
-    /// With `globalLimit = limit, globalLimitKey = key`.
+    /// With `globalLimit = limit` (left out when `nil`) and `globalLimitKey = key`.
     pub(crate) const fn global_limit(self, limit: Field, key: &'static str) -> Self {
         Self {
             global_limit: Some((limit, key)),

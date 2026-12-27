@@ -28,8 +28,17 @@ return {
 	{ list = "specialModList", pattern = "^%+(%d+) weapon range per 10%% quality$", lines = {
 		"+1 Weapon Range per 10% Quality", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^%+(%d+)%% chance to block spell damage for each (%d+)%% overcapped chance to block attack damage$", lines = {
+		"+1% Chance to Block Spell Damage for each 4% overcapped Chance to Block Attack Damage",
+	} },
 	{ list = "specialModList", pattern = "^%+(%d+)%% to maximum effect of shock$", lines = {
 		"+40% to Maximum Effect of Shock", -- Data/ModItemExclusive.lua
+	} },
+	{ list = "specialModList", pattern = "^%+?(%d+)%% of armour also applies to (%a+) damage taken from hits$", lines = {
+		"+15% of Armour also applies to Cold Damage taken from Hits",
+	} },
+	{ list = "specialModList", pattern = "^%+?(%d+)%% of armour also applies to (%a+) damage while on full energy shield$", lines = {
+		"20% of Armour also applies to Fire Damage while on Full Energy Shield",
 	} },
 	{ list = "specialModList", pattern = "^(%a+%s?%a*) leech recovers based on y?o?u?r? ?(%a+) damage instead of physical damage$", lines = {
 		"Life Leech recovers based on your Chaos damage instead of Physical damage", -- Data/ModItemExclusive.lua
@@ -51,6 +60,13 @@ return {
 	{ list = "specialModList", pattern = "^(%d+)%% (%a+) magnitude of elemental ailments you inflict with spells$", lines = {
 		"35% increased Magnitude of Elemental Ailments you inflict with Spells", -- Data/ModCache.lua
 		"15% reduced Magnitude of Elemental Ailments you inflict with Spells",
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% chance to defend with double armour$", lines = {
+		"25% chance to Defend with Double Armour",
+		"150% chance to Defend with Double Armour",
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% chance to defend with double your armour for each time you've been hit by an enemy recently, up to (%d+)%%$", lines = {
+		"10% chance to Defend with Double your Armour for each time you've been Hit by an Enemy Recently, up to 50%",
 	} },
 	{ list = "specialModList", pattern = "^(%d+)%% faster dodge roll$", lines = {
 		"30% faster Dodge Roll", -- Data/ModCache.lua
@@ -79,6 +95,9 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^(%d+)%% increased critical hit chance with arrows that fork$", lines = {
 		"175% increased Critical Hit Chance with arrows that Fork", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% increased effect of blind from melee weapons$", lines = {
+		"30% increased Effect of Blind from Melee Weapons",
 	} },
 	{ list = "specialModList", pattern = "^(%d+)%% increased effect of jewel socket passive skills containing corrupted (m?r?ag?r?i?e?c?) jewels$", lines = {
 		"16% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels", -- Data/ModCache.lua
@@ -113,6 +132,9 @@ return {
 	{ list = "specialModList", pattern = "^(%d+)%% life recovery from flasks also applies to runic ward$", lines = {
 		"25% Life Recovery from Flasks also applies to Runic Ward", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^(%d+)%% more attack damage if accuracy rating is higher than maximum life$", lines = {
+		"20% more Attack Damage if Accuracy Rating is higher than Maximum Life",
+	} },
 	{ list = "specialModList", pattern = "^(%d+)%% more damage for each endurance charge lost recently, up to (%d+)%%$", lines = {
 		"4% more Damage for each Endurance Charge lost recently, up to 40%",
 	} },
@@ -131,8 +153,14 @@ return {
 	{ list = "specialModList", pattern = "^(%d+)%% more effect of lightning ailments you inflict with hits if the highest damage type is lightning$", lines = {
 		"25% more Effect of Lightning Ailments you inflict with Hits if the highest Damage Type is Lightning",
 	} },
+	{ list = "specialModList", pattern = "^(%d+)%% more skill speed while off hand is empty and you have a one%-handed martial weapon equipped in your main hand$", lines = {
+		"10% more Skill Speed while Off Hand is empty and you have a One-Handed Martial Weapon equipped in your Main Hand",
+	} },
 	{ list = "specialModList", pattern = "^(%d+)%% of ([lm][ia][fn][ea]) leeched from targets affected by abyssal wasting is instant$", lines = {
 		"30% of Mana Leeched from targets affected by Abyssal Wasting is Instant", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% of armour applies to fire, cold and lightning damage taken from hits$", lines = {
+		"35% of Armour applies to Fire, Cold and Lightning Damage taken from Hits",
 	} },
 	{ list = "specialModList", pattern = "^(%d+)%% of damage from deflected hits is taken from damageable companion's life before you$", lines = {
 		"13% of Damage from Deflected Hits is taken from Damageable Companion's Life before you", -- Data/ModCache.lua
@@ -143,11 +171,20 @@ return {
 	{ list = "specialModList", pattern = "^(%d+)%% of maximum life taken as chaos damage per second$", lines = {
 		"25% of Maximum Life taken as Chaos Damage per second", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^(%d+)%% of physical, cold and lightning damage converted to fire damage$", lines = {
+		"40% of Physical, Cold and Lightning Damage Converted to Fire Damage",
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% of strength requirements from boots, gloves and helmets also added to armour$", lines = {
+		"120% of Strength Requirements from Boots, Gloves and Helmets also added to Armour",
+	} },
 	{ list = "specialModList", pattern = "^(%d+)%% reduced damage taken while there are at least two rare or unique enemies nearby$", lines = {
 		"10% reduced Damage taken while there are at least two Rare or Unique Enemies nearby",
 	} },
 	{ list = "specialModList", pattern = "^(%d+)%% reduced movement speed penalty while actively blocking$", lines = {
 		"10% reduced Movement Speed Penalty while Actively Blocking", -- TreeData/0_5/tree.lua
+	} },
+	{ list = "specialModList", pattern = "^(%w+) recovery from non%-instant leech is not applied$", lines = {
+		"Life Recovery from Non-Instant Leech is not applied",
 	} },
 	{ list = "specialModList", pattern = "^(%w+) recovery from regeneration is not applied$", lines = {
 		"Life Recovery from Regeneration is not applied", -- Data/ModCache.lua
@@ -183,6 +220,9 @@ return {
 	{ list = "specialModList", pattern = "^all damage from hits with this weapon contributes to (%a+) magnitude$", lines = {
 		"All Damage from Hits with this Weapon Contributes to Chill Magnitude", -- Data/ModItemExclusive.lua
 	} },
+	{ list = "specialModList", pattern = "^all damage inflicts poison against enemies affected by at least (%d+) grasping vines$", lines = {
+		"All Damage inflicts Poison against Enemies affected by at least 3 Grasping Vines",
+	} },
 	{ list = "specialModList", pattern = "^all damage with this weapon causes (%a+%s*%a*) buildup$", lines = {
 		"All damage with this Weapon causes Electrocution buildup", -- Data/ModItemExclusive.lua
 		"All damage with this Weapon causes Heavy Stun buildup",
@@ -192,6 +232,12 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^allocates (%d+) sinister jewel sockets?$", lines = {
 		"Allocates 2 Sinister Jewel sockets", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^armour also applies to (%a+) damage taken from hits$", lines = {
+		"Armour also applies to Lightning Damage taken from Hits",
+	} },
+	{ list = "specialModList", pattern = "^armour also applies to (%a+) damage$", lines = {
+		"Armour also applies to Chaos Damage",
 	} },
 	{ list = "specialModList", pattern = "^attack skills have added lightning damage equal to (%d+)%% of maximum mana$", lines = {
 		"Attack Skills have Added Lightning Damage equal to 3% of maximum Mana", -- Data/ModItem.lua
@@ -207,6 +253,12 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^attacks have added maximum lightning damage equal to (%d+)%% of maximum mana$", lines = {
 		"Attacks have Added maximum Lightning Damage equal to 9% of maximum Mana", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^auras from your skills have (%d+)%% increased effect on you$", lines = {
+		"Auras from your Skills have 15% increased Effect on you",
+	} },
+	{ list = "specialModList", pattern = "^auras from your skills have (%d+)%% more effect on you$", lines = {
+		"Auras from your Skills have 25% more Effect on you",
 	} },
 	{ list = "specialModList", pattern = "^base critical hit chance for attacks with weapons is ([%d%.]+)%%$", lines = {
 		"Base Critical Hit Chance for Attacks with Weapons is 8%", -- Data/ModCache.lua
@@ -240,6 +292,9 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^convert ([%d%.]+)%% of maximum life to twice as much armour per ([%d%.]+)%% chaos resistance above 0%%$", lines = {
 		"Convert 1% of maximum Life to twice as much Armour per 1% Chaos Resistance above 0%", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^cursed enemies you or your minions kill have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$", lines = {
+		"Cursed Enemies you or your Minions Kill have a 10% chance to Explode, dealing a quarter of their maximum Life as Chaos Damage",
 	} },
 	{ list = "specialModList", pattern = "^damage taken recouped as (%a+) is also recouped as energy shield$", lines = {
 		"Damage taken Recouped as Life is also Recouped as Energy Shield", -- Data/ModCache.lua
@@ -275,11 +330,20 @@ return {
 	{ list = "specialModList", pattern = "^enemies in your presence have at least (%d+)%% of life reserved$", lines = {
 		"Enemies in your Presence have at least 10% of Life Reserved", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^enemies killed near corpses affected by your curses explode, dealing (%d+)%% of their life as (.+) damage$", lines = {
+		"Enemies Killed near Corpses affected by your Curses Explode, dealing 3% of their Life as Physical Damage",
+	} },
 	{ list = "specialModList", pattern = "^enemies killed with attack or spell hits explode, dealing (%d+)%% of their life as (.+) damage$", lines = {
 		"Enemies Killed with Attack or Spell Hits Explode, dealing 10% of their Life as Fire Damage", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^enemies killed with wand hits have a (%d+)%% chance to explode, dealing a (.+) of their life as (.+) damage$", lines = {
+		"Enemies Killed with Wand Hits have a 5% chance to Explode, dealing a tenth of their Life as Lightning Damage",
+	} },
 	{ list = "specialModList", pattern = "^enemies near your totems take (%d+)%% increased physical and fire damage$", lines = {
 		"Enemies near your Totems take 10% increased Physical and Fire Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies on fungal ground you kill explode, dealing (%d+)%% of their life as (.+) damage$", lines = {
+		"Enemies on Fungal Ground you Kill Explode, dealing 10% of their Life as Chaos Damage",
 	} },
 	{ list = "specialModList", pattern = "^enemies take (%d+)%% increased damage for each elemental ailment type among your ailments on them$", lines = {
 		"Enemies take 5% increased Damage for each Elemental Ailment type among your Ailments on them", -- Data/ModCache.lua
@@ -287,8 +351,32 @@ return {
 	{ list = "specialModList", pattern = "^enemies take (%d+)%% increased elemental damage from your hits for each withered you have inflicted on them$", lines = {
 		"Enemies take 5% increased Elemental Damage from your Hits for each Withered you have inflicted on them", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^enemies taunted by your warcries explode on death, dealing (%d+)%% of their maximum life as (.+) damage$", lines = {
+		"Enemies Taunted by your Warcries Explode on death, dealing 8% of their maximum Life as Fire Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies you hit with elemental damage temporarily get (%+%d+)%% resistance to those elements and (%-%d+)%% resistance to other elements$", lines = {
+		"Enemies you hit with Elemental Damage temporarily get +25% Resistance to those Elements and -50% Resistance to other Elements",
+	} },
+	{ list = "specialModList", pattern = "^enemies you kill during effect have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as damage of a random element$", lines = {
+		"Enemies you Kill during Effect have a 20% chance to Explode, dealing a tenth of their maximum Life as Damage of a Random Element",
+	} },
+	{ list = "specialModList", pattern = "^enemies you kill explode, dealing (%d+)%% of their life as (.+) damage$", lines = {
+		"Enemies you Kill Explode, dealing 5% of their Life as Physical Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies you kill have ?a? ?(%d+)%% chance to explode, dealing (%d+)%% of their maximum life as (.+) damage$", lines = {
+		"Enemies you Kill have 15% chance to Explode, dealing 100% of their maximum Life as Cold Damage",
+	} },
 	{ list = "specialModList", pattern = "^enemies you kill have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$", lines = {
 		"Enemies you kill have a 8% chance to explode, dealing a quarter of their maximum Life as Chaos damage", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^enemies you kill while affected by glorious madness have a (%d+)%% chance to explode, dealing a (.+) of their life as (.+) damage$", lines = {
+		"Enemies you Kill while affected by Glorious Madness have a 9% chance to Explode, dealing a quarter of their Life as Chaos Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies you kill while using pride have (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$", lines = {
+		"Enemies you Kill while using Pride have 25% chance to Explode, dealing a quarter of their maximum Life as Physical Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies you or your totems kill have (%d+)%% chance to explode, dealing (%d+)%% of their maximum life as (.+) damage$", lines = {
+		"Enemies you or your Totems Kill have 12% chance to Explode, dealing 250% of their maximum Life as Fire Damage",
 	} },
 	{ list = "specialModList", pattern = "^equipment and skill gems have (%d+)%% increased attribute requirements$", lines = {
 		"Equipment and Skill Gems have 50% increased Attribute Requirements", -- Data/ModCache.lua
@@ -319,6 +407,9 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^gain %+(%d+) life when you hit a bleeding enemy$", lines = {
 		"Gain +10 Life when you Hit a Bleeding Enemy",
+	} },
+	{ list = "specialModList", pattern = "^gain (%d+) grasping vines each second while stationary$", lines = {
+		"Gain 2 Grasping Vines each second while Stationary",
 	} },
 	{ list = "specialModList", pattern = "^gain (%d+) life per cursed enemy hit with attacks$", lines = {
 		"Gain 6 Life per Cursed Enemy Hit with Attacks", -- Data/ModItem.lua
@@ -362,6 +453,9 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^hits have (%d+)%% chance to ignore enemy monster physical damage reduction$", lines = {
 		"Hits have 43% chance to ignore Enemy Monster Physical Damage Reduction", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^hits that deal elemental damage remove exposure to those elements and inflict exposure to other elements exposure inflicted this way applies (%-%d+)%% to resistances$", lines = {
+		"Hits that deal Elemental Damage remove Exposure to those Elements and inflict Exposure to other Elements Exposure inflicted this way applies -25% to Resistances",
 	} },
 	{ list = "specialModList", pattern = "^hits with this weapon shock enemies as though dealing (%d+)%% more damage$", lines = {
 		"Hits with this Weapon Shock Enemies as though dealing 300% more Damage", -- Data/ModItemExclusive.lua
@@ -435,6 +529,15 @@ return {
 	{ list = "specialModList", pattern = "^mana reservation of herald skills is always (%d+)%%$", lines = {
 		"Mana Reservation of Herald Skills is always 45%", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^maximum chance to dodge spell hits is (%d+)%%$", lines = {
+		"Maximum Chance to Dodge Spell Hits is 50%",
+	} },
+	{ list = "specialModList", pattern = "^maximum damage reduction for any damage type is (%d+)%%$", lines = {
+		"Maximum Damage Reduction for any Damage Type is 50%",
+	} },
+	{ list = "specialModList", pattern = "^maximum energy shield is (%d+)$", lines = {
+		"Maximum Energy Shield is 1",
+	} },
 	{ list = "specialModList", pattern = "^meta skills gain (%d+)%% increased energy while on full mana$", lines = {
 		"Meta Skills gain 25% increased Energy while on Full Mana", -- Data/ModItemExclusive.lua
 	} },
@@ -451,6 +554,9 @@ return {
 	{ list = "specialModList", pattern = "^minions' resistances are equal to yours$", lines = {
 		"Minions' Resistances are equal to yours", -- Data/ModItemExclusive.lua
 	} },
+	{ list = "specialModList", pattern = "^modifiers to critical damage bonus also apply to damage over time multiplier for ailments from critical hits at (%d+)%% of their value$", lines = {
+		"Modifiers to Critical Damage Bonus also apply to Damage over Time Multiplier for Ailments from Critical Hits at 50% of their value",
+	} },
 	{ list = "specialModList", pattern = "^modifiers to stun buildup apply to freeze buildup instead for (%a+)$", lines = {
 		"Modifiers to Stun Buildup apply to Freeze Buildup instead for Parry", -- Data/ModItemExclusive.lua
 	} },
@@ -462,6 +568,15 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^nearby allies have (%d+)%% increased cast speed per (%d+) intelligence you have$", lines = {
 		"Nearby Allies have 3% increased Cast Speed per 100 Intelligence you have", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^nearby corpses explode when you warcry, dealing (%d+)%% of their life as (.+) damage$", lines = {
+		"Nearby Corpses Explode when you Warcry, dealing 5% of their Life as Physical Damage",
+	} },
+	{ list = "specialModList", pattern = "^non%-aura vaal skills require (%d+)%% reduced souls per use during effect$", lines = {
+		"Non-Aura Vaal Skills require 20% reduced Souls per Use during Effect",
+	} },
+	{ list = "specialModList", pattern = "^non%-aura vaal skills require (%d+)%% reduced souls per use$", lines = {
+		"Non-Aura Vaal Skills require 30% reduced Souls per Use",
 	} },
 	{ list = "specialModList", pattern = "^non%-channelling spells cost an additional (%d+)%% of your maximum life$", lines = {
 		"Non-Channelling Spells cost an additional 6% of your maximum Life", -- Data/ModCache.lua
@@ -572,8 +687,17 @@ return {
 	{ list = "specialModList", pattern = "^targets affected by abyssal wasting you inflict are (%a+)$", lines = {
 		"Targets affected by Abyssal Wasting you inflict are Blinded", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^totems explode on death, dealing (%d+)%% of their life as (.+) damage$", lines = {
+		"Totems Explode on Death, dealing 15% of their Life as Fire Damage",
+	} },
 	{ list = "specialModList", pattern = "^totems fire (%d+) additional projectiles$", lines = {
 		"Totems fire 2 additional Projectiles", -- Data/ModItemExclusive.lua
+	} },
+	{ list = "specialModList", pattern = "^vaal skills used during effect have (%d+)%% reduced soul gain prevention duration$", lines = {
+		"Vaal Skills used during Effect have 40% reduced Soul Gain Prevention Duration",
+	} },
+	{ list = "specialModList", pattern = "^vaal volcanic fissure and vaal molten strike have (%d+)%% reduced soul gain prevention duration$", lines = {
+		"Vaal Volcanic Fissure and Vaal Molten Strike have 80% reduced Soul Gain Prevention Duration",
 	} },
 	{ list = "specialModList", pattern = "^when taking damage from hits, (%d+)%% of life loss is prevented, then (%d+)%% of life loss prevented this way is lost over 4 seconds$", lines = {
 		"When taking damage from Hits, 20% of Life Loss is prevented, then 150% of Life Loss prevented this way is Lost over 4 seconds", -- Data/ModCache.lua
@@ -598,6 +722,9 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^you are cursed with (%D+)$", lines = {
 		"You are Cursed with Despair", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^you can inflict bleeding on an enemy up to (%d+) times?$", lines = {
+		"You can inflict Bleeding on an Enemy up to 8 times",
 	} },
 	{ list = "specialModList", pattern = "^you can only socket (%a+) jewels in this item$", lines = {
 		"You can only Socket Ruby Jewels in this item", -- Data/ModCache.lua
