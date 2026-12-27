@@ -5,13 +5,13 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use tc_build::{Build, Limits, decode};
-use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonValue};
+use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 use tc_engine::{CalcError, Calculation, calculate};
 
 use crate::workspace::{Workspace, is_fixture_id, read_file};
-use crate::{CliError, l4, mod_source};
+use crate::{CliError, l4};
 
 /// A build as `tc calc` reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,16 +68,20 @@ impl BuildInput {
     }
 }
 
-/// Calculates `input` on `data` with the oracle mod source, as `tc eval` does.
+/// Calculates `input` on `data` with the mod source `mods`.
 ///
 /// # Errors
 ///
 /// [`CliError::Build`] when the build is rejected; [`CliError::Calc`] when the calculation
 /// stops.
-pub fn run(input: &BuildInput, data: &GameData) -> Result<Calculation, CliError> {
+pub fn run(
+    input: &BuildInput,
+    data: &GameData,
+    mods: &dyn ModSource,
+) -> Result<Calculation, CliError> {
     let budget = &mut RequestBudget::default();
     let build = input.build(budget)?;
-    calculate(&build, data, mod_source(data), budget).map_err(CliError::Calc)
+    calculate(&build, data, mods, budget).map_err(CliError::Calc)
 }
 
 /// The report `tc calc` prints for `calculation`.
