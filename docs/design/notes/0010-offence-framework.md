@@ -395,10 +395,14 @@ as the actor's weapon (it is `actor.weaponDataN`) and `weapons.<Hand>.cfg` as th
 `ctx_from_checkpoint` installs them, fills each actor's `StatStore` with the checkpoint's output
 numbers that have an `OutStat`, and `Injected::checkpoint` reads the state back.
 
-Trace v2 captures weapon data only for a hand with a cfg, so a spell's `weaponData1` (read by crit
-and by Battlemage) is not in its entry state; an injected slice that reads it needs that capture
-added first. Trace v2 does not capture `actor.weaponRange1`/`weaponRange2` either; an injected
-slice that reads them needs that capture added first.
+Trace v2 captures each hand's weapon data whenever the actor has it, with or without a hand cfg,
+so a spell's `weaponData1` (read by the prelude, by crit and by Battlemage) is in its entry state,
+and decodes as the actor's weapon without a hand cfg. Each hand also holds the actor's
+`weaponRangeN` once the prelude has set it (`:1662`, `:1665`), which loop B's area calculations
+read (`:716`, `:719`); `ActorCheckpoint::weapon_ranges` carries it. The skill's `supportList`
+is captured as each support's granted effect, gem, level and quality, and decodes as
+`SkillCalc::supports`, with each gem's colour from its first granted effect, which Integrated
+Efficiency counts (`:978–994`) (M3-24).
 
 ### 7.9 Stage files
 
