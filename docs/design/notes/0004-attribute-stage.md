@@ -8,8 +8,8 @@
 ## 1. Behaviour reference (PoB @ 0ed218c5)
 
 `calcs.perform` calls `doActorAttribsConditions(env, env.player)` (`CalcPerform.lua:1863`) after
-the keystones, the minion setup and the flasks and charms, none of which M1 sets up (setup reports
-`items`, `skills` and `tree.keystones`). The function (`:264-530`) sets loadout and main-skill
+the keystones, the minion setup and the flasks and charms. M1 sets up neither minions nor flasks
+and charms (setup reports `items` and `skills`); keystones are design note 0018. The function (`:264-530`) sets loadout and main-skill
 conditions, then `calculateAttributes` (`:233-262`), `TotalAttr`, `Devotion` and `Tribute`, the
 attribute bonuses, `calcBuffRadius` (`:203-232`) for Presence and Surrounded, and the
 `EnemyInPresence` and `Surrounded` conditions. No later code writes the attribute outputs. Done
@@ -20,7 +20,8 @@ is slice `M1-18`: `Str`, `Dex`, `Int`, `LowestAttribute`, `TotalAttr` and both r
 ## 2. Stage
 
 One stage, `perform.attributes` (`perform::Attributes`), in `PerformStages`' attributes slot:
-`perform.attributes|player|MeleeUnarmedPlayer|-|main|1`, the first perform step after setup. It
+`perform.attributes|player|MeleeUnarmedPlayer|-|main|1`, the perform step after
+`perform.keystones` (design note 0018). It
 declares `OutFamily::Attributes` and `OutFamily::Charms` and writes, in PoB's order:
 
 0. `WarcryPower` (note 0021), then `EmptyCharms`, which `calcs.perform` writes just before (§6);
@@ -215,7 +216,7 @@ PoB's `defence.exit` on the keys of those slices and of `M1-18` and `M1-19`.
   Acolyte of Chayula with doubled Chaos Resistance (a `MORE` mod under a multiplier with a
   global limit), its raised maximum and Life converted to Energy Shield, at a level where
   rounding the converted share changes the Energy Shield. Keystones (Iron Reflexes, Scarred
-  Faith's `CappingES`, Eldritch Battery) are reported as `tree.keystones` by setup, and PoB
+  Faith's `CappingES`, Eldritch Battery) are merged in `perform` (design note 0018). PoB
   finds no path to the totems' maximum resistance nodes (they carry the Oracle's frame), so
   those paths, resistance conversion (Smith of Kitava) and a pool conversion are covered by the
   unit tests only.
