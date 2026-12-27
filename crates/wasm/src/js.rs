@@ -1,6 +1,7 @@
 //! The JavaScript API, on `wasm32` only: the `Engine` class a web worker loads (design note 0005
 //! §2).
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use js_sys::{JSON, Map, Uint8Array};
@@ -8,7 +9,9 @@ use tc_core::RequestBudget;
 use tc_data::{GameData, Manifest};
 use wasm_bindgen::prelude::*;
 
-use crate::{BuildInput, Error, calculate, calculation_json, tree_geometry_json};
+use crate::{
+    BuildInput, Error, SupportGems, calculate, calculation_json, gems_json, tree_geometry_json,
+};
 
 #[wasm_bindgen]
 extern "C" {
@@ -29,6 +32,7 @@ fn start() {
 #[wasm_bindgen]
 pub struct Engine {
     data: GameData,
+    support_gems: OnceCell<SupportGems>,
 }
 
 #[wasm_bindgen]
@@ -58,7 +62,10 @@ impl Engine {
             bytes.insert(entry.path, file.to_vec());
         }
         GameData::load(manifest, |path| bytes.get(path).map(Vec::as_slice))
-            .map(|data| Self { data })
+            .map(|data| Self {
+                data,
+                support_gems: OnceCell::new(),
+            })
             .map_err(|error| payload(&Error::Data(error)))
     }
 
@@ -84,6 +91,37 @@ impl Engine {
         JSON::parse(&tree_geometry_json(self.data.tree_geometry()))
     }
 
+    /// Every gem, as [`gems_json`] writes it.
+    ///
+    /// # Errors
+    ///
+    /// Throws `{source: "data", error: {kind, …}}` when a granted skill's record does not hold a
+    /// skill.
+    pub fn gems(&self) -> Result<JsValue, JsValue> {
+        parse(gems_json(&self.data))
+    }
+
+    /// The support gems that can support the skill `skill_id` beside the supports `linked`, as
+    /// [`SupportGems::supports_json`] writes them: an array of gem ids, or `null` for an unknown
+    /// skill.
+    ///
+    /// # Errors
+    ///
+    /// Throws `{source: "data" | "calc", error: {kind, …}}`, as [`Error::to_json`] writes it.
+    #[wasm_bindgen(js_name = supportsFor)]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen passes a JavaScript string array only by value"
+    )]
+    pub fn supports_for(&self, skill_id: &str, linked: Vec<String>) -> Result<JsValue, JsValue> {
+        let linked: Vec<&str> = linked.iter().map(String::as_str).collect();
+        let budget = &mut RequestBudget::default();
+        parse(
+            self.support_gems()
+                .and_then(|gems| gems.supports_json(&self.data, skill_id, &linked, budget)),
+        )
+    }
+
     /// Calculates build XML: `{output, diagnostics, skillFlags, allocatedNodes}` as [`calculation_json`] writes it.
     ///
     /// # Errors
@@ -106,12 +144,27 @@ impl Engine {
 }
 
 impl Engine {
+    fn support_gems(&self) -> Result<&SupportGems, Error> {
+        if let Some(gems) = self.support_gems.get() {
+            return Ok(gems);
+        }
+        let gems = SupportGems::new(&self.data)?;
+        Ok(self.support_gems.get_or_init(|| gems))
+    }
+
     fn calculate(&self, input: BuildInput<'_>) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
         match calculate(&self.data, input, budget) {
             Ok(calculation) => JSON::parse(&calculation_json(&calculation)),
             Err(error) => Err(payload(&error)),
         }
+    }
+}
+
+fn parse(json: Result<String, Error>) -> Result<JsValue, JsValue> {
+    match json {
+        Ok(json) => JSON::parse(&json),
+        Err(error) => Err(payload(&error)),
     }
 }
 

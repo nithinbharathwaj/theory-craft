@@ -307,6 +307,63 @@ export type ClassInfo = z.infer<typeof ClassInfoSchema>;
 
 export const ClassListSchema = z.array(ClassInfoSchema).readonly();
 
+/** The version of the `Engine.gems()` payload this schema reads; it rises only when a field is
+ * removed or redefined. */
+export const GEMS_VERSION = 1;
+
+/** A skill a gem grants: `icon` is its art path, or `null` when the data has none; `statSets` are
+ * the labels of its stat sets, in PoB's order. */
+export const GemSkillSchema = z
+  .strictObject({
+    id: z.string().min(1),
+    name: z.string(),
+    icon: z.string().min(1).nullable(),
+    fromItem: z.boolean(),
+    fromTree: z.boolean(),
+    statSets: z.array(z.string()).readonly(),
+  })
+  .readonly();
+
+export type GemSkill = z.infer<typeof GemSkillSchema>;
+
+const attributeWeight = z.number().int().nonnegative();
+
+/** A gem: `support` is whether the skill it grants first is a support, `tags` are ascending, and
+ * `reqStr`, `reqDex` and `reqInt` are PoB's attribute weights, which give the gem's colour. */
+export const GemInfoSchema = z
+  .strictObject({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    gemType: z.string().min(1),
+    support: z.boolean(),
+    tags: z.array(z.string().min(1)).readonly(),
+    tagString: z.string(),
+    reqStr: attributeWeight,
+    reqDex: attributeWeight,
+    reqInt: attributeWeight,
+    naturalMaxLevel: z.number().int().positive(),
+    skills: z.array(GemSkillSchema).readonly(),
+  })
+  .readonly();
+
+export type GemInfo = z.infer<typeof GemInfoSchema>;
+
+/** `Engine.gems()`: every gem, ascending by id. */
+export const GemListSchema = z
+  .strictObject({
+    version: z.literal(GEMS_VERSION),
+    gems: z.array(GemInfoSchema).readonly(),
+  })
+  .readonly();
+
+export type GemList = z.infer<typeof GemListSchema>;
+
+/** `Engine.supportsFor(skillId, linked)`: the ids of the support gems that can support the skill
+ * beside the linked supports, ascending, or `null` when the data has no such skill. */
+export const SupportListSchema = z.array(z.string().min(1)).readonly().nullable();
+
+export type SupportList = z.infer<typeof SupportListSchema>;
+
 const COUNTERS = [
   "ScheduleSteps",
   "ModEvals",

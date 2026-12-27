@@ -608,7 +608,7 @@ mod tests {
                 ),
                 (
                     FileName::Gems,
-                    r#"{"gameId":"Metadata/G","gemType":"Spell","grantedEffectId":"ArcPlayer","grantedEffectIds":["ArcPlayer"],"id":"Metadata/Arc","name":"Arc","naturalMaxLevel":20,"reqDex":0,"reqInt":100,"reqStr":0,"tags":{"spell":true},"variantId":"Arc"}"#,
+                    r#"{"gameId":"Metadata/G","gemType":"Spell","grantedEffectId":"ArcPlayer","grantedEffectIds":["ArcPlayer"],"id":"Metadata/Arc","name":"Arc","naturalMaxLevel":20,"reqDex":0,"reqInt":100,"reqStr":0,"tagString":"Spell","tags":{"spell":true},"variantId":"Arc"}"#,
                 ),
                 (
                     FileName::SkillStatMap,

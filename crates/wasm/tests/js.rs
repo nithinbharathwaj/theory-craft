@@ -12,7 +12,7 @@ use js_sys::{JSON, Map, Uint8Array};
 use serde_json::Value;
 use tc_core::RequestBudget;
 use tc_data::Manifest;
-use tc_wasm::{BuildInput, Engine, calculate, calculation_json};
+use tc_wasm::{BuildInput, Engine, SupportGems, calculate, calculation_json, gems_json};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -84,5 +84,35 @@ fn load_with_a_file_that_is_not_a_uint8_array_throws_not_bytes() {
     assert_eq!(
         stringify(&thrown),
         format!(r#"{{"source":"data","error":{{"kind":"NotBytes","path":"{path}"}}}}"#)
+    );
+}
+
+#[test]
+fn gems_and_supports_for_return_the_objects_their_json_writes() {
+    let (manifest, files) = data_files();
+    let engine = Engine::load(&manifest, &files).unwrap();
+    let parsed = |json: &str| serde_json::from_str::<Value>(json).unwrap();
+    let as_value = |object: &JsValue| parsed(&stringify(object));
+    assert_eq!(
+        as_value(&engine.gems().unwrap()),
+        parsed(&gems_json(&DATA).unwrap())
+    );
+    let linked = vec!["SupportArcaneSurgePlayer".to_owned()];
+    let offered = engine.supports_for("FireballPlayer", linked).unwrap();
+    let rust = SupportGems::new(&DATA)
+        .unwrap()
+        .supports_json(
+            &DATA,
+            "FireballPlayer",
+            &["SupportArcaneSurgePlayer"],
+            &mut RequestBudget::default(),
+        )
+        .unwrap();
+    assert_eq!(as_value(&offered), parsed(&rust));
+    assert!(
+        engine
+            .supports_for("NoSuchSkill", Vec::new())
+            .unwrap()
+            .is_null()
     );
 }

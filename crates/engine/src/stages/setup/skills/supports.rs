@@ -5,7 +5,8 @@
 // processGrantedEffect (line 657), calcs.initEnv (lines 2436-2485);
 // src/Modules/CalcActiveSkill.lua calcs.createActiveSkill (lines 184-234);
 // src/Modules/CalcTools.lua doesTypeExpressionMatch and canGrantedEffectSupportActiveSkill
-// (lines 80-133) @ 868135ae. No skill in the data has `plusVersionOf` or `supportGemsOnly`, and
+// (lines 80-133); src/Classes/GemSelectControl.lua UpdateSortCache canSupport (lines 278-288)
+// @ 868135ae. No skill in the data has `plusVersionOf` or `supportGemsOnly`, and
 // every `modSource` names a skill, so those tests are left out. Every type expression in the
 // data is well formed, so the stack Lua shares between calls never reaches an earlier value.
 
@@ -214,6 +215,32 @@ fn add_types(types: &mut Vec<SkillTypeId>, support: &Skill) {
         if !types.contains(&added) {
             types.push(added);
         }
+    }
+}
+
+/// A player's active skill with the types the supports linked to it add, which the gem selector
+/// checks each support gem against.
+#[derive(Clone, Debug)]
+pub struct SupportTarget<'a> {
+    active: &'a Skill,
+    types: Vec<SkillTypeId>,
+}
+
+impl<'a> SupportTarget<'a> {
+    /// The active skill `active` with the supports `linked`, in the group's order, as
+    /// `createActiveSkill` leaves its types.
+    #[must_use]
+    pub fn new(active: &'a Skill, linked: &[&Skill]) -> Self {
+        Self {
+            active,
+            types: taken(active, linked).types,
+        }
+    }
+
+    /// Whether `support` can support the skill, by `canGrantedEffectSupportActiveSkill`.
+    #[must_use]
+    pub fn accepts(&self, support: &Skill) -> bool {
+        can_support(support, self.active, &self.types)
     }
 }
 
@@ -481,6 +508,21 @@ mod tests {
         let mut unsupportable = skill;
         unsupportable.cannot_be_supported = true;
         assert_eq!(taken(&unsupportable, &[&minion]).takes, [false]);
+    }
+
+    #[test]
+    fn support_target_accepts_by_the_types_the_linked_supports_add() {
+        let skill = active(&[1.0], &[]);
+        let needs_two = support("NeedsTwo", &[], &[2.0], &[], &[]);
+        let excludes_two = support("ExcludesTwo", &[], &[], &[2.0], &[]);
+        let adds_two = support("AddsTwo", &[], &[1.0], &[], &[2.0]);
+        let alone = SupportTarget::new(&skill, &[]);
+        assert!(!alone.accepts(&needs_two) && alone.accepts(&excludes_two));
+        let linked = SupportTarget::new(&skill, &[&adds_two]);
+        assert!(linked.accepts(&needs_two) && !linked.accepts(&excludes_two));
+        let rejected = support("Rejected", &[], &[3.0], &[], &[2.0]);
+        let unlinked = SupportTarget::new(&skill, &[&rejected]);
+        assert!(!unlinked.accepts(&needs_two));
     }
 
     #[test]

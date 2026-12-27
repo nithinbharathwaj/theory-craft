@@ -46,10 +46,15 @@ class Engine {
   static load(manifest: Uint8Array, files: Map<string, Uint8Array>): Engine;
   readonly pobCommit: string;
   readonly treeVersion: string;
+  treeGeometry(): { nodes: object[]; edges: object[] };
+  gems(): { version: number; gems: object[] };
+  supportsFor(skillId: string, linked: string[]): string[] | null;
   calculateXml(xml: string): { output: object; diagnostics: object[];
     skillFlags: string[]; allocatedNodes: object[] };
   calculateCode(code: string): { output: object; diagnostics: object[];
     skillFlags: string[]; allocatedNodes: object[] };
+  explainXml(xml: string, stat: string): object[] | null;
+  explainCode(code: string, stat: string): object[] | null;
 }
 ```
 
@@ -70,6 +75,32 @@ class Engine {
   tree does not have and nodes PoB deallocates on load (no path to a start node, or a required
   variant not chosen). `weaponSet` is the set's number, a positive integer, or `null` for a node
   allocated for both sets (PoB `allocMode` 0).
+- **Tree geometry.** `treeGeometry()` gives the passive tree's node positions and edges, as
+  `tree_geometry_json` writes them, for the tree renderer (M4-02).
+- **Gems.** `gems()` gives every gem of the data, ascending by gem id, as `{version, gems}`;
+  `version` (`GEMS_VERSION`, now 1) rises only when a field is removed or redefined. A gem is
+  `{id, name, gemType, support, tags, tagString, reqStr, reqDex, reqInt, naturalMaxLevel,
+  skills}`: `gemType` is the data's (`Support`, `Spell`, …), `support` is the PoB `support` flag
+  of the skill the gem grants first (it agrees with `gemType` on every gem at the pin), `tags`
+  are ascending, and the requirements are PoB's attribute weights, from which the web takes the
+  gem's colour. Each granted skill is `{id, name, icon, fromItem, fromTree, statSets}`, in the
+  gem's order: `icon` is the data's art path or `null`, and `statSets` the labels of its stat
+  sets, the choices PoB's stat set selector lists. The data at the pin has no skill `parts` and
+  no stat description lines, so neither is in the payload. The web keeps the list: it reads
+  every granted skill's record, which takes about half a second natively.
+- **Support compatibility.** `supportsFor(skillId, linked)` gives the ids of the support gems
+  whose first skill can support the skill `skillId` beside the linked supports, ascending, or
+  `null` when the data has no such skill. `linked` holds the skill ids of the supports in the
+  group, in its order; an id that is not a support skill is passed over. It is PoB's gem
+  selector's rule (`GemSelectControl` `canSupport`): the skill's types grow by the types the
+  linked supports add, in `createActiveSkill`'s passes (`tc_engine::setup::SupportTarget`),
+  and each support gem is then checked with `canGrantedEffectSupportActiveSkill`. The class
+  reads the support gems' skills once, on its first call; each call reserves the records it
+  reads and charges the passes over `linked` to a default budget, and running out throws the
+  `calc` payload `BudgetExceeded` with stage `supports`. A one-off run of PoB at the pin gave
+  the same answer on every active skill the data's gems grant (586), alone, beside each of the
+  108 supports that add types, and beside pairs of them on four skills (64,306 cases);
+  `tests/gems.rs` keeps a few of those pairs and Fireball's count.
 - **Errors** are thrown as plain objects `{source, error: {kind, …}}`, never strings: `source` is
   `data`, `build` or `calc`, `kind` is the variant name of `tc_data::Error`, `BuildError` or
   `CalcError`, and the variant's fields follow (`max` for each limit, `fault`, `element`,
@@ -81,7 +112,8 @@ class Engine {
 - **`NotBytes`.** A listed path whose map value is not a `Uint8Array` throws
   `{source: "data", error: {kind: "NotBytes", path}}`; an absent path is `MissingFile`.
 - **Contract samples.** tc-wasm owns the payload shape; the web's schemas follow it.
-  `crates/wasm/tests/samples/` holds one payload per shape: `result-clean`,
+  `crates/wasm/tests/samples/` holds one payload per shape: `gems` (the whole list),
+  `supports-linked` (Fireball beside Arcane Surge), `supports-unknown-skill`, `result-clean`,
   `result-pruned-nodes`, `result-mod-line`, `result-unsupported` (Fireball without quality: two
   `Unsupported` diagnostics), `error-invalid-build`, `error-build`, `error-data`,
   `error-budget-exceeded` (the calculation's) and `error-build-budget-exceeded` (import's)
@@ -89,8 +121,9 @@ class Engine {
   native and `wasm32` and fails on any byte of difference; `TC_BLESS_SAMPLES=1 cargo test -p
   tc-wasm --test samples` rewrites them, and the diff is reviewed with the change that caused it.
 - Rust callers use the same pieces without `wasm-bindgen`: `tc_wasm::calculate`,
-  `calculation_json` and `Error::to_json`, which write the JSON the class parses into objects.
-  The JSON is written field by field, so its bytes do not depend on a JSON library's map order.
+  `calculation_json`, `gems_json`, `SupportGems::supports_json` and `Error::to_json`, which
+  write the JSON the class parses into objects. The JSON is written field by field, so its
+  bytes do not depend on a JSON library's map order.
 
 ## 4. Size budget
 

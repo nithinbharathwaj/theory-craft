@@ -58,6 +58,8 @@ pub struct Skill {
     pub ignore_minion_types: bool,
     /// The skill's gem colour, if it has one.
     pub colour: Option<Colour>,
+    /// The path of the skill's icon in the game's art, if the data gives a non-empty one.
+    pub icon: Option<Box<str>>,
     /// The name of the item base whose skill this is, for an item's skill.
     pub base_type_name: Option<Box<str>>,
     /// The totem the skill summons, by the game's number, for a totem skill.
@@ -117,10 +119,9 @@ pub enum Colour {
 
 /// The fields of a skill record this crate does not read: gem selector and tooltip text, and
 /// minion data, which minion skills read.
-const SKILL_IGNORED: [&str; 7] = [
+const SKILL_IGNORED: [&str; 6] = [
     "description",
     "flavourText",
-    "icon",
     "isLineage",
     "legacy",
     "minionHasItemSet",
@@ -167,6 +168,11 @@ impl Skill {
                     _ => colour.fail(RecordProblem::WrongType),
                 })
                 .transpose()?,
+            icon: at
+                .opt_field("icon")?
+                .map(|icon| icon.text())
+                .transpose()?
+                .filter(|icon| !icon.is_empty()),
             base_type_name: at
                 .opt_field("baseTypeName")?
                 .map(|name| name.text())
@@ -202,7 +208,7 @@ impl Skill {
 }
 
 /// The fields [`Skill::read`] reads.
-const SKILL_READ: [&str; 32] = [
+const SKILL_READ: [&str; 33] = [
     "id",
     "name",
     "modSource",
@@ -219,6 +225,7 @@ const SKILL_READ: [&str; 32] = [
     "grantsThornsDamage",
     "ignoreMinionTypes",
     "color",
+    "icon",
     "baseTypeName",
     "skillTotemId",
     "castTime",
@@ -255,6 +262,8 @@ pub struct Gem {
     pub gem_type: Box<str>,
     /// The gem's tags, ascending, such as `spell`.
     pub tags: Box<[Box<str>]>,
+    /// PoB's `tagString`: the gem's tags as the game lists them, such as `Spell, AoE`.
+    pub tag_string: Box<str>,
     /// The attributes the gem requires, in PoB's percentage weights.
     pub requirements: Attributes,
     /// The highest level the gem reaches without bonuses.
@@ -272,7 +281,7 @@ pub struct Gem {
 
 /// The fields of a gem record this crate does not read: display data and the additional skill
 /// ids `skills` already lists.
-const GEM_IGNORED: [&str; 13] = [
+const GEM_IGNORED: [&str; 12] = [
     "Tier",
     "additionalStatSet1",
     "additionalStatSet2",
@@ -282,19 +291,19 @@ const GEM_IGNORED: [&str; 13] = [
     "gemFamily",
     "grantedEffectDisplayOrder",
     "secondaryEffectName",
-    "tagString",
     "weaponRequirements",
     "id",
     "name",
 ];
 
 /// The fields [`Gem::read`] reads, beside `id` and `name`.
-const GEM_READ: [&str; 16] = [
+const GEM_READ: [&str; 17] = [
     "gameId",
     "variantId",
     "baseTypeName",
     "gemType",
     "tags",
+    "tagString",
     "reqStr",
     "reqDex",
     "reqInt",
@@ -322,6 +331,7 @@ impl Gem {
                 .transpose()?,
             gem_type: at.field("gemType")?.text()?,
             tags: name_set(at, "tags")?,
+            tag_string: at.field("tagString")?.text()?,
             requirements: Attributes {
                 strength: at.field("reqStr")?.u32()?,
                 dexterity: at.field("reqDex")?.u32()?,
@@ -528,7 +538,7 @@ mod tests {
     fn skill_read_gives_support_and_calculation_fields() {
         let json = ARC.replacen(
             r#""support":false"#,
-            r##""addFlags":{"totem":true},"baseTypeName":"Arc Staff","gemFamily":["Chain","Arc"],"grantsThornsDamage":true,"ignoreMinionTypes":true,"minionList":["RaisedZombie"],"minionSkillTypes":{"#3":true,"#1":true},"skillTotemId":5,"support":true,"supportContext":"spell""##,
+            r##""addFlags":{"totem":true},"baseTypeName":"Arc Staff","icon":"Art/Arc.dds","gemFamily":["Chain","Arc"],"grantsThornsDamage":true,"ignoreMinionTypes":true,"minionList":["RaisedZombie"],"minionSkillTypes":{"#3":true,"#1":true},"skillTotemId":5,"support":true,"supportContext":"spell""##,
             1,
         );
         let arc = read(&json, skill).unwrap();
@@ -539,6 +549,7 @@ mod tests {
         assert_eq!(&*arc.gem_family, [Box::from("Chain"), Box::from("Arc")]);
         assert_eq!(&*arc.add_flags, [Box::from("totem")]);
         assert_eq!(arc.base_type_name.as_deref(), Some("Arc Staff"));
+        assert_eq!(arc.icon.as_deref(), Some("Art/Arc.dds"));
         assert!(arc.grants_thorns_damage && arc.ignore_minion_types);
         let minion = arc.minion_skill_types.iter().map(|t| t.pob_value());
         assert_eq!(minion.collect::<Vec<_>>(), [1.0, 3.0]);
@@ -549,6 +560,9 @@ mod tests {
         let bare = read(ARC, skill).unwrap();
         assert!(bare.minion_skill_types.is_empty());
         assert_eq!(bare.minion_list, None);
+        assert_eq!(bare.icon, None);
+        let empty_icon = ARC.replacen(r#""id""#, r#""icon":"","id""#, 1);
+        assert_eq!(read(&empty_icon, skill).unwrap().icon, None);
         assert_eq!((bare.support_context, bare.skill_totem_id), (None, None));
         assert!(bare.gem_family.is_empty() && bare.add_flags.is_empty());
         for (from, to, want) in [
@@ -608,6 +622,7 @@ mod tests {
             ("Metadata/Arc", "Metadata/G", "Arc", "Spell")
         );
         assert_eq!(&*gem.tags, [Box::from("lightning"), Box::from("spell")]);
+        assert_eq!(&*gem.tag_string, "Spell");
         assert_eq!(
             gem.requirements,
             Attributes {

@@ -30,6 +30,7 @@ use tc_data::GameData;
 pub use active::{ActiveEffect, MoteCounts, SupportEffect};
 pub use gems::GemInstance;
 pub(super) use stage::SkillsStage;
+pub use supports::SupportTarget;
 
 use self::records::SkillRecords;
 use super::AllocatedNode;

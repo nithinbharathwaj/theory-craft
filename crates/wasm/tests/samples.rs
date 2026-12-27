@@ -11,7 +11,7 @@ mod common;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_data::GameData;
-use tc_wasm::{BuildInput, Error, calculate, calculation_json};
+use tc_wasm::{BuildInput, Error, SupportGems, calculate, calculation_json, gems_json};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -56,7 +56,19 @@ fn samples() -> Vec<(&'static str, String)> {
     let data_error = GameData::load(&manifest, |_| None).unwrap_err();
     let one_step = BudgetLimits::default().with(Counter::ScheduleSteps, 1);
     let one_node = BudgetLimits::default().with(Counter::XmlNodes, 1);
+    let support_gems = SupportGems::new(&DATA).unwrap();
+    let supports = |skill, linked: &[&str]| {
+        support_gems
+            .supports_json(&DATA, skill, linked, &mut RequestBudget::default())
+            .unwrap()
+    };
     vec![
+        ("gems.json", gems_json(&DATA).unwrap()),
+        (
+            "supports-linked.json",
+            supports("FireballPlayer", &["SupportArcaneSurgePlayer"]),
+        ),
+        ("supports-unknown-skill.json", supports("NoSuchSkill", &[])),
         ("result-clean.json", xml_reply(&build_xml("empty-witch-l1"))),
         (
             "result-pruned-nodes.json",

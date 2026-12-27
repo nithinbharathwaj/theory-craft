@@ -20,12 +20,14 @@
 #![deny(clippy::indexing_slicing)]
 
 mod error;
+mod gems;
 mod geometry;
 #[cfg(target_arch = "wasm32")]
 mod js;
 mod json;
 
 pub use error::Error;
+pub use gems::{GEMS_VERSION, SupportGems, gems_json};
 pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;

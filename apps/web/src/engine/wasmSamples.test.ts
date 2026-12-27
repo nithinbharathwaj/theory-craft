@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 
 import { describeImportFailure } from "../features/import/importErrors.ts";
 import { toCalcResult } from "./adapt.ts";
-import { CalcResultSchema, type NumericOutputKey } from "./contract.ts";
+import {
+  CalcResultSchema,
+  GemListSchema,
+  type NumericOutputKey,
+  SupportListSchema,
+} from "./contract.ts";
 import { MECHANIC_MESSAGES } from "./mechanics.ts";
 import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 
@@ -69,8 +74,12 @@ describe("engine contract samples", () => {
     } else if (name.startsWith("error-")) {
       const failure = RawEngineErrorSchema.parse(sample(name));
       expect(describeImportFailure(failure, "xml", "0_5")).not.toBe("");
+    } else if (name.startsWith("gems")) {
+      expect(GemListSchema.parse(sample(name)).gems).not.toEqual([]);
+    } else if (name.startsWith("supports-")) {
+      expect(SupportListSchema.safeParse(sample(name)).success).toBe(true);
     } else {
-      throw new Error(`${name} is neither result-*.json nor error-*.json; classify it`);
+      throw new Error(`${name} is not a result, error, gems or supports sample; classify it`);
     }
   });
 
@@ -118,6 +127,47 @@ describe("engine contract samples", () => {
       { node: 54447, weaponSet: null },
     ]);
     expect(result.allocatedNodes.filter(({ node }) => pruned.includes(node))).toEqual([]);
+  });
+
+  it("gems lists every gem once, ascending, a support exactly when its gem type is Support", () => {
+    const { gems } = GemListSchema.parse(sample("gems.json"));
+    const ids = gems.map((gem) => gem.id);
+
+    expect(ids).toEqual(ids.toSorted());
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(gems.filter((gem) => gem.support !== (gem.gemType === "Support"))).toEqual([]);
+  });
+
+  it("supports-linked offers support gems of the gem list, ascending", () => {
+    const offered = SupportListSchema.parse(sample("supports-linked.json"));
+    const supports = new Set(
+      GemListSchema.parse(sample("gems.json"))
+        .gems.filter((gem) => gem.support)
+        .map((gem) => gem.id),
+    );
+
+    expect(offered).not.toBeNull();
+    expect(offered).toEqual(offered?.toSorted());
+    expect(offered?.filter((id) => !supports.has(id))).toEqual([]);
+    expect(offered).toContain("Metadata/Items/Gems/SkillGemProlongedDurationSupport");
+  });
+
+  it("supports-unknown-skill is null", () => {
+    expect(SupportListSchema.parse(sample("supports-unknown-skill.json"))).toBeNull();
+  });
+
+  it.each<[string, readonly (string | number)[]]>([
+    ["the gem list", []],
+    ["a gem", ["gems", 0]],
+    ["a granted skill", ["gems", 0, "skills", 0]],
+  ])("rejects a field the contract does not name on %s", (_, path) => {
+    expect(GemListSchema.safeParse(sample("gems.json")).success).toBe(true);
+    expect(GemListSchema.safeParse(withField(sample("gems.json"), path)).success).toBe(false);
+  });
+
+  it("rejects a gem list of another version", () => {
+    const list = GemListSchema.parse(sample("gems.json"));
+    expect(GemListSchema.safeParse({ ...list, version: 2 }).success).toBe(false);
   });
 
   it.each<[string, string, readonly (string | number)[]]>([
