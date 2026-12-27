@@ -3,11 +3,10 @@
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § calcAilmentDamage (lines
 // 5461-5544), calcDamagingAilmentOutputs (lines 5546-5873), scaling threshold ailment chance
-// (lines 5966-6002); Modules/Data.lua defaultAilmentDamageTypes (lines 456-488) @ 868135ae
+// (lines 5966-6002) @ 868135ae
 
 use std::fmt;
 
-use super::damage::DamageType;
 use super::hit_damage::DamageRange;
 use super::pob_math::lua;
 
@@ -34,27 +33,6 @@ impl DamagingAilment {
             Self::Poison => "Poison",
             Self::Ignite => "Ignite",
         }
-    }
-
-    /// The type of damage the ailment deals.
-    #[must_use]
-    pub const fn damage_type(self) -> DamageType {
-        match self {
-            Self::Bleed => DamageType::Physical,
-            Self::Poison => DamageType::Chaos,
-            Self::Ignite => DamageType::Fire,
-        }
-    }
-
-    /// Whether hit damage of `kind` scales the ailment without a mod letting it.
-    #[must_use]
-    pub const fn scales_from(self, kind: DamageType) -> bool {
-        matches!(
-            (self, kind),
-            (Self::Bleed | Self::Poison, DamageType::Physical)
-                | (Self::Poison, DamageType::Chaos)
-                | (Self::Ignite, DamageType::Fire)
-        )
     }
 }
 
@@ -370,25 +348,9 @@ mod tests {
     }
 
     #[test]
-    fn damaging_ailments_scale_from_their_default_types_only() {
-        let scaling = |ailment: DamagingAilment| -> Vec<DamageType> {
-            DamageType::ALL
-                .into_iter()
-                .filter(|&kind| ailment.scales_from(kind))
-                .collect()
-        };
-        assert_eq!(scaling(DamagingAilment::Bleed), [DamageType::Physical]);
-        assert_eq!(
-            scaling(DamagingAilment::Poison),
-            [DamageType::Physical, DamageType::Chaos]
-        );
-        assert_eq!(scaling(DamagingAilment::Ignite), [DamageType::Fire]);
-        let types = DamagingAilment::ALL.map(DamagingAilment::damage_type);
-        assert_eq!(
-            types,
-            [DamageType::Physical, DamageType::Chaos, DamageType::Fire]
-        );
-        assert_eq!(DamagingAilment::Ignite.to_string(), "Ignite");
+    fn damaging_ailments_are_named_as_pob_names_them() {
+        let names = DamagingAilment::ALL.map(|ailment| ailment.to_string());
+        assert_eq!(names, ["Bleed", "Poison", "Ignite"]);
     }
 
     #[test]

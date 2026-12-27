@@ -54,8 +54,9 @@ before each query, so every later query sees PoB's state.
 
 ## 3. The framework (`tc_core::calc::ailment`, pure)
 
-- `DamagingAilment` (`Bleed`, `Poison`, `Ignite`, in PoB's order) with its damage type and the
-  types it scales from (`defaultAilmentDamageTypes`).
+- `DamagingAilment` (`Bleed`, `Poison`, `Ignite`, in PoB's order). Its damage type and the
+  types it scales from are PoB's `data.defaultAilmentDamageTypes`, which the data dump carries
+  in `constants.json` and the engine reads through `Tables::damage_types`.
 - `InflictChance { on_hit, on_crit }`: `per_hit(crit)` (`ChancePerHit`), `application(crit)`
   (the fraction stacks use; PoB divides in another order, so it is its own function),
   `inflict(crit, SourceDamage)`, which is `calcAilmentDamage`'s weighting of non-crit and crit
