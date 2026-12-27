@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use xtask::crosscheck::{self, HostProducer};
 use xtask::{
-    class_art, codegen, coverage_check, data, deps_check, doc_examples, fixture, harness,
+    assets, class_art, codegen, coverage_check, data, deps_check, doc_examples, fixture, harness,
     headline_keys, mechanics, model_roundtrip, numerics, parser_sections, pob, stages,
     trace_aggregate, trace_mods,
 };
@@ -17,7 +17,7 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                      | harness selftest \
                      | crosscheck <regen --level L4 | install --level L4 | manifest | producers \
                        | repro --runs N [--producer <name>…] \
-                       | run --kind l0-numerics|l0-helpers|l0-moddb|l0-luapat|l3-items [--target native|wasm32] \
+                       | run --kind l0-numerics|l0-helpers|l0-moddb|l0-luapat|l1-parser|l3-items [--target native|wasm32] \
                        | live> \
                      | fixture <add-build [--write] --build <file> --id <id> --consent <consent id> \
                        --derived-repros <true|false> | check-l5> \
@@ -26,6 +26,7 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                      | headline-keys [--check] | parser-sections [--check] \
                      | codegen [--check] | class-art [--check] \
                      | mechanics discover [--check] \
+                     | assets [--pob <checkout>] [--check] \
                      | gate <plan | collect | evaluate | approve | selftest> ... \
                      | guard --base <sha> --head <sha> --repository <owner/name> --pr <n>>";
 
@@ -61,6 +62,7 @@ fn main() -> Result<()> {
         ["codegen", "--check"] => codegen::run(&root, &["--check"]),
         ["class-art", rest @ ..] => class_art::run(&root, rest),
         ["mechanics", "discover", "--check"] => mechanics::run(&root, &["discover", "--check"]),
+        ["assets", rest @ ..] => assets::run(&root, rest),
         ["guard", rest @ ..] => tc_gate::guard::run(&root, rest),
         #[cfg(unix)]
         ["gate", rest @ ..] => tc_gate::gate::run(&root, rest),
