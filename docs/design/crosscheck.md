@@ -2409,6 +2409,7 @@ Each request is one `oracle-request.v1` object:
 {"request_id": 4, "op": "item", "raw": "Rarity: RARE\nTest Chest\nGarment\n"}
 {"request_id": 5, "op": "build", "xml": "<PathOfBuilding2/>", "ops": [{"op": "alloc", "node_id": 123}]}
 {"request_id": 6, "op": "scenario", "scenario": {"schema": "fixture-l4.v1", "id": "live-scenario-1", "description": "Level 1 Warrior, no tree", "mechanics": [], "attribution": "", "character": {"class": "Warrior", "ascendancy": "", "level": 1}, "tree": {"nodes": []}, "config": {"custom_mods": "", "input": {}}, "items": [], "skills": []}}
+{"request_id": 7, "op": "edit", "xml": "<PathOfBuilding2/>", "ops": [], "edit": {"op": "set_variant", "node_id": 635, "effect_id": 20051}}
 ```
 
 **Responses** echo the `request_id`:
@@ -2416,9 +2417,9 @@ Each request is one `oracle-request.v1` object:
 - success: `{"request_id":n,"ok":true,…}`;
 - failure: `{"request_id":n,"ok":false,"error":"…"}`. The server keeps running after a failure.
 
-**Served ops.** The server answers two ops; every other op, including `parse`, `node`, `item`
-and `build` of the schema, gets `ok:false` with the error `unknown op "<op>"` until the task that
-consumes it adds it.
+**Served ops.** The server answers four ops; every other op, including `parse`, `node` and `item`
+of the schema, gets `ok:false` with the error `unknown op "<op>"` until the task that consumes it
+adds it.
 
 - `hello` answers `{"request_id":n,"ok":true,"op":"hello","pob":<pin>}`, where `<pin>` is the pin
   the host staged at `/in/pob.json` (§2), byte for byte. The client checks it against
@@ -2427,6 +2428,13 @@ consumes it adds it.
   exactly as `golden.lua` does, through `lib/golden_build.lua`, and answers with its golden files
   as JSON strings: `"op":"scenario","build_xml":…,"golden":…,"mods":…`, the bytes of `build.xml`,
   `golden.json` and `mods.json` (§5).
+- `build` loads `xml`, applies `ops` (an `l6-ops.v1` list, §12.1) through `lib/l6_ops.lua` and
+  answers `"op":"build","build_xml":…`, the build PoB saved.
+- `edit` does the same, then makes one tree edit as PoB's tree view or variant popup does, and
+  answers `"op":"edit","build_xml":…`. `edit` is `{op, node_id}` with `op` `alloc` or `dealloc`,
+  or `{op: "set_variant", node_id, effect_id}`. Unlike an op, it may allocate a whole path or
+  deallocate dependents; `cargo xtask crosscheck pathing` compares it with `tc_build::pathing`
+  ([design note 0019 §7](notes/0019-tree-pathing.md)).
 
 **Limits.**
 
@@ -2463,8 +2471,13 @@ Both sides apply the same op list:
 
 <!-- example: id=l6-ops schema=l6-ops.v1 owner=M3-20 -->
 ```json
-[{"op": "alloc", "node_id": 123}, {"op": "dealloc", "node_id": 456}, {"op": "add_mod", "line": "+20 to Strength"}, {"op": "set_config", "key": "enemyIsBoss", "value": "Pinnacle"}, {"op": "set_level", "level": 72}, {"op": "remove_item", "slot": "Helmet"}]
+[{"op": "alloc", "node_id": 123}, {"op": "dealloc", "node_id": 456}, {"op": "add_mod", "line": "+20 to Strength"}, {"op": "set_config", "key": "enemyIsBoss", "value": "Pinnacle"}, {"op": "set_level", "level": 72}, {"op": "remove_item", "slot": "Helmet"}, {"op": "set_variant", "node_id": 635, "effect_id": 20051}]
 ```
+
+An op changes only what it names; an edit that PoB would make in several steps is refused.
+`alloc` and `dealloc` take every node but starts, image-only nodes and multiple-choice options.
+`set_variant` must deallocate nothing. The full rules are in
+[design note 0019 §3](notes/0019-tree-pathing.md).
 
 Generators are seeded, and each draws its candidates from data:
 

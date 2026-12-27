@@ -117,6 +117,13 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
             8415, 8478, 9988, 13437, 18262, 18378, 28254, 32805, 46444, 49122
         ]
     );
+    let options: Vec<u32> = data
+        .nodes()
+        .iter()
+        .filter(|node| node.multiple_choice_option)
+        .map(|node| node.id.get())
+        .collect();
+    assert_eq!(options, [37, 1718, 49874]);
     let constrained = |node: &Node| !node.unlock_constraint.is_empty();
     assert_eq!(count(&data, constrained), 213);
     let hollowkeeper = data
