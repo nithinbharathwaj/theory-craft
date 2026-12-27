@@ -84,7 +84,9 @@ motion.
   every cell it overlaps, so a long edge whose middle is off screen is still found. Queries return
   each id once, in ascending order.
 - Each frame where the camera moved, the controller queries the visible rectangle grown by one cell,
-  and sets `visible` on exactly those sprites and edge ranges. The same grid answers hit-tests (M4-10).
+  and sets `visible` on exactly those node sprites. The same grid answers hit-tests (M4-10).
+- Edges are not culled: each state's edges are one `Graphics`, one draw call however many are off
+  screen, which costs less than splitting them by cell.
 - LOD is chosen from `d = 37 × scale`: thresholds 4, 12 and 32px, switching up at 1.1× and down at
   0.9× the threshold, so inertia never makes it flicker.
 
@@ -96,9 +98,10 @@ motion.
 - Fallback glyphs are drawn once into a texture per node kind and state with `generateTexture`, then
   placed as sprites, so the node layer is a few batched draws.
 - Edges are built once per load into one `Graphics` per state (unallocated, allocated), arcs from the
-  tessellation of `model.ts` (8° segments). An allocation change moves edges between the two, and
-  never rebuilds nodes. Stroke widths are divided by the scale on zoom, so lines keep their pixel
-  width (tree-style.md §4).
+  tessellation of `model.ts` (8° segments). An allocation change rebuilds those two and swaps node
+  textures; it never rebuilds the node sprites. Stroke widths are the token width divided by the
+  scale, so lines keep their pixel width (tree-style.md §4); while the camera moves they scale with
+  it, and they are rebuilt at the new width when it comes to rest.
 - The ticker runs only while the camera moves or an animation plays. A snapshot or resize renders one
   frame.
 - Context loss shows "Restoring the tree…" and rebuilds from the cached model.
