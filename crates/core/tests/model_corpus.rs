@@ -37,6 +37,8 @@ fn label(kind: &TagKind) -> String {
         TagKind::SocketedIn(_) => "SocketedIn",
         TagKind::ItemCondition(_) => "ItemCondition",
         TagKind::Global => "Global",
+        TagKind::GlobalEffect(_) => "GlobalEffect",
+        TagKind::IgnoreCond => "IgnoreCond",
         TagKind::Unknown(raw) => match &raw.reason {
             Fallback::UnrecognisedType => "UnrecognisedType",
             Fallback::Deferred => "Deferred",
@@ -101,6 +103,8 @@ fn corpus_round_trips_byte_for_byte() {
         "SocketedIn",
         "ItemCondition",
         "Global",
+        "GlobalEffect",
+        "IgnoreCond",
     ];
     for kind in typed {
         assert!(seen.contains(kind), "the corpus covers typed {kind}");

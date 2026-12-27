@@ -785,6 +785,21 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "reservation-buff-supports-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "reservation-life-per-spirit-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "reservation-over-spirit-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "resist-chaos-monk-l90"
 level = "L4"
 status = "active"
