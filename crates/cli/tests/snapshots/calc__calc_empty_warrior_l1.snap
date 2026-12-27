@@ -439,6 +439,9 @@ expression: stdout(&out)
 /TotalAttr = 29
 /TotalCharges = 0
 /TotalDPS = 0.26986781250000008
+/TotalDot = 0
+/TotalDotCalcSection = 0
+/TotalDotInstance = 0
 /TotemChaosResist = 20
 /TotemChaosResistOverCap = 0
 /TotemChaosResistTotal = 20
