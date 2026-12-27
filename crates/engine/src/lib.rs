@@ -35,7 +35,7 @@ mod test_data;
 pub mod testkit;
 mod weapon;
 
-pub use active_skill::{ActiveSkill, DisableReason, SkillBuff, SkillFlags};
+pub use active_skill::{ActiveSkill, DisableReason, SkillBuff, SkillFlags, gem_cfg};
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
@@ -48,7 +48,7 @@ pub use ids::{
 };
 pub use offence_call::{OffenceCall, StoredAccuracy};
 pub use schedule::{Envs, Schedule, Scope, Step};
-pub use skill_calc::{CfgSel, SkillCalc, SkillData};
+pub use skill_calc::{CfgSel, SkillCalc, SkillData, SupportGem};
 pub use stage::{OffenceAt, Stage, StageCtx};
 pub use stages::{offence, perform, setup};
 pub use state::{EffectState, SkillState, State, SupportState};
