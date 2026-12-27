@@ -428,6 +428,23 @@ describe("ItemsPage", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("asks before Esc discards pasted item text", () => {
+    renderItems();
+    fireEvent.click(screen.getByRole("button", { name: "Paste item" }));
+    const dialog = screen.getByRole("dialog", { name: "Paste item" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Item text" }), {
+      target: { value: RING_TEXT },
+    });
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Discard the item text you pasted?",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("says when the engine cannot read the items", async () => {
     renderItems(
       undefined,

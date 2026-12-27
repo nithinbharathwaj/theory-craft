@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import type { ParsedItem } from "../../engine/contract.ts";
 import { SLOT_NAMES, type SlotName, normaliseItemText } from "../../lib/build/items.ts";
 import { Button } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
-import glass from "../../ui/glass.module.css";
+import { Dialog } from "../../ui/Dialog.tsx";
 import { ItemCard, itemName } from "./ItemCard.tsx";
 import { slotLabel } from "./itemArt.tsx";
 import styles from "./Items.module.css";
@@ -38,7 +38,7 @@ export function PasteDialog({
   onAdd,
   onClose,
 }: PasteDialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(true);
   const titleId = useId();
   const textId = useId();
   const slotId = useId();
@@ -53,21 +53,17 @@ export function PasteDialog({
   const slot = chosen !== undefined && valid.includes(chosen) ? chosen : undefined;
   const replaced = slot === undefined ? undefined : slots.get(slot)?.read;
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (element !== null && !element.open) element.showModal();
-  }, []);
-
   const problem =
     normalised !== "" && (read?.kind === "Unreadable" || reads.kind === "failed")
       ? NOT_AN_ITEM
       : undefined;
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      className={cx(styles.pasteDialog, glass.glassFloat)}
+    <Dialog
+      open={open}
+      labelledBy={titleId}
+      className={styles.pasteDialog}
+      unsaved={normalised === "" ? undefined : "Discard the item text you pasted?"}
       onClose={onClose}
     >
       <h2 id={titleId} className={styles.dialogTitle}>
@@ -80,6 +76,7 @@ export function PasteDialog({
           </label>
           <textarea
             id={textId}
+            data-initial-focus
             value={text}
             rows={12}
             spellCheck={false}
@@ -132,7 +129,7 @@ export function PasteDialog({
         <Button
           variant="secondary"
           onClick={() => {
-            dialog.current?.close();
+            setOpen(false);
           }}
         >
           Cancel
@@ -145,13 +142,13 @@ export function PasteDialog({
             setAdding(true);
             void onAdd(normalised, slot).then((added) => {
               setAdding(false);
-              if (added) dialog.current?.close();
+              if (added) setOpen(false);
             });
           }}
         >
           Add item
         </Button>
       </div>
-    </dialog>
+    </Dialog>
   );
 }
