@@ -15,11 +15,11 @@ test.describe("app shell", () => {
 
     await page
       .getByRole("navigation", { name: "Build sections" })
-      .getByRole("link", { name: "Skills" })
+      .getByRole("link", { name: "Items" })
       .click();
 
-    await expect(page).toHaveURL(/\/b\/[^/]+\/skills$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Skills" })).toBeFocused();
+    await expect(page).toHaveURL(/\/b\/[^/]+\/items$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Items" })).toBeFocused();
     await expect(page.getByText("Coming in a later version")).toBeVisible();
     await expectAxeClean(page);
   });

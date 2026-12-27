@@ -1,0 +1,209 @@
+.panel {
+  display: grid;
+  gap: var(--tc-space-4);
+  width: 100%;
+  max-width: var(--tc-size-contentMax);
+  padding: var(--tc-space-6);
+  border-radius: var(--tc-radius-md);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tc-space-4);
+}
+
+.header > :first-child {
+  margin-right: auto;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--tc-space-6);
+}
+
+.list {
+  display: grid;
+  gap: var(--tc-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  gap: var(--tc-space-1);
+}
+
+.rowButton {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: var(--tc-space-2);
+  row-gap: var(--tc-space-1);
+  width: 100%;
+  padding: var(--tc-space-2) var(--tc-space-3);
+  border: var(--tc-borderWidth-hairline) solid transparent;
+  border-radius: var(--tc-radius-sm);
+  background: none;
+  color: var(--tc-color-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rowButton:hover {
+  background: var(--tc-color-surface-hover);
+}
+
+.rowButton[aria-current="true"] {
+  border-color: var(--tc-color-border-accent);
+  background: var(--tc-color-accent-subtle);
+}
+
+.rowName {
+  overflow: hidden;
+  color: var(--tc-color-rarity-gem);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta,
+.rowCost {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-2);
+  font-size: var(--tc-font-size-xs);
+  color: var(--tc-color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.supportIcons {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.mainStar {
+  color: var(--tc-color-text-accent);
+  fill: currentcolor;
+}
+
+.notMain {
+  color: var(--tc-color-text-muted);
+}
+
+.struck,
+.off .gemName {
+  color: var(--tc-color-text-muted);
+  text-decoration: line-through;
+}
+
+.levelQuality {
+  font-size: var(--tc-font-size-xs);
+  color: var(--tc-color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.detail {
+  display: grid;
+  gap: var(--tc-space-4);
+  scroll-margin-top: var(--tc-space-6);
+}
+
+.detailHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tc-space-3);
+}
+
+.detailName {
+  font-family: var(--tc-font-family-display), "Cinzel Fallback";
+  font-size: var(--tc-font-size-lg);
+  color: var(--tc-color-rarity-gem);
+}
+
+.mainBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tc-space-1);
+  color: var(--tc-color-text-accent);
+  font-weight: var(--tc-font-weight-semibold);
+}
+
+.chips {
+  display: grid;
+  gap: var(--tc-space-2);
+  justify-items: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tc-space-2);
+  min-height: 32px;
+  padding: 0 var(--tc-space-3);
+  border: var(--tc-borderWidth-hairline) solid var(--tc-color-border-default);
+  border-radius: var(--tc-radius-sm);
+  background: var(--tc-color-surface-sunken);
+  color: var(--tc-color-text-primary);
+}
+
+.support {
+  border-left: 4px solid var(--tc-color-border-accent);
+}
+
+.glyph {
+  flex: none;
+  color: var(--tc-color-rarity-gem);
+}
+
+.gemName {
+  color: var(--tc-color-rarity-gem);
+}
+
+.summary {
+  font-size: var(--tc-font-size-xs);
+  color: var(--tc-color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  display: grid;
+  gap: var(--tc-space-1);
+}
+
+@media (max-width: 1279px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .columns > .list {
+    max-height: 50vh;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .panel {
+    padding: var(--tc-space-4);
+  }
+}
+
+@media (forced-colors: active) {
+  .chip {
+    border-color: CanvasText;
+  }
+
+  .rowButton[aria-current="true"] {
+    border-color: Highlight;
+  }
+}
