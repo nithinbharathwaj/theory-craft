@@ -4,7 +4,8 @@ export const GROUP_ORDER: readonly PaletteGroupName[] = ["Commands", "Examples",
 
 export type PaletteAction =
   | { readonly kind: "navigate"; readonly to: string }
-  | { readonly kind: "example"; readonly code: string };
+  | { readonly kind: "example"; readonly code: string }
+  | { readonly kind: "shortcuts" };
 
 export interface PaletteItem {
   readonly id: string;
