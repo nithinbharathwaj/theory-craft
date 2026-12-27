@@ -179,8 +179,7 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
   const activate = (node: number) => {
     const removing = allocated.has(node);
     if (!removing && (nodes.get(node)?.variants.length ?? 0) > 0) {
-      setHover(null);
-      setPicker({ node, at: hover?.at ?? { x: 0, y: 0 }, current: null, allocated: false });
+      openPicker(node, hover?.at ?? { x: 0, y: 0 });
       return;
     }
     const name = nameOf(node);
@@ -190,7 +189,9 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
     });
   };
   const openMenu = ({ node, at }: TreeHover) => {
-    if ((nodes.get(node)?.variants.length ?? 0) === 0) return;
+    if ((nodes.get(node)?.variants.length ?? 0) > 0) openPicker(node, at);
+  };
+  const openPicker = (node: number, at: Point) => {
     const isAllocated = allocated.has(node);
     setHover(null);
     variantOf(build.id, node).then(

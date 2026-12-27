@@ -14,7 +14,7 @@ import {
   createBuildStore,
 } from "../../stores/build.tsx";
 import { CALC_RESULT, TREE, WITCH, fakeEngine } from "../../test/fakeEngine.ts";
-import type { CalcResult, TreeEdit } from "../../engine/contract.ts";
+import type { CalcResult, TreeChange } from "../../engine/contract.ts";
 import { type TreeModel, type TreeNode, buildTreeModel } from "./render/model.ts";
 import type { TreeControllerDeps } from "./render/TreeController.ts";
 import type { CreateTreeRenderer } from "./TreeCanvas.tsx";
@@ -35,7 +35,6 @@ const NEW_BUILD: NewBuild = {
   result: allocating([WITCH.startNode, null], [32699, null]),
   createdAt: 0,
   character: { className: "Witch", ascendancyName: "Infernalist", level: 50 },
-  allocated: new Set([WITCH.startNode, 32699]),
 };
 
 const IMPORTED: ImportedBuild = {
@@ -222,6 +221,7 @@ describe("TreeScreen interaction", () => {
   const BEFORE = allocating([2, 1], [WITCH.startNode, null]);
   const AFTER = allocating([2, 1], [3, null], [WITCH.startNode, null]);
   const AT = { x: 40, y: 50 };
+  const EDITED = '<PathOfBuilding2 edited="1"/>';
 
   async function openTree(overrides: Parameters<typeof fakeEngine>[0] = {}) {
     const results = [BEFORE, AFTER];
@@ -334,11 +334,12 @@ describe("TreeScreen interaction", () => {
     expect(deps.store.getState().preview).toEqual({ kind: "none" });
   });
 
-  it("clicking an unallocated node allocates its path and draws the recalculated allocation", async () => {
+  it("clicking an unallocated node has the engine allocate its path and draws the recalculated allocation", async () => {
+    const asked: [string, readonly TreeChange[]][] = [];
     const { deps, calculated } = await openTree({
-      editTree: (_, edit) => {
-        expect(edit).toEqual({ kind: "alloc", node: 3 });
-        return Promise.resolve({ ops: [{ op: "alloc", node_id: 3 }] });
+      editXml: (xml, edits) => {
+        asked.push([xml, edits]);
+        return Promise.resolve({ xml: EDITED });
       },
     });
 
@@ -349,15 +350,16 @@ describe("TreeScreen interaction", () => {
     await vi.waitFor(() => {
       expect(deps.store.getState().allocated).toEqual(new Set([2, 3, WITCH.startNode]));
     });
-    expect(calculated[1]).toContain(`nodes="${START},2,3"`);
+    expect(asked).toEqual([[XML, [{ kind: "alloc", node: 3 }]]]);
+    expect(calculated[1]).toBe(EDITED);
   });
 
   it("clicking an allocated node asks the engine to remove it", async () => {
-    const edits: unknown[] = [];
+    const asked: (readonly TreeChange[])[] = [];
     const { deps } = await openTree({
-      editTree: (_, edit) => {
-        edits.push(edit);
-        return Promise.resolve({ ops: [{ op: "dealloc", node_id: 2 }] });
+      editXml: (_, edits) => {
+        asked.push(edits);
+        return Promise.resolve({ xml: EDITED });
       },
     });
 
@@ -366,7 +368,7 @@ describe("TreeScreen interaction", () => {
     });
 
     await vi.waitFor(() => {
-      expect(edits).toEqual([{ kind: "dealloc", node: 2 }]);
+      expect(asked).toEqual([[{ kind: "dealloc", node: 2 }]]);
     });
   });
 
@@ -375,7 +377,7 @@ describe("TreeScreen interaction", () => {
       source: "build",
       error: { kind: "InvalidOp", fault: "Locked" },
     });
-    const { deps, calculated } = await openTree({ editTree: () => Promise.reject(refused) });
+    const { deps, calculated } = await openTree({ editXml: () => Promise.reject(refused) });
 
     act(() => {
       deps.onActivate?.(3);
@@ -396,6 +398,21 @@ describe("TreeScreen interaction", () => {
 });
 
 describe("TreeScreen ascendancy", () => {
+  function witchEngine(overrides: Parameters<typeof fakeEngine>[0] = {}) {
+    const asked: (readonly TreeChange[])[] = [];
+    let ascendancy: string | null = "Witch1";
+    const engine = fakeEngine({
+      treeSpec: () => Promise.resolve({ classId: 1, ascendancy }),
+      editXml: (xml, edits) => {
+        asked.push(edits);
+        for (const edit of edits) if (edit.kind === "setAscendancy") ascendancy = edit.ascendancy;
+        return Promise.resolve({ xml });
+      },
+      ...overrides,
+    });
+    return { engine, asked };
+  }
+
   async function openWitch(engine: EngineClient) {
     const store = createBuildStore({ engine, newId: () => "n1" });
     await store
@@ -413,28 +430,29 @@ describe("TreeScreen ascendancy", () => {
         </MemoryRouter>
       </BuildStoreProvider>,
     );
-    return store;
+    const select = await screen.findByRole("combobox", { name: "Ascendancy" });
+    return { store, select };
   }
 
-  it("shows the class and changes the ascendancy through the build", async () => {
-    const store = await openWitch(fakeEngine());
-    const select = await screen.findByRole("combobox", { name: "Ascendancy" });
+  it("shows the class and the engine's ascendancy, and changes it through the engine", async () => {
+    const { engine, asked } = witchEngine();
+    const { store, select } = await openWitch(engine);
     expect(screen.getByText("Witch")).toBeInTheDocument();
     expect(select).toHaveDisplayValue("Infernalist");
 
     fireEvent.change(select, { target: { value: "Witch2" } });
 
     expect(await screen.findByDisplayValue("Blood Mage")).toBeInTheDocument();
+    expect(asked).toEqual([[{ kind: "setAscendancy", ascendancy: "Witch2" }]]);
     expect(store.getState().build).toMatchObject({ character: { ascendancyName: "Blood Mage" } });
   });
 
   it("explains an ascendancy change that fails and keeps the old one", async () => {
     let calls = 0;
-    const engine = fakeEngine({
+    const { engine } = witchEngine({
       calculate: () => (++calls === 1 ? Promise.resolve(CALC_RESULT) : Promise.reject(CRASHED)),
     });
-    await openWitch(engine);
-    const select = await screen.findByRole("combobox", { name: "Ascendancy" });
+    const { select } = await openWitch(engine);
 
     fireEvent.change(select, { target: { value: "" } });
 
@@ -468,8 +486,14 @@ describe("TreeScreen variant picker", () => {
   const START = String(WITCH.startNode);
   const AT = { x: 40, y: 50 };
 
-  async function openTree(spec: string, allocated: readonly number[] = [WITCH.startNode]) {
-    const edits: TreeEdit[] = [];
+  const EDITED = '<PathOfBuilding2 edited="1"/>';
+
+  async function openTree(
+    variant: number | null,
+    allocated: readonly number[] = [WITCH.startNode],
+  ) {
+    const edits: TreeChange[] = [];
+    const asked: number[] = [];
     const calculated: string[] = [];
     const engine = fakeEngine({
       tree: () => Promise.resolve(MODEL),
@@ -477,19 +501,17 @@ describe("TreeScreen variant picker", () => {
         calculated.push(input.text);
         return Promise.resolve(allocating(...allocated.map((node) => [node, null] as const)));
       },
-      editTree: (_, edit) => {
-        edits.push(edit);
-        return Promise.resolve({
-          ops: [
-            edit.kind === "setVariant"
-              ? { op: "set_variant", node_id: edit.node, effect_id: edit.effect }
-              : { op: edit.kind, node_id: edit.node },
-          ],
-        });
+      treeVariant: (_, node) => {
+        asked.push(node);
+        return Promise.resolve({ variant });
+      },
+      editXml: (_, changes) => {
+        edits.push(...changes);
+        return Promise.resolve({ xml: EDITED });
       },
     });
     const store = createBuildStore({ engine, newId: () => "i1" });
-    const xml = `<PathOfBuilding2><Tree activeSpec="1">${spec}</Tree></PathOfBuilding2>`;
+    const xml = `<PathOfBuilding2><Tree activeSpec="1"><Spec nodes="${START}"/></Tree></PathOfBuilding2>`;
     await store.getState().importBuild({ format: "xml", text: xml });
     const factory = recordingFactory();
     render(
@@ -504,19 +526,17 @@ describe("TreeScreen variant picker", () => {
     await screen.findByRole("application", { name: "Passive tree" });
     const deps = factory.calls.at(-1);
     if (deps === undefined) throw new Error("the renderer was never created");
-    return { deps, edits, calculated };
+    return { deps, edits, asked, calculated };
   }
 
   it("clicking an unallocated variant node asks for the variant, then sets it and allocates", async () => {
-    const { deps, edits, calculated } = await openTree(
-      `<Spec nodes="${START}"><Overrides/></Spec>`,
-    );
+    const { deps, edits, calculated } = await openTree(null);
 
     act(() => {
       deps.onActivate?.(7);
     });
 
-    const picker = screen.getByRole("dialog", { name: "Lessons in War" });
+    const picker = await screen.findByRole("dialog", { name: "Lessons in War" });
     expect(within(picker).getByRole("radio", { name: /Redblade/ })).toBeChecked();
     expect(within(picker).getByRole("radio", { name: /Redblade/ })).toHaveFocus();
     expect(picker).toHaveTextContent("Grants Skill: Tempest of the Snowy Peaks");
@@ -531,16 +551,24 @@ describe("TreeScreen variant picker", () => {
       { kind: "setVariant", node: 7, effect: 19993 },
       { kind: "alloc", node: 7 },
     ]);
-    expect(calculated[1]).toContain(`nodes="${START},7"`);
-    expect(calculated[1]).toContain('<VariantOverride effectId="19993" nodeId="7"/>');
+    expect(calculated[1]).toBe(EDITED);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("clicking an unallocated variant node preselects the variant the engine reads for it", async () => {
+    const { deps, asked } = await openTree(19993);
+
+    act(() => {
+      deps.onActivate?.(7);
+    });
+
+    const picker = await screen.findByRole("dialog", { name: "Lessons in War" });
+    expect(within(picker).getByRole("radio", { name: /Mutewind/ })).toBeChecked();
+    expect(asked).toEqual([7]);
+  });
+
   it("right-clicking an allocated variant node reopens it on the current variant and only changes it", async () => {
-    const { deps, edits } = await openTree(
-      `<Spec nodes="${START},7"><Overrides><VariantOverride effectId="19993" nodeId="7"/></Overrides></Spec>`,
-      [WITCH.startNode, 7],
-    );
+    const { deps, edits } = await openTree(19993, [WITCH.startNode, 7]);
     act(() => {
       deps.onMenu?.({ node: 7, at: AT });
     });
@@ -556,10 +584,7 @@ describe("TreeScreen variant picker", () => {
   });
 
   it("an allocated variant node without a chosen variant selects none until one is picked", async () => {
-    const { deps } = await openTree(`<Spec nodes="${START},7"><Overrides/></Spec>`, [
-      WITCH.startNode,
-      7,
-    ]);
+    const { deps } = await openTree(null, [WITCH.startNode, 7]);
     act(() => {
       deps.onMenu?.({ node: 7, at: AT });
     });
@@ -574,29 +599,30 @@ describe("TreeScreen variant picker", () => {
   });
 
   it("Esc and Cancel close the picker without editing", async () => {
-    const { deps, edits } = await openTree(`<Spec nodes="${START}"><Overrides/></Spec>`);
+    const { deps, edits } = await openTree(null);
     act(() => {
       deps.onActivate?.(7);
     });
 
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     act(() => {
       deps.onActivate?.(7);
     });
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(edits).toEqual([]);
   });
 
   it("right-clicking a node without variants opens nothing", async () => {
-    const { deps } = await openTree(`<Spec nodes="${START}"><Overrides/></Spec>`);
+    const { deps, asked } = await openTree(null);
 
     act(() => {
       deps.onMenu?.({ node: WITCH.startNode, at: AT });
     });
 
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(asked).toEqual([]);
   });
 });

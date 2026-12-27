@@ -271,6 +271,23 @@ export const CalcResultSchema = z.object({
 
 export type CalcResult = z.infer<typeof CalcResultSchema>;
 
+export const ContributionSchema = z
+  .strictObject({
+    term: z.enum(["Value", "Maximum", "Extra", "Total", "Conversion"]),
+    kind: z.enum(["Base", "Inc", "More", "Override"]),
+    value: z.number(),
+    source: z.string().nullable(),
+    sourceName: z.string().nullable(),
+    tags: z.array(z.string()).readonly(),
+  })
+  .readonly();
+
+export type Contribution = z.infer<typeof ContributionSchema>;
+
+export const BreakdownSchema = z.array(ContributionSchema).readonly().nullable();
+
+export type Breakdown = z.infer<typeof BreakdownSchema>;
+
 export const EngineInfoSchema = z.object({
   kind: z.literal("wasm"),
   pobCommit: z.string(),
@@ -349,6 +366,89 @@ export const TreeSpecSchema = z
   .readonly();
 
 export type TreeSpec = z.infer<typeof TreeSpecSchema>;
+
+export const ConfigValueSchema = z.union([z.number(), z.string(), z.boolean()]);
+
+export type ConfigValue = z.infer<typeof ConfigValueSchema>;
+
+export const CONFIG_GATE_KINDS = [
+  "Node",
+  "Option",
+  "Cond",
+  "MinionCond",
+  "EnemyCond",
+  "Mult",
+  "EnemyMult",
+  "Stat",
+  "EnemyStat",
+  "TagType",
+  "Flag",
+  "PlayerFlag",
+  "MinionFlag",
+  "Mod",
+  "Skill",
+  "SkillType",
+  "SkillFlag",
+  "SkillData",
+  "GemFamily",
+] as const;
+
+const ConfigGateSchema = z
+  .strictObject({ kind: z.enum(CONFIG_GATE_KINDS), names: z.array(z.string()).readonly() })
+  .readonly();
+
+export type ConfigGate = z.infer<typeof ConfigGateSchema>;
+
+const ConfigControlSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.enum(["check", "count", "countAllowZero", "integer", "float", "text"]),
+  }),
+  z.strictObject({
+    kind: z.literal("list"),
+    items: z
+      .array(z.strictObject({ label: z.string(), value: ConfigValueSchema }).readonly())
+      .readonly(),
+  }),
+]);
+
+export type ConfigControl = z.infer<typeof ConfigControlSchema>;
+
+const ConfigOptionSchema = z
+  .strictObject({
+    kind: z.literal("option"),
+    var: z.string().min(1),
+    label: z.string(),
+    help: z.string().nullable(),
+    control: ConfigControlSchema.readonly(),
+    defaultValue: ConfigValueSchema,
+    defaultPlaceholder: z.number().nullable(),
+    gates: z.array(ConfigGateSchema).readonly(),
+    legacy: z.boolean(),
+    hideIfInvalid: z.boolean(),
+  })
+  .readonly();
+
+export type ConfigOption = z.infer<typeof ConfigOptionSchema>;
+
+const ConfigLabelSchema = z
+  .strictObject({
+    kind: z.literal("label"),
+    text: z.string(),
+    gates: z.array(ConfigGateSchema).readonly(),
+  })
+  .readonly();
+
+const ConfigSectionSchema = z
+  .strictObject({
+    title: z.string().min(1),
+    column: z.number().int().positive(),
+    entries: z.array(z.union([ConfigOptionSchema, ConfigLabelSchema])).readonly(),
+  })
+  .readonly();
+
+export type ConfigSection = z.infer<typeof ConfigSectionSchema>;
+
+export const ConfigSectionListSchema = z.array(ConfigSectionSchema).readonly();
 
 const COUNTERS = [
   "ScheduleSteps",
@@ -504,6 +604,7 @@ export type Reply<T> =
 export interface EngineImpl {
   load(): Promise<Reply<EngineInfo>>;
   classes(): Promise<Reply<readonly ClassInfo[]>>;
+  configOptions(): Promise<Reply<readonly ConfigSection[]>>;
   calculate(build: BuildText): Promise<Reply<CalcResult>>;
   tree(): Promise<Reply<unknown>>;
   editTree(xml: string, edit: TreeEdit): Promise<Reply<TreeOps>>;
@@ -511,4 +612,6 @@ export interface EngineImpl {
   editXml(xml: string, edits: readonly TreeChange[]): Promise<Reply<TreeXml>>;
   treeVariant(xml: string, node: number): Promise<Reply<TreeVariant>>;
   treeSpec(xml: string): Promise<Reply<TreeSpec>>;
+
+  explain(build: BuildText, stat: NumericOutputKey): Promise<Reply<Breakdown>>;
 }

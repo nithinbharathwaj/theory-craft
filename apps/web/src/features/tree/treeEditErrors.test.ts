@@ -9,7 +9,6 @@ import {
   describeTreeEditFailure,
   isExpectedTreeEditFailure,
 } from "./treeEditErrors.ts";
-import { TreeXmlError } from "./treeOps.ts";
 
 describe("describeTreeEditFailure", () => {
   it.each(OP_FAULTS)("explains the refused edit fault %s in its own words", (fault) => {
@@ -26,17 +25,15 @@ describe("describeTreeEditFailure", () => {
       new EngineError({ source: "build", error: { kind: "Corrupt" } }),
       EDIT_FAILED,
     ],
-    ["XML the ops could not be applied to", new TreeXmlError("no spec"), EDIT_FAILED],
     ["an unexpected error", new TypeError("bug"), EDIT_FAILED],
   ])("gives %s the generic copy it needs", (_, error, want) => {
     expect(describeTreeEditFailure(error)).toBe(want);
   });
 
-  it("expects engine and XML failures but not other errors", () => {
+  it("expects engine failures but not other errors", () => {
     expect(isExpectedTreeEditFailure(new EngineError({ source: "worker", kind: "crashed" }))).toBe(
       true,
     );
-    expect(isExpectedTreeEditFailure(new TreeXmlError("no spec"))).toBe(true);
     expect(isExpectedTreeEditFailure(new TypeError("bug"))).toBe(false);
   });
 });

@@ -1,6 +1,5 @@
 import { EngineError } from "../../engine/EngineError.ts";
 import type { OpFault } from "../../engine/contract.ts";
-import { TreeXmlError } from "./treeOps.ts";
 
 const NOT_A_TREE_EDIT = "The engine refused this change.";
 
@@ -35,7 +34,7 @@ export const ENGINE_CRASHED =
   "The calculation engine crashed and was restarted. Your build is safe; try again.";
 
 export function isExpectedTreeEditFailure(error: unknown): boolean {
-  return error instanceof EngineError || error instanceof TreeXmlError;
+  return error instanceof EngineError;
 }
 
 export function describeTreeEditFailure(error: unknown): string {

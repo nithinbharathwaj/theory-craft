@@ -5,8 +5,9 @@ import { ENGINE_DATA_FAILED, describeImportFailure } from "../features/import/im
 import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import { type WorkerHandle, createEngineClient } from "./client.ts";
-import { TREE, WITCH } from "../test/fakeEngine.ts";
+import { CONFIG_SECTIONS, TREE, WITCH } from "../test/fakeEngine.ts";
 import type {
+  Breakdown,
   BuildText,
   CalcResult,
   EngineImpl,
@@ -25,6 +26,9 @@ const RESULT: CalcResult = {
   timings: { totalMs: 3 },
 };
 const BUILD: BuildText = { format: "code", text: "eJw" };
+const BREAKDOWN: Breakdown = [
+  { term: "Value", kind: "Inc", value: 20, source: "Custom:A", sourceName: null, tags: [] },
+];
 const TIMEOUT_MS = 1_000;
 const LOAD_TIMEOUT_MS = 5_000;
 
@@ -106,6 +110,8 @@ function harness(
         Promise.resolve(pathingReply(`edit:${xml}:${JSON.stringify(edit)}`)),
       treePath: (xml: string, node: number) =>
         Promise.resolve(pathingReply(`path:${xml}:${String(node)}`)),
+      configOptions: () => Promise.resolve({ ok: true, value: CONFIG_SECTIONS }),
+      explain: () => Promise.resolve({ ok: true, value: BREAKDOWN }),
       editXml: (xml: string, edits: readonly TreeChange[]) =>
         Promise.resolve(pathingReply(`editXml:${xml}:${JSON.stringify(edits)}`)),
       treeVariant: (xml: string, node: number) =>
@@ -277,6 +283,20 @@ describe("createEngineClient", () => {
 
     expect(err.failure).toEqual(error);
     expect(workers).toHaveLength(1);
+  });
+
+  it("configOptions returns the parsed option sections", async () => {
+    const { spawn } = harness([answers({ ok: true, value: RESULT })]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.configOptions()).resolves.toEqual(CONFIG_SECTIONS);
+  });
+
+  it("explain returns the parsed breakdown", async () => {
+    const { spawn } = harness([answers({ ok: true, value: RESULT })]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.explain(BUILD, "Life")).resolves.toEqual(BREAKDOWN);
   });
 
   it("calculate drops output keys outside the contract", async () => {

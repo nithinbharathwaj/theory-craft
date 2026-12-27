@@ -147,10 +147,8 @@ test.describe("passive tree editing", () => {
 
     await (await hoverNode(page, canvas, 635)).rightClick();
     const picker = page.getByRole("dialog", { name: "Lessons in War" });
-    await expect(picker.getByRole("button", { name: "Choose" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    await expect(picker.getByRole("radio", { checked: true })).toHaveCount(1);
+    await expect(picker.getByRole("radio", { name: /Redblade/ })).not.toBeChecked();
     await expectAxeClean(page);
     await picker.getByRole("radio", { name: /Redblade/ }).check();
     await picker.getByRole("button", { name: "Choose" }).click();
