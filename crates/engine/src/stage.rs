@@ -14,7 +14,8 @@ use crate::StageId;
 use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{
-    ActiveSkill, ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId, State,
+    ActiveSkill, ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId,
+    SkillId, SkillRef, State,
 };
 
 /// Runs `run` with a meter holding only what is left of `budget`'s `ModEvals`, then charges
@@ -139,6 +140,39 @@ impl<'a> StageCtx<'a> {
         self.budget.reserve_bytes(modifier.heap_bytes())?;
         let added = self.state.world_mut().add_mod(store, modifier, self.budget);
         self.in_stage(added)
+    }
+
+    /// Adds a skill used by `actor`, with an empty mod list under the actor's ModDb.
+    pub(crate) fn add_skill(
+        &mut self,
+        actor: ActorRef,
+        id: SkillId,
+    ) -> Result<SkillRef, CalcError> {
+        self.state.add_skill(actor, id, self.budget)
+    }
+
+    /// Appends `modifier` to the mod list of `skill`, reserving its heap and slot first.
+    pub(crate) fn add_skill_mod(
+        &mut self,
+        skill: &SkillRef,
+        modifier: Modifier,
+    ) -> Result<(), CalcError> {
+        let store = self.state.skill(skill)?.mod_list();
+        self.budget.reserve_bytes(modifier.heap_bytes())?;
+        let added = self.state.world_mut().add_mod(store, modifier, self.budget);
+        self.in_stage(added)
+    }
+
+    /// Removes from the mod list of `skill` each mod whose `keep` entry is `false`, and returns
+    /// them in order.
+    pub(crate) fn remove_skill_mods(
+        &mut self,
+        skill: &SkillRef,
+        keep: &[bool],
+    ) -> Result<Vec<Modifier>, CalcError> {
+        let store = self.state.skill(skill)?.mod_list();
+        let removed = self.state.world_mut().remove_mods(store, keep);
+        self.in_stage(removed)
     }
 
     /// Sets condition `var` of `actor`.

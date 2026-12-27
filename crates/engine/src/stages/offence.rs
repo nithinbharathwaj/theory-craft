@@ -10,11 +10,15 @@
 // (lines 2666-2750), the per-pass loops (lines 2845, 3581) and the hand combination
 // (lines 3327, 4962) @ 868135ae
 
+mod conversion;
+
 use std::fmt;
 
 use tc_core::budget::RequestBudget;
 
 use crate::{CalcError, CheckpointId, Hand, Schedule, Scope, SkillFlags, Stage};
+
+pub use self::conversion::{CONVERSION_ORDER, conversion_table};
 
 /// The checkpoint after offence, per actor: PoB's `calcs.offence` exit.
 pub const AFTER_OFFENCE: CheckpointId = CheckpointId::new("AfterOffence");
