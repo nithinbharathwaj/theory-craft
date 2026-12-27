@@ -29,6 +29,12 @@ impl StatStore {
         self.flags.get(&stat).copied()
     }
 
+    /// The value of `stat` in the table of `hand`, if it has been written.
+    #[must_use]
+    pub fn hand(&self, hand: Hand, stat: HandStat) -> Option<f64> {
+        self.hands.get(&hand)?.get(&stat).copied()
+    }
+
     /// Every written number and its value, in [`OutStat`] declaration order.
     pub fn iter(&self) -> impl Iterator<Item = (OutStat, f64)> + '_ {
         self.values.iter().map(|(stat, value)| (*stat, *value))
