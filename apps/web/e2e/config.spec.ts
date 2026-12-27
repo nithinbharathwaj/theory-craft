@@ -71,4 +71,18 @@ test.describe("config screen", () => {
     await expect(page.getByText("All options at their defaults")).toBeVisible();
     await expectAxeClean(page);
   });
+
+  test("show all options reveals the rest dimmed, and search narrows them", async ({ page }) => {
+    await openWitchConfig(page);
+
+    await page.getByRole("checkbox", { name: "Show all options" }).check();
+    await page.getByRole("searchbox", { name: "Find an option" }).fill("shocked");
+
+    await expect(page.getByRole("checkbox", { name: "Is the enemy Shocked?" })).toBeVisible();
+    await expect(page.getByText("May not affect this build").first()).toBeVisible();
+    await expectAxeClean(page);
+
+    await page.getByRole("searchbox", { name: "Find an option" }).fill("no such option");
+    await expect(page.getByText("No options match “no such option”.")).toBeVisible();
+  });
 });

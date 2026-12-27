@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -131,6 +131,48 @@ describe("ConfigPage", () => {
     expect(lastInputs().get("enemyLevel")).toBe(83);
     expect(level).toHaveValue("83");
     expect(level).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("resets every changed option after confirming", async () => {
+    const { lastInputs } = renderConfig();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reset all…" }));
+    const dialog = screen.getByRole("dialog", { name: "Reset all 1 options to their defaults?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset all" }));
+
+    expect(await screen.findByText("All options at their defaults")).toBeVisible();
+    expect(lastInputs().size).toBe(0);
+    expect(screen.queryByRole("button", { name: "Reset all…" })).not.toBeInTheDocument();
+  });
+
+  it("says when no option matches the search, and clears it", async () => {
+    renderConfig();
+    const search = await screen.findByRole("searchbox", { name: "Find an option" });
+
+    fireEvent.change(search, { target: { value: "zzz" } });
+    expect(screen.getByText("No options match “zzz”.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+
+    expect(search).toHaveValue("");
+    expect(screen.getByRole("button", { name: "General" })).toBeVisible();
+  });
+
+  it("says everything is at its default when only changed options are asked for and none are", async () => {
+    renderConfig({}, buildOf("<PathOfBuilding2/>").input.text);
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Changed only" }));
+
+    expect(screen.getByText("Everything is at its default.")).toBeVisible();
+  });
+
+  it("shows options this build may not use under Show all options, with a note", async () => {
+    renderConfig();
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Show all options" }));
+
+    expect(
+      screen.getByRole("checkbox", { name: "Is the enemy Shocked?" }),
+    ).toHaveAccessibleDescription("May not affect this build");
   });
 
   it("collapses a section from its header", async () => {

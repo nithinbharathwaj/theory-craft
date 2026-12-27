@@ -1,10 +1,12 @@
-import { startTransition, useId, useMemo, useOptimistic } from "react";
+import { Search } from "lucide-react";
+import { startTransition, useId, useMemo, useOptimistic, useState } from "react";
 import { Navigate, useParams } from "react-router";
 
 import type { ConfigSection, ConfigValue } from "../../engine/contract.ts";
 import { type LoadedBuild, useBuildStore } from "../../stores/build.tsx";
 import { Banner } from "../../ui/Banner.tsx";
 import { Button } from "../../ui/Button.tsx";
+import { ConfirmDialog } from "../../ui/ConfirmDialog.tsx";
 import { cx } from "../../ui/cx.ts";
 import glass from "../../ui/glass.module.css";
 import { PageTitle } from "../../ui/PageTitle.tsx";
@@ -14,6 +16,7 @@ import { OpeningBuild } from "../build/BuildPage.tsx";
 import layout from "../build/BuildPage.module.css";
 import { StatsSidebar } from "../stats/StatsSidebar.tsx";
 import {
+  type ConfigFilters,
   type RowView,
   changedInputs,
   configDefaults,
@@ -28,11 +31,27 @@ import { useConfigData } from "./useConfigData.ts";
 
 type Changes = ReadonlyMap<string, ConfigValue | undefined>;
 
-const FILTERS = { query: "", changedOnly: false, showAll: false } as const;
-
 function summary(count: number): string {
   if (count === 0) return "All options at their defaults";
   return `${String(count)} ${count === 1 ? "option" : "options"} changed from the defaults`;
+}
+
+function EmptyResult({
+  filters,
+  onClear,
+}: {
+  readonly filters: ConfigFilters;
+  readonly onClear: () => void;
+}) {
+  if (filters.changedOnly && filters.query.trim() === "") {
+    return <p className={styles.empty}>Everything is at its default.</p>;
+  }
+  return (
+    <div className={styles.empty}>
+      <p>No options match “{filters.query.trim()}”.</p>
+      <Button onClick={onClear}>Clear search</Button>
+    </div>
+  );
 }
 
 interface ConfigOptionsProps {
@@ -44,9 +63,15 @@ interface ConfigOptionsProps {
 function ConfigOptions({ buildId, sections, saved }: ConfigOptionsProps) {
   const editBuild = useBuildStore((s) => s.editBuild);
   const [shown, addOptimistic] = useOptimistic(saved, withInputs);
+  const [filters, setFilters] = useState<ConfigFilters>({
+    query: "",
+    changedOnly: false,
+    showAll: false,
+  });
+  const [confirming, setConfirming] = useState(false);
   const defaults = useMemo(() => configDefaults(sections), [sections]);
   const changed = changedInputs(sections, shown, defaults);
-  const views = viewSections(sections, shown, defaults, FILTERS);
+  const views = viewSections(sections, shown, defaults, filters);
 
   const apply = (changes: Changes) => {
     startTransition(async () => {
@@ -65,17 +90,85 @@ function ConfigOptions({ buildId, sections, saved }: ConfigOptionsProps) {
   const change = (view: RowView, value: ConfigValue | undefined) => {
     apply(new Map([[view.option.var, inputToSave(value, view.state)]]));
   };
+  const resetAll = () => {
+    setConfirming(false);
+    apply(new Map([...changed].map((name) => [name, undefined])));
+  };
 
   return (
     <>
+      <div className={styles.filters}>
+        <label className={styles.search}>
+          <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+          <span className="visually-hidden">Find an option</span>
+          <input
+            type="search"
+            placeholder="Find an option"
+            value={filters.query}
+            onChange={(event) => {
+              setFilters({ ...filters, query: event.target.value });
+            }}
+          />
+        </label>
+        <label className={styles.toggle}>
+          <input
+            type="checkbox"
+            checked={filters.changedOnly}
+            onChange={(event) => {
+              setFilters({ ...filters, changedOnly: event.target.checked });
+            }}
+          />
+          Changed only
+        </label>
+        <label className={styles.toggle}>
+          <input
+            type="checkbox"
+            checked={filters.showAll}
+            onChange={(event) => {
+              setFilters({ ...filters, showAll: event.target.checked });
+            }}
+          />
+          Show all options
+        </label>
+      </div>
       <p className={styles.summary}>
         <span role="status">{summary(changed.size)}</span>
+        {changed.size > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            Reset all…
+          </Button>
+        )}
       </p>
-      <div className={styles.columns}>
-        {views.map((section) => (
-          <ConfigSectionPanel key={section.title} section={section} onChange={change} />
-        ))}
-      </div>
+      {views.length === 0 ? (
+        <EmptyResult
+          filters={filters}
+          onClear={() => {
+            setFilters({ ...filters, query: "" });
+          }}
+        />
+      ) : (
+        <div className={styles.columns}>
+          {views.map((section) => (
+            <ConfigSectionPanel key={section.title} section={section} onChange={change} />
+          ))}
+        </div>
+      )}
+      <ConfirmDialog
+        open={confirming}
+        title={`Reset all ${String(changed.size)} options to their defaults?`}
+        body="The stats are recalculated with the default assumptions."
+        confirmLabel="Reset all"
+        onConfirm={resetAll}
+        onClose={() => {
+          setConfirming(false);
+        }}
+      />
     </>
   );
 }
