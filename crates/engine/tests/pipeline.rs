@@ -76,7 +76,11 @@ fn perform_and_skill_level(skill: &str) -> Vec<String> {
     [ids(&perform, skill, "-"), ids(&skill_level, skill, "-")].concat()
 }
 
-const AFTER_LOOP_B: [&str; 2] = ["offence.combine_dps", "offence.ailment_threshold"];
+const AFTER_LOOP_B: [&str; 3] = [
+    "offence.combine_dps",
+    "offence.combine_leech",
+    "offence.ailment_threshold",
+];
 
 const LOOP_C: [&str; 2] = ["offence.ailment_chances", "offence.damaging_ailments"];
 
@@ -86,11 +90,12 @@ const AFTER_LOOP_C: [&str; 3] = [
     "AfterOffence",
 ];
 
-const LOOP_B: [&str; 5] = [
+const LOOP_B: [&str; 6] = [
     "offence.hand_buffs",
     "offence.crit",
     "offence.damage_effects",
     "offence.hit_damage",
+    "offence.leech",
     "offence.average_dps",
 ];
 
@@ -208,7 +213,7 @@ fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
     let env = CalcEnv::new(&build, &DATA, &resolved).unwrap();
     let pipeline = Pipeline::new(&build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
     let ids: Vec<&str> = pipeline.stages().map(|stage| stage.id().name()).collect();
-    assert_eq!(ids.len(), 33, "{ids:?}");
+    assert_eq!(ids.len(), 35, "{ids:?}");
     assert_eq!(ids[..2], ["setup.class_attributes", "setup.base_mods"]);
     assert_eq!(
         ids[10..18],
@@ -224,9 +229,12 @@ fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
         ]
     );
     assert_eq!(
-        ids[27..],
+        ids[26..],
         [
+            "offence.leech",
+            "offence.average_dps",
             "offence.combine_dps",
+            "offence.combine_leech",
             "offence.ailment_threshold",
             "offence.ailment_chances",
             "offence.damaging_ailments",

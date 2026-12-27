@@ -1,0 +1,48 @@
+# Armour Breaker alternating two Marauding Maces (as port-attacks-dual-wield-alternating-warrior-l50)
+# with physical attack damage leeched as life and mana, faster life leech, increased life leech
+# amount and instant mana leech: each hand's leech instances, the alternating combination, the
+# leech rate and amount modifiers and fully instant leech (CalcOffence.lua:4620-4798,
+# :5133-5316). Not a port. Control: port-attacks-dual-wield-alternating-warrior-l50.
+schema = "fixture-l4.v1"
+id = "offence-leech-alternating-warrior-l50"
+description = "Level 50 Warrior with Armour Breaker, two Marauding Maces and life and mana leech"
+mechanics = ["offence.leech"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+leeches 8% of physical attack damage as life
+leeches 4% of physical attack damage as mana
+leech life 50% faster
+30% increased amount of life leeched
+mana leech is instant
+nearby enemies have 100% less armour
+your hits can't be evaded
+"""
+input = {}
+
+[[items]]
+raw = """
+Slow High Crit High Damage Mace
+Marauding Mace
+Quality: 0
+200% increased physical damage
+100% increased critical hit chance
+-25% increased attack speed
+"""
+
+[[items]]
+raw = """
+Fast Low Crit Low Damage Mace
+Marauding Mace
+Quality: 0
+-50% increased physical damage
+-100% increased critical hit chance
+50% increased attack speed
+"""
+
+[[skills]]
+paste = "Armour Breaker 20/0  1"
+main = true

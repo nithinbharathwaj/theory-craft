@@ -664,6 +664,17 @@ cases = [
 ]
 
 [[mechanic]]
+id = "offence.leech"
+description = "Life, mana and energy shield leech per hit and per second, per hand and combined"
+task = "M5-09"
+cases = [
+  { fixture = "offence-leech-alternating-warrior-l50", control = "port-attacks-dual-wield-alternating-warrior-l50" },
+  { fixture = "offence-leech-crit-bow-ranger-l50", control = "port-attacks-crit-damage-ranger-l50" },
+  { fixture = "offence-leech-double-warrior-l50", control = "port-attacks-dual-wield-double-warrior-l50" },
+  { fixture = "offence-leech-spell-sorceress-l50", control = "port-offence-conversion-fractional-sorceress-l50" },
+]
+
+[[mechanic]]
 id = "offence.bleed"
 description = "Bleeding: chance, stacks, duration, rolled source damage and DPS"
 task = "M5-11"

@@ -34,6 +34,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "offence.corpse_explosion": "Corpse and enemy explosion damage isn't calculated yet.",
+    "offence.leech_conversion":
+      "Leech based on elemental or chaos damage instead of physical isn't calculated yet.",
     "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
     "offence.per_second_cost_rate":
       "Costs per second of traps, mines, totems and fully unleashed seals aren't calculated yet.",

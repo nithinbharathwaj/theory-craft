@@ -1373,7 +1373,7 @@ fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Ve
 #[test]
 fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
     let fixtures = traced_fixtures();
-    assert_eq!(fixtures.len(), 54, "{fixtures:?}");
+    assert_eq!(fixtures.len(), 58, "{fixtures:?}");
     let (mut checked, mut failures) = (0, Vec::new());
     for id in fixtures {
         let envs = run_setup_xml(&fixture_xml(&id));
@@ -1393,7 +1393,7 @@ fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(checked, 54);
+    assert_eq!(checked, 58);
 }
 
 /// The skill calc of the one skill of a Witch with the gem `gem`, custom mod lines `lines` and
