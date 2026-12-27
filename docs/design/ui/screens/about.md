@@ -21,7 +21,7 @@ It carries the legal credit and the one place the project asks for support.
 ```
 About theory-craft                                         title-screen
 
-theory-craft is a free, open-source build planner for Path of Exile 2.        body
+theory-craft is a free, source-available build planner for Path of Exile 2.   body
 theory-craft is a fan-made tool, not affiliated with or endorsed by           body, text.primary
 Grinding Gear Games.
 
@@ -48,7 +48,7 @@ The Start page and the class and ascendancy steps carry a one-line art credit of
 ## Content and copy
 
 **Intro**
-- "theory-craft is a free, open-source build planner for Path of Exile 2."
+- "theory-craft is a free, source-available build planner for Path of Exile 2."
 - "theory-craft is a fan-made tool, not affiliated with or endorsed by Grinding Gear Games." This
   exact sentence also appears in the README, NOTICE and `NOTICE-ASSETS.md`.
 - "Everything runs in your browser. There are no accounts, no ads and no tracking, and your builds
@@ -76,7 +76,8 @@ Plus a "Copy version info" icon button, which copies these lines for bug reports
 - **Fonts.** "Cinzel, Source Sans 3, Cormorant Garamond and Source Code Pro, under the SIL Open Font
   Licence 1.1." Each name links to its licence (see [typography.md](../typography.md)).
 - **Icons.** "Lucide, ISC licence."
-- **Licence.** "theory-craft's code is MIT licensed. Game art is not covered by that licence."
+- **Licence.** "theory-craft's code is licensed under the Elastic License 2.0. Game art is not
+  covered by that licence."
 
 **Support.** One link: "Support the project" with an external icon, at `caption` size in
 `text.muted`. It points to the external page chosen by the maintainer. There is no amount, no

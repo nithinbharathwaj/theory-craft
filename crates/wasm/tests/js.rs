@@ -42,7 +42,13 @@ fn load_then_calculate_xml_returns_the_object_calculation_json_writes() {
     assert_eq!(engine.tree_version(), "1_0");
     let xml = build_xml("tree-life-witch-l90");
     let object = engine.calculate_xml(&xml).unwrap();
-    let rust = calculate(&DATA, BuildInput::Xml(&xml), &mut RequestBudget::default()).unwrap();
+    let rust = calculate(
+        &DATA,
+        DATA.oracle(),
+        BuildInput::Xml(&xml),
+        &mut RequestBudget::default(),
+    )
+    .unwrap();
     let expected: Value = serde_json::from_str(&calculation_json(&rust)).unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&stringify(&object)).unwrap(),

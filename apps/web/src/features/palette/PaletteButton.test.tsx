@@ -18,12 +18,15 @@ function Location() {
   return <p>At {location.pathname + location.search}</p>;
 }
 
-function renderPalette(engine: EngineClient = fakeEngine()) {
+function renderPalette(
+  engine: EngineClient = fakeEngine(),
+  onOpenShortcuts: () => void = () => undefined,
+) {
   const store = createBuildStore({ engine, newId: () => "b1" });
   return render(
     <BuildStoreProvider store={store}>
       <MemoryRouter>
-        <PaletteButton />
+        <PaletteButton onOpenShortcuts={onOpenShortcuts} />
         <Routes>
           <Route path="*" element={<Location />} />
         </Routes>
@@ -63,6 +66,25 @@ describe("PaletteButton", () => {
 
     fireEvent.keyDown(combobox, { key: "k", ctrlKey: true });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens the palette on / outside a text field", () => {
+    renderPalette();
+
+    fireEvent.keyDown(document.body, { key: "/" });
+
+    expect(screen.getByRole("combobox", { name: "Search" })).toHaveFocus();
+  });
+
+  it("leaves / to a text field that has focus", () => {
+    renderPalette();
+    const field = document.createElement("textarea");
+    document.body.append(field);
+
+    fireEvent.keyDown(field, { key: "/" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    field.remove();
   });
 
   it("moves the active option with the arrow keys, wrapping at the ends", async () => {
@@ -127,6 +149,19 @@ describe("PaletteButton", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(await screen.findByText("At /new/ascendancy?class=witch")).toBeInTheDocument();
+  });
+
+  it("opens the keyboard shortcuts from the Keyboard shortcuts command", async () => {
+    const onOpenShortcuts = vi.fn<() => void>();
+    renderPalette(fakeEngine(), onOpenShortcuts);
+    const combobox = openWithShortcut();
+    fireEvent.change(combobox, { target: { value: "keyboard" } });
+    await screen.findByRole("option", { name: /^Keyboard shortcuts/ });
+
+    fireEvent.keyDown(combobox, { key: "Enter" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onOpenShortcuts).toHaveBeenCalledOnce();
   });
 
   it("scrolls the active option into view", async () => {
