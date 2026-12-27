@@ -50,13 +50,13 @@ describe("ItemCard", () => {
     expect(screen.getAllByRole("separator")).toHaveLength(4);
   });
 
-  it("names a magic item by its name line alone and says when it was corrupted twice", () => {
+  it("names a magic item by its name line alone, hides a zero quality and says it was corrupted twice", () => {
     const magic: ItemRead = {
       ...RING,
       rarity: "MAGIC",
       name: "Ruby Ring of the Whale",
       title: null,
-      quality: null,
+      quality: 0,
       itemLevel: null,
       doubleCorrupted: true,
       lines: [],
