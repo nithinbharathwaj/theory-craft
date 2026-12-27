@@ -50,7 +50,7 @@ pub(crate) struct GemData {
 }
 
 #[cfg_attr(
-    not(test),
+    not(any(test, feature = "fuzzing")),
     expect(
         dead_code,
         reason = "RustModParser (design note 0007 §4.1) reads the loaded game data"
