@@ -63,6 +63,7 @@ expression: stdout(&out)
 /ESPercentPerSecondCost = 0
 /ESPercentPerSecondHasCost = false
 /EffectiveMovementSpeedMod = 1
+/ElectrocuteBuildupAvg = 0
 /EmptyCharms = 0
 /EnduranceCharges = 0
 /EnduranceChargesDuration = 15
@@ -94,6 +95,7 @@ expression: stdout(&out)
 /FireResistTotal = -50
 /FireStoredCombinedAvg = 0
 /FistOfWarCooldown = 0
+/FreezeBuildupAvg = 0
 /FrenzyCharges = 0
 /FrenzyChargesDuration = 15
 /FrenzyChargesMax = 3
@@ -105,7 +107,9 @@ expression: stdout(&out)
 /Gear:Ward = 0
 /GhostShrouds = 0
 /GlobalWarcryUptimeRatio = 0
+/HeavyStunBuildupAvg = 1.231419428601772e-05
 /HitChance = 13
+/ImpaleChance = 0
 /InspirationCharges = 5
 /InspirationChargesMax = 5
 /Int = 7
@@ -179,6 +183,8 @@ expression: stdout(&out)
 /MainHand/ChaosStoredHitMin = 0
 /MainHand/ChaosSummedMaxBase = 0
 /MainHand/ChaosSummedMinBase = 0
+/MainHand/ChillChanceOnCrit = 0
+/MainHand/ChillChanceOnHit = 0
 /MainHand/ColdCritAverage = 0
 /MainHand/ColdCritMax = 0
 /MainHand/ColdCritMin = 0
@@ -247,6 +253,18 @@ expression: stdout(&out)
 /MainHand/FireSummedMaxBase = 0
 /MainHand/FireSummedMinBase = 0
 /MainHand/FistOfWarDamageEffect = 1
+/MainHand/FreezeChanceOnCrit = 0
+/MainHand/FreezeChanceOnHit = 0
+/MainHand/FreezeColdMax = 0
+/MainHand/FreezeColdMin = 0
+/MainHand/HeavyStunChaosMax = 0
+/MainHand/HeavyStunChaosMin = 0
+/MainHand/HeavyStunFireMax = 0
+/MainHand/HeavyStunFireMin = 0
+/MainHand/HeavyStunLightningMax = 0
+/MainHand/HeavyStunLightningMin = 0
+/MainHand/HeavyStunPhysicalMax = 1.875
+/MainHand/HeavyStunPhysicalMin = 3
 /MainHand/HitChance = 13
 /MainHand/IgniteChanceOnCrit = 0
 /MainHand/IgniteChanceOnHit = 0
@@ -346,6 +364,10 @@ expression: stdout(&out)
 /MainHand/SappedChance = 0
 /MainHand/ScaledDamageEffect = 1
 /MainHand/ScorchChance = 0
+/MainHand/ShockChanceOnCrit = 0
+/MainHand/ShockChanceOnHit = 0
+/MainHand/ShockLightningMax = 0
+/MainHand/ShockLightningMin = 0
 /MainHand/Speed = 1.6499999999999999
 /MainHand/Time = 0.60606060606060608
 /MainHand/TotalDPS = 0.26986781250000008
@@ -355,6 +377,7 @@ expression: stdout(&out)
 /MainHand/TripleDamageChanceOnCrit = 0
 /MainHand/TripleDamageEffect = 0
 /MainHand/allMult = 1
+/MainHand/chillMinimumThreshold = 713.02999999999997
 /MainHand/enemyBlockChance = 0
 /Mana = 50
 /ManaCancellableReservation = 100
@@ -404,6 +427,7 @@ expression: stdout(&out)
 /OffensiveWarcryEffect = 1
 /PhysicalResist = 0
 /PhysicalStoredCombinedAvg = 5.0325000000000006
+/PinBuildupAvg = 0
 /PowerCharges = 0
 /PowerChargesDuration = 15
 /PowerChargesMax = 3

@@ -11,7 +11,7 @@ candidate stages at a coupled boundary: ours AfterDefence|player|MeleeUnarmedPla
   /Life FAIL: PoB 81, ours 82
     PoB writers: Modules/CalcDefence.lua:96, Modules/CalcDefence.lua:1364
 candidate stages at a reliable boundary: ours AfterOffence|player|MeleeUnarmedPlayer|-|main|1, PoB offence.exit|player|MeleeUnarmedPlayer|-|main|1
-  stages: offence.skill_data, offence.costs, offence.conversion, offence.pass_list, offence.hit_chance_speed, offence.combine_speed, offence.hand_buffs, offence.crit, offence.damage_effects, offence.hit_damage, offence.leech, offence.average_dps, offence.combine_dps, offence.combine_leech, offence.ailment_threshold, offence.secondary_chances, offence.ailment_chances, offence.damaging_ailments, offence.combine_ailments, offence.skill_dot, offence.per_second_costs, offence.combined_dps
+  stages: offence.skill_data, offence.costs, offence.conversion, offence.pass_list, offence.hit_chance_speed, offence.combine_speed, offence.hand_buffs, offence.crit, offence.damage_effects, offence.hit_damage, offence.leech, offence.average_dps, offence.combine_dps, offence.combine_leech, offence.ailment_threshold, offence.secondary_chances, offence.ailment_chances, offence.nondamaging_chances, offence.damaging_ailments, offence.combine_ailments, offence.combine_nondamaging, offence.skill_dot, offence.per_second_costs, offence.combined_dps
   /Life FAIL: PoB 81, ours 82
     PoB writers: Modules/CalcDefence.lua:96, Modules/CalcDefence.lua:1364
 unmapped player /Mana: candidate stages defence.pools
