@@ -10,6 +10,7 @@ import {
   WITCH,
   fakeEngine,
 } from "../test/fakeEngine.ts";
+import { replaceCharacter } from "../lib/library/characterXml.ts";
 import { exportCode } from "../lib/library/exportCode.ts";
 import {
   type BuildLibrary,
@@ -357,8 +358,12 @@ describe("createBuildStore updateBuild", () => {
 
     expect(calculated[1]).toEqual({
       format: "xml",
-      text: newBuildXml({ classId: 1, ascendancy: null, level: 50 }, [WITCH], "0_5"),
+      text: replaceCharacter(
+        newBuildXml({ classId: 1, ascendancy: null, level: 1 }, [WITCH], "0_5"),
+        newBuildXml({ classId: 1, ascendancy: null, level: 50 }, [WITCH], "0_5"),
+      ),
     });
+    expect(calculated[1]?.text).toContain('<Build level="50"');
     expect(updated).toMatchObject({
       id: "n1",
       name: "Renamed",
@@ -367,6 +372,35 @@ describe("createBuildStore updateBuild", () => {
     });
     expect(store.getState().build).toBe(updated);
     expect(store.getState().kpiHistory.get("n1")).toEqual({ Life: [65, 683] });
+  });
+
+  it("keeps the config and skills of the build it updates, after a queued edit", async () => {
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input);
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "n1" });
+    await store.getState().createBuild(WITCH_L1);
+
+    const edited = store
+      .getState()
+      .editBuild("n1", (xml) =>
+        xml.replace(
+          '<ConfigSet id="1"/>',
+          '<ConfigSet id="1"><Input name="a" number="1"/></ConfigSet>',
+        ),
+      );
+    const updated = store.getState().updateBuild("n1", { ...WITCH_L1, level: 50 });
+    await Promise.all([edited, updated]);
+
+    const text = calculated.at(-1)?.text ?? "";
+    expect(calculated).toHaveLength(3);
+    expect(text).toContain('<Build level="50"');
+    expect(text).toContain('<ConfigSet id="1"><Input name="a" number="1"/></ConfigSet>');
+    expect(text).toContain('<SkillSet id="1"/>');
   });
 
   it("rejects an id that is not the open new build", async () => {
@@ -437,7 +471,10 @@ describe("createBuildStore library", () => {
       character: { className: "Witch", ascendancyName: null, level: 50 },
       input: {
         format: "xml",
-        text: newBuildXml({ classId: 1, ascendancy: null, level: 50 }, [WITCH], "0_5"),
+        text: replaceCharacter(
+          newBuildXml({ classId: 1, ascendancy: null, level: 1 }, [WITCH], "0_5"),
+          newBuildXml({ classId: 1, ascendancy: null, level: 50 }, [WITCH], "0_5"),
+        ),
       },
       createdAt: 100,
       updatedAt: 200,

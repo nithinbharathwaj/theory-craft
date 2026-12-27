@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { buildXml, exportCode } from "./exportCode.ts";
+import { MAX_CODE_BYTES, MAX_XML_BYTES } from "../../engine/contract.ts";
+import { BuildCodeError, buildXml, exportCode } from "./exportCode.ts";
 
 async function inflate(code: string): Promise<string> {
   const binary = atob(code.replaceAll("-", "+").replaceAll("_", "/"));
@@ -66,7 +67,32 @@ describe("buildXml", () => {
     expect(await buildXml({ format: "xml", text: "<a/>" })).toBe("<a/>");
   });
 
-  it("rejects a code that is not zlib", async () => {
-    await expect(buildXml({ format: "code", text: "bm90IHpsaWI=" })).rejects.toThrow();
+  it.each([
+    ["not base64", "eJ*w", "base64"],
+    ["badly padded base64", "eJw=x", "base64"],
+    ["not zlib", "bm90IHpsaWI=", "zlib"],
+    ["longer than a build code may be", "A".repeat(MAX_CODE_BYTES + 4), "too-large"],
+  ])("rejects a code that is %s with BuildCodeError", async (_, text, problem) => {
+    const decoding = buildXml({ format: "code", text });
+
+    await expect(decoding).rejects.toBeInstanceOf(BuildCodeError);
+    await expect(decoding).rejects.toMatchObject({ problem });
+  });
+
+  it("stops inflating a small code whose XML outgrows the XML limit", async () => {
+    const code = await exportCode({ format: "xml", text: "a".repeat(MAX_XML_BYTES + 1) });
+    expect(code.length).toBeLessThan(MAX_CODE_BYTES);
+
+    await expect(buildXml({ format: "code", text: code })).rejects.toMatchObject({
+      name: "BuildCodeError",
+      problem: "too-large",
+    });
+  });
+
+  it("inflates XML of exactly the XML limit", async () => {
+    const xml = "a".repeat(MAX_XML_BYTES);
+    const code = await exportCode({ format: "xml", text: xml });
+
+    expect((await buildXml({ format: "code", text: code })).length).toBe(MAX_XML_BYTES);
   });
 });

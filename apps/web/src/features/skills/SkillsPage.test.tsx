@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { EngineClient } from "../../engine/Engine.ts";
 import { EngineError } from "../../engine/EngineError.ts";
-import type { BuildText, CalcResult } from "../../engine/contract.ts";
+import { type BuildText, type CalcResult, MAX_CODE_BYTES } from "../../engine/contract.ts";
 import { exportCode } from "../../lib/library/exportCode.ts";
 import { BuildStoreProvider, type LoadedBuild, createBuildStore } from "../../stores/build.tsx";
 import { CALC_RESULT, fakeEngine } from "../../test/fakeEngine.ts";
@@ -319,10 +319,26 @@ describe("SkillsPage", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Arc" })).toBeVisible();
   });
 
-  it("an undecodable build code shows an error instead of the skills", async () => {
-    renderSkills({ format: "code", text: "not a code!" });
+  it.each([
+    [
+      "text that is not base64",
+      "not a code!",
+      "This build's code is damaged, so its skills can't be shown.",
+    ],
+    [
+      "base64 that is not zlib",
+      btoa("plain text"),
+      "This build's code is damaged, so its skills can't be shown.",
+    ],
+    [
+      "a code over the size limit",
+      "A".repeat(MAX_CODE_BYTES + 4),
+      "This build's code is too large to read its skills.",
+    ],
+  ])("a build code that is %s shows why its skills can't be shown", async (_, text, message) => {
+    renderSkills({ format: "code", text });
 
-    expect(await screen.findByText("This build's skills couldn't be read.")).toBeVisible();
+    expect(await screen.findByText(message)).toBeVisible();
     expect(screen.queryByText("Reading the skills…")).not.toBeInTheDocument();
   });
 
@@ -340,5 +356,11 @@ describe("SkillsPage", () => {
       .poll(() => toastStore().getState().items.at(-1))
       .toMatchObject({ tone: "error", title: "That change couldn't be calculated." });
     expect(store.getState().build).toBe(before);
+  });
+
+  it("XML the screen can't parse shows the generic error", () => {
+    renderSkills({ format: "xml", text: "<PathOfBuilding2>" });
+
+    expect(screen.getByText("This build's skills couldn't be read.")).toBeVisible();
   });
 });
