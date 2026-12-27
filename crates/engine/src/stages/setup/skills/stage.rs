@@ -7,15 +7,17 @@
 // (lines 1607-1611) @ 868135ae
 
 use tc_core::budget::Counter;
-use tc_core::model::{ModFlags, ModKind, ModName, VarId};
+use tc_core::model::{ModFlags, ModKind, ModName, Modifier, VarId};
 use tc_data::GameData;
 use tc_moddb::{KindFilter, QueryCfg};
 
 use super::build::{Builder, Effect};
-use super::gem_property::{BaseNames, GemProperty, Grade, Target};
+use super::gem_property::{Ambiguous, BaseNames, GemProperty, Grade, Target, Unreadable};
+use super::mod_list::{GemSource, Taken};
 use super::supports::{GroupGrades, support_level};
-use super::{Group, SkillSetup, Unsupported};
+use super::{ActiveEffect, Group, SkillSetup, Unsupported};
 use crate::stages::setup::Setup;
+use crate::stages::setup::new_mod::NewMod;
 use crate::{
     ActorRef, CalcError, DiagnosticKind, EffectState, InvocationId, OutFamily, Stage, StageCtx,
     StageId, SupportState,
@@ -105,7 +107,7 @@ fn item_supports(ctx: &mut StageCtx<'_>, actor: ActorRef) -> Result<bool, CalcEr
 
 /// The readable gem properties, with the gem base names they may match.
 struct Properties {
-    list: Vec<GemProperty>,
+    list: Vec<(GemProperty, Modifier)>,
     names: BaseNames,
 }
 
@@ -126,8 +128,12 @@ impl SkillsStage<'_> {
             let rows = world.tabulate(store, kinds, &cfg, &names, budget)?;
             Ok(rows
                 .iter()
-                .map(|row| GemProperty::try_from(&*row.value))
-                .collect::<Vec<_>>())
+                .map(|row| {
+                    let property = GemProperty::try_from(&*row.value)?;
+                    let global = global_mod(&property, row.modifier);
+                    Ok((property, global))
+                })
+                .collect::<Vec<Result<_, Unreadable>>>())
         })?;
         let total = read.len();
         let list: Vec<_> = read.into_iter().filter_map(Result::ok).collect();
@@ -143,6 +149,15 @@ impl SkillsStage<'_> {
         };
         Ok(Properties { list, names })
     }
+}
+
+/// The `GemGlobal<Key>` skill mod `property` adds when it matches: its value, with the source
+/// and first tag of `modifier`, the mod that holds it.
+fn global_mod(property: &GemProperty, modifier: &Modifier) -> Modifier {
+    let mut global = NewMod::new(property.global_name(), ModKind::Base, property.value()).build();
+    global.source.clone_from(&modifier.source);
+    global.tags = modifier.tags.iter().take(1).cloned().collect();
+    global
 }
 
 /// Records each active effect with gem properties applied to it, and its group's best supports
@@ -165,7 +180,7 @@ fn record_effects(
             level: support.level,
             quality: support.quality,
         };
-        let grade = properties.apply(
+        let (grade, _) = properties.apply(
             skills,
             (support.group, support.gem),
             Some(false),
@@ -187,7 +202,8 @@ fn record_effects(
             level: effect.level,
             quality: effect.quality,
         };
-        let grade = properties.apply(skills, (effect.group, effect.gem), None, saved, unsupported);
+        let (grade, gem_globals) =
+            properties.apply(skills, (effect.group, effect.gem), None, saved, unsupported);
         let of_group = applied.iter().find(|(group, _)| *group == effect.group);
         let list = of_group.map_or(&[][..], |(_, list)| list.as_slice());
         let group_supports = list
@@ -203,19 +219,14 @@ fn record_effects(
             .collect();
         let support_skills: Vec<_> = list
             .iter()
-            .filter_map(|&at| supports.get(at).map(|support| &*support.skill))
+            .filter_map(|&at| {
+                Some(Taken {
+                    skill: &supports.get(at)?.skill,
+                    grade: *graded.get(at)?,
+                })
+            })
             .collect();
-        let gem = skills
-            .groups()
-            .get(effect.group)
-            .and_then(|group| group.gems.get(effect.gem))
-            .and_then(|gem| gem.gem);
-        let built = Effect {
-            skill: &effect.skill,
-            stat_set: effect.stat_set,
-            grade,
-            gem,
-        };
+        let built = effect_of(skills, effect, grade, &gem_globals);
         let skill = builder.build(ctx, built, &support_skills, unsupported)?;
         ctx.push_effect(EffectState {
             effect: index,
@@ -229,9 +240,38 @@ fn record_effects(
     Ok(())
 }
 
+/// The effect to build for `effect` at `grade`, with its gem and gem instance.
+fn effect_of<'s>(
+    skills: &'s SkillSetup<'_>,
+    effect: &'s ActiveEffect,
+    grade: Grade,
+    gem_globals: &'s [Modifier],
+) -> Effect<'s> {
+    let instance = skills
+        .groups()
+        .get(effect.group)
+        .and_then(|group| group.gems.get(effect.gem));
+    Effect {
+        skill: &effect.skill,
+        stat_set: effect.stat_set,
+        grade,
+        gem: instance.and_then(|gem| gem.gem),
+        gem_globals,
+        source: instance.map(|gem| GemSource {
+            level: gem.level,
+            quality: gem.quality,
+            corrupted: gem.corrupted,
+            corrupt_level: gem.corrupt_level,
+            from_tree: gem.from_tree,
+            stage_count: gem.skill_stage_count,
+        }),
+    }
+}
+
 impl Properties {
     /// `applyGemMods` for the effect of the gem at `(group, gem)`, which only an effect with gem
-    /// data takes; `corrupted` overrides the gem's own flag, as a support effect has none.
+    /// data takes; `corrupted` overrides the gem's own flag, as a support effect has none. Gives
+    /// the grade and the `GemGlobal<Key>` mods of the properties that matched, in order.
     fn apply(
         &self,
         skills: &SkillSetup<'_>,
@@ -239,24 +279,27 @@ impl Properties {
         corrupted: Option<bool>,
         mut grade: Grade,
         unsupported: &mut Unsupported,
-    ) -> Grade {
+    ) -> (Grade, Vec<Modifier>) {
         let instance = skills
             .groups()
             .get(group)
             .and_then(|g: &Group<'_>| g.gems.get(gem));
         let Some((instance, gem)) = instance.and_then(|i| Some((i, i.gem?))) else {
-            return grade;
+            return (grade, Vec::new());
         };
         let target = Target {
             gem,
             corrupted: corrupted.unwrap_or(instance.corrupted),
         };
-        for property in &self.list {
-            if property.apply(target, &self.names, &mut grade).is_err() {
-                unsupported.add("skills.gem_property");
+        let mut globals = Vec::new();
+        for (property, global) in &self.list {
+            match property.apply(target, &self.names, &mut grade) {
+                Ok(true) => globals.push(global.clone()),
+                Ok(false) => {}
+                Err(Ambiguous) => unsupported.add("skills.gem_property"),
             }
         }
-        grade
+        (grade, globals)
     }
 }
 
