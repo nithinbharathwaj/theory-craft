@@ -106,13 +106,22 @@ describe("SkillsPage", () => {
   });
 
   it("without a main skill, warns and marks no row as main", () => {
-    renderSkills({ format: "xml", text: buildXml("9") });
+    renderSkills({ format: "xml", text: buildXml("0") });
 
     expect(screen.getByRole("status")).toHaveTextContent(
       "Choose a main skill to calculate damage.",
     );
     expect(rows().map((row) => row.textContent)).not.toContain(expect.stringContaining("main"));
     expect(screen.queryByText("Main skill")).not.toBeInTheDocument();
+  });
+
+  it("notes that a granted main skill may be calculated as another", () => {
+    renderSkills({
+      format: "xml",
+      text: XML.replace("<Skill enabled", '<Skill source="Item:1" enabled'),
+    });
+
+    expect(screen.getByText(/granted by an item or passive/)).toBeVisible();
   });
 
   it("a build without skills shows the empty state", () => {

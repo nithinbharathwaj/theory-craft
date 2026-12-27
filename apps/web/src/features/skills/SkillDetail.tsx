@@ -42,6 +42,12 @@ export function SkillDetail({
           </span>
         )}
       </header>
+      {isMain && group.source !== undefined && (
+        <p className="caption">
+          This skill is granted by an item or passive. If the engine doesn&apos;t find what grants
+          it, the damage shown may be for a different skill.
+        </p>
+      )}
       {order.length > 0 && (
         <ul aria-label="Gems" className={styles.chips}>
           {order.map(({ gem, gemIndex }) => (
