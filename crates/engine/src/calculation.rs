@@ -8,7 +8,8 @@ use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 
 use crate::perform::{
-    Attributes, BaseDefences, DEFAULT_MAIN_SKILL, PerformStages, Pools, Resistances,
+    ArmourItems, Attributes, BaseDefences, Block, DEFAULT_MAIN_SKILL, PerformStages, Pools,
+    Resistances,
 };
 use crate::setup::{SetupStages, new_state, resolve};
 use crate::{ActorRef, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId};
@@ -56,11 +57,14 @@ pub fn calculate(
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
     let (attributes, pools) = (Attributes::new(data), Pools::new(data));
-    let (resistances, base_defences) = (Resistances::new(data), BaseDefences::new());
+    let (resistances, block) = (Resistances::new(data), Block::new(data));
+    let base_defences = BaseDefences::new();
     let perform = PerformStages {
         attributes: &attributes,
         pools: &pools,
+        armour_items: &ArmourItems,
         resistances: &resistances,
+        block: &block,
         base_defences: &base_defences,
     };
     calculate_with(build, data, source, perform, budget)

@@ -21,7 +21,9 @@ use tc_crosscheck::l4::{self, Applicability, Golden, Policy, Slice};
 use tc_crosscheck::records::{Actor, Assertion, ItemId, RecordKey, Status};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
-use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances};
+use tc_engine::perform::{
+    ArmourItems, Attributes, BaseDefences, Block, PerformStages, Pools, Resistances,
+};
 use tc_engine::{Stage, calculate_with, instances_json};
 
 use crate::calc::BuildInput;
@@ -297,18 +299,51 @@ fn tolerance(workspace: &Workspace) -> Result<Tolerance, CliError> {
 }
 
 /// The M1 perform stages, in schedule order.
-fn perform_stages(data: &GameData) -> (Attributes<'_>, Pools<'_>, Resistances<'_>, BaseDefences) {
-    (
-        Attributes::new(data),
-        Pools::new(data),
-        Resistances::new(data),
-        BaseDefences::new(),
-    )
+fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
+    PerformStageSet {
+        attributes: Attributes::new(data),
+        pools: Pools::new(data),
+        armour_items: ArmourItems,
+        resistances: Resistances::new(data),
+        block: Block::new(data),
+        base_defences: BaseDefences::new(),
+    }
+}
+
+/// The M1 perform stages of one calculation, which [`PerformStages`] borrows.
+struct PerformStageSet<'d> {
+    attributes: Attributes<'d>,
+    pools: Pools<'d>,
+    armour_items: ArmourItems,
+    resistances: Resistances<'d>,
+    block: Block<'d>,
+    base_defences: BaseDefences,
+}
+
+impl PerformStageSet<'_> {
+    fn slots(&self) -> PerformStages<'_> {
+        PerformStages {
+            attributes: &self.attributes,
+            pools: &self.pools,
+            armour_items: &self.armour_items,
+            resistances: &self.resistances,
+            block: &self.block,
+            base_defences: &self.base_defences,
+        }
+    }
 }
 
 fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
-    let (attributes, pools, resistances, base_defences) = perform_stages(data);
-    let stages: [&dyn Stage; 4] = [&attributes, &pools, &resistances, &base_defences];
+    let set = perform_stages(data);
+    let perform = set.slots();
+    let stages: [&dyn Stage; 6] = [
+        perform.attributes,
+        perform.pools,
+        perform.armour_items,
+        perform.resistances,
+        perform.block,
+        perform.base_defences,
+    ];
     stages
         .iter()
         .map(|stage| {
@@ -330,13 +365,8 @@ fn our_instances(
         &workspace.path(&format!("{dir}/build.xml")),
         crate::l4::BUILD_CAP,
     )?;
-    let (attributes, pools, resistances, base_defences) = perform_stages(data);
-    let perform = PerformStages {
-        attributes: &attributes,
-        pools: &pools,
-        resistances: &resistances,
-        base_defences: &base_defences,
-    };
+    let set = perform_stages(data);
+    let perform = set.slots();
     let budget = &mut RequestBudget::default();
     let build = BuildInput::Xml(xml).build(budget)?;
     let calculation =

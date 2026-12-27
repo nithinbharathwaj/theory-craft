@@ -1,7 +1,7 @@
 //! The ModDb queries the perform stages make on one actor's main ModDb, with PoB's `nil` cfg.
 
 use tc_core::calc::scaler::Scaler;
-use tc_core::model::{ModKind, ModName, ModValue, Numeral, Source, VarId};
+use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Numeral, Source, VarId};
 use tc_moddb::calc::calc_val;
 use tc_moddb::{KindFilter, ModLookup, QueryCfg, StoreId};
 
@@ -23,6 +23,23 @@ impl Db {
             store,
             stage: invocation.stage,
         })
+    }
+
+    /// The ModDb of the actor `link` reaches from this one, if any.
+    pub(super) fn linked(
+        self,
+        ctx: &StageCtx<'_>,
+        link: ActorLink,
+    ) -> Result<Option<Self>, CalcError> {
+        let Some(actor) = ctx.state().resolve(self.actor, link) else {
+            return Ok(None);
+        };
+        let store = ctx.state().mod_db(actor)?;
+        Ok(Some(Self {
+            actor,
+            store,
+            stage: self.stage,
+        }))
     }
 
     /// `modDB:Sum(kind, nil, name)`.

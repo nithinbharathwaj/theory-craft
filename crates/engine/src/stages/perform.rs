@@ -1,13 +1,15 @@
-//! The `perform` part of the M1 schedule: the attribute, pool, resistance and base-defence
-//! stages for the player, then the `AfterDefence` checkpoint (docs/design/notes/0002-engine-core.md
+//! The `perform` part of the M1 schedule: the attribute, pool, armour-item, resistance, block
+//! and base-defence stages for the player, then the `AfterDefence` checkpoint (docs/design/notes/0002-engine-core.md
 //! §9).
 
 // Behaviour reference: CalcPerform.lua calcs.perform § doActorAttribsConditions (line 1863),
 // calcs.defence (line 3451); CalcSetup.lua calcs.initEnv § the default main skill
 // (lines 2483-2494) @ 0ed218c5
 
+mod armour_items;
 mod attributes;
 mod base_defences;
+mod block;
 mod charms;
 mod db;
 mod pools;
@@ -20,8 +22,10 @@ use tc_core::budget::RequestBudget;
 
 use crate::{ActorRef, CalcError, CheckpointId, Schedule, Scope, SkillRef, Stage};
 
+pub use self::armour_items::ArmourItems;
 pub use self::attributes::Attributes;
 pub use self::base_defences::BaseDefences;
+pub use self::block::Block;
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
 
@@ -42,8 +46,12 @@ pub struct PerformStages<'s> {
     pub attributes: &'s dyn Stage,
     /// Life, mana and spirit (`defence.pools`).
     pub pools: &'s dyn Stage,
+    /// How much of each defence the armour items have (`defence.armour_items`).
+    pub armour_items: &'s dyn Stage,
     /// Resistances (`defence.resists`).
     pub resistances: &'s dyn Stage,
+    /// Block chances (`defence.block`).
+    pub block: &'s dyn Stage,
     /// Armour, evasion, energy shield and ward (`defence.base_defences`).
     pub base_defences: &'s dyn Stage,
 }
@@ -69,11 +77,13 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE, scope, budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 4] {
+    fn in_order(&self) -> [&'s dyn Stage; 6] {
         [
             self.attributes,
             self.pools,
+            self.armour_items,
             self.resistances,
+            self.block,
             self.base_defences,
         ]
     }

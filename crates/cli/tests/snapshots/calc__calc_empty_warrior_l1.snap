@@ -4,6 +4,9 @@ expression: stdout(&out)
 ---
 /Armour = 0
 /ArmourDefense = 0
+/BlockChance = 0
+/BlockChanceMax = 50
+/BlockChanceOverCap = 0
 /ChaosResist = 0
 /ChaosResistOver75 = 0
 /ChaosResistOverCap = 0
@@ -69,8 +72,14 @@ expression: stdout(&out)
 /PhysicalResist = 0
 /PresenceRadius = 40
 /PresenceRadiusMetres = 4
+/ProjectileBlockChance = 0
 /ProjectileEvasion = 7
+/ShieldBlockChance = 0
+/SpellBlockChance = 0
+/SpellBlockChanceMax = 50
+/SpellBlockChanceOverCap = 0
 /SpellEvasion = 7
+/SpellProjectileBlockChance = 0
 /SpellProjectileEvasion = 7
 /Spirit = 100
 /SpiritCancellableReservation = 100

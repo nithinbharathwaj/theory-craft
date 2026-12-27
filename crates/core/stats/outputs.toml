@@ -77,6 +77,26 @@ numbers = [
   "PhysicalResist",
 ]
 
+# Behaviour reference: CalcDefence.lua calcs.defence § Armour defence types for conditionals
+# (lines 803-856) @ 868135ae
+[[family]]
+name = "ArmourItems"
+scope = "actor"
+numbers = [
+  "WardOnAllArmourItems", "EnergyShieldOnAllArmourItems", "ArmourOnAllArmourItems",
+  "EvasionOnAllArmourItems",
+]
+
+# Behaviour reference: CalcDefence.lua calcs.defence § Block (lines 1003-1078) @ 868135ae
+[[family]]
+name = "Block"
+scope = "actor"
+numbers = [
+  "BlockChanceMax", "BlockChanceOverCap", "SpellBlockChanceOverCap", "ShieldBlockChance",
+  "BlockChance", "ProjectileBlockChance", "SpellBlockChanceMax", "SpellBlockChance",
+  "SpellProjectileBlockChance",
+]
+
 # Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
 # @ 0ed218c5
 [[family]]
