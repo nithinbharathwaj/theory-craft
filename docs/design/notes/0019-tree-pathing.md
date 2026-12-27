@@ -90,6 +90,9 @@ different path when it is as long and PoB applies our op list to the same state.
   requirement names a node it removes. An example is a deallocation that cuts off Unseen Path
   (5571) while nodes it unlocks stay connected through the main tree. PoB leaves those nodes
   allocated but locked, and no op sequence can produce that.
+- `OpFault::Unmodelled`: a load whose changes no op sequence replays. One example is a
+  weapon-set node that `connected` keeps only through a normal node the load prunes
+  (`tree-weapon-set-second-prune-witch-l50`).
 - The attribute PoB's UI last chose (`attributeIndex`): path attribute nodes take Strength.
 
 ## 6. WASM
@@ -102,8 +105,13 @@ its `fault`. The UI applies the ops (M4-10).
 PoB changes a build as it loads it. It infers each unchosen variant that the allocated
 requirement nodes agree on (`RestoreVariantsFromAllocations`). Then `BuildAllDependsAndPaths`
 deallocates the nodes whose variant requirement is unmet and the orphans. Pathing starts from
-that state: `Paths`, `dealloc` and `set_variant` first emit an `Op::SetVariant` for each
-inferred variant and an `Op::Dealloc` for each pruned node. They search, and work out
+that state: `Paths`, `dealloc` and `set_variant` first emit an `Op::Dealloc` for each pruned
+node, then an `Op::SetVariant` for each inferred variant of a node that stays. Deallocating
+first matters because `Op::SetVariant` refuses while a child's requirement is unmet, and a
+requirement that names no variant is never met. The prelude is replayed on a scratch spec, and
+any op it refuses makes the edit `Unmodelled`. A dealloc's `depends` follow only nodes its own
+alloc mode can path through, as PoB's do. Weapon-set nodes that a normal node cuts off are left
+to the prune. They search, and work out
 dependents, on what is left. Nothing roots at an orphan PoB has already dropped. For
 `tree-orphan-notable-warrior-l50`, `allocPath(9988)` deallocates 55 and 110 and then allocates
 9988, leaving {5852, 47175, 38646, 9988} as PoB does. `Op::Alloc` refuses a build that is not in

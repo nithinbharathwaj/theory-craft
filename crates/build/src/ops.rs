@@ -323,7 +323,9 @@ impl Build {
                 Ok(())
             }
             Op::RemoveItem(slot) => remove_item(self.items.as_mut(), slot),
-            Op::SetVariant { node, effect } => self.set_variant(*node, *effect, tree, budget),
+            Op::SetVariant { node, effect } => {
+                self.passive_spec.set_variant(*node, *effect, tree, budget)
+            }
         }
     }
 
@@ -389,41 +391,6 @@ impl Build {
         Ok(())
     }
 
-    // Behaviour reference: src/Classes/PassiveSpec.lua SwitchVariantNode, BuildAllDependsAndPaths
-    // (lines 3038-3057, 1610-1615) and src/Classes/TreeTab.lua ModifyVariantPopup @ 868135ae
-    fn set_variant(
-        &mut self,
-        id: NodeId,
-        effect: EffectId,
-        tree: &Tree,
-        budget: &mut RequestBudget,
-    ) -> Result<(), BuildError> {
-        let node = tree.node(id)?;
-        if !node.variants.contains(&effect) {
-            return Err(OpFault::UnknownVariant.into());
-        }
-        let spec = &self.passive_spec;
-        budget.charge_iter(Counter::Iterations, spec.nodes.len())?;
-        let allocated: BTreeSet<NodeId> = spec.nodes.iter().copied().collect();
-        let is_allocated = |id: NodeId| allocated.contains(&id);
-        let mut choices = tree.choices(&spec.variant_overrides);
-        choices.insert(id, effect);
-        let unmet = allocated.iter().any(|&other| {
-            tree.node(other).is_ok_and(|other| {
-                other.requirement_parent() == Some(id)
-                    && other.requirement_unmet(&is_allocated, &choices)
-            })
-        });
-        if unmet {
-            return Err(OpFault::HasDependents.into());
-        }
-        let overrides = &mut self.passive_spec.variant_overrides;
-        reserve_items(overrides, 1, budget)?;
-        overrides.retain(|o| o.node != id);
-        overrides.push(VariantOverride { node: id, effect });
-        Ok(())
-    }
-
     // Behaviour reference: src/Classes/ConfigTab.lua BuildModList § custom modifier groups
     // @ 868135ae
     fn add_mod(&mut self, line: &str, budget: &mut RequestBudget) -> Result<(), BuildError> {
@@ -474,6 +441,41 @@ impl Build {
 }
 
 impl PassiveSpec {
+    // Behaviour reference: src/Classes/PassiveSpec.lua SwitchVariantNode, BuildAllDependsAndPaths
+    // (lines 3038-3057, 1610-1615) and src/Classes/TreeTab.lua ModifyVariantPopup @ 868135ae
+    pub(crate) fn set_variant(
+        &mut self,
+        id: NodeId,
+        effect: EffectId,
+        tree: &Tree,
+        budget: &mut RequestBudget,
+    ) -> Result<(), BuildError> {
+        let node = tree.node(id)?;
+        if !node.variants.contains(&effect) {
+            return Err(OpFault::UnknownVariant.into());
+        }
+        let spec = &*self;
+        budget.charge_iter(Counter::Iterations, spec.nodes.len())?;
+        let allocated: BTreeSet<NodeId> = spec.nodes.iter().copied().collect();
+        let is_allocated = |id: NodeId| allocated.contains(&id);
+        let mut choices = tree.choices(&spec.variant_overrides);
+        choices.insert(id, effect);
+        let unmet = allocated.iter().any(|&other| {
+            tree.node(other).is_ok_and(|other| {
+                other.requirement_parent() == Some(id)
+                    && other.requirement_unmet(&is_allocated, &choices)
+            })
+        });
+        if unmet {
+            return Err(OpFault::HasDependents.into());
+        }
+        let overrides = &mut self.variant_overrides;
+        reserve_items(overrides, 1, budget)?;
+        overrides.retain(|o| o.node != id);
+        overrides.push(VariantOverride { node: id, effect });
+        Ok(())
+    }
+
     // Behaviour reference: src/Classes/PassiveSpec.lua DeallocNode, BuildAllDependsAndPaths,
     // FindStartFromNode (lines 1165-1178, 1213-1244, 1610-1615, 1957-2055) @ 868135ae
     pub(crate) fn dealloc(
