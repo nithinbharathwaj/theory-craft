@@ -1,9 +1,8 @@
-import { useEffect, useId, useRef } from "react";
+import { useId } from "react";
 
 import { Button } from "./Button.tsx";
 import styles from "./ConfirmDialog.module.css";
-import { cx } from "./cx.ts";
-import glass from "./glass.module.css";
+import { Dialog } from "./Dialog.tsx";
 
 interface ConfirmDialogProps {
   readonly open: boolean;
@@ -22,28 +21,11 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const bodyId = useId();
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (element === null) return;
-    if (open && !element.open) {
-      element.showModal();
-      element.querySelector("button")?.focus();
-    }
-    if (!open && element.open) element.close();
-  }, [open]);
-
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      aria-describedby={bodyId}
-      className={cx(styles.dialog, glass.glassFloat)}
-      onClose={onClose}
-    >
+    <Dialog open={open} labelledBy={titleId} describedBy={bodyId} onClose={onClose}>
       <h2 id={titleId} className={styles.title}>
         {title}
       </h2>
@@ -51,13 +33,13 @@ export function ConfirmDialog({
         {body}
       </p>
       <div className={styles.footer}>
-        <Button variant="secondary" onClick={onClose}>
+        <Button variant="secondary" data-initial-focus onClick={onClose}>
           Cancel
         </Button>
         <Button variant="danger" onClick={onConfirm}>
           {confirmLabel}
         </Button>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

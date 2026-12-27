@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef } from "react";
+import { useId } from "react";
 
 import { usePreferencesStore } from "../stores/preferencesContext.tsx";
 import { Button } from "../ui/Button.tsx";
 import dialogStyles from "../ui/ConfirmDialog.module.css";
 import { cx } from "../ui/cx.ts";
-import glass from "../ui/glass.module.css";
+import { Dialog } from "../ui/Dialog.tsx";
 import { Kbd, isApplePlatform } from "../ui/Kbd.tsx";
 import { BUILD_SECTIONS } from "./buildSections.ts";
 import styles from "./ShortcutsDialog.module.css";
@@ -37,25 +37,12 @@ interface ShortcutsDialogProps {
 }
 
 export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const enabled = usePreferencesStore((s) => s.singleKeyShortcuts !== false);
   const setPreference = usePreferencesStore((s) => s.setPreference);
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (element === null) return;
-    if (open && !element.open) element.showModal();
-    if (!open && element.open) element.close();
-  }, [open]);
-
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      className={cx(dialogStyles.dialog, glass.glassFloat)}
-      onClose={onClose}
-    >
+    <Dialog open={open} labelledBy={titleId} onClose={onClose}>
       <h2 id={titleId} className={dialogStyles.title}>
         Keyboard shortcuts
       </h2>
@@ -95,6 +82,6 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
           Close
         </Button>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

@@ -71,7 +71,9 @@ test.describe("items screen", () => {
     await expect(slot(page, "Boots, Gale Stride, Rare")).toBeVisible();
   });
 
-  test("text that is not an item is refused in the paste dialog", async ({ page }) => {
+  test("text that is not an item is refused, and Esc asks before discarding it", async ({
+    page,
+  }) => {
     await openItems(page);
     await page.getByRole("button", { name: "Paste item" }).click();
     const dialog = page.getByRole("dialog", { name: "Paste item" });
@@ -85,5 +87,11 @@ test.describe("items screen", () => {
       "aria-disabled",
       "true",
     );
+
+    await page.keyboard.press("Escape");
+    await expect(dialog.getByText("Discard the item text you pasted?")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Keep editing" })).toBeFocused();
+    await dialog.getByRole("button", { name: "Discard" }).click();
+    await expect(dialog).toBeHidden();
   });
 });
