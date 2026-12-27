@@ -3,7 +3,14 @@ import { type StoreApi, createStore, useStore } from "zustand";
 
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
-import type { BuildText, CalcResult, ClassInfo, EngineInfo } from "../engine/contract.ts";
+import type {
+  Breakdown,
+  BuildText,
+  CalcResult,
+  ClassInfo,
+  EngineInfo,
+  NumericOutputKey,
+} from "../engine/contract.ts";
 import {
   type NewCharacter,
   NewCharacterError,
@@ -75,6 +82,7 @@ export interface BuildState {
   readonly classes: () => Promise<readonly ClassInfo[]>;
   /** The passive tree, loaded once per store; a failed load is not cached, so a later call retries. */
   readonly tree: () => Promise<TreeModel>;
+  readonly explain: (build: LoadedBuild, stat: NumericOutputKey) => Promise<Breakdown>;
 }
 
 interface Prepared<B extends LoadedBuild> {
@@ -135,6 +143,7 @@ export function createBuildStore({
 }: BuildStoreDeps): StoreApi<BuildState> {
   let latest = 0;
   let tree: Promise<TreeModel> | undefined;
+  const explained = new WeakMap<LoadedBuild, Map<NumericOutputKey, Promise<Breakdown>>>();
   const begin = (): (() => boolean) => {
     const request = ++latest;
     return () => request === latest;
@@ -251,6 +260,18 @@ export function createBuildStore({
           throw err;
         });
         return tree;
+      },
+      explain: (build, stat) => {
+        const cache = explained.get(build) ?? new Map<NumericOutputKey, Promise<Breakdown>>();
+        explained.set(build, cache);
+        const cached = cache.get(stat);
+        if (cached !== undefined) return cached;
+        const breakdown = engine.explain(build.input, stat);
+        cache.set(stat, breakdown);
+        breakdown.catch(() => {
+          if (cache.get(stat) === breakdown) cache.delete(stat);
+        });
+        return breakdown;
       },
       createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }).then(save),
       updateBuild: (id, request) => {
