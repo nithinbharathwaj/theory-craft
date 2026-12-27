@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, useParams } from "react-router";
 
+import type { TreeEdit } from "../../engine/contract.ts";
 import { type LoadedBuild, useBuildStore } from "../../stores/build.tsx";
 import { Banner } from "../../ui/Banner.tsx";
 import { Button } from "../../ui/Button.tsx";
@@ -10,12 +11,13 @@ import { StatsSidebar } from "../stats/StatsSidebar.tsx";
 import { AllocatedNodeList } from "./AllocatedNodeList.tsx";
 import { AscendancySelect } from "./AscendancySelect.tsx";
 import { type HoverPreview, NodeTooltip } from "./NodeTooltip.tsx";
-import type { TreeModel, TreeNode } from "./render/model.ts";
+import type { Point, TreeModel, TreeNode } from "./render/model.ts";
 import type { TreeHover } from "./render/TreeController.ts";
 import { type CreateTreeRenderer, TreeCanvas } from "./TreeCanvas.tsx";
 import { createSearchIndex } from "./search.ts";
 import { describeTreeEditFailure, isExpectedTreeEditFailure } from "./treeEditErrors.ts";
 import { TreeSearch } from "./TreeSearch.tsx";
+import { VariantPicker } from "./VariantPicker.tsx";
 import styles from "./TreePage.module.css";
 import { NO_PREVIEW, type TreePreview, createTreeViewStore } from "./treeViewStore.ts";
 
@@ -55,6 +57,13 @@ interface LoadedPreview {
   readonly node: number;
   readonly build: LoadedBuild;
   readonly preview: HoverPreview;
+}
+
+interface Picker {
+  readonly node: number;
+  readonly at: Point;
+  readonly current: number | null;
+  readonly allocated: boolean;
 }
 
 interface EditFailure {
@@ -139,7 +148,9 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
   const [store] = useState(() => createTreeViewStore(allocated));
   const { load, retry } = useTreeModel();
   const editTree = useBuildStore((s) => s.editTree);
+  const variantOf = useBuildStore((s) => s.variantOf);
   const [hover, setHover] = useState<TreeHover | null>(null);
+  const [picker, setPicker] = useState<Picker | null>(null);
   const [failure, setFailure] = useState<EditFailure | undefined>(undefined);
   const preview = useHoverPreview(build, allocated, hover?.node);
   const nodes = useMemo(
@@ -157,18 +168,52 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
     store.getState().setPreview(shown);
   }, [store, shown]);
 
-  const activate = (node: number) => {
-    const removing = allocated.has(node);
-    const name = nodes.get(node)?.name ?? "this passive";
+  const run = (title: string, ...edits: TreeEdit[]) => {
     setFailure(undefined);
-    editTree(build.id, { kind: removing ? "dealloc" : "alloc", node }).catch((error: unknown) => {
+    editTree(build.id, ...edits).catch((error: unknown) => {
       reportUnexpected(error);
-      setFailure({
-        title: removing ? `Couldn't remove ${name}` : `Couldn't allocate ${name}`,
-        message: describeTreeEditFailure(error),
-      });
+      setFailure({ title, message: describeTreeEditFailure(error) });
     });
   };
+  const nameOf = (node: number) => nodes.get(node)?.name ?? "this passive";
+  const activate = (node: number) => {
+    const removing = allocated.has(node);
+    if (!removing && (nodes.get(node)?.variants.length ?? 0) > 0) {
+      setHover(null);
+      setPicker({ node, at: hover?.at ?? { x: 0, y: 0 }, current: null, allocated: false });
+      return;
+    }
+    const name = nameOf(node);
+    run(removing ? `Couldn't remove ${name}` : `Couldn't allocate ${name}`, {
+      kind: removing ? "dealloc" : "alloc",
+      node,
+    });
+  };
+  const openMenu = ({ node, at }: TreeHover) => {
+    if ((nodes.get(node)?.variants.length ?? 0) === 0) return;
+    const isAllocated = allocated.has(node);
+    setHover(null);
+    variantOf(build.id, node).then(
+      (current) => {
+        setPicker({ node, at, current, allocated: isAllocated });
+      },
+      (error: unknown) => {
+        reportUnexpected(error);
+        setFailure({
+          title: `Couldn't read the variant of ${nameOf(node)}`,
+          message: describeTreeEditFailure(error),
+        });
+      },
+    );
+  };
+  const choose = ({ node, allocated: isAllocated }: Picker, effect: number) => {
+    setPicker(null);
+    const name = nameOf(node);
+    const variant: TreeEdit = { kind: "setVariant", node, effect };
+    if (isAllocated) run(`Couldn't choose a variant for ${name}`, variant);
+    else run(`Couldn't allocate ${name}`, variant, { kind: "alloc", node });
+  };
+  const pickedNode = picker === null ? undefined : nodes.get(picker.node);
   const ascendancyFailed = useCallback((error: unknown) => {
     reportUnexpected(error);
     setFailure({
@@ -212,16 +257,34 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
               fallback={<AllocatedNodeList model={load.model} allocated={allocated} />}
               onHover={setHover}
               onActivate={activate}
+              onMenu={openMenu}
             />
-            {hover !== null && hoveredNode !== undefined && preview !== undefined && (
-              <NodeTooltip
-                node={hoveredNode}
-                at={hover.at}
-                allocated={allocated.has(hover.node)}
-                weaponSet={weaponSets.get(hover.node)}
-                preview={preview}
+            {picker !== null && pickedNode !== undefined && (
+              <VariantPicker
+                node={pickedNode}
+                at={picker.at}
+                current={picker.current}
+                allocated={picker.allocated}
+                onChoose={(effect) => {
+                  choose(picker, effect);
+                }}
+                onClose={() => {
+                  setPicker(null);
+                }}
               />
             )}
+            {picker === null &&
+              hover !== null &&
+              hoveredNode !== undefined &&
+              preview !== undefined && (
+                <NodeTooltip
+                  node={hoveredNode}
+                  at={hover.at}
+                  allocated={allocated.has(hover.node)}
+                  weaponSet={weaponSets.get(hover.node)}
+                  preview={preview}
+                />
+              )}
             <AscendancySelect build={build} onFailure={ascendancyFailed} />
             <div className={styles.hud}>
               <TreeSearch search={search} store={store} />

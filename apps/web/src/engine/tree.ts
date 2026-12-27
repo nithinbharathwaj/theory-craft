@@ -36,7 +36,9 @@ const RawNodeSchema = z.object({
   activeEffectImage: text.nullable(),
   unlockConstraint: z.array(id),
   classesStart: z.array(text),
-  variants: z.array(z.object({ effectId: id, stats: z.array(z.string()) })),
+  variants: z.array(
+    z.object({ effectId: id, name: z.string().nullable(), stats: z.array(z.string()) }),
+  ),
   variantRequirement: z.object({ node: id, effect: id.nullable() }).nullable(),
   stats: z.array(z.string()),
 });

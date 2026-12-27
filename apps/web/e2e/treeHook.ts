@@ -20,6 +20,7 @@ export async function openImportedTree(page: Page, fixture: string): Promise<Loc
 export interface Hovered {
   readonly tooltip: Locator;
   readonly click: () => Promise<void>;
+  readonly rightClick: () => Promise<void>;
 }
 
 export async function hoverNode(page: Page, canvas: Locator, node: number): Promise<Hovered> {
@@ -38,5 +39,9 @@ export async function hoverNode(page: Page, canvas: Locator, node: number): Prom
   await page.mouse.move(at.x, at.y);
   const tooltip = page.getByRole("tooltip");
   await expect(tooltip).toBeVisible();
-  return { tooltip, click: () => page.mouse.click(at.x, at.y) };
+  return {
+    tooltip,
+    click: () => page.mouse.click(at.x, at.y),
+    rightClick: () => page.mouse.click(at.x, at.y, { button: "right" }),
+  };
 }

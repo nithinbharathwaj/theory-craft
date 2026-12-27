@@ -49,8 +49,8 @@ describe("TreeSchema", () => {
             ascendancy: "Lich",
             nodeOverlay: overlay,
             variants: [
-              { effectId: 9, stats: ["+5 to Strength"] },
-              { effectId: 4, stats: [] },
+              { effectId: 9, name: "Brawn", stats: ["+5 to Strength"] },
+              { effectId: 4, name: null, stats: [] },
             ],
             variantRequirement: { node: 1, effect: null },
           }),
@@ -91,8 +91,8 @@ describe("TreeSchema", () => {
     expect(model.nodes[2]).toMatchObject({
       art: { overlay },
       variants: [
-        { effectId: 9, stats: ["+5 to Strength"] },
-        { effectId: 4, stats: [] },
+        { effectId: 9, name: "Brawn", stats: ["+5 to Strength"] },
+        { effectId: 4, name: null, stats: [] },
       ],
       variantRequirement: { node: 1, effect: null },
     });

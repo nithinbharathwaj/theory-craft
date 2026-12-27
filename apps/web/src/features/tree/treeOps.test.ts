@@ -17,7 +17,7 @@ function node(id: number, kind: NodeKind, variants: readonly number[] = []): Tre
     art: { icon: null, overlay: null, effect: null },
     unlockConstraint: [],
     classes: [],
-    variants: variants.map((effectId) => ({ effectId, stats: [] })),
+    variants: variants.map((effectId) => ({ effectId, name: null, stats: [] })),
     variantRequirement: null,
     stats: [],
   };

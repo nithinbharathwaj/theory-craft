@@ -182,6 +182,15 @@ export function readSpecClass(xml: string): SpecClass {
   return { classId, ascendancy: ascendancy === "" ? null : ascendancy };
 }
 
+export function readVariant(xml: string, node: number): number | null {
+  const spec = activeSpec(parse(xml));
+  const override = Array.from(spec.getElementsByTagName("VariantOverride")).find(
+    (o) => o.getAttribute("nodeId") === String(node),
+  );
+  const effect = override?.getAttribute("effectId") ?? "";
+  return /^\d+$/.test(effect) ? Number(effect) : null;
+}
+
 export function setAscendancy(
   xml: string,
   model: TreeModel,

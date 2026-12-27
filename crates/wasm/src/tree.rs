@@ -22,7 +22,7 @@ pub const TREE_VERSION: u32 = 1;
 /// (`{"alloc","path","unalloc"}`) are `null` when the tree gives none; an empty `icon` or
 /// `activeEffectImage` in the tree is `null` too, so a text that is present is never empty.
 /// `variants` are a multiple-choice variant node's options in the tree's order, each
-/// `{"effectId","stats"}`, and `[]` for any other node; `variantRequirement` is
+/// `{"effectId","name","stats"}` (`name` `null` when the tree gives none), and `[]` for any other node; `variantRequirement` is
 /// `{"node","effect"}`, with `effect` `null` for a requirement no choice meets, or `null`.
 /// `stats` are the node's own stat lines in order.
 /// A group is `{"id","x","y"}`, ascending by id, and edges are as
@@ -97,6 +97,7 @@ fn variants(options: &NodeOptions) -> String {
         .map(|(effect, option)| {
             Object::new()
                 .int("effectId", effect)
+                .raw("name", &nullable(option.name.as_deref()))
                 .raw("stats", &texts(&option.stats))
                 .finish()
         })

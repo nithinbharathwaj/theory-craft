@@ -21,7 +21,7 @@ function node(
     art: { icon: null, overlay: null, effect: null },
     unlockConstraint: [],
     classes: [],
-    variants: variantStats.map((line, i) => ({ effectId: i + 1, stats: [line] })),
+    variants: variantStats.map((line, i) => ({ effectId: i + 1, name: null, stats: [line] })),
     variantRequirement: null,
     stats,
   };

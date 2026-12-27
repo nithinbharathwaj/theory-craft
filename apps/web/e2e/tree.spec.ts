@@ -136,4 +136,30 @@ test.describe("passive tree editing", () => {
     await page.goBack();
     await expect(page.getByRole("list", { name: "Character" })).toContainText("Infernalist");
   });
+
+  test("switching Lessons in War's inferred variant drops the old variant's passives", async ({
+    page,
+  }) => {
+    const canvas = await openImportedTree(page, "tree-variant-inferred-duelist-l50");
+    for (const node of [9029, 5252]) {
+      await expect((await hoverNode(page, canvas, node)).tooltip).toContainText("Allocated");
+    }
+
+    await (await hoverNode(page, canvas, 635)).rightClick();
+    const picker = page.getByRole("dialog", { name: "Lessons in War" });
+    await expect(picker.getByRole("button", { name: "Choose" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await expectAxeClean(page);
+    await picker.getByRole("radio", { name: /Redblade/ }).check();
+    await picker.getByRole("button", { name: "Choose" }).click();
+    await expect(picker).toBeHidden();
+
+    for (const node of [9029, 5252]) {
+      await expect((await hoverNode(page, canvas, node)).tooltip).not.toContainText("Allocated");
+    }
+    await (await hoverNode(page, canvas, 635)).rightClick();
+    await expect(picker.getByRole("radio", { name: /Redblade/ })).toBeChecked();
+  });
 });

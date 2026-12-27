@@ -60,7 +60,7 @@ fn list(value: &Value) -> Value {
 }
 
 /// A multiple-choice variant node's options as the payload writes them: each tree option's
-/// `effectId` with the stat lines of the option at its position.
+/// `effectId` and name with the stat lines of the option at its position.
 fn variants(record: &Value) -> Value {
     if record["tree"]["isMultipleChoiceVariant"] != json!(true) {
         return json!([]);
@@ -71,7 +71,11 @@ fn variants(record: &Value) -> Value {
         .iter()
         .zip(tree_options)
         .map(|(option, tree_option)| {
-            json!({"effectId": tree_option["effectId"], "stats": list(&option["sd"])})
+            json!({
+                "effectId": tree_option["effectId"],
+                "name": tree_option["name"],
+                "stats": list(&option["sd"]),
+            })
         })
         .collect();
     json!(variants)

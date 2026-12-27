@@ -58,6 +58,7 @@ export interface TreeControllerDeps {
   readonly onContextRestored: () => void;
   readonly onHover?: (hover: TreeHover | null) => void;
   readonly onActivate?: (node: number) => void;
+  readonly onMenu?: (hover: TreeHover) => void;
 }
 
 type Motion =
@@ -401,6 +402,17 @@ export class TreeController {
         const node = this.#tapped;
         this.#tapped = undefined;
         if (node !== undefined && event.detail <= 1) this.#deps.onActivate?.(node);
+      },
+      options,
+    );
+    canvas.addEventListener(
+      "contextmenu",
+      (event) => {
+        const at = this.#local(event);
+        const node = this.#pick(at);
+        if (node === undefined || this.#deps.onMenu === undefined) return;
+        event.preventDefault();
+        this.#deps.onMenu({ node, at });
       },
       options,
     );

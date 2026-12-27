@@ -14,7 +14,7 @@ import {
   createBuildStore,
 } from "../../stores/build.tsx";
 import { CALC_RESULT, TREE, WITCH, fakeEngine } from "../../test/fakeEngine.ts";
-import type { CalcResult } from "../../engine/contract.ts";
+import type { CalcResult, TreeEdit } from "../../engine/contract.ts";
 import { type TreeModel, type TreeNode, buildTreeModel } from "./render/model.ts";
 import type { TreeControllerDeps } from "./render/TreeController.ts";
 import type { CreateTreeRenderer } from "./TreeCanvas.tsx";
@@ -442,5 +442,161 @@ describe("TreeScreen ascendancy", () => {
     expect(alert).toHaveTextContent("Couldn't change the ascendancy");
     expect(alert).toHaveTextContent("The calculation engine crashed and was restarted.");
     expect(select).toHaveDisplayValue("Infernalist");
+  });
+});
+
+describe("TreeScreen variant picker", () => {
+  const WARBAND: TreeNode = {
+    id: 7,
+    position: { x: 7, y: 0 },
+    kind: "notable",
+    hasEffectArt: false,
+    group: 1,
+    name: "Lessons in War",
+    ascendancy: null,
+    art: { icon: null, overlay: null, effect: null },
+    unlockConstraint: [],
+    classes: [],
+    variants: [
+      { effectId: 19007, name: "Redblade", stats: ["Grants Skill: Forge of the Molten One"] },
+      { effectId: 19993, name: "Mutewind", stats: ["Grants Skill: Tempest of the Snowy Peaks"] },
+    ],
+    variantRequirement: null,
+    stats: [],
+  };
+  const MODEL = buildTreeModel([...TREE.nodes, WARBAND], []);
+  const START = String(WITCH.startNode);
+  const AT = { x: 40, y: 50 };
+
+  async function openTree(spec: string, allocated: readonly number[] = [WITCH.startNode]) {
+    const edits: TreeEdit[] = [];
+    const calculated: string[] = [];
+    const engine = fakeEngine({
+      tree: () => Promise.resolve(MODEL),
+      calculate: (input) => {
+        calculated.push(input.text);
+        return Promise.resolve(allocating(...allocated.map((node) => [node, null] as const)));
+      },
+      editTree: (_, edit) => {
+        edits.push(edit);
+        return Promise.resolve({
+          ops: [
+            edit.kind === "setVariant"
+              ? { op: "set_variant", node_id: edit.node, effect_id: edit.effect }
+              : { op: edit.kind, node_id: edit.node },
+          ],
+        });
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "i1" });
+    const xml = `<PathOfBuilding2><Tree activeSpec="1">${spec}</Tree></PathOfBuilding2>`;
+    await store.getState().importBuild({ format: "xml", text: xml });
+    const factory = recordingFactory();
+    render(
+      <BuildStoreProvider store={store}>
+        <MemoryRouter initialEntries={["/b/i1/tree"]}>
+          <Routes>
+            <Route path="/b/:buildId/tree" element={<TreePage create={factory.create} />} />
+          </Routes>
+        </MemoryRouter>
+      </BuildStoreProvider>,
+    );
+    await screen.findByRole("application", { name: "Passive tree" });
+    const deps = factory.calls.at(-1);
+    if (deps === undefined) throw new Error("the renderer was never created");
+    return { deps, edits, calculated };
+  }
+
+  it("clicking an unallocated variant node asks for the variant, then sets it and allocates", async () => {
+    const { deps, edits, calculated } = await openTree(
+      `<Spec nodes="${START}"><Overrides/></Spec>`,
+    );
+
+    act(() => {
+      deps.onActivate?.(7);
+    });
+
+    const picker = screen.getByRole("dialog", { name: "Lessons in War" });
+    expect(within(picker).getByRole("radio", { name: /Redblade/ })).toBeChecked();
+    expect(within(picker).getByRole("radio", { name: /Redblade/ })).toHaveFocus();
+    expect(picker).toHaveTextContent("Grants Skill: Tempest of the Snowy Peaks");
+    expect(edits).toEqual([]);
+    fireEvent.click(within(picker).getByRole("radio", { name: /Mutewind/ }));
+    fireEvent.click(within(picker).getByRole("button", { name: "Allocate" }));
+
+    await vi.waitFor(() => {
+      expect(calculated).toHaveLength(2);
+    });
+    expect(edits).toEqual([
+      { kind: "setVariant", node: 7, effect: 19993 },
+      { kind: "alloc", node: 7 },
+    ]);
+    expect(calculated[1]).toContain(`nodes="${START},7"`);
+    expect(calculated[1]).toContain('<VariantOverride effectId="19993" nodeId="7"/>');
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("right-clicking an allocated variant node reopens it on the current variant and only changes it", async () => {
+    const { deps, edits } = await openTree(
+      `<Spec nodes="${START},7"><Overrides><VariantOverride effectId="19993" nodeId="7"/></Overrides></Spec>`,
+      [WITCH.startNode, 7],
+    );
+    act(() => {
+      deps.onMenu?.({ node: 7, at: AT });
+    });
+
+    const picker = await screen.findByRole("dialog", { name: "Lessons in War" });
+    expect(within(picker).getByRole("radio", { name: /Mutewind/ })).toBeChecked();
+    fireEvent.click(within(picker).getByRole("radio", { name: /Redblade/ }));
+    fireEvent.click(within(picker).getByRole("button", { name: "Choose" }));
+
+    await vi.waitFor(() => {
+      expect(edits).toEqual([{ kind: "setVariant", node: 7, effect: 19007 }]);
+    });
+  });
+
+  it("an allocated variant node without a chosen variant selects none until one is picked", async () => {
+    const { deps } = await openTree(`<Spec nodes="${START},7"><Overrides/></Spec>`, [
+      WITCH.startNode,
+      7,
+    ]);
+    act(() => {
+      deps.onMenu?.({ node: 7, at: AT });
+    });
+
+    const picker = await screen.findByRole("dialog", { name: "Lessons in War" });
+    expect(within(picker).queryByRole("radio", { checked: true })).toBeNull();
+    expect(within(picker).getByRole("radio", { name: /Redblade/ })).toHaveFocus();
+    expect(within(picker).getByRole("button", { name: "Choose" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("Esc and Cancel close the picker without editing", async () => {
+    const { deps, edits } = await openTree(`<Spec nodes="${START}"><Overrides/></Spec>`);
+    act(() => {
+      deps.onActivate?.(7);
+    });
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => {
+      deps.onActivate?.(7);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(edits).toEqual([]);
+  });
+
+  it("right-clicking a node without variants opens nothing", async () => {
+    const { deps } = await openTree(`<Spec nodes="${START}"><Overrides/></Spec>`);
+
+    act(() => {
+      deps.onMenu?.({ node: WITCH.startNode, at: AT });
+    });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

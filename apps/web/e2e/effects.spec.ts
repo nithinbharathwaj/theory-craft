@@ -198,6 +198,16 @@ const SCREENS: readonly Screen[] = [
     },
   },
   {
+    name: "tree variant picker",
+    open: async (page) => {
+      const canvas = await openImportedTree(page, "tree-variant-override-deadeye-l50");
+      await (await hoverNode(page, canvas, 42416)).rightClick();
+      const picker = page.getByRole("dialog");
+      await expect(picker.getByRole("radio", { checked: true })).toBeVisible();
+      return picker;
+    },
+  },
+  {
     name: "tree search",
     open: async (page) => {
       await openImportedTree(page, "tree-life-witch-l90");

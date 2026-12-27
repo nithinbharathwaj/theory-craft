@@ -38,6 +38,7 @@ interface TreeCanvasProps {
   readonly fallback?: ReactNode;
   readonly onHover?: (hover: TreeHover | null) => void;
   readonly onActivate?: (node: number) => void;
+  readonly onMenu?: (hover: TreeHover) => void;
 }
 
 type Phase = "drawing" | "restoring" | "webgl" | "failed";
@@ -68,11 +69,12 @@ export function TreeCanvas({
   fallback,
   onHover,
   onActivate,
+  onMenu,
 }: TreeCanvasProps) {
   const host = useRef<HTMLDivElement>(null);
-  const handlers = useRef({ onHover, onActivate });
+  const handlers = useRef({ onHover, onActivate, onMenu });
   useEffect(() => {
-    handlers.current = { onHover, onActivate };
+    handlers.current = { onHover, onActivate, onMenu };
   });
   const failedRebuilds = useRef(0);
   const [generation, setGeneration] = useState(0);
@@ -114,6 +116,9 @@ export function TreeCanvas({
       },
       onActivate: (node) => {
         handlers.current.onActivate?.(node);
+      },
+      onMenu: (hover) => {
+        handlers.current.onMenu?.(hover);
       },
     }).then(
       (created) => {

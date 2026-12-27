@@ -27,6 +27,7 @@ import {
   TreeXmlError,
   applyTreeOps,
   readSpecClass,
+  readVariant,
   setAscendancy,
 } from "../features/tree/treeOps.ts";
 import { buildXml } from "../lib/library/exportCode.ts";
@@ -76,10 +77,11 @@ export interface BuildState {
     id: string,
     edit: (xml: string) => string | Promise<string>,
   ) => Promise<LoadedBuild | undefined>;
-  readonly editTree: (id: string, edit: TreeEdit) => Promise<LoadedBuild | undefined>;
+  readonly editTree: (id: string, ...edits: TreeEdit[]) => Promise<LoadedBuild | undefined>;
   readonly previewTreeEdit: (id: string, edit: TreeEdit) => Promise<TreeOps>;
   readonly treePath: (id: string, node: number) => Promise<TreePath>;
   readonly specClass: (id: string) => Promise<SpecClass>;
+  readonly variantOf: (id: string, node: number) => Promise<number | null>;
   readonly setAscendancy: (
     id: string,
     ascendancy: string | null,
@@ -268,15 +270,21 @@ export function createBuildStore({
       classes: () => engine.classes(),
       tree: loadTree,
       editBuild,
-      editTree: (id, change) =>
+      editTree: (id, ...edits) =>
         editBuild(id, async (xml) => {
-          const [{ ops }, model] = await Promise.all([engine.editTree(xml, change), loadTree()]);
-          return applyTreeOps(xml, ops, model);
+          const model = await loadTree();
+          let text = xml;
+          for (const edit of edits) {
+            const { ops } = await engine.editTree(text, edit);
+            text = applyTreeOps(text, ops, model);
+          }
+          return text;
         }),
       previewTreeEdit: async (id, change) =>
         engine.editTree(await buildXml(openBuild(id).input), change),
       treePath: async (id, node) => engine.treePath(await buildXml(openBuild(id).input), node),
       specClass: async (id) => readSpecClass(await buildXml(openBuild(id).input)),
+      variantOf: async (id, node) => readVariant(await buildXml(openBuild(id).input), node),
       setAscendancy: (id, ascendancy) => enqueue(() => changeAscendancy(id, ascendancy)),
       createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }),
       updateBuild: (id, request) => {

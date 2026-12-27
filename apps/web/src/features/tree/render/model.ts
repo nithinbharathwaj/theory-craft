@@ -36,6 +36,7 @@ export interface NodeArt {
 
 export interface TreeVariant {
   readonly effectId: number;
+  readonly name: string | null;
   readonly stats: readonly string[];
 }
 

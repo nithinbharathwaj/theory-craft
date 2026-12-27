@@ -220,6 +220,8 @@ pub struct NodeOption {
     /// The option's own id in the tree, if it has one. PoB sources a switchable option's mods
     /// `Tree:<id>` with it.
     pub id: Option<NodeId>,
+    /// The tree option's display name, if it has one (each variant has).
+    pub name: Option<Box<str>>,
     /// The alternative's stat lines, in order.
     pub stats: Box<[Box<str>]>,
     /// The mods of its fully parsed stat lines, in PoB's insertion order.
@@ -376,17 +378,17 @@ impl NodeOptions {
         let tree_options = tree.opt_field("options")?;
         let Ok(named) = options.entries() else {
             let items = options.items()?;
-            let ids = match &tree_options {
-                Some(list) => list.list(|option| option_id(Some(option)))?,
-                None => vec![None; items.len()].into(),
+            let tree_items: Vec<Option<At<'_>>> = match &tree_options {
+                Some(list) => list.items()?.into_iter().map(Some).collect(),
+                None => items.iter().map(|_| None).collect(),
             };
-            if ids.len() != items.len() {
+            if tree_items.len() != items.len() {
                 return options.fail(RecordProblem::OptionCount);
             }
             let choices = items
                 .iter()
-                .zip(ids)
-                .map(|(option, id)| NodeOption::read(option, id))
+                .zip(&tree_items)
+                .map(|(option, tree_option)| NodeOption::read(option, tree_option.as_ref()))
                 .collect::<Result<_, _>>()?;
             return Ok(Self::Choices(choices));
         };
@@ -401,8 +403,10 @@ impl NodeOptions {
                         Some(named) => named.opt_field(name.as_str())?,
                         None => None,
                     };
-                    let id = option_id(tree_option.as_ref())?;
-                    Ok((Box::from(name.as_str()), NodeOption::read(option, id)?))
+                    Ok((
+                        Box::from(name.as_str()),
+                        NodeOption::read(option, tree_option.as_ref())?,
+                    ))
                 }
                 CanonKey::Int(_) => option.fail(RecordProblem::WrongType),
             })
@@ -428,17 +432,30 @@ impl NodeOptions {
             if variants.iter().any(|(seen, _)| *seen == effect) {
                 return effect_at.fail(RecordProblem::RepeatedEffect);
             }
-            let id = option_id(Some(tree_option))?;
-            variants.push((effect, NodeOption::read(option, id)?));
+            variants.push((effect, NodeOption::read(option, Some(tree_option))?));
         }
         Ok(Self::Variants(variants.into()))
     }
 }
 
 impl NodeOption {
-    fn read(at: &At<'_>, id: Option<NodeId>) -> Result<Self, Problem> {
+    /// Reads an option of a node's computed `options`, with the id and name of the tree's own
+    /// option at its position.
+    fn read(at: &At<'_>, tree_option: Option<&At<'_>>) -> Result<Self, Problem> {
         let (stats, mods) = stat_fields(at)?;
-        Ok(Self { id, stats, mods })
+        let name = match tree_option {
+            Some(option) => option
+                .opt_field("name")?
+                .map(|name| name.str().map(Box::from))
+                .transpose()?,
+            None => None,
+        };
+        Ok(Self {
+            id: option_id(tree_option)?,
+            name,
+            stats,
+            mods,
+        })
     }
 }
 
@@ -492,6 +509,7 @@ mod tests {
     fn option(stats: &[&str], mods: &[&str]) -> NodeOption {
         NodeOption {
             id: None,
+            name: None,
             stats: stats.iter().map(|&line| Box::from(line)).collect(),
             mods: mods.iter().map(|&text| modifier(text)).collect(),
         }
@@ -590,6 +608,20 @@ mod tests {
         };
         assert_eq!((stats(4), stats(9), stats(5)), (Some("a"), Some("b"), None));
         assert_eq!(node.variant_requirement, None);
+    }
+
+    #[test]
+    fn read_variant_options_keep_their_tree_names() {
+        let node = read(&variant_record(
+            r#"[{"effectId":9,"name":"Redblade"},{"effectId":4}]"#,
+        ))
+        .unwrap();
+        let names: Vec<_> = node
+            .options
+            .iter()
+            .map(|option| option.name.as_deref())
+            .collect();
+        assert_eq!(names, [Some("Redblade"), None]);
     }
 
     #[test]

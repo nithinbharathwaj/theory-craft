@@ -484,6 +484,42 @@ describe("createBuildStore tree edits", () => {
     expect(store.getState().build).toBe(edited);
   });
 
+  it("editTree asks for each edit on the XML the previous one left, in one recalculation", async () => {
+    const asked: string[] = [];
+    const calculated: string[] = [];
+    const engine = fakeEngine({
+      tree: () => Promise.resolve(MODEL),
+      editTree: (xml, edit) => {
+        asked.push(nodesOf(xml) ?? "");
+        return Promise.resolve({
+          ops: [{ op: edit.kind === "dealloc" ? "dealloc" : "alloc", node_id: edit.node }],
+        });
+      },
+      calculate: (input) => {
+        calculated.push(input.text);
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "i1" });
+    await store.getState().importBuild({ format: "xml", text: XML });
+
+    await store.getState().editTree("i1", { kind: "alloc", node: 2 }, { kind: "dealloc", node: 2 });
+
+    expect(asked).toEqual(["54447", "54447,2"]);
+    expect(calculated.map(nodesOf)).toEqual(["54447", "54447"]);
+  });
+
+  it.each([
+    ['<VariantOverride effectId="19993" nodeId="7"/>', 19993],
+    ['<VariantOverride effectId="19993" nodeId="8"/>', null],
+  ])("variantOf reads the override %s of node 7", async (override, want) => {
+    const store = createBuildStore({ engine: fakeEngine(), newId: () => "i1" });
+    const xml = `<PathOfBuilding2><Tree><Spec nodes="54447"><Overrides>${override}</Overrides></Spec></Tree></PathOfBuilding2>`;
+    await store.getState().importBuild({ format: "xml", text: xml });
+
+    await expect(store.getState().variantOf("i1", 7)).resolves.toBe(want);
+  });
+
   it("editTree rejects a refused edit and keeps the build without recalculating", async () => {
     let calculations = 0;
     const engine = fakeEngine({
