@@ -63,7 +63,7 @@ describe("toCalcResult", () => {
     const raw = RawCalculationSchema.parse({
       output: {
         Life: 1,
-        MainHand: { Accuracy: 336 },
+        OffHand: { $t: "empty" },
         SkillDPS: [{ name: "Spark", dps: 12.5, source: { $fn: "Modules/Calcs.lua:10", key: "k" } }],
         Name: "x",
       },
@@ -75,6 +75,21 @@ describe("toCalcResult", () => {
       diagnostics: [],
       timings: { totalMs: 0 },
     });
+  });
+
+  it("reads each hand's accuracy and diagnoses a non-finite one by its row", () => {
+    const result = toCalcResult(
+      {
+        output: { MainHand: { Accuracy: 336 }, OffHand: { Accuracy: { $f: "nan" } } },
+        diagnostics: [],
+      },
+      0,
+    );
+
+    expect(result.output).toEqual({ MainHandAccuracy: 336 });
+    expect(result.diagnostics.map((d) => d.message)).toEqual([
+      "OH Accuracy couldn't be calculated (the result was not a number), so it isn't shown.",
+    ]);
   });
 
   it.each([
@@ -89,11 +104,11 @@ describe("toCalcResult", () => {
   it.each<[string, RawDiagnostic, Diagnostic]>([
     [
       "an unsupported mechanic",
-      { kind: "Unsupported", mechanic: "tree.keystones", invocation: INVOCATION },
+      { kind: "Unsupported", mechanic: "tree.explode", invocation: INVOCATION },
       {
         code: "unsupported-mechanic",
         severity: "warning",
-        message: "Keystone effects aren't calculated yet.",
+        message: "Passives that make enemies explode aren't calculated yet.",
       },
     ],
     [
