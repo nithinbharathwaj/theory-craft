@@ -106,10 +106,6 @@ export function SlotGrid({ contents, selected, onSelect, onUnequip }: SlotGridPr
             const { label } = info(slot);
             const shown = content === undefined ? undefined : title(content);
             const read = content?.read;
-            const name =
-              shown === undefined
-                ? `${label}, empty`
-                : [label, shown.name, shown.rarity].filter((part) => part !== "").join(", ");
             return (
               <div role="gridcell" key={slot} aria-selected={selected === slot}>
                 <button
@@ -119,7 +115,6 @@ export function SlotGrid({ contents, selected, onSelect, onUnequip }: SlotGridPr
                     else cells.current.set(slot, element);
                   }}
                   tabIndex={focused === slot ? 0 : -1}
-                  aria-label={name}
                   className={cx(
                     styles.slot,
                     content === undefined && styles.slotEmpty,
@@ -138,6 +133,11 @@ export function SlotGrid({ contents, selected, onSelect, onUnequip }: SlotGridPr
                 >
                   <span className={styles.well}>
                     <Glyph slot={slot} />
+                  </span>
+                  <span className="visually-hidden">
+                    {shown === undefined
+                      ? `${label}, empty`
+                      : [label, shown.name, shown.rarity].filter((part) => part !== "").join(", ")}
                   </span>
                   <span className={styles.slotLabel} aria-hidden="true">
                     {label}
