@@ -27,6 +27,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Some item modifiers match more than one game modifier, so item stats may differ.",
     "items.tree_effects":
       "Passives that change which items you can equip or how they apply aren't calculated yet.",
+    "items.weapon_accuracy": "Conditional accuracy on weapons isn't calculated yet.",
     "offence.ancestral_boost":
       "Fist of War, Ancestral Call and other Ancestral Boost effects aren't calculated yet.",
     "offence.armour_break_below_zero":
@@ -34,6 +35,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "offence.corpse_explosion": "Corpse and enemy explosion damage isn't calculated yet.",
+    "offence.error":
+      "The skill's damage couldn't be calculated, so its offence results are left out.",
     "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
     "offence.per_second_cost_rate":
       "Costs per second of traps, mines, totems and fully unleashed seals aren't calculated yet.",
@@ -48,6 +51,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "perform.curses_debuffs": "Curses and debuffs aren't calculated yet.",
     "perform.guard_order":
       "Two guard skills at once give results that change between Path of Building runs, so they aren't calculated yet.",
+    "perform.keystones_legacy": "Keystones from legacy passive trees aren't calculated yet.",
     "perform.main_skill_conditions":
       "Effects that depend on your main skill aren't calculated yet.",
     "perform.remnant_buffs": "Buffs from Breach flame remnants aren't calculated yet.",
@@ -98,7 +102,6 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "tree.explode": "Passives that make enemies explode aren't calculated yet.",
     "tree.gapped_tags": "Some passive modifiers aren't limited to their weapon set yet.",
     "tree.granted_nodes": "Passives allocated by items or other effects aren't calculated yet.",
-    "tree.keystones": "Keystone effects aren't calculated yet.",
     "tree.node_effects": "Passives that change other passives' effects aren't calculated yet.",
     "tree.small_passive_effect": "Increased effect of small passives isn't calculated yet.",
     "tree.unlock_constraint":

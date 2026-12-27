@@ -572,7 +572,7 @@ fn check_added(
     if mods.iter().any(|m| m.name == keystone) {
         gathered.unsupported("perform.buff_keystones");
     }
-    unmodelled::report_added(ctx, mods)
+    unmodelled::report_added_before_charges(ctx, mods)
 }
 
 /// Each `ExtraAura` mod that is not `onlyAllies`, scaled by the player's buff and aura effect
