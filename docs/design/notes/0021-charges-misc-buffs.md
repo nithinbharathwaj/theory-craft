@@ -72,8 +72,7 @@ The stage writes the `Charges` outputs, the two linked-maximum mods, and 20 mult
 
 ## 6. Misc buffs
 
-Everything except `applyEnemyModifiers` runs only in combat (`mode_combat`, the `Combat`
-condition). In PoB's order:
+Everything runs only in combat (`mode_combat`, the `Combat` condition). In PoB's order:
 
 | Block | Writes |
 |---|---|
@@ -86,12 +85,11 @@ condition). In PoB's order:
 | Leech at full life or energy shield | conditions `Leeching`, `LeechingLife`, `LeechingEnergyShield` |
 | Rage | the five rage outputs; mods, `Multiplier:Rage`, `Multiplier:RageEffect` and `Condition:HaveMaximumRage` among them |
 | Covered in Ash and Frost, the presences, Soul Eater | enemy and own mods |
-| `applyEnemyModifiers` (always) | the nested mod of each `EnemyModifier`, added to the enemy |
 
-PoB first applies the `EnemyModifier` mods before the attributes (`:1468`), and its cache makes
-the call in `doActorMisc` skip them. The engine applies them once, at the end of this stage. So
-an earlier read does not see them, `Condition:ArmourFullyBroken` and `WitheredStacksFromYou` in
-this stage included, and in a name's list on the enemy they follow this stage's mods.
+`applyEnemyModifiers` runs where PoB first calls it (`:1468`): in the attribute stage, right
+after warcry power, adding the nested mod of each `EnemyModifier` to the actor's enemy. Its
+cache makes the call in `doActorMisc` skip them, and no modelled step adds an `EnemyModifier`
+in between, so this stage does not call it.
 
 ## 7. Not modelled
 
