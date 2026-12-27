@@ -61,6 +61,9 @@ pub struct WeaponData {
     pub total_dps: f64,
     /// Values `WeaponData` mods set for keys other than the stats above, by key.
     pub extra: BTreeMap<Box<str>, ModValue>,
+    /// The item's `baseModList:Sum("BASE", nil, "Accuracy")`: its untagged `Accuracy` base mods
+    /// without flags, or `None` when one of those mods has a tag.
+    pub base_accuracy: Option<f64>,
 }
 
 /// An armour's defences: PoB's `armourData`. A defence an `ArmourData` mod clears is `None`.
@@ -128,7 +131,11 @@ impl<'a> SlotMods<'a> {
                 _ => true,
             })
         };
-        let mods = lines
+        Self(Self::all(lines, scaled).filter(in_slot).collect())
+    }
+
+    fn all(lines: &'a [ModLine], scaled: &'a [Modifier]) -> impl Iterator<Item = &'a Modifier> {
+        lines
             .iter()
             .filter(|line| {
                 line.copies > 0
@@ -143,9 +150,6 @@ impl<'a> SlotMods<'a> {
                     .flat_map(move |m| std::iter::repeat_n(m, copies))
             })
             .chain(scaled)
-            .filter(in_slot)
-            .collect();
-        Self(mods)
     }
 
     /// PoB's `calcLocal` for a numeric type: the sum of the values of the mods named `name` of
@@ -273,6 +277,7 @@ fn weapon(
         crit_chance: Some(crit_chance),
         total_dps: 0.0,
         extra: BTreeMap::new(),
+        base_accuracy: None,
     };
     for (key, value) in slot.list("WeaponData") {
         data.set(&key, value);
@@ -282,6 +287,21 @@ fn weapon(
         .iter()
         .fold(0.0, |total, hit| total + hit.dps.unwrap_or(0.0));
     data
+}
+
+fn base_accuracy(lines: &[ModLine], scaled: &[Modifier]) -> Option<f64> {
+    let name = ModName::from_pob("Accuracy");
+    SlotMods::all(lines, scaled)
+        .filter(|m| {
+            m.name == name
+                && m.kind == ModKind::Base
+                && m.flags.is_empty()
+                && m.keyword_flags.is_empty()
+        })
+        .try_fold(0.0, |sum, m| match (&m.value, m.tags.is_empty()) {
+            (ModValue::Number(value), true) => Some(sum + value),
+            _ => None,
+        })
 }
 
 /// The armour data of an armour `base`.
@@ -491,10 +511,9 @@ pub(crate) fn local_data(
     let scaled = scaled_rune_mods(lines, precision)?;
     if let Some(weapon_base) = &base.weapon {
         let slot = SlotMods::of(lines, &scaled, Some(1.0));
-        return Ok((
-            Some(weapon(&slot, weapon_base, &base.kind, name, quality)),
-            None,
-        ));
+        let mut data = weapon(&slot, weapon_base, &base.kind, name, quality);
+        data.base_accuracy = base_accuracy(lines, &scaled);
+        return Ok((Some(data), None));
     }
     let slot = SlotMods::of(lines, &scaled, None);
     let armour = base.armour.as_ref().map(|armour_base| {
