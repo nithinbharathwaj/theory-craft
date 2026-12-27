@@ -71,6 +71,27 @@ fn added(state: &State, actor: ActorRef, name: &str) -> Vec<String> {
         .collect()
 }
 
+fn multiplier(state: &mut State, var: &str) -> Option<f64> {
+    let stage = MiscBuffs::new();
+    let invocation = InvocationId {
+        stage: stage.id(),
+        actor: PLAYER,
+        skill: None,
+        hand: None,
+        pass: PassKind::Main,
+        occurrence: NonZeroU32::MIN,
+    };
+    let budget = &mut RequestBudget::default();
+    let mut ctx = StageCtx::new(state, budget, &stage, &invocation);
+    let store = ctx.state().mod_db(PLAYER).unwrap();
+    let var = VarId::from_pob(var);
+    ctx.query(|world, _| {
+        let mut held = world.multipliers(store)?;
+        Ok(held.find(|(held, _)| **held == var).map(|(_, value)| value))
+    })
+    .unwrap()
+}
+
 fn condition(state: &State, var: &str) -> bool {
     state.condition(PLAYER, &VarId::from_pob(var)).unwrap()
 }
@@ -80,15 +101,14 @@ fn got<const N: usize>(state: &State, wanted: [OutStat; N]) -> [Option<f64>; N] 
 }
 
 #[test]
-fn misc_buffs_out_of_combat_apply_only_the_enemy_modifiers() {
+fn misc_buffs_out_of_combat_add_nothing() {
     let inner = r#"{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":-10}"#;
-    let mut wrapper = modifier(
+    let wrapper = modifier(
         "EnemyModifier",
         "LIST",
         &format!(r#"{{"mod":{inner}}}"#),
         "",
     );
-    wrapper.source = Some(tc_core::model::Source::new("Tree:7"));
     let state = run_with(
         vec![wrapper, flag("Fortified"), flag("Onslaught")],
         vec![],
@@ -96,10 +116,7 @@ fn misc_buffs_out_of_combat_apply_only_the_enemy_modifiers() {
     );
     assert_eq!(got(&state, [FortificationStacks]), [None]);
     assert_eq!(added(&state, PLAYER, "Speed"), Vec::<String>::new());
-    assert_eq!(
-        added(&state, ENEMY, "FireResist"),
-        ["BASE -10 Tree:7 flags=0"]
-    );
+    assert_eq!(added(&state, ENEMY, "FireResist"), Vec::<String>::new());
 }
 
 #[test]
@@ -265,4 +282,151 @@ fn misc_buffs_that_need_unmodelled_inputs_are_reported() {
     let nightblade = number("NightbladeSupportedElusiveEffect", "INC", 10.0);
     let state = run(vec![flag("Elusive"), nightblade]);
     assert_eq!(unsupported(&state), ["perform.main_skill_conditions"]);
+}
+
+#[test]
+fn misc_buffs_minimum_rage_raises_the_rage_multiplier_without_rage_gain() {
+    let mut state = run(vec![number("MinimumRage", "BASE", 10.0)]);
+    assert_eq!(multiplier(&mut state, "Rage"), Some(10.0));
+    assert_eq!(got(&state, [Rage]), [None]);
+}
+
+#[test]
+fn misc_buffs_unravelling_adds_its_flags_without_a_source_tagged_by_element() {
+    let state = run(vec![flag("Unravelling")]);
+    for (name, var) in [
+        ("ChaosCanFreeze", "ColdUnravel"),
+        ("ChaosCanIgnite", "FireUnravel"),
+        ("ChaosCanShock", "LightningUnravel"),
+    ] {
+        let tag = format!(r#"{{"type":"Condition","var":"{var}"}}"#);
+        assert_eq!(
+            added(&state, PLAYER, name),
+            [format!("FLAG true null flags=0 {tag}")]
+        );
+    }
+}
+
+#[test]
+fn misc_buffs_her_embrace_sets_its_condition_and_fixed_mods() {
+    let state = run(vec![flag("HerEmbrace")]);
+    assert!(condition(&state, "HerEmbrace"));
+    let gain = added(&state, PLAYER, "PhysicalDamageGainAsFire");
+    assert_eq!(gain, ["BASE 123 Her Embrace flags=4194304"]);
+    for name in ["AvoidStun", "AvoidFreeze", "AvoidChill", "AvoidIgnite"] {
+        assert_eq!(
+            added(&state, PLAYER, name),
+            ["BASE 100 Her Embrace flags=0"]
+        );
+    }
+    let speed = added(&state, PLAYER, "Speed");
+    assert_eq!(
+        speed,
+        ["INC 20 Her Embrace flags=1", "INC 20 Her Embrace flags=16"]
+    );
+    let movement = added(&state, PLAYER, "MovementSpeed");
+    assert_eq!(movement, ["INC 20 Her Embrace flags=0"]);
+}
+
+#[test]
+fn misc_buffs_adrenaline_convergence_and_chaotic_might_floor_their_scaled_effects() {
+    let state = run(vec![
+        flag("Adrenaline"),
+        flag("Convergence"),
+        flag("ChaoticMight"),
+        number("BuffEffectOnSelf", "INC", 10.0),
+    ]);
+    assert_eq!(
+        added(&state, PLAYER, "Damage"),
+        ["INC 110 Adrenaline flags=0"]
+    );
+    let speed = added(&state, PLAYER, "Speed");
+    assert_eq!(
+        speed,
+        ["INC 27 Adrenaline flags=1", "INC 27 Adrenaline flags=16"]
+    );
+    let movement = added(&state, PLAYER, "MovementSpeed");
+    assert_eq!(movement, ["INC 27 Adrenaline flags=0"]);
+    let reduction = added(&state, PLAYER, "PhysicalDamageReduction");
+    assert_eq!(reduction, ["BASE 11 Adrenaline flags=0"]);
+    let elemental = added(&state, PLAYER, "ElementalDamage");
+    assert_eq!(elemental, ["MORE 33 Convergence flags=0"]);
+    let chaos = added(&state, PLAYER, "PhysicalDamageGainAsChaos");
+    assert_eq!(chaos, ["BASE 33 Chaotic Might flags=0"]);
+}
+
+#[test]
+fn misc_buffs_incision_and_being_withered_scale_by_their_effects() {
+    let state = run(vec![
+        flag("Condition:CanInflictIncision"),
+        number("IncisionEffect", "INC", 50.0),
+        flag("Condition:CanBeWithered"),
+        number("WitherEffectOnSelf", "INC", 20.0),
+        number("WitherEffectOnSelf", "MORE", 50.0),
+    ]);
+    let incision = r#"{"limit":10,"type":"Multiplier","var":"IncisionStack"}"#;
+    let bleed = added(&state, ENEMY, "SelfBleedChance");
+    assert_eq!(bleed, [format!("BASE 15 Incision flags=0 {incision}")]);
+    let withered = r#"{"limit":10,"type":"Multiplier","var":"WitheredStack"}"#;
+    let taken = added(&state, PLAYER, "DamageTakenOverTime");
+    assert_eq!(taken, [format!("INC 9 Withered flags=0 {withered}")]);
+}
+
+#[test]
+fn misc_buffs_covered_in_ash_and_frost_cap_the_enemys_damage_taken_at_20() {
+    let state = run(vec![
+        number("CoveredInAshEffect", "BASE", 25.0),
+        number("CoveredInFrostEffect", "BASE", 15.0),
+    ]);
+    let fire = added(&state, ENEMY, "FireDamageTaken");
+    assert_eq!(fire, ["INC 20 Covered in Ash flags=0"]);
+    let cold = added(&state, ENEMY, "ColdDamageTaken");
+    assert_eq!(cold, ["INC 15 Covered in Frost flags=0"]);
+}
+
+#[test]
+fn misc_buffs_presences_add_their_fixed_mods_in_order() {
+    let state = run(vec![
+        flag("HasMalediction"),
+        flag("HasMaddeningPresence"),
+        flag("HasShapersPresence"),
+    ]);
+    let damage = added(&state, PLAYER, "Damage");
+    let expected = [
+        "INC -10 Malediction flags=0",
+        "INC -10 Maddening Presence flags=0",
+    ];
+    assert_eq!(damage, expected);
+    let taken = added(&state, PLAYER, "DamageTaken");
+    assert_eq!(taken, ["INC 10 Malediction flags=0"]);
+    let action = added(&state, PLAYER, "ActionSpeed");
+    assert_eq!(action, ["INC -10 Maddening Presence flags=0"]);
+    let expire = added(&state, PLAYER, "BuffExpireFaster");
+    assert_eq!(expire, ["MORE -20 Shapers Presence flags=0"]);
+}
+
+#[test]
+fn misc_buffs_soul_eater_limits_its_stacks_by_the_override_or_else_the_sum() {
+    for (extra, limit) in [(None, 30), (Some(45.0), 45)] {
+        let mut player = vec![
+            flag("Condition:CanHaveSoulEater"),
+            number("SoulEaterMax", "BASE", 30.0),
+        ];
+        player.extend(extra.map(|value| number("SoulEaterMax", "OVERRIDE", value)));
+        let state = run(player);
+        let tag = format!(r#"{{"limit":{limit},"type":"Multiplier","var":"SoulEaterStack"}}"#);
+        let soul_eater = added(&state, PLAYER, "Multiplier:SoulEater");
+        assert_eq!(soul_eater, [format!("BASE 1 Base flags=0 {tag}")]);
+    }
+}
+
+#[test]
+fn misc_buffs_mod_reading_a_step_before_the_defences_is_reported() {
+    let axe = r##""#1":{"type":"Condition","var":"UsingAxe"},"##;
+    let state = run_with(
+        vec![modifier("MaximumRage", "BASE", "10", axe)],
+        vec![],
+        false,
+    );
+    assert_eq!(unsupported(&state), ["perform.charges_misc_buffs"]);
 }

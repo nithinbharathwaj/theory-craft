@@ -8,6 +8,7 @@ import { createEngineClient } from "./engine/client.ts";
 import { createBrowserLibrary } from "./lib/library/indexedDbLibrary.ts";
 import { BuildStoreProvider, createBuildStore } from "./stores/build.tsx";
 import { LibraryStoreProvider, createLibraryStore } from "./stores/library.tsx";
+import { PreferencesStoreProvider } from "./stores/preferencesContext.tsx";
 import { createPreferencesStore } from "./stores/preferences.ts";
 import { ArtStoreProvider, createArtStore } from "./ui/art/artStore.tsx";
 import { toast } from "./ui/toast/toastStore.ts";
@@ -75,7 +76,9 @@ createRoot(root).render(
       <BuildStoreProvider store={store}>
         <LibraryStoreProvider store={libraryStore}>
           <ArtStoreProvider store={art}>
-            <App />
+            <PreferencesStoreProvider store={preferences.store}>
+              <App />
+            </PreferencesStoreProvider>
           </ArtStoreProvider>
         </LibraryStoreProvider>
       </BuildStoreProvider>
