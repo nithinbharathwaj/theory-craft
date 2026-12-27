@@ -4,10 +4,12 @@ import { type StoreApi, createStore, useStore } from "zustand";
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
 import type {
+  Breakdown,
   BuildText,
   CalcResult,
   ClassInfo,
   EngineInfo,
+  NumericOutputKey,
   TreeEdit,
   TreeOps,
   TreePath,
@@ -30,6 +32,11 @@ import {
   setAscendancy,
 } from "../features/tree/treeOps.ts";
 import { buildXml } from "../lib/library/exportCode.ts";
+import {
+  type BuildLibrary,
+  type SavedBuild,
+  createMemoryLibrary,
+} from "../lib/library/savedBuild.ts";
 
 export type EngineStatus = "starting" | "ready" | "calculating" | "unavailable";
 
@@ -62,6 +69,16 @@ export type LoadedBuild = ImportedBuild | NewBuild;
 
 export type NewBuildRequest = NewCharacter & { readonly name: string };
 
+export class BuildNotSavedError extends Error {
+  override readonly name = "BuildNotSavedError";
+  readonly buildId: string;
+
+  constructor(buildId: string) {
+    super(`build ${buildId} is not saved in the library`);
+    this.buildId = buildId;
+  }
+}
+
 export interface BuildState {
   readonly engineStatus: EngineStatus;
   readonly engineInfo: EngineInfo | undefined;
@@ -84,9 +101,11 @@ export interface BuildState {
     id: string,
     ascendancy: string | null,
   ) => Promise<LoadedBuild | undefined>;
+  readonly openBuild: (id: string) => Promise<LoadedBuild | undefined>;
   readonly classes: () => Promise<readonly ClassInfo[]>;
   /** The passive tree, loaded once per store; a failed load is not cached, so a later call retries. */
   readonly tree: () => Promise<TreeModel>;
+  readonly explain: (build: LoadedBuild, stat: NumericOutputKey) => Promise<Breakdown>;
 }
 
 interface Prepared<B extends LoadedBuild> {
@@ -96,18 +115,59 @@ interface Prepared<B extends LoadedBuild> {
 
 export interface BuildStoreDeps {
   readonly engine: EngineClient;
+  readonly library?: BuildLibrary;
+  readonly reportError?: (error: unknown) => void;
   readonly newId?: () => string;
   readonly now?: () => number;
 }
 
+function toSaved(build: LoadedBuild, updatedAt: number): SavedBuild {
+  const record = { id: build.id, input: build.input, createdAt: build.createdAt, updatedAt };
+  return build.origin === "new"
+    ? { ...record, origin: "new", name: build.name, character: build.character }
+    : { ...record, origin: "import" };
+}
+
+function savedStartNodes(
+  { className, ascendancyName, level }: BuildCharacter,
+  classes: readonly ClassInfo[],
+): ReadonlySet<number> {
+  const chosen = classes.find((c) => c.name === className);
+  if (chosen === undefined) return new Set();
+  const ascendancy = chosen.ascendancies.find((a) => a.name === ascendancyName) ?? null;
+  return new Set(startNodes({ class: chosen, ascendancy, level }));
+}
+
+function toLoaded(
+  saved: SavedBuild,
+  result: CalcResult,
+  classes: readonly ClassInfo[],
+): LoadedBuild {
+  const record = { id: saved.id, input: saved.input, createdAt: saved.createdAt, result };
+  return saved.origin === "new"
+    ? {
+        ...record,
+        origin: "new",
+        name: saved.name,
+        character: saved.character,
+        allocated: savedStartNodes(saved.character, classes),
+      }
+    : { ...record, origin: "import" };
+}
+
 export function createBuildStore({
   engine,
-  newId = () => crypto.randomUUID().slice(0, 8),
+  library = createMemoryLibrary(),
+  reportError = (error) => {
+    globalThis.reportError(error);
+  },
+  newId = () => crypto.randomUUID(),
   now = Date.now,
 }: BuildStoreDeps): StoreApi<BuildState> {
   let latest = 0;
   let edits: Promise<unknown> = Promise.resolve();
   let tree: Promise<TreeModel> | undefined;
+  const explained = new WeakMap<LoadedBuild, Map<NumericOutputKey, Promise<Breakdown>>>();
   const begin = (): (() => boolean) => {
     const request = ++latest;
     return () => request === latest;
@@ -147,6 +207,12 @@ export function createBuildStore({
         });
         throw err;
       }
+    }
+
+    async function save<B extends LoadedBuild>(build: B | undefined): Promise<B | undefined> {
+      if (build === undefined) return undefined;
+      await library.put(toSaved(build, now())).catch(reportError);
+      return build;
     }
 
     async function calculateNew(
@@ -207,7 +273,7 @@ export function createBuildStore({
           : build;
       return calculate(() =>
         Promise.resolve({ input, build: (result) => rename({ ...current, input, result }) }),
-      );
+      ).then(save);
     }
 
     async function changeAscendancy(id: string, ascendancy: string | null) {
@@ -264,9 +330,21 @@ export function createBuildStore({
               createdAt: now(),
             }),
           }),
-        ),
+        ).then(save),
       classes: () => engine.classes(),
       tree: loadTree,
+      explain: (build, stat) => {
+        const cache = explained.get(build) ?? new Map<NumericOutputKey, Promise<Breakdown>>();
+        explained.set(build, cache);
+        const cached = cache.get(stat);
+        if (cached !== undefined) return cached;
+        const breakdown = engine.explain(build.input, stat);
+        cache.set(stat, breakdown);
+        breakdown.catch(() => {
+          if (cache.get(stat) === breakdown) cache.delete(stat);
+        });
+        return breakdown;
+      },
       editBuild,
       editTree: (id, change) =>
         editBuild(id, async (xml) => {
@@ -278,13 +356,23 @@ export function createBuildStore({
       treePath: async (id, node) => engine.treePath(await buildXml(openBuild(id).input), node),
       specClass: async (id) => readSpecClass(await buildXml(openBuild(id).input)),
       setAscendancy: (id, ascendancy) => enqueue(() => changeAscendancy(id, ascendancy)),
-      createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }),
+      createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }).then(save),
       updateBuild: (id, request) => {
         const current = get().build;
         if (current?.id !== id || current.origin !== "new") {
           return Promise.reject(new Error(`build ${id} is not an open new build`));
         }
-        return calculateNew(request, { id, createdAt: current.createdAt });
+        return calculateNew(request, { id, createdAt: current.createdAt }).then(save);
+      },
+      openBuild: async (id) => {
+        const current = get().build;
+        if (current?.id === id) return current;
+        const saved = await library.get(id);
+        if (saved === undefined) throw new BuildNotSavedError(id);
+        return calculate(async () => {
+          const classes = saved.origin === "new" ? await engine.classes() : [];
+          return { input: saved.input, build: (result) => toLoaded(saved, result, classes) };
+        });
       },
     };
   });

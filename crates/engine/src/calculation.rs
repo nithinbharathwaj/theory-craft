@@ -13,7 +13,7 @@ use crate::perform::PerformStages;
 use crate::pipeline::{main_skill, run_main_pass};
 use crate::setup::{Setup, SetupStages, resolve};
 use crate::{
-    ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, Pipeline, SkillFlags,
+    ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, Pipeline, SkillFlags, State,
 };
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
@@ -103,6 +103,10 @@ impl Calculation {
     #[must_use]
     pub fn allocated_nodes(&self) -> &[AllocatedPassive] {
         &self.allocated_nodes
+    }
+
+    pub(crate) fn state(&self) -> &State {
+        self.envs.get(PassEnv::Main)
     }
 }
 

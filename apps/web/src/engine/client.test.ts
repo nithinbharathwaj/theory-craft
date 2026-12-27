@@ -6,7 +6,15 @@ import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import { type WorkerHandle, createEngineClient } from "./client.ts";
 import { TREE, WITCH } from "../test/fakeEngine.ts";
-import type { BuildText, CalcResult, EngineImpl, EngineInfo, Reply, TreeEdit } from "./contract.ts";
+import type {
+  Breakdown,
+  BuildText,
+  CalcResult,
+  EngineImpl,
+  EngineInfo,
+  Reply,
+  TreeEdit,
+} from "./contract.ts";
 
 const INFO: EngineInfo = { kind: "wasm", pobCommit: "0ed218c5", treeVersion: "0_5" };
 const RESULT: CalcResult = {
@@ -17,6 +25,9 @@ const RESULT: CalcResult = {
   timings: { totalMs: 3 },
 };
 const BUILD: BuildText = { format: "code", text: "eJw" };
+const BREAKDOWN: Breakdown = [
+  { term: "Value", kind: "Inc", value: 20, source: "Custom:A", sourceName: null, tags: [] },
+];
 const TIMEOUT_MS = 1_000;
 const LOAD_TIMEOUT_MS = 5_000;
 
@@ -98,6 +109,7 @@ function harness(
         Promise.resolve(pathingReply(`edit:${xml}:${JSON.stringify(edit)}`)),
       treePath: (xml: string, node: number) =>
         Promise.resolve(pathingReply(`path:${xml}:${String(node)}`)),
+      explain: () => Promise.resolve({ ok: true, value: BREAKDOWN }),
     };
     expose(impl, port1);
     workers.push(worker);
@@ -218,6 +230,13 @@ describe("createEngineClient", () => {
 
     expect(err.failure).toEqual(error);
     expect(workers).toHaveLength(1);
+  });
+
+  it("explain returns the parsed breakdown", async () => {
+    const { spawn } = harness([answers({ ok: true, value: RESULT })]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.explain(BUILD, "Life")).resolves.toEqual(BREAKDOWN);
   });
 
   it("calculate drops output keys outside the contract", async () => {

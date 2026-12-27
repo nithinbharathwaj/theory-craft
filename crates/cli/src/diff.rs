@@ -21,7 +21,10 @@ use tc_crosscheck::l4::{self, Applicability, Golden, Policy, Slice};
 use tc_crosscheck::records::{Actor, Assertion, ItemId, RecordKey, Status};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
-use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances, SpeedMods};
+use tc_engine::perform::{
+    Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MiscBuffs, PerformStages, Pools,
+    Resistances, SpeedMods,
+};
 use tc_engine::{Stage, calculate_with, instances_json};
 
 use crate::calc::BuildInput;
@@ -301,6 +304,8 @@ fn perform_stages(
     data: &GameData,
 ) -> (
     Attributes<'_>,
+    Charges,
+    MiscBuffs,
     Pools<'_>,
     Resistances<'_>,
     BaseDefences,
@@ -308,6 +313,8 @@ fn perform_stages(
 ) {
     (
         Attributes::new(data),
+        Charges::new(),
+        MiscBuffs::new(),
         Pools::new(data),
         Resistances::new(data),
         BaseDefences::new(),
@@ -316,8 +323,17 @@ fn perform_stages(
 }
 
 fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
-    let (attributes, pools, resistances, base_defences, speed) = perform_stages(data);
-    let stages: [&dyn Stage; 5] = [&attributes, &pools, &resistances, &base_defences, &speed];
+    let (attributes, charges, misc_buffs, pools, resistances, base_defences, speed) =
+        perform_stages(data);
+    let stages: [&dyn Stage; 7] = [
+        &attributes,
+        &charges,
+        &misc_buffs,
+        &pools,
+        &resistances,
+        &base_defences,
+        &speed,
+    ];
     stages
         .iter()
         .map(|stage| {
@@ -339,9 +355,16 @@ fn our_instances(
         &workspace.path(&format!("{dir}/build.xml")),
         crate::l4::BUILD_CAP,
     )?;
-    let (attributes, pools, resistances, base_defences, speed) = perform_stages(data);
+    let (attributes, charges, misc_buffs, pools, resistances, base_defences, speed) =
+        perform_stages(data);
+    let keystones = Keystones::new(data, mod_source(data), KeystoneMerge::Start);
+    let after_buffs = Keystones::new(data, mod_source(data), KeystoneMerge::AfterBuffs);
     let perform = PerformStages {
+        keystones: &keystones,
         attributes: &attributes,
+        keystones_after_buffs: &after_buffs,
+        charges: &charges,
+        misc_buffs: &misc_buffs,
         pools: &pools,
         resistances: &resistances,
         base_defences: &base_defences,
