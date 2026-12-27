@@ -32,7 +32,8 @@ whose hit damage and ailments already match (slice `M5-14`, §6).
 | 2 | `offence.combined_dps` | once | `CombinedDps` | none |
 
 `OffenceDot` is a new actor family: `<Type>Dot`, `<Type>DotEffMult`, `TotalDotInstance`,
-`TotalDot`, `TotalDotCalcSection` and `CorruptingBloodDPS`. `CombinedDps` gains `CombinedAvg`,
+`TotalDot`, `TotalDotCalcSection`, `CorruptingBloodDPS` and `DecayDPS`, which stays unwritten
+while decay is reported (§5). `CombinedDps` gains `CombinedAvg`,
 `WithDotDPS`, `With<Ailment>DPS`, `TotalDotDPS`, `CullingDPS`, `ReservationDPS` and the flag
 `showTotalDotDPS`.
 
@@ -53,10 +54,11 @@ order, where `mult` is the `DotMultiplier` override or the two `BASE` sums, and 
 `preDotFunc` is run by PoB, but no skill at the pin defines one, and nothing else writes
 `<Type>Dot`, so PoB's branch for a type that already has a value is never taken.
 
-**The combination** reads the ailment stats by `DamagingAilment`, so bleed and poison join it when
-M5-11 and M5-12 set their flags and stats, with no change here. `TotalDotDPS` sums, in PoB's order
-and with `or 0` for each missing value, `TotalDot`, poison, caustic ground, ignite, burning ground,
-bleed, `CorruptingBloodDPS` and decay, then caps it. A missing `TotalDPS`, `AverageDamage`,
+**The combination** reads the flags and stats the ailment stages write (M5-10 to M5-12) by
+`DamagingAilment`. `TotalDotDPS` sums, in PoB's order (`:6802-6810`) and with `or 0` for each
+missing value, `TotalDot`, `TotalPoisonDPS` or `PoisonDPS`, `CausticGroundDPS`, `TotalIgniteDPS`
+or `IgniteDPS`, `BurningGroundDPS`, `TotalBleedDPS` or `BleedDPS`, `CorruptingBloodDPS` and
+`DecayDPS`, then caps it. A missing `TotalDPS`, `AverageDamage`,
 `CullMultiplier`, `ReservationDpsMultiplier` or ailment stat whose flag is set is PoB's Lua error,
 `CalcError::NotANumber`.
 
@@ -83,7 +85,7 @@ each owned by its stage in PoB's evaluation order.
 
 No source at the pin produces the last five flags (neither the skill data nor the parser), so
 reporting them costs one query each and implementing them would be untested code. Caustic ground
-from poison is M5-12's (`offence.poison` is reported until then). Impale's DPS is not added:
+from poison is written by M5-12's poison stage and summed here. Impale's DPS is not added:
 PoB resets `ImpaleChance` and `ImpaleChanceOnCrit` to 0 at `:5333` and nothing raises them, so
 `skillFlags.impale` is never set. `CombinedAvgToMonsterLife` needs `monsterExplode`, already
 reported as `offence.corpse_explosion`. Parry and self-hit keys are not DPS and stay out.

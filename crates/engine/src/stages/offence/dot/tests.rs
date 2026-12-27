@@ -238,6 +238,27 @@ fn skill_dot_cfg_drops_area_spell_and_hit_unless_the_skill_data_keeps_them() {
 }
 
 #[test]
+fn skill_dot_cfg_drops_attack_projectile_and_hit_unless_the_skill_data_keeps_them() {
+    let scaled = |kept: Option<&str>| {
+        let mut data = vec![("ChaosDot", ModValue::Number(10.0))];
+        data.extend(kept.map(|key| (key, ModValue::Bool(true))));
+        let mut cfg = QueryCfg::table();
+        cfg.flags = ModFlags::ATTACK | ModFlags::PROJECTILE | ModFlags::HIT;
+        let mut rig = Rig::new(&[], &data, cfg);
+        for flags in [ModFlags::ATTACK, ModFlags::PROJECTILE, ModFlags::HIT] {
+            let more = NewMod::new("Damage", ModKind::More, 100.0).flags(flags);
+            rig.skill_mod(more.build());
+        }
+        rig.skill_dot(BuffMode::Buffed);
+        rig.stat(OutStat::ChaosDot).unwrap()
+    };
+    assert_eq!(scaled(None), 10.0);
+    for key in ["dotIsAttack", "dotIsProjectile", "dotIsHit"] {
+        assert_eq!(scaled(Some(key)), 20.0, "{key}");
+    }
+}
+
+#[test]
 fn skill_dot_multiplier_override_replaces_both_sums() {
     let mut rig = Rig::chaos_spell();
     rig.skill_mod(modifier("DotMultiplier", ModKind::Override, 50.0))
@@ -368,16 +389,51 @@ fn combined_dps_adds_the_skill_dot_and_each_ailment() {
         .out(OutStat::TotalPoisonDPS, 3.0)
         .out(OutStat::BleedDPS, 7.0)
         .out(OutStat::BurningGroundDPS, 11.0)
-        .out(OutStat::CorruptingBloodDPS, 13.0);
+        .out(OutStat::CorruptingBloodDPS, 13.0)
+        .out(OutStat::CausticGroundDPS, 17.0)
+        .out(OutStat::DecayDPS, 19.0);
     rig.combined().unwrap();
     assert_eq!(rig.stat(OutStat::WithDotDPS), Some(120.0));
     assert_eq!(rig.stat(OutStat::WithIgniteDPS), Some(105.0));
     assert_eq!(rig.stat(OutStat::WithPoisonDPS), Some(103.0));
     assert_eq!(rig.stat(OutStat::WithBleedDPS), Some(100.0));
-    let total = 20.0 + 3.0 + 5.0 + 11.0 + 7.0 + 13.0;
+    let total = 20.0 + 3.0 + 17.0 + 5.0 + 11.0 + 7.0 + 13.0 + 19.0;
     assert_eq!(rig.stat(OutStat::TotalDotDPS), Some(total));
     assert_eq!(rig.stat(OutStat::CombinedDPS), Some(100.0 + total));
     assert_eq!(rig.stat(OutStat::CombinedAvg), Some(100.0));
+}
+
+fn stacking_ignite_and_bleed(data: &[(&str, ModValue)]) -> Rig {
+    let flags = ["ignite", "igniteCanStack", "bleed", "bleedCanStack"];
+    let mut rig = hits(&flags, data);
+    rig.out(OutStat::IgniteDPS, 5.0)
+        .out(OutStat::TotalIgniteDPS, 9.0)
+        .out(OutStat::IgniteDamage, 8.0)
+        .out(OutStat::BleedDPS, 2.0)
+        .out(OutStat::TotalBleedDPS, 4.0)
+        .out(OutStat::BleedDamage, 3.0);
+    rig.combined().unwrap();
+    rig
+}
+
+#[test]
+fn combined_dps_of_stacking_ailments_adds_their_total_dps() {
+    let rig = stacking_ignite_and_bleed(&[]);
+    assert_eq!(rig.stat(OutStat::WithIgniteDPS), Some(109.0));
+    assert_eq!(rig.stat(OutStat::WithBleedDPS), Some(104.0));
+    assert_eq!(rig.stat(OutStat::TotalDotDPS), Some(13.0));
+    assert_eq!(rig.stat(OutStat::CombinedDPS), Some(113.0));
+    assert_eq!(rig.stat(OutStat::CombinedAvg), Some(100.0));
+}
+
+#[test]
+fn combined_dps_of_stacking_ailments_showing_average_keeps_the_last_ailments_damage() {
+    let rig = stacking_ignite_and_bleed(&[("showAverage", ModValue::Bool(true))]);
+    assert_eq!(rig.stat(OutStat::WithIgniteDPS), None);
+    assert_eq!(rig.stat(OutStat::WithBleedDPS), None);
+    assert_eq!(rig.stat(OutStat::CombinedAvg), Some(50.0 + 8.0));
+    assert_eq!(rig.stat(OutStat::TotalDotDPS), Some(13.0));
+    assert_eq!(rig.stat(OutStat::CombinedDPS), Some(50.0));
 }
 
 #[test]

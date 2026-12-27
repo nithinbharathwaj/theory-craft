@@ -49,13 +49,15 @@ const fn ailment_dps(ailment: DamagingAilment) -> AilmentDps {
     }
 }
 
-const TOTAL_DOT_TERMS: [&[OutStat]; 6] = [
+const TOTAL_DOT_TERMS: [&[OutStat]; 8] = [
     &[OutStat::TotalDot],
     &[OutStat::TotalPoisonDPS, OutStat::PoisonDPS],
+    &[OutStat::CausticGroundDPS],
     &[OutStat::TotalIgniteDPS, OutStat::IgniteDPS],
     &[OutStat::BurningGroundDPS],
     &[OutStat::TotalBleedDPS, OutStat::BleedDPS],
     &[OutStat::CorruptingBloodDPS],
+    &[OutStat::DecayDPS],
 ];
 
 /// The combined DPS stage of one calculation.
