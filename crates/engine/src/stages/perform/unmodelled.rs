@@ -14,6 +14,7 @@ use tc_core::model::{
     Amount, Limit, ModName, ModValue, Modifier, OneOrList, OutputName, StatAmount, StatSet,
     TagKind, VarId, VarSet,
 };
+use tc_moddb::StoreId;
 
 use super::db::Db;
 use crate::{CalcError, DiagnosticKind, StageCtx};
@@ -287,17 +288,43 @@ impl Reads<'_> {
     }
 }
 
-/// Whether a mod of the actor named one of `names` (stat names), or a mod nested in it, reads a
-/// name that counts for `reads(name)`, which gives the test for mods of that name. Charges a
-/// `ModEvals` per name and per mod it visits, before visiting it.
+/// Whether a mod of the store `store` itself named one of `names` (stat names), or a mod nested
+/// in it, reads a name that counts for `reads(name)`, which gives the test for mods of that
+/// name. Charges a `ModEvals` per name and per mod it visits, before visiting it.
 pub(super) fn any_read<'r>(
     ctx: &mut StageCtx<'_>,
-    db: Db,
+    store: StoreId,
     names: &[&str],
     reads: impl Fn(&'static str) -> Reads<'r>,
 ) -> Result<bool, CalcError> {
-    let store = ctx.state().mod_db(db.actor)?;
+    any_mod(ctx, store, names, |name, modifier| {
+        reads(name).modifier(modifier)
+    })
+}
+
+/// Whether `test(name, mod)` holds for a mod of the store `store` itself (a ModDB or a ModList)
+/// named one of `names` (stat names). Charges a `ModEvals` per name of a ModDB and per mod it
+/// visits, before visiting it.
+pub(super) fn any_mod(
+    ctx: &mut StageCtx<'_>,
+    store: StoreId,
+    names: &[&str],
+    mut test: impl FnMut(&'static str, &Modifier) -> bool,
+) -> Result<bool, CalcError> {
+    let named = |modifier: &Modifier| match &modifier.name {
+        ModName::Stat(stat) => Some(stat.pob_name()).filter(|name| names.contains(name)),
+        ModName::Condition(_) | ModName::Multiplier(_) => None,
+    };
     ctx.query(|world, budget| {
+        if let Ok(mods) = world.list_mods(store) {
+            for modifier in mods {
+                budget.charge_iter(Counter::ModEvals, 1)?;
+                if named(modifier).is_some_and(|name| test(name, modifier)) {
+                    return Ok(true);
+                }
+            }
+            return Ok(false);
+        }
         for (name, bucket) in world.buckets(store)? {
             budget.charge_iter(Counter::ModEvals, 1)?;
             let ModName::Stat(stat) = name else {
@@ -307,16 +334,33 @@ pub(super) fn any_read<'r>(
             if !names.contains(&name) {
                 continue;
             }
-            let reads = reads(name);
             for modifier in bucket {
                 budget.charge_iter(Counter::ModEvals, 1)?;
-                if reads.modifier(modifier) {
+                if test(name, modifier) {
                     return Ok(true);
                 }
             }
         }
         Ok(false)
     })
+}
+
+/// Whether a mod of the store `store` itself named one of `names` reads a condition,
+/// multiplier or output of [`CONDITIONS`], [`MULTIPLIERS`] or [`OUTPUTS`].
+pub(super) fn reads_unmodelled(
+    ctx: &mut StageCtx<'_>,
+    store: StoreId,
+    names: &[&str],
+) -> Result<bool, CalcError> {
+    let condition = |name: &str| matches(name, &CONDITIONS);
+    let multiplier = |name: &str| matches(name, &MULTIPLIERS);
+    let output = |name: &str| is_output(name);
+    let unmodelled = |_| Reads {
+        condition: &condition,
+        multiplier: &multiplier,
+        output: &output,
+    };
+    any_read(ctx, store, names, unmodelled)
 }
 
 /// Reports [`MECHANIC`] unsupported, once, when a mod of the actor named one of `names` (the stat
@@ -327,15 +371,13 @@ pub(super) fn report_reads(
     db: Db,
     names: &[&str],
 ) -> Result<(), CalcError> {
-    let condition = |name: &str| matches(name, &CONDITIONS);
-    let multiplier = |name: &str| matches(name, &MULTIPLIERS);
-    let output = |name: &str| is_output(name);
-    let unmodelled = |_| Reads {
-        condition: &condition,
-        multiplier: &multiplier,
-        output: &output,
-    };
-    if any_read(ctx, db, names, unmodelled)? {
+    let unmodelled = reads_unmodelled(ctx, db.store(), names)?;
+    report_if(ctx, unmodelled)
+}
+
+/// Reports [`MECHANIC`] unsupported when `unmodelled` holds.
+pub(super) fn report_if(ctx: &mut StageCtx<'_>, unmodelled: bool) -> Result<(), CalcError> {
+    if unmodelled {
         ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
     }
     Ok(())

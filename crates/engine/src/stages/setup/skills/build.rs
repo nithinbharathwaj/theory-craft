@@ -19,9 +19,12 @@ use super::Unsupported;
 use super::construct::create;
 use super::flags::{Hand, Weapon, mod_flags, weapon_flags};
 use super::gem_property::Grade;
-use super::gems::valid_level;
-use super::mod_list::{self, Active, GemSource, Instancing, SkillModList, Taken};
+use super::gems::{level_of, valid_level};
+use super::mod_list::{
+    self, Active, GemSource, Instancing, SkillModList, Taken, store_list_values,
+};
 use super::supports::has_type;
+use crate::skill_reservation::ReservationInputs;
 use crate::stages::setup::tables::{GAME, Tables};
 use crate::{
     ActiveSkill, ActorRef, CalcError, DisableReason, SkillBuff, SkillFlags, SkillId, StageCtx,
@@ -194,16 +197,25 @@ impl<'d> Builder<'d> {
             flags.set("disable");
         }
         let mod_list = ctx.add_skill(self.actor, SkillId::new(&skill.id)?)?;
+        let store = ctx.state().skill(&mod_list)?.mod_list();
         let mut buffs = Vec::new();
+        let mut skill_data = Vec::new();
         if disabled.is_none() {
             let list = SkillModList {
-                store: ctx.state().skill(&mod_list)?.mod_list(),
+                store,
                 ctx,
                 skill: mod_list.clone(),
             };
             let active = (effect, stat_set_at);
             buffs = self.fill_mod_list(list, active, &taken, &mut cfg, unsupported)?;
+            skill_data = store_list_values(ctx, store, &cfg, "SkillData")?;
         }
+        let level =
+            valid_level(skill, effect.gem, effect.grade.level).unwrap_or(effect.grade.level);
+        let mut report = |mechanic| unsupported.add(mechanic);
+        let level = level_of(skill, level);
+        let inputs = ReservationInputs::new(cfg, level, &skill_data, &mut report);
+        ctx.set_reservation_inputs(&mod_list, inputs)?;
         Ok(ActiveSkill {
             id: skill.id.clone(),
             types: types.into_boxed_slice(),

@@ -7,6 +7,7 @@ use tc_data::AltQuality;
 use tc_moddb::World;
 
 use crate::StageId;
+use crate::skill_reservation::ReservationInputs;
 use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{
@@ -316,6 +317,15 @@ impl<'a> StageCtx<'a> {
 
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
         self.state.set_alt_quality(alt_quality);
+    }
+
+    pub(crate) fn set_reservation_inputs(
+        &mut self,
+        skill: &SkillRef,
+        inputs: ReservationInputs,
+    ) -> Result<(), CalcError> {
+        self.state
+            .set_reservation_inputs(skill, inputs, self.budget)
     }
 
     /// Gives the player PoB's default main skill.

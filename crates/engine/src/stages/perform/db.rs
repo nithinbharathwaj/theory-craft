@@ -25,6 +25,11 @@ impl Db {
         })
     }
 
+    /// The actor's main ModDb.
+    pub(super) fn store(self) -> StoreId {
+        self.store
+    }
+
     /// `modDB:Sum(kind, nil, name)`.
     pub(super) fn sum(
         self,

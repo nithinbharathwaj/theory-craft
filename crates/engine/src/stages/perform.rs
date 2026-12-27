@@ -11,6 +11,7 @@ mod base_defences;
 mod charms;
 mod db;
 mod pools;
+mod reservation;
 mod resistances;
 mod unmodelled;
 

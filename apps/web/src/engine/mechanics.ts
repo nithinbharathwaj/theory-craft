@@ -9,10 +9,19 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Converting between life, mana and energy shield isn't calculated yet.",
     "defence.pool_feedback":
       "Effects that depend on your other life, mana or energy shield totals aren't calculated yet.",
+    "defence.blasphemy_reservation": "Reservation of curses used as auras isn't calculated yet.",
+    "defence.mine_reservation": "Reservation of mines isn't calculated yet.",
+    "defence.minion_reservation": "Reservation of companions and spectres isn't calculated yet.",
+    "defence.multiple_reservation":
+      "Reservation of skills that reserve once per minion or totem isn't calculated yet.",
     "defence.recharge_conversion": "Changes to energy shield recharge aren't calculated yet.",
+    "defence.reservation_cfg":
+      "Reservation changes that depend on a skill's slot or distance aren't calculated yet.",
+    "defence.reservation_data":
+      "Some reservation values set by modifiers can't be read yet, so they're ignored.",
     "defence.reserved_pool_aura": "Auras based on reserved life or mana aren't calculated yet.",
     "defence.resist_conversion": "Converting one resistance to another isn't calculated yet.",
-    "defence.skill_reservation": "Reservation by skills isn't calculated yet.",
+    "defence.skill_reservation": "Reservation by some skills isn't calculated yet.",
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",

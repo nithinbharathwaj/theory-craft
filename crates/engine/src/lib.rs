@@ -26,6 +26,7 @@ mod projection;
 mod schedule;
 #[allow(dead_code, reason = "the offence stage writes of m3-08g use it")]
 mod skill_calc;
+mod skill_reservation;
 mod stage;
 mod stages;
 mod state;

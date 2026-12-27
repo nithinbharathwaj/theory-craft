@@ -13,6 +13,7 @@ use tc_core::stats::OutStat;
 use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
+use crate::skill_reservation::ReservationInputs;
 use crate::{ActiveSkill, ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
 
 /// One actor: its handle in the world, its main ModDb and its results.
@@ -95,6 +96,7 @@ pub struct State {
     world: World,
     actors: BudgetedVec<Actor>,
     skills: BudgetedVec<SkillState>,
+    reservations: BudgetedVec<Option<Box<ReservationInputs>>>,
     effects: BudgetedVec<EffectState>,
     default_skill: Option<ActiveSkill>,
     alt_quality: AltQuality,
@@ -109,6 +111,7 @@ impl State {
             world: World::new(precision),
             actors: BudgetedVec::new(),
             skills: BudgetedVec::new(),
+            reservations: BudgetedVec::new(),
             effects: BudgetedVec::new(),
             default_skill: None,
             alt_quality: AltQuality::Without,
@@ -239,6 +242,7 @@ impl State {
             mod_list,
         };
         self.skills.push(state, budget)?;
+        self.reservations.push(None, budget)?;
         Ok(skill)
     }
 
@@ -268,6 +272,16 @@ impl State {
     /// [`CalcError::UnknownSkill`] when `skill` comes from another state.
     pub fn skill_mods(&self, skill: &SkillRef) -> Result<&[Modifier], CalcError> {
         request(self.world.list_mods(self.skill(skill)?.mod_list))
+    }
+
+    /// The reservation inputs setup recorded for `skill`, if it recorded any.
+    pub(crate) fn reservation_inputs(
+        &self,
+        skill: &SkillRef,
+    ) -> Result<Option<&ReservationInputs>, CalcError> {
+        self.skill(skill)?;
+        let slot = self.reservations.as_slice().get(skill.index);
+        Ok(slot.and_then(Option::as_deref))
     }
 
     /// The player's active effects as skill setup records them, in PoB's `activeSkillList`
@@ -428,6 +442,20 @@ impl State {
 
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
         self.alt_quality = alt_quality;
+    }
+
+    pub(crate) fn set_reservation_inputs(
+        &mut self,
+        skill: &SkillRef,
+        inputs: ReservationInputs,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        self.skill(skill)?;
+        let bytes = size_of::<ReservationInputs>().saturating_add(inputs.heap_bytes());
+        budget.reserve_bytes(bytes)?;
+        let slot = self.reservations.iter_mut().nth(skill.index);
+        *slot.ok_or(CalcError::UnknownSkill)? = Some(Box::new(inputs));
+        Ok(())
     }
 
     pub(crate) fn report(
