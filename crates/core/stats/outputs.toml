@@ -59,6 +59,40 @@ numbers = [
   "SurroundedRadius", "SurroundedRadiusMetres", "SurroundedMod",
 ]
 
+# Behaviour reference: CalcPerform.lua calcs.perform § warcry power (lines 1458-1466) @ 868135ae
+[[family]]
+name = "Warcry"
+scope = "actor"
+numbers = ["WarcryPower"]
+
+# Behaviour reference: CalcPerform.lua doActorMisc @ 868135ae
+[[family]]
+name = "MiscBuffs"
+scope = "actor"
+numbers = [
+  "FortificationStacks", "ElusiveEffectMod", "RageEffect", "Rage", "MaximumRage",
+  "InherentRageLossDelay", "InherentRageLoss",
+]
+
+# Behaviour reference: CalcPerform.lua doActorCharges @ 868135ae
+[[family]]
+name = "Charges"
+scope = "actor"
+numbers = [
+  "PowerChargesMin", "PowerChargesMax", "PowerChargesDuration",
+  "FrenzyChargesMin", "FrenzyChargesMax", "FrenzyChargesDuration",
+  "EnduranceChargesMin", "EnduranceChargesMax", "EnduranceChargesDuration",
+  "SiphoningChargesMax", "ChallengerChargesMax", "BlitzChargesMax", "InspirationChargesMax",
+  "CrabBarriersMax", "BrutalChargesMin", "BrutalChargesMax", "AbsorptionChargesMin",
+  "AbsorptionChargesMax", "AfflictionChargesMin", "AfflictionChargesMax", "BloodChargesMax",
+  "SpiritChargesMax",
+  "PowerCharges", "FrenzyCharges", "EnduranceCharges", "SiphoningCharges", "ChallengerCharges",
+  "BlitzCharges", "InspirationCharges", "GhostShrouds", "BrutalCharges", "AbsorptionCharges",
+  "AfflictionCharges", "BloodCharges", "SpiritCharges", "CrabBarriers",
+  "RemovablePowerCharges", "RemovableFrenzyCharges", "RemovableEnduranceCharges",
+  "TotalCharges", "RemovableTotalCharges",
+]
+
 # Behaviour reference: CalcDefence.lua calcs.doActorLifeManaSpirit,
 # doActorLifeManaSpiritReservation @ 0ed218c5
 [[family]]
@@ -314,6 +348,17 @@ name = "OffenceDps"
 scope = "actor"
 numbers = ["AverageBurstDamage"]
 flags = ["ShowBurst"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § leech combined (lines 5133-5291)
+# @ 868135ae
+[[family]]
+name = "OffenceLeech"
+scope = "actor"
+numbers = [
+  "{leech}LeechAmountInstant", "{leech}LeechRateInstant", "{leech}LeechRateOverTime",
+  "{leech}LeechAmountTotal", "{leech}LeechRateTotal", "{leech}LeechAmountPerHit",
+  "{leech}LeechGainRate", "{leech}LeechGainPerHit",
+]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § ailment thresholds (lines 5317-5319),
 # damaging ailments (lines 5546-5873) @ 868135ae
