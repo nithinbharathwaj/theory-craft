@@ -5,12 +5,13 @@ mod skill;
 pub use skill::OffenceAt;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
-use tc_core::model::{Modifier, VarId};
+use tc_core::model::{Modifier, OutputName, VarId};
 use tc_core::{ModSource, ParseResult};
 use tc_data::AltQuality;
 use tc_moddb::{Rounding, World};
 
 use crate::StageId;
+use crate::loadout::Loadout;
 use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{
@@ -149,6 +150,18 @@ impl<'a> StageCtx<'a> {
         id: SkillId,
     ) -> Result<SkillRef, CalcError> {
         self.state.add_skill(actor, id, self.budget)
+    }
+
+    /// Appends `modifier` to the mod list of `skill`, reserving its heap and slot first.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownSkill`].
+    pub fn add_skill_mod(&mut self, skill: &SkillRef, modifier: Modifier) -> Result<(), CalcError> {
+        let store = self.state.skill(skill)?.mod_list();
+        self.budget.reserve_bytes(modifier.heap_bytes())?;
+        let added = self.state.world_mut().add_mod(store, modifier, self.budget);
+        self.in_stage(added)
     }
 
     /// Removes from the mod list of `skill` each mod whose `keep` entry is `false`, and returns
@@ -362,6 +375,11 @@ impl<'a> StageCtx<'a> {
         self.state.push_effect(effect, self.budget)
     }
 
+    pub(crate) fn add_keystone(&mut self, name: &str) -> Result<(), CalcError> {
+        self.budget.reserve_bytes(name.len())?;
+        self.state.add_keystone(name.into(), self.budget)
+    }
+
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
         self.state.set_alt_quality(alt_quality);
     }
@@ -373,6 +391,37 @@ impl<'a> StageCtx<'a> {
     /// [`CalcError::BudgetExceeded`].
     pub fn set_default_skill(&mut self, skill: ActiveSkill) -> Result<(), CalcError> {
         self.state.set_default_skill(skill, self.budget)
+    }
+
+    pub(crate) fn set_loadout(
+        &mut self,
+        actor: ActorRef,
+        loadout: Loadout,
+    ) -> Result<(), CalcError> {
+        self.state.set_loadout(actor, loadout, self.budget)
+    }
+
+    pub(crate) fn set_applied_enemy_modifiers(
+        &mut self,
+        actor: ActorRef,
+        applied: Vec<Modifier>,
+    ) -> Result<(), CalcError> {
+        self.state
+            .set_applied_enemy_modifiers(actor, applied, self.budget)
+    }
+
+    pub(crate) fn set_output(
+        &mut self,
+        actor: ActorRef,
+        name: OutputName,
+        value: f64,
+    ) -> Result<(), CalcError> {
+        let id = self.state.actor_id(actor)?;
+        let set = self
+            .state
+            .world_mut()
+            .set_stat(id, name, value, self.budget);
+        self.in_stage(set)
     }
 
     pub(crate) fn set_main_skill(

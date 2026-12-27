@@ -2,10 +2,9 @@
 //! that the engine does not model yet, and the scan that reports a defence stage's mods reading
 //! them (design note 0004 §6).
 
-// Behaviour reference: CalcPerform.lua doActorMisc (lines 584-861), doActorCharges
-// (lines 862-1016), calcs.perform § banners, warcry power, brands, totems, minions, loot, flasks
-// and charms (lines 1193-1862), buffs, auras, curses and enemy ailments (lines 1863-3451)
-// @ 0ed218c5
+// Behaviour reference: CalcPerform.lua calcs.perform § banners, brands, totems, minions, loot,
+// flasks and charms (lines 1193-1862), buffs, auras, curses and enemy ailments (lines 1863-3451)
+// @ 0ed218c5; the skill buff loop is CalcPerform.lua lines 2343-2360 @ 868135ae
 
 use std::slice;
 
@@ -18,7 +17,7 @@ use tc_core::model::{
 use tc_moddb::StoreId;
 
 use super::db::Db;
-use crate::{CalcError, DiagnosticKind, StageCtx};
+use crate::{ActorRef, CalcError, DiagnosticKind, OutFamily, OutStat, StageCtx};
 
 /// The `Unsupported` mechanic a read of an unmodelled variable reports.
 pub(super) const MECHANIC: &str = "perform.charges_misc_buffs";
@@ -30,6 +29,7 @@ enum Rule {
     Exact(&'static str),
     Prefix(&'static str),
     Suffix(&'static str),
+    Affixes(&'static str, &'static str),
 }
 
 impl Rule {
@@ -38,25 +38,18 @@ impl Rule {
             Self::Exact(name) => var == name,
             Self::Prefix(prefix) => var.starts_with(prefix),
             Self::Suffix(suffix) => var.ends_with(suffix),
+            Self::Affixes(prefix, suffix) => var.starts_with(prefix) && var.ends_with(suffix),
         }
     }
 }
 
 /// The conditions those steps set, on the actor or its enemy: `Using<flask or charm base>` among
-/// them.
-const CONDITIONS: [Rule; 18] = [
+/// them, every such base's name ending in `Flask` or `Charm`.
+const CONDITIONS: [Rule; 10] = [
     Rule::Exact("HaveCompanion"),
     Rule::Exact("OnlyMinion"),
-    Rule::Prefix("Using"),
-    Rule::Exact("Fortified"),
-    Rule::Exact("HaveMaximumFortification"),
-    Rule::Exact("HerEmbrace"),
-    Rule::Exact("Elusive"),
-    Rule::Exact("CanWither"),
-    Rule::Exact("Leeching"),
-    Rule::Exact("LeechingLife"),
-    Rule::Exact("LeechingEnergyShield"),
-    Rule::Exact("HaveMaximumRage"),
+    Rule::Affixes("Using", "Flask"),
+    Rule::Affixes("Using", "Charm"),
     Rule::Exact("Slowed"),
     Rule::Exact("Chilled"),
     Rule::Exact("Shocked"),
@@ -66,9 +59,8 @@ const CONDITIONS: [Rule; 18] = [
 ];
 
 /// The multipliers those steps set, on the actor or its enemy.
-const MULTIPLIERS: [Rule; 50] = [
+const MULTIPLIERS: [Rule; 22] = [
     Rule::Exact("BannerValour"),
-    Rule::Exact("WarcryPower"),
     Rule::Exact("ActiveBrand"),
     Rule::Exact("BrandsAttachedToEnemy"),
     Rule::Exact("BrandsAttached"),
@@ -80,14 +72,19 @@ const MULTIPLIERS: [Rule; 50] = [
     Rule::Exact("AmmoTypes"),
     Rule::Exact("GrenadeTypes"),
     Rule::Exact("Cruelty"),
-    Rule::Exact("Rage"),
-    Rule::Exact("RageEffect"),
     Rule::Exact("BuffOnSelf"),
-    Rule::Exact("UnholyMightMagnitude"),
-    Rule::Exact("ManaBurnStacks"),
-    Rule::Exact("WeepingWoundsStacks"),
-    Rule::Exact("EffectiveManaBurnStacks"),
-    Rule::Exact("SoulEater"),
+    Rule::Exact("EmpoweringWarcryCount"),
+    Rule::Exact("CurseOnSelf"),
+    Rule::Exact("ImpaleStacks"),
+    Rule::Exact("ChillEffect"),
+    Rule::Exact("ShockEffect"),
+    Rule::Exact("100msEarthquakeDuration"),
+    Rule::Suffix("Stack"),
+    Rule::Suffix("MaxStages"),
+    Rule::Suffix("StageAfterFirst"),
+];
+
+const CHARGE_MULTIPLIERS: [Rule; 20] = [
     Rule::Exact("PowerCharge"),
     Rule::Exact("PowerChargeMax"),
     Rule::Exact("RemovablePowerCharge"),
@@ -108,25 +105,14 @@ const MULTIPLIERS: [Rule; 50] = [
     Rule::Exact("AfflictionCharge"),
     Rule::Exact("BloodCharge"),
     Rule::Exact("SpiritCharge"),
-    Rule::Exact("EmpoweringWarcryCount"),
-    Rule::Exact("CurseOnSelf"),
-    Rule::Exact("ImpaleStacks"),
-    Rule::Exact("ChillEffect"),
-    Rule::Exact("ShockEffect"),
-    Rule::Exact("100msEarthquakeDuration"),
-    Rule::Suffix("Stack"),
-    Rule::Suffix("MaxStages"),
-    Rule::Suffix("StageAfterFirst"),
 ];
 
 /// The outputs those steps write, which `PerStat`, `PercentStat` and `StatThreshold` tags read
-/// through `GetStat`: warcry power, loot, flask and charm values, every `…Limit` (totems, hex
-/// doom, minions, charms, the enemy's curses and marks), `doActorCharges`' and `doActorMisc`'s,
-/// the chill and shock values, and the attribute requirements (`Req<attr>…`,
-/// `<attr>RequirementsOn<slot>`). `EmptyCharms` is modelled (`perform::charms`); the early
-/// `Spirit` is the pool stage's own output.
-const OUTPUTS: [Rule; 73] = [
-    Rule::Exact("WarcryPower"),
+/// through `GetStat`: loot, flask and charm values, every `…Limit` (totems, hex doom, minions,
+/// charms, the enemy's curses and marks), the chill and shock values, and the attribute
+/// requirements (`Req<attr>…`, `<attr>RequirementsOn<slot>`). `EmptyCharms` is modelled
+/// (`perform::charms`); the early `Spirit` is the pool stage's own output.
+const OUTPUTS: [Rule; 24] = [
     Rule::Exact("EffectiveLootRarityMod"),
     Rule::Exact("LootQuantityNormalEnemies"),
     Rule::Exact("LootRarityMagicEnemies"),
@@ -139,54 +125,6 @@ const OUTPUTS: [Rule; 73] = [
     Rule::Exact("UtilityFlaskChargeGen"),
     Rule::Exact("CharmEffect"),
     Rule::Suffix("Limit"),
-    Rule::Exact("AbsorptionCharges"),
-    Rule::Exact("AbsorptionChargesMax"),
-    Rule::Exact("AbsorptionChargesMin"),
-    Rule::Exact("AfflictionCharges"),
-    Rule::Exact("AfflictionChargesMax"),
-    Rule::Exact("AfflictionChargesMin"),
-    Rule::Exact("BlitzCharges"),
-    Rule::Exact("BlitzChargesMax"),
-    Rule::Exact("BloodCharges"),
-    Rule::Exact("BloodChargesMax"),
-    Rule::Exact("BrutalCharges"),
-    Rule::Exact("BrutalChargesMax"),
-    Rule::Exact("BrutalChargesMin"),
-    Rule::Exact("ChallengerCharges"),
-    Rule::Exact("ChallengerChargesMax"),
-    Rule::Exact("CrabBarriers"),
-    Rule::Exact("CrabBarriersMax"),
-    Rule::Exact("ElusiveEffectMod"),
-    Rule::Exact("EnduranceCharges"),
-    Rule::Exact("EnduranceChargesDuration"),
-    Rule::Exact("EnduranceChargesMax"),
-    Rule::Exact("EnduranceChargesMin"),
-    Rule::Exact("FortificationStacks"),
-    Rule::Exact("FrenzyCharges"),
-    Rule::Exact("FrenzyChargesDuration"),
-    Rule::Exact("FrenzyChargesMax"),
-    Rule::Exact("FrenzyChargesMin"),
-    Rule::Exact("GhostShrouds"),
-    Rule::Exact("InherentRageLoss"),
-    Rule::Exact("InherentRageLossDelay"),
-    Rule::Exact("InspirationCharges"),
-    Rule::Exact("InspirationChargesMax"),
-    Rule::Exact("MaximumRage"),
-    Rule::Exact("PowerCharges"),
-    Rule::Exact("PowerChargesDuration"),
-    Rule::Exact("PowerChargesMax"),
-    Rule::Exact("PowerChargesMin"),
-    Rule::Exact("Rage"),
-    Rule::Exact("RageEffect"),
-    Rule::Exact("RemovableEnduranceCharges"),
-    Rule::Exact("RemovableFrenzyCharges"),
-    Rule::Exact("RemovablePowerCharges"),
-    Rule::Exact("RemovableTotalCharges"),
-    Rule::Exact("SiphoningCharges"),
-    Rule::Exact("SiphoningChargesMax"),
-    Rule::Exact("SpiritCharges"),
-    Rule::Exact("SpiritChargesMax"),
-    Rule::Exact("TotalCharges"),
     Rule::Exact("GlobalGemAttributeRequirements"),
     Rule::Exact("GlobalItemAttributeRequirements"),
     Rule::Exact("GlobalWeaponAttributeRequirements"),
@@ -203,13 +141,16 @@ const OUTPUTS: [Rule; 73] = [
 
 /// The conditions `calcs.perform` sets before its buff loop that the engine does not model:
 /// the minion-only condition, and `Using<flask or charm base>`.
-const BEFORE_BUFFS_CONDITIONS: [Rule; 2] = [Rule::Exact("OnlyMinion"), Rule::Prefix("Using")];
+const BEFORE_BUFFS_CONDITIONS: [Rule; 3] = [
+    Rule::Exact("OnlyMinion"),
+    Rule::Affixes("Using", "Flask"),
+    Rule::Affixes("Using", "Charm"),
+];
 
 /// The multipliers `calcs.perform` sets before its buff loop that the engine does not model:
-/// banners, warcry power, brands, totems, hex doom and minions.
-const BEFORE_BUFFS_MULTIPLIERS: [Rule; 12] = [
+/// banners, brands, totems, hex doom and minions.
+const BEFORE_BUFFS_MULTIPLIERS: [Rule; 11] = [
     Rule::Exact("BannerValour"),
-    Rule::Exact("WarcryPower"),
     Rule::Exact("ActiveBrand"),
     Rule::Exact("BrandsAttachedToEnemy"),
     Rule::Exact("BrandsAttached"),
@@ -223,10 +164,8 @@ const BEFORE_BUFFS_MULTIPLIERS: [Rule; 12] = [
 ];
 
 /// The outputs `calcs.perform` writes before its buff loop that the engine does not model:
-/// warcry power, totems, loot, flask and charm values, every `…Limit` and the global attribute
-/// requirements.
-const BEFORE_BUFFS_OUTPUTS: [Rule; 16] = [
-    Rule::Exact("WarcryPower"),
+/// totems, loot, flask and charm values, every `…Limit` and the global attribute requirements.
+const BEFORE_BUFFS_OUTPUTS: [Rule; 15] = [
     Rule::Exact("TotemsSummoned"),
     Rule::Exact("HasBonechill"),
     Rule::Exact("EffectiveLootRarityMod"),
@@ -376,19 +315,75 @@ pub(super) fn report_reads(
     db: Db,
     names: &[&str],
 ) -> Result<(), CalcError> {
-    if any_read(ctx, db, names, |_| unmodelled())? {
+    report_reads_also(ctx, db, names, &|_| false, &|_| false)
+}
+
+pub(super) fn report_reads_before_charges(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    names: &[&str],
+) -> Result<(), CalcError> {
+    let multiplier = |name: &str| matches(name, &CHARGE_MULTIPLIERS);
+    let output = |name: &str| {
+        OutStat::from_pob(name).is_some_and(|stat| stat.family() == OutFamily::Charges)
+    };
+    report_reads_also(ctx, db, names, &multiplier, &output)
+}
+
+fn report_reads_also(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    names: &[&str],
+    multiplier: &dyn Fn(&str) -> bool,
+    output: &dyn Fn(&str) -> bool,
+) -> Result<(), CalcError> {
+    let condition = |name: &str| !NOT_SET.contains(&name) && matches(name, &CONDITIONS);
+    let multiplier =
+        |name: &str| (!NOT_SET.contains(&name) && matches(name, &MULTIPLIERS)) || multiplier(name);
+    let output = |name: &str| is_output(name) || output(name);
+    let unmodelled = |_| Reads {
+        condition: &condition,
+        multiplier: &multiplier,
+        output: &output,
+    };
+    if any_read(ctx, db, names, unmodelled)? {
         ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
     }
     Ok(())
 }
 
-/// Whether one of `mods`, which a stage adds, reads a condition, multiplier or output of
-/// [`CONDITIONS`], [`MULTIPLIERS`] or [`OUTPUTS`].
+pub(super) fn reads_in_own_tags(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    stat: &str,
+) -> Result<bool, CalcError> {
+    let reads = unmodelled();
+    let store = ctx.state().mod_db(actor)?;
+    ctx.query(|world, budget| {
+        for (name, bucket) in world.buckets(store)? {
+            budget.charge_iter(Counter::ModEvals, 1)?;
+            if !matches!(name, ModName::Stat(name) if name.pob_name() == stat) {
+                continue;
+            }
+            for modifier in bucket {
+                budget.charge_iter(Counter::ModEvals, 1)?;
+                if modifier.tags.iter().any(|tag| reads.tag(&tag.kind)) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    })
+}
+
+/// Whether one of `mods`, which a stage before `perform.charges` adds, reads a condition,
+/// multiplier or output of [`CONDITIONS`], [`MULTIPLIERS`] or [`OUTPUTS`], or a charge
+/// multiplier or output.
 pub(super) fn added_reads<'m>(
     ctx: &mut StageCtx<'_>,
     mods: impl IntoIterator<Item = &'m Modifier>,
 ) -> Result<bool, CalcError> {
-    let reads = unmodelled();
+    let reads = unmodelled_before_charges();
     let mut any = false;
     for modifier in mods {
         ctx.charge_iter(1)?;
@@ -423,13 +418,14 @@ pub(super) fn reads_before_buff_loop(
 }
 
 /// Whether a mod named one of `names` in one of `stores` or their parents reads a condition,
-/// multiplier or output of [`CONDITIONS`], [`MULTIPLIERS`] or [`OUTPUTS`].
+/// multiplier or output of [`CONDITIONS`], [`MULTIPLIERS`] or [`OUTPUTS`], or a charge
+/// multiplier or output.
 pub(super) fn reads_unmodelled(
     ctx: &mut StageCtx<'_>,
     stores: &[StoreId],
     names: &[&str],
 ) -> Result<bool, CalcError> {
-    any_read_in(ctx, stores, names, &unmodelled())
+    any_read_in(ctx, stores, names, &unmodelled_before_charges())
 }
 
 /// Whether a mod named one of `names` in one of `stores`, ModDBs or ModLists, or in a parent of
@@ -470,6 +466,23 @@ fn any_read_in(
         }
         Ok(false)
     })
+}
+
+/// [`unmodelled`], and the charge multipliers and outputs, which `perform.charges` sets later.
+fn unmodelled_before_charges() -> Reads<'static> {
+    fn multiplier(name: &str) -> bool {
+        (!NOT_SET.contains(&name) && matches(name, &MULTIPLIERS))
+            || matches(name, &CHARGE_MULTIPLIERS)
+    }
+    fn output(name: &str) -> bool {
+        is_output(name)
+            || OutStat::from_pob(name).is_some_and(|stat| stat.family() == OutFamily::Charges)
+    }
+    Reads {
+        multiplier: &multiplier,
+        output: &output,
+        ..unmodelled()
+    }
 }
 
 /// The reads of a variable no step before `calcs.defence` sets yet.
