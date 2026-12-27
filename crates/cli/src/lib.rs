@@ -2,9 +2,6 @@
 //!
 //! Contains no domain logic.
 
-// The parser edge ADR-0005 §1 allows; this crate wires `RustModParser` as a `ModSource`.
-use tc_modparser as _;
-
 pub mod calc;
 pub mod diff;
 mod error;
@@ -22,11 +19,33 @@ use tc_data::GameData;
 
 pub use error::CliError;
 
-/// The [`ModSource`] the `tc` commands hand the engine: PoB's own answers from the data's oracle
-/// parse table, until `RustModParser` arrives (ADR-0001 §8).
+/// The [`ModSource`] of oracle mode, which the `tc` commands hand the engine by default: PoB's own
+/// answers from the data's oracle parse table (ADR-0001 §8).
 #[must_use]
 pub fn mod_source(data: &GameData) -> &dyn ModSource {
     data.oracle()
+}
+
+/// Where `tc calc` takes the parse of each mod line from: `--mods oracle|parser`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mods {
+    /// PoB's own answers, from the data's oracle parse table.
+    #[default]
+    Oracle,
+    /// Our parser, cold and without the oracle fallback.
+    Parser,
+}
+
+impl Mods {
+    /// The mode a `--mods` value names.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "oracle" => Some(Self::Oracle),
+            "parser" => Some(Self::Parser),
+            _ => None,
+        }
+    }
 }
 
 /// Whether `path` is relative and names no `.` or `..` component: a path under the inputs.

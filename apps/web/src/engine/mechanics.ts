@@ -8,10 +8,21 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Converting between life, mana and energy shield isn't calculated yet.",
     "defence.pool_feedback":
       "Effects that depend on your other life, mana or energy shield totals aren't calculated yet.",
+    "defence.blasphemy_reservation": "Reservation of curses used as auras isn't calculated yet.",
+    "defence.blood_magic_forced_reservation":
+      "Fixed mana reservation on skills that reserve life instead of mana isn't calculated yet.",
+    "defence.mine_reservation": "Reservation of mines isn't calculated yet.",
+    "defence.minion_reservation": "Reservation of companions and spectres isn't calculated yet.",
+    "defence.multiple_reservation":
+      "Reservation of skills that reserve once per minion or totem isn't calculated yet.",
     "defence.recharge_conversion": "Changes to energy shield recharge aren't calculated yet.",
+    "defence.reservation_cfg":
+      "Reservation changes that depend on a skill's slot or distance aren't calculated yet.",
+    "defence.reservation_data":
+      "Some reservation values set by modifiers can't be read yet, so they're ignored.",
     "defence.reserved_pool_aura": "Auras based on reserved life or mana aren't calculated yet.",
     "defence.resist_conversion": "Converting one resistance to another isn't calculated yet.",
-    "defence.skill_reservation": "Reservation by skills isn't calculated yet.",
+    "defence.skill_reservation": "Reservation by some skills isn't calculated yet.",
     "items.disablers": "Items that disable other item slots aren't calculated yet.",
     "items.explode": "Items that make enemies explode aren't calculated yet.",
     "items.extra_slots":
@@ -27,6 +38,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Some item modifiers match more than one game modifier, so item stats may differ.",
     "items.tree_effects":
       "Passives that change which items you can equip or how they apply aren't calculated yet.",
+    "items.weapon_accuracy": "Conditional accuracy on weapons isn't calculated yet.",
     "offence.ancestral_boost":
       "Fist of War, Ancestral Call and other Ancestral Boost effects aren't calculated yet.",
     "offence.armour_break_below_zero":
@@ -35,6 +47,10 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "offence.corpse_explosion": "Corpse and enemy explosion damage isn't calculated yet.",
+    "offence.error":
+      "The skill's damage couldn't be calculated, so its offence results are left out.",
+    "offence.leech_conversion":
+      "Leech based on elemental or chaos damage instead of physical isn't calculated yet.",
     "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
     "offence.per_second_cost_rate":
       "Costs per second of traps, mines, totems and fully unleashed seals aren't calculated yet.",
@@ -45,10 +61,20 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "offence.skill_type_stats":
       "Stats of traps, mines, totems, brands, warcries, corpses, remnants and hazards aren't calculated yet.",
     "offence.warcries": "Warcry and exert effects on your attacks aren't calculated yet.",
+    "perform.buff_keystones": "Keystones granted by buffs aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
+    "perform.curse_priority":
+      "Curses beyond the curse limit, or the same curse from two sources, aren't calculated yet.",
+    "perform.extra_curses": "Curses applied by items and passives aren't calculated yet.",
+    "perform.guard_order":
+      "Two guard skills at once give results that change between Path of Building runs, so they aren't calculated yet.",
+    "perform.keystones_legacy": "Keystones from legacy passive trees aren't calculated yet.",
     "perform.main_skill_conditions":
       "Effects that depend on your main skill aren't calculated yet.",
+    "perform.remnant_buffs": "Buffs from Breach flame remnants aren't calculated yet.",
     "perform.shrines": "Shrine effects aren't calculated yet.",
+    "perform.totem_auras": "Auras on your totems aren't calculated yet.",
+    "perform.warcry_buffs": "Warcry buffs aren't calculated yet.",
     "skill.embedded_function":
       "Some skill effects that PoB computes with its own code aren't calculated yet.",
     "skills.empower": "Effects added to empowered skills aren't calculated yet.",
@@ -93,7 +119,6 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "tree.explode": "Passives that make enemies explode aren't calculated yet.",
     "tree.gapped_tags": "Some passive modifiers aren't limited to their weapon set yet.",
     "tree.granted_nodes": "Passives allocated by items or other effects aren't calculated yet.",
-    "tree.keystones": "Keystone effects aren't calculated yet.",
     "tree.node_effects": "Passives that change other passives' effects aren't calculated yet.",
     "tree.small_passive_effect": "Increased effect of small passives isn't calculated yet.",
     "tree.unlock_constraint":
