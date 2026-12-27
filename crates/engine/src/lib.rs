@@ -13,6 +13,7 @@
 #![deny(clippy::indexing_slicing)]
 
 mod active_skill;
+mod calc_env;
 mod calculation;
 mod capture;
 mod diagnostics;
@@ -20,7 +21,9 @@ mod embedded;
 mod error;
 mod explain;
 mod ids;
+mod loadout;
 mod offence_call;
+mod pipeline;
 mod projection;
 mod schedule;
 mod skill_calc;
@@ -36,6 +39,7 @@ pub mod testkit;
 mod weapon;
 
 pub use active_skill::{ActiveSkill, DisableReason, SkillBuff, SkillFlags, gem_cfg};
+pub use calc_env::{CalcEnv, InputUse, InputValue, OFFENCE_INPUTS, OffenceConfig};
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
@@ -47,7 +51,8 @@ pub use ids::{
     SkillRef, StageId,
 };
 pub use offence_call::{OffenceCall, StoredAccuracy};
-pub use schedule::{Envs, Schedule, Scope, Step};
+pub use pipeline::{Pipeline, ScheduleRun};
+pub use schedule::{Envs, Progress, Schedule, Scope, Step};
 pub use skill_calc::{CfgSel, SkillCalc, SkillData, SupportGem};
 pub use stage::{OffenceAt, Stage, StageCtx};
 pub use stages::{offence, perform, setup};

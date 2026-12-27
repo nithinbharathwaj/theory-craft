@@ -292,6 +292,9 @@ fn diagnostic(diagnostic: &Diagnostic) -> String {
             let nodes: Vec<String> = nodes.iter().map(u32::to_string).collect();
             Object::kind("PrunedNodes").raw("nodes", &format!("[{}]", nodes.join(",")))
         }
+        DiagnosticKind::Failed { mechanic, message } => Object::kind("Failed")
+            .text("mechanic", mechanic)
+            .text("message", message),
         _ => Object::kind("Other"),
     };
     object
@@ -303,6 +306,7 @@ fn line_origin(origin: LineOrigin) -> String {
     match origin {
         LineOrigin::Custom { block } => Object::kind("Custom").int("block", block),
         LineOrigin::TreeNode { node } => Object::kind("TreeNode").int("node", node),
+        LineOrigin::Item { slot } => Object::kind("Item").text("slot", slot),
         _ => Object::kind("Other"),
     }
     .finish()
@@ -421,6 +425,13 @@ mod tests {
                     nodes: Box::new([4, 2]),
                 },
                 r#"{"kind":"PrunedNodes","nodes":[4,2],"invocation":"setup.tree|player|-|-|main|1"}"#,
+            ),
+            (
+                DiagnosticKind::Failed {
+                    mechanic: "offence.error",
+                    message: "no \"x\"".into(),
+                },
+                r#"{"kind":"Failed","mechanic":"offence.error","message":"no \"x\"","invocation":"setup.tree|player|-|-|main|1"}"#,
             ),
         ];
         for (kind, json) in rows {

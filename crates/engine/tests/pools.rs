@@ -303,7 +303,7 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
         (
             "multiplier set by a buff",
             "ExtraLifeReserved",
-            r##""#1":{"type":"Multiplier","var":"Herald"},"##,
+            r##""#1":{"type":"Multiplier","var":"EmpoweringWarcryCount"},"##,
             true,
         ),
         (
@@ -327,13 +327,13 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
         (
             "multiplier set by a buff as a divisor",
             "Life",
-            r##""#1":{"type":"Multiplier","var":"Level","divVar":"Herald"},"##,
+            r##""#1":{"type":"Multiplier","var":"Level","divVar":"EmpoweringWarcryCount"},"##,
             true,
         ),
         (
             "multiplier set by a buff as a threshold variable",
             "Mana",
-            r##""#1":{"type":"MultiplierThreshold","var":"Level","thresholdVar":"Herald"},"##,
+            r##""#1":{"type":"MultiplierThreshold","var":"Level","thresholdVar":"EmpoweringWarcryCount"},"##,
             true,
         ),
         (
@@ -417,19 +417,19 @@ fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
         (
             "multiplier set by a buff as a per stat divisor",
             "Mana",
-            r##""#1":{"type":"PerStat","stat":"Str","divVar":"Herald"},"##,
+            r##""#1":{"type":"PerStat","stat":"Str","divVar":"EmpoweringWarcryCount"},"##,
             true,
         ),
         (
             "multiplier set by a buff as a percentage",
             "Life",
-            r##""#1":{"type":"PercentStat","stat":"Str","percentVar":"Herald"},"##,
+            r##""#1":{"type":"PercentStat","stat":"Str","percentVar":"EmpoweringWarcryCount"},"##,
             true,
         ),
         (
             "multiplier set by a buff as a threshold percentage",
             "Spirit",
-            r##""#1":{"type":"StatThreshold","stat":"Str","threshold":1,"thresholdPercentVar":"Herald"},"##,
+            r##""#1":{"type":"StatThreshold","stat":"Str","threshold":1,"thresholdPercentVar":"EmpoweringWarcryCount"},"##,
             true,
         ),
         (
@@ -567,4 +567,26 @@ fn pool_total_or_conversion_to_a_pool_is_reported_as_readded_by_defence() {
         let times = usize::from(reported_name);
         assert_eq!(reported(&state, "defence.pool_conversion"), times, "{name}");
     }
+}
+
+#[test]
+fn enemy_modifiers_of_the_enemy_reach_the_player_after_its_pools() {
+    let life = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":100}"#;
+    let json = format!(
+        r#"{{"flags":0,"keywordFlags":0,"name":"EnemyModifier","source":"Boss","type":"LIST","value":{{"mod":{life}}}}}"#
+    );
+    let enemy_modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+    let setup = &mut RequestBudget::default();
+    let mut state = new_state(&DATA, setup).unwrap();
+    let stage = Pools::new(&DATA);
+    let invocation = invocation(&stage);
+    let mut ctx = StageCtx::new(&mut state, setup, &stage, &invocation);
+    ctx.add_mod(PLAYER, base("Life", 50.0)).unwrap();
+    ctx.add_mod(ActorRef::Enemy, enemy_modifier).unwrap();
+    stage.run(&mut ctx, &invocation).unwrap();
+    assert_eq!(stats(&state, [OutStat::Life]), [Some(50.0)]);
+    let snapshot = canon::encode(&state.mods_snapshot(PLAYER).unwrap());
+    let added =
+        r#"{"flags":0,"keywordFlags":0,"name":"Life","source":"Boss","type":"BASE","value":100}"#;
+    assert!(snapshot.contains(added), "{snapshot}");
 }

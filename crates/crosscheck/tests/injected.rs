@@ -17,7 +17,9 @@ use tc_core::model::{OutputName, VarId};
 use tc_crosscheck::Error;
 use tc_crosscheck::attribution::{InstanceKey, parse_trace_captures};
 use tc_crosscheck::data::load_dir;
-use tc_crosscheck::injected::{InjectedPoints, checkpoint, checkpoint_with, instance_pairs};
+use tc_crosscheck::injected::{
+    InjectedPoints, SliceHand, checkpoint, checkpoint_with, instance_pairs,
+};
 use tc_data::GameData;
 use tc_engine::testkit::{Checkpoint, Layer, ctx_from_checkpoint};
 use tc_engine::{ActorRef, Hand};
@@ -343,6 +345,7 @@ fn points(entry: &str, exit: &str, pass: &str) -> InjectedPoints {
             .map(|point| point.parse().unwrap())
             .collect(),
         pass: pass.parse().unwrap(),
+        hand: None,
     }
 }
 
@@ -389,6 +392,40 @@ fn an_entry_pairs_with_the_next_exit_capture_of_its_call_across_hands() {
             pair("offence.crit|OffHand", "offence.damage_effects|OffHand"),
         ]
     );
+}
+
+#[test]
+fn a_slice_hand_pairs_only_the_entry_instances_of_its_pass() {
+    let player = "player".parse().unwrap();
+    let bytes = trace(FIXTURES[0]);
+    let mut crit = points("offence.crit", "offence.damage_effects", "main");
+    crit.hand = Some("off-hand".parse().unwrap());
+    let pairs = instance_pairs(&bytes, &crit, &player).unwrap();
+    let hands: Vec<_> = pairs
+        .iter()
+        .map(|(entry, exit)| (entry.hand.clone(), exit.hand.clone()))
+        .collect();
+    let off = Some("OffHand".parse().unwrap());
+    assert_eq!(hands, [(off.clone(), off)]);
+    crit.hand = Some(SliceHand::Skill);
+    let err = instance_pairs(&bytes, &crit, &player).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            Error::Invalid {
+                field: "injected entry",
+                ..
+            }
+        ),
+        "{err}"
+    );
+    assert!(matches!(
+        "both".parse::<SliceHand>(),
+        Err(Error::Invalid {
+            field: "slice hand",
+            ..
+        })
+    ));
 }
 
 #[test]

@@ -92,6 +92,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             selection,
             corrupted_range,
             active: false,
+            copies: 0,
             mods,
             extra,
             value_scalar: scalars.value,

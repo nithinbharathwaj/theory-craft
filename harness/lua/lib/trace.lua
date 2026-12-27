@@ -437,16 +437,22 @@ function Session:names(env)
 	end
 end
 
--- A local without its `breakdown` field, which holds PoB's display breakdown (functions and
--- text), not calculation state.
+-- A local without the `breakdown` field PoB's offence passes hold, its display breakdown
+-- (functions and text), not calculation state: a pass, or a list of passes.
 -- Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 2694-2700, 2736-2748) @ 868135ae
 local function without_breakdown(value)
-	if type(value) ~= "table" or getmetatable(value) ~= nil or rawget(value, "breakdown") == nil then
+	if type(value) ~= "table" or getmetatable(value) ~= nil then
+		return value
+	end
+	local pass = rawget(value, "breakdown") ~= nil
+	if not pass and rawget(value, 1) == nil then
 		return value
 	end
 	local copy = {}
 	for k, v in next, value do
-		if k ~= "breakdown" then
+		if not pass then
+			copy[k] = type(k) == "number" and without_breakdown(v) or v
+		elseif k ~= "breakdown" then
 			copy[k] = v
 		end
 	end
@@ -467,10 +473,52 @@ local function weapon_hand(data, cfg, range)
 	end
 end
 
--- The tables of the capture's kinds, as the plain table state_lib.capture encodes.
+-- The config inputs Modules/CalcOffence.lua reads. Of the other env tables it reads, the item
+-- ModDB's multipliers are captured and the party members are excluded (see env_inputs).
+-- Behaviour reference: Modules/CalcOffence.lua (lines 831, 1288-1365, 1485, 1959, 2092, 2933,
+-- 3314, 3820, 3978-3981, 4467-4469, 4594, 4872-4879, 5945, 6012, 6127) @ 868135ae
+local OFFENCE_INPUTS = {
+	"ailmentMode", "ChanceToIgnoreEnemyPhysicalDamageReductionMode", "cooldownMode", "EEIgnoreHitDamage",
+	"enemyIsBoss", "enemyLevel", "multiplierPvpTvalueOverride", "physMode", "PvpScaling", "repeatMode",
+	"ruthlessSupportMode", "TotemsSummoned", "enemyPhysicalResist", "enemyLightningResist", "enemyColdResist",
+	"enemyFireResist", "enemyChaosResist",
+}
+
+-- The number of mods in a ModDB's own lists.
+local function mod_count(db)
+	local n = 0
+	for _, list in pairs(db and db.mods or {}) do
+		n = n + #list
+	end
+	return n
+end
+
+-- The env inputs offence reads: the config inputs it reads, the enemy level, class, calc mode,
+-- the keystones added and the item ModDB's multipliers (the flask scaling, :911-915). The party
+-- members' ModDB and output (read by calcResistForType, :835-836) are not captured: the engine
+-- has no party model, so only their mod count is, which a checkpoint refuses unless it is 0.
+-- Behaviour reference: Modules/CalcOffence.lua (lines 462, 681, 2129-2147, 2561-2562, 2671-2711,
+-- 2922-2933, 3602-3678, 3819, 4029-4206, 4442, 5077-5137, 5294-5318, 5714, 5923-5945,
+-- 6349-6470, 835-836, 911-915); Modules/CalcPerform.lua (line 1429); Classes/ModDB.lua (lines
+-- 27-36) @ 868135ae
+local function env_inputs(env)
+	local config = {}
+	for _, name in ipairs(OFFENCE_INPUTS) do
+		config[name] = env.configInput[name]
+	end
+	return {
+		configInput = config, enemyLevel = env.enemyLevel, classId = env.classId, mode = env.mode,
+		mode_buffs = env.mode_buffs, mode_combat = env.mode_combat, mode_effective = env.mode_effective,
+		keystonesAdded = env.keystonesAdded, itemMultipliers = env.itemModDB and env.itemModDB.multipliers,
+		partyMods = mod_count(env.partyMembers and env.partyMembers.modDB),
+	}
+end
+
+-- The tables of the capture's kinds, as the plain table state_lib.capture encodes: the actors'
+-- layers, the skill with its supports and weapons, the env inputs offence reads and the locals.
 -- Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 670-686, 709-720, 940-958,
--- 978-994, 1660-1666, 2666-2750); Modules/CalcActiveSkill.lua (lines 704-725); Modules/CalcSetup.lua (lines
--- 2187-2220) @ 868135ae
+-- 978-994, 1660-1666, 2666-2750, 4363-4364, 4801); Modules/CalcActiveSkill.lua (lines
+-- 704-725); Modules/CalcSetup.lua (lines 2187-2220) @ 868135ae
 local function state_root(kinds, frame, env, label, locals)
 	local root = {}
 	if kinds.modDB or kinds.conditions or kinds.multipliers then
@@ -482,6 +530,9 @@ local function state_root(kinds, frame, env, label, locals)
 		end
 	end
 	local skill = frame.skill_table
+	if kinds.skill then
+		root.env = env_inputs(env)
+	end
 	if kinds.skill and skill ~= nil then
 		local actor = env[label]
 		local effect = skill.activeEffect

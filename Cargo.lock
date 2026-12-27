@@ -1360,6 +1360,7 @@ dependencies = [
  "tc-core",
  "tc-crosscheck",
  "tc-data",
+ "tc-item",
  "tc-moddb",
  "thiserror",
  "toml",
