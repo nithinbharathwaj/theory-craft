@@ -66,6 +66,10 @@ impl Heap for Modifier {
             source,
             slice(&self.tags),
             self.hidden_tags.heap(),
+            self.source_slot.as_ref().map_or(0, |slot| {
+                size_of::<super::SourceSlot>()
+                    .saturating_add(slot.name.as_ref().map_or(0, |name| name.len()))
+            }),
         ])
     }
 }
