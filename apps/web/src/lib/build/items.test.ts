@@ -129,28 +129,45 @@ describe("applyItemEdit", () => {
   });
 
   it("equips an existing item over the one in the slot", () => {
-    const items = readItems(applyItemEdit(BUILD, { kind: "equip", item: 3, slot: "Ring 2" }));
+    const items = readItems(
+      applyItemEdit(BUILD, { kind: "equip", item: 3, slot: "Ring 2", set: undefined }),
+    );
 
     expect(items.equipped).toEqual(new Map([["Ring 2", 3]]));
   });
 
   it("refuses to equip an item the build does not have", () => {
-    expect(() => applyItemEdit(BUILD, { kind: "equip", item: 9, slot: "Helmet" })).toThrow(
-      BuildXmlError,
-    );
+    expect(() =>
+      applyItemEdit(BUILD, { kind: "equip", item: 9, slot: "Helmet", set: undefined }),
+    ).toThrow(BuildXmlError);
   });
 
   it("unequips a slot and leaves an empty slot alone", () => {
-    const xml = applyItemEdit(BUILD, { kind: "unequip", slot: "Ring 2" });
+    const xml = applyItemEdit(BUILD, { kind: "unequip", slot: "Ring 2", set: undefined });
 
     expect(readItems(xml).equipped).toEqual(new Map());
-    expect(applyItemEdit(xml, { kind: "unequip", slot: "Belt" })).toBe(xml);
+    expect(applyItemEdit(xml, { kind: "unequip", slot: "Belt", set: undefined })).toBe(xml);
+  });
+
+  it("equips and unequips in the item set it names, active or not", () => {
+    const xml = applyItemEdit(BUILD, { kind: "unequip", slot: "Ring 1", set: 1 });
+    const back = applyItemEdit(xml, { kind: "equip", item: 3, slot: "Belt", set: 1 });
+
+    expect(readItems(back).equipped).toEqual(new Map([["Ring 2", 1]]));
+    expect(readItems(applyItemEdit(back, { kind: "setActiveSet", id: 1 })).equipped).toEqual(
+      new Map([["Belt", 3]]),
+    );
+    expect(() => applyItemEdit(BUILD, { kind: "unequip", slot: "Belt", set: 9 })).toThrow(
+      BuildXmlError,
+    );
   });
 
   it("moves the slots of an older build into a first set when it equips", () => {
     const legacy =
       '<PathOfBuilding2><Items><Item id="2">x</Item><Item id="5">y</Item><Slot name="Belt" itemId="2"/></Items></PathOfBuilding2>';
-    const items = readItems(applyItemEdit(legacy, { kind: "equip", item: 5, slot: "Boots" }));
+    const items = readItems(
+      applyItemEdit(legacy, { kind: "equip", item: 5, slot: "Boots", set: undefined }),
+    );
 
     expect(items).toMatchObject({
       activeSet: 1,

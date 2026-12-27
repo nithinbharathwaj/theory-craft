@@ -11,6 +11,7 @@ const RING: ParsedItem = {
   name: "Doom Spiral, Ruby Ring",
   title: "Doom Spiral",
   baseName: "Ruby Ring",
+  base: { type: "Ring", subType: null, tags: ["default", "ring"] },
   quality: 5,
   itemLevel: 80,
   corrupted: true,

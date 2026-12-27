@@ -2,6 +2,7 @@ import { ClipboardPaste, Plus } from "lucide-react";
 import { type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Navigate, useParams } from "react-router";
 
+import type { ParsedItem } from "../../engine/contract.ts";
 import { mechanicMessage } from "../../engine/mechanics.ts";
 import {
   type BuildItems,
@@ -32,6 +33,7 @@ import { type SlotContent, SlotGrid } from "./SlotGrid.tsx";
 import { useBuildXml } from "./useBuildXml.ts";
 import { type ItemEditor, useItemEditor } from "./useItemEditor.ts";
 import { type ReadsState, useItemReads } from "./useItemReads.ts";
+import { equipTarget, isValidForSlot, validSlots } from "./slotRules.ts";
 
 type Selection =
   | { readonly kind: "slot"; readonly slot: SlotName }
@@ -86,28 +88,42 @@ interface Model {
   readonly listed: readonly ListedItem[];
   readonly slots: ReadonlyMap<SlotName, SlotContent>;
   readonly slotOf: ReadonlyMap<number, SlotName>;
+  readonly misplaced: ReadonlyMap<SlotName, ListedItem>;
+  readonly mainHand: (slot: SlotName) => ParsedItem | undefined;
+  readonly set: number | undefined;
 }
 
 function model(items: BuildItems, reads: ReadsState): Model {
   const readOf = (text: string) => (reads.kind === "ready" ? reads.reads.get(text) : undefined);
-  const slotOf = new Map<number, SlotName>();
-  for (const [slot, id] of items.equipped) {
-    if (isSlot(slot) && !slotOf.has(id)) slotOf.set(id, slot);
-  }
-  const listed = items.items.map((item) => ({
+  const all = items.items.map((item) => ({
     id: item.id,
     text: item.text,
     read: readOf(item.text),
-    slot: [...items.equipped].find(([, id]) => id === item.id)?.[0],
     socketed: items.socketed.has(item.id),
   }));
   const slots = new Map<SlotName, SlotContent>();
-  for (const [slot, id] of items.equipped) {
-    const item = items.items.find((entry) => entry.id === id);
-    if (item !== undefined && isSlot(slot))
-      slots.set(slot, { text: item.text, read: readOf(item.text) });
+  const slotOf = new Map<number, SlotName>();
+  const misplaced = new Map<SlotName, ListedItem>();
+  const mainHand = (slot: SlotName) => {
+    const read = slots.get(slot)?.read;
+    return read?.kind === "Item" ? read : undefined;
+  };
+  for (const slot of SLOT_NAMES) {
+    const item = all.find((entry) => entry.id === items.equipped.get(slot));
+    if (item === undefined) continue;
+    if (item.read?.kind === "Item" && !isValidForSlot(item.read, slot, mainHand)) {
+      misplaced.set(slot, { ...item, slot: undefined });
+      continue;
+    }
+    slots.set(slot, { text: item.text, read: item.read });
+    if (!slotOf.has(item.id)) slotOf.set(item.id, slot);
   }
-  return { listed, slots, slotOf };
+  const elsewhere = [...items.equipped].filter(([slot]) => !isSlot(slot));
+  const listed = all.map((item) => ({
+    ...item,
+    slot: slotOf.get(item.id) ?? elsewhere.find(([, id]) => id === item.id)?.[0],
+  }));
+  return { listed, slots, slotOf, misplaced, mainHand, set: items.activeSet };
 }
 
 interface DetailProps {
@@ -124,14 +140,21 @@ function nameOf(item: ListedItem | SlotContent | undefined): string {
   return read?.kind === "Item" ? itemName(read) : "this item";
 }
 
-function Detail({
-  model: { listed, slots, slotOf },
-  selection,
-  preview,
-  lastSlot,
-  editor,
-  headingRef,
-}: DetailProps) {
+function removal(slot: SlotName, id: number | undefined, name: string, set: number | undefined) {
+  return {
+    edit: { kind: "unequip", slot, set } satisfies ItemEdit,
+    undo:
+      id === undefined
+        ? undefined
+        : {
+            title: `Removed ${name}`,
+            edit: { kind: "equip", item: id, slot, set } satisfies ItemEdit,
+          },
+  };
+}
+
+function Detail({ model: built, selection, preview, lastSlot, editor, headingRef }: DetailProps) {
+  const { listed, slots, slotOf, misplaced, mainHand, set } = built;
   const headingId = useId();
   const targetId = useId();
   const [chosen, setChosen] = useState<SlotName>();
@@ -156,12 +179,18 @@ function Detail({
     selection.kind === "slot" ? selection.slot : id === undefined ? undefined : slotOf.get(id);
   const content = selection.kind === "slot" ? slots.get(selection.slot) : item;
   if (content === undefined) {
+    const left = slot === undefined ? undefined : misplaced.get(slot);
     return (
       <aside className={styles.detail} aria-labelledby={headingId}>
         <h2 id={headingId} ref={headingRef} tabIndex={-1} className={styles.columnTitle}>
           {slot === undefined ? "Item" : slotLabel(slot)}
         </h2>
         <p className="caption">Slot is empty</p>
+        {left !== undefined && (
+          <p className="caption">
+            {`${nameOf(left)} can't go in this slot, so it is left out, as Path of Building does.`}
+          </p>
+        )}
       </aside>
     );
   }
@@ -175,31 +204,26 @@ function Detail({
       Copy item text
     </Button>
   );
+  const card = (
+    <ItemCard
+      read={content.read}
+      text={content.text}
+      headingId={headingId}
+      headingRef={headingRef}
+    />
+  );
   if (slot !== undefined) {
-    const unequip: ItemEdit = { kind: "unequip", slot };
     const equippedId =
       selection.kind === "item" ? selection.id : listed.find((entry) => entry.slot === slot)?.id;
+    const { edit, undo } = removal(slot, equippedId, nameOf(content), set);
     return (
       <aside className={styles.detail} aria-labelledby={headingId}>
-        <ItemCard
-          read={content.read}
-          text={content.text}
-          headingId={headingId}
-          headingRef={headingRef}
-        />
+        {card}
         <div className={styles.actions}>
           <Button
             variant="secondary"
             onClick={() => {
-              void editor.edit(
-                unequip,
-                equippedId === undefined
-                  ? undefined
-                  : {
-                      title: `Removed ${nameOf(content)}`,
-                      edit: { kind: "equip", item: equippedId, slot },
-                    },
-              );
+              void editor.edit(edit, undo);
             }}
           >
             Remove
@@ -209,48 +233,58 @@ function Detail({
       </aside>
     );
   }
-  const target = chosen ?? lastSlot ?? SLOT_NAMES.find((name) => !slots.has(name)) ?? "Weapon 1";
-  const replaced = slots.get(target);
+  const read = content.read;
+  const valid = read?.kind === "Item" ? validSlots(read, mainHand) : [];
+  const fallback =
+    read?.kind === "Item"
+      ? equipTarget(read, mainHand, (name) => !slots.has(name), lastSlot)
+      : undefined;
+  const target = chosen !== undefined && valid.includes(chosen) ? chosen : fallback;
+  const replaced = target === undefined ? undefined : slots.get(target);
   return (
     <aside className={styles.detail} aria-labelledby={headingId}>
-      <ItemCard
-        read={content.read}
-        text={content.text}
-        headingId={headingId}
-        headingRef={headingRef}
-      />
-      <div className={styles.compare}>
-        <label htmlFor={targetId} className={styles.field}>
-          Equip in
-          <select
-            id={targetId}
-            value={target}
-            className={styles.control}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (isSlot(value)) setChosen(value);
+      {card}
+      {target === undefined ? (
+        <p className="caption">This item doesn&apos;t go in an equipment slot.</p>
+      ) : (
+        <>
+          <div className={styles.compare}>
+            <label htmlFor={targetId} className={styles.field}>
+              Equip in
+              <select
+                id={targetId}
+                value={target}
+                className={styles.control}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (isSlot(value)) setChosen(value);
+                }}
+              >
+                {valid.map((name) => (
+                  <option key={name} value={name}>
+                    {slotLabel(name)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="caption">
+              {replaced === undefined ? "Slot is empty" : `Replaces ${nameOf(replaced)}`}
+            </p>
+          </div>
+        </>
+      )}
+      <div className={styles.actions}>
+        {target !== undefined && (
+          <Button
+            variant="primary"
+            onClick={() => {
+              if (id !== undefined)
+                void editor.edit({ kind: "equip", item: id, slot: target, set });
             }}
           >
-            {SLOT_NAMES.map((name) => (
-              <option key={name} value={name}>
-                {slotLabel(name)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="caption">
-          {replaced === undefined ? "Slot is empty" : `Replaces ${nameOf(replaced)}`}
-        </p>
-      </div>
-      <div className={styles.actions}>
-        <Button
-          variant="primary"
-          onClick={() => {
-            if (id !== undefined) void editor.edit({ kind: "equip", item: id, slot: target });
-          }}
-        >
-          Equip
-        </Button>
+            Equip
+          </Button>
+        )}
         {copy}
       </div>
     </aside>
@@ -277,14 +311,13 @@ function ItemsBody({ items, editor, pasted, onPaste }: ItemsBodyProps) {
     });
   };
   const unequip = (slot: SlotName) => {
-    const id = items.equipped.get(slot);
-    const content = built.slots.get(slot);
-    void editor.edit(
-      { kind: "unequip", slot },
-      id === undefined
-        ? undefined
-        : { title: `Removed ${nameOf(content)}`, edit: { kind: "equip", item: id, slot } },
+    const { edit, undo } = removal(
+      slot,
+      items.equipped.get(slot),
+      nameOf(built.slots.get(slot)),
+      built.set,
     );
+    void editor.edit(edit, undo);
   };
   return (
     <>
@@ -324,12 +357,21 @@ function ItemsBody({ items, editor, pasted, onPaste }: ItemsBodyProps) {
             selected={selection?.kind === "item" ? selection.id : undefined}
             onSelect={(id) => {
               setSelection({ kind: "item", id });
+              setPreview(undefined);
               focusDetail();
             }}
             onPreview={setPreview}
             onEquip={(id) => {
-              const slot = lastSlot ?? SLOT_NAMES.find((name) => !built.slots.has(name));
-              if (slot !== undefined) void editor.edit({ kind: "equip", item: id, slot });
+              const read = built.listed.find((entry) => entry.id === id)?.read;
+              if (read?.kind !== "Item") return;
+              const slot = equipTarget(
+                read,
+                built.mainHand,
+                (name) => !built.slots.has(name),
+                lastSlot,
+              );
+              if (slot !== undefined)
+                void editor.edit({ kind: "equip", item: id, slot, set: built.set });
             }}
           />
         )}
@@ -353,6 +395,7 @@ function ItemsBody({ items, editor, pasted, onPaste }: ItemsBodyProps) {
         <PasteDialog
           initialText={pasted}
           slots={built.slots}
+          mainHand={built.mainHand}
           defaultSlot={
             selection?.kind === "slot"
               ? selection.slot
