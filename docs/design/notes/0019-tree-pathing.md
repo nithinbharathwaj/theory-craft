@@ -100,7 +100,37 @@ different path when it is as long and PoB applies our op list to the same state.
 `Engine.allocPath(xml, node)`, `Engine.deallocPath(xml, node)` and `Engine.setVariant(xml, node,
 effect)` answer `{ops}` in `l6-ops.v1` form, and `Engine.path(xml, node)` answers `{path}` (target
 first, or `null`) for the hover preview; a refused edit throws the build payload `InvalidOp` with
-its `fault`. The UI applies the ops (M4-10).
+its `fault`. These answers are for previews.
+
+The engine also applies tree edits itself and writes the result back into the build XML (M4-10).
+`Engine.editXml(xml, edits)` takes edits of kind `alloc`, `dealloc`, `setVariant` and
+`setAscendancy` (§9) and answers `{xml}`. Each edit is made in turn on the XML the previous one
+left: the build is read, the edit's ops are applied through `Build::apply`, and
+`tc_build::write_passive_spec` writes the spec back. A refused edit throws `InvalidOp` as above,
+and no XML comes back. `Engine.variant(xml, node)` answers `{variant}`: the effect id the node holds
+after PoB's load, chosen or inferred, or `null`. The variant picker opens on it.
+`Engine.spec(xml)` answers `{classId, ascendancy}` for the active spec, where `ascendancy` is an
+internal id or `null`. The UI reads the class and ascendancy from it and parses no tree XML
+itself.
+
+`write_passive_spec` writes a spec as PoB's `PassiveSpec:Save` (`:283-409`) and `Build` `Save`
+write it. It rewrites only the active `Spec`, chosen by `activeSpec` as the model chooses it:
+
+- its `nodes` attribute, ascending and once each;
+- its `ascendClassId` and `ascendancyInternalId` attributes;
+- its `WeaponSet<n>` and `Overrides` children. These are replaced by one `WeaponSet<n>` per set
+  that has nodes, then one `Overrides` element holding a `VariantOverride` per chosen variant and
+  an `AttributeOverride`. The new children go where the first old one stood, or else before
+  `</Spec>`.
+- `Build@ascendClassName`.
+
+Every other byte of the XML is kept as it was, including comments, other specs, the `Spec`
+element's other attributes and children, and whitespace. It refuses with `Unmodelled` when it
+cannot find the active spec (markup the tag grammar cannot read, unbalanced tags, or no `Build`,
+`Tree` or `Spec`), and when the written XML does not read back as the spec. That second check
+compares the class, ascendancy, allocated nodes, weapon sets, variant choices and attribute
+overrides. It charges the request budget one `XmlNodes` per markup item it scans and the memory
+of every buffer before that buffer grows, as well as the read-back.
 
 PoB changes a build as it loads it. It infers each unchosen variant that the allocated
 requirement nodes agree on (`RestoreVariantsFromAllocations`). Then `BuildAllDependsAndPaths`
@@ -165,3 +195,7 @@ Lessons in War (635) and the Warband passives 9029 and 5252.
   op through `SelectAscendClass` and refuses any change to the allocation other than the two
   starts. The edit is PoB's own `SelectAscendClass`. `cargo xtask crosscheck pathing` draws an
   ascendancy change on some walk steps and compares the states as for the other edits.
+- The web makes the change through `Engine.editXml` with a `setAscendancy` edit. The engine
+  applies the pathing and the op, and writes back the spec's `ascendClassId` and
+  `ascendancyInternalId`, its `nodes`, and `Build@ascendClassName` ("None" when there is no
+  ascendancy) (§6).

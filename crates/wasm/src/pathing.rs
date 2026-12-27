@@ -93,19 +93,20 @@ pub fn edit_xml(
     edits: &[TreeEdit],
     budget: &mut RequestBudget,
 ) -> Result<String, Error> {
-    let mut text = xml.as_bytes().to_vec();
+    budget.reserve_bytes(xml.len()).map_err(BuildError::from)?;
+    let mut text = xml.to_owned();
     for edit in edits {
-        let mut build = read_build(BuildInput::Xml(&utf8(&text)?), budget)?;
+        let mut build = read_build(BuildInput::Xml(&text), budget)?;
         for op in ops(&build, tree, edit, budget)? {
             build.apply(&op, tree, budget)?;
         }
-        text = write_passive_spec(&text, &build.passive_spec, tree, budget)?;
+        let written = write_passive_spec(text.as_bytes(), &build.passive_spec, tree, budget)?;
+        text = String::from_utf8(written).map_err(|_| Error::Build(BuildError::InvalidUtf8))?;
     }
-    Ok(format!("{{\"xml\":{}}}", crate::json::text(&utf8(&text)?)))
-}
-
-fn utf8(bytes: &[u8]) -> Result<String, Error> {
-    String::from_utf8(bytes.to_vec()).map_err(|_| Error::Build(BuildError::InvalidUtf8))
+    budget
+        .reserve_bytes(text.len().saturating_mul(7).saturating_add(2))
+        .map_err(BuildError::from)?;
+    Ok(format!("{{\"xml\":{}}}", crate::json::text(&text)))
 }
 
 /// The variant of `node` on the build `input` after PoB2's load, as `{"variant":…}`: its chosen

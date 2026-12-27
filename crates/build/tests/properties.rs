@@ -5,7 +5,7 @@
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
-use tc_build::{BuildError, Element, Limits, Node, encode};
+use tc_build::{Build, BuildError, Element, Limits, Node, Tree, encode, write_passive_spec};
 use tc_core::RequestBudget;
 
 /// Decodes `code` with a default request budget, so only `limits` can stop it.
@@ -132,5 +132,79 @@ proptest! {
     #[test]
     fn parse_never_panics_on_markup(xml in "[<>/ab =\"'&;#x0-9!\\[\\]?\\-DOCTYPE\t\n]{0,256}") {
         let _ = parse(xml.as_bytes(), &Limits::default());
+    }
+}
+
+/// `elements` written one after another.
+fn markup(elements: &[Element]) -> String {
+    let mut out = String::new();
+    for element in elements {
+        write(element, &mut out);
+    }
+    out
+}
+
+/// A build whose active spec holds `nodes`, joined by `separator`, with `inside` among the
+/// spec's children and `around` beside the `Build` and `Tree` elements.
+fn spec_document(nodes: &[u16], separator: &str, inside: &str, around: &str) -> String {
+    let nodes: Vec<String> = nodes.iter().map(u16::to_string).collect();
+    format!(
+        concat!(
+            "<?xml version=\"1.0\"?><PathOfBuilding2>{around}",
+            "<Build level=\"1\" className=\"Witch\" ascendClassName=\"None\"/>{around}",
+            "<Tree activeSpec=\"1\"><Spec treeVersion=\"0_5\" classInternalId=\"1\" ",
+            "ascendancyInternalId=\"\" nodes=\"{nodes}\">{inside}</Spec></Tree>{around}",
+            "</PathOfBuilding2>"
+        ),
+        around = around,
+        nodes = nodes.join(separator),
+        inside = inside,
+    )
+}
+
+/// `xml`'s active spec written back as it reads.
+fn rewrite(xml: &[u8]) -> Result<Vec<u8>, BuildError> {
+    let budget = &mut RequestBudget::default();
+    let build = Build::from_xml(xml, &Limits::default(), budget)?;
+    write_passive_spec(xml, &build.passive_spec, &Tree::default(), budget)
+}
+
+proptest! {
+    #![proptest_config(config())]
+
+    #[test]
+    fn writing_a_spec_back_keeps_what_follows_it_and_is_stable(
+        nodes in vec(any::<u16>(), 0..12),
+        separator in prop::sample::select(vec![",", " ", ", ", ",,"]),
+        inside in vec(element(), 0..3),
+        around in vec(element(), 0..3),
+    ) {
+        let xml = spec_document(&nodes, separator, &markup(&inside), &markup(&around));
+        let once = rewrite(xml.as_bytes()).unwrap();
+        let tail = &xml[xml.find("</Spec>").unwrap()..];
+        prop_assert!(once.ends_with(tail.as_bytes()));
+        prop_assert_eq!(rewrite(&once).unwrap(), once);
+    }
+
+    #[test]
+    fn writing_a_spec_never_panics_on_markup(
+        xml in "[<>/ab =\"'&;#x0-9!\\[\\]?\\-SpecTrBuildO\t\n]{0,256}",
+    ) {
+        let spec = Build::from_xml(b"<PathOfBuilding2/>", &Limits::default(), &mut RequestBudget::default())
+            .map(|build| build.passive_spec);
+        if let Ok(spec) = spec {
+            let _ = write_passive_spec(xml.as_bytes(), &spec, &Tree::default(), &mut RequestBudget::default());
+        }
+    }
+
+    #[test]
+    fn writing_a_spec_never_panics_on_elements(
+        inside in vec(element(), 0..3),
+        around in vec(element(), 0..3),
+        cut in any::<prop::sample::Index>(),
+    ) {
+        let xml = spec_document(&[1, 2], ",", &markup(&inside), &markup(&around));
+        let _ = rewrite(xml.as_bytes());
+        let _ = rewrite(&xml.as_bytes()[..cut.index(xml.len() + 1)]);
     }
 }

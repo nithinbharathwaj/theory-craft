@@ -29,7 +29,7 @@ use std::mem::size_of;
 use std::ops::Range;
 
 use tc_core::RequestBudget;
-use tc_core::budget::Counter;
+use tc_core::budget::{BudgetExceeded, Counter, reserve_vec};
 
 use crate::{BuildError, Limits, XmlFault};
 
@@ -339,18 +339,30 @@ pub(crate) struct ElementSpan {
 }
 
 /// The spans of the root and the elements in it, in document order, read with the tag grammar
-/// of [`parse`]; comments and CDATA sections are skipped where they stand. `None` for input
+/// of [`parse`]; comments and CDATA sections are skipped where they stand. `Ok(None)` for input
 /// that grammar would not read to the end of the root: markup that is not a tag, an
-/// unterminated comment, or unbalanced tags.
-pub(crate) fn element_spans(xml: &[u8]) -> Option<Vec<ElementSpan>> {
+/// unterminated comment, or unbalanced tags. Charges `budget` one [`Counter::XmlNodes`] per
+/// markup item and the memory of each list's growth before it grows.
+pub(crate) fn element_spans(
+    xml: &[u8],
+    budget: &mut RequestBudget,
+) -> Result<Option<Vec<ElementSpan>>, BudgetExceeded> {
     let mut spans: Vec<ElementSpan> = Vec::new();
     let mut open: Vec<usize> = Vec::new();
     let mut pos = 0;
-    while let Some(found) = xml.get(pos..)?.iter().position(|&b| b == b'<') {
+    while let Some(found) = xml
+        .get(pos..)
+        .and_then(|rest| rest.iter().position(|&b| b == b'<'))
+    {
+        budget.charge_iter(Counter::XmlNodes, 1)?;
         let at = pos + found;
-        let markup = xml.get(at + 1..)?;
+        let Some(markup) = xml.get(at + 1..) else {
+            return Ok(None);
+        };
         if let Some(comment) = markup.strip_prefix(b"!--") {
-            let (_, tail) = split_once(comment, b"-->")?;
+            let Some((_, tail)) = split_once(comment, b"-->") else {
+                return Ok(None);
+            };
             pos = xml.len() - tail.len();
             continue;
         }
@@ -358,7 +370,9 @@ pub(crate) fn element_spans(xml: &[u8]) -> Option<Vec<ElementSpan>> {
             pos = xml.len() - tail.len();
             continue;
         }
-        let tag = Tag::read(markup)?;
+        let Some(tag) = Tag::read(markup) else {
+            return Ok(None);
+        };
         let tail = xml.len() - tag.tail.len();
         let name_start = at + 1 + usize::from(matches!(markup.first(), Some(b'/' | b'?')));
         let name = name_start..name_start + tag.name.len();
@@ -367,6 +381,7 @@ pub(crate) fn element_spans(xml: &[u8]) -> Option<Vec<ElementSpan>> {
             TagKind::Instruction => {}
             TagKind::Start | TagKind::Empty => {
                 let empty = tag.kind == TagKind::Empty;
+                reserve_vec(&mut spans, 1, budget)?;
                 spans.push(ElementSpan {
                     name,
                     parent: open.last().copied(),
@@ -377,26 +392,29 @@ pub(crate) fn element_spans(xml: &[u8]) -> Option<Vec<ElementSpan>> {
                     empty,
                 });
                 if !empty {
+                    reserve_vec(&mut open, 1, budget)?;
                     open.push(spans.len() - 1);
                 } else if open.is_empty() {
-                    return Some(spans);
+                    return Ok(Some(spans));
                 }
             }
             TagKind::End => {
-                let span = spans.get_mut(open.pop()?)?;
-                if xml.get(span.name.clone())? != tag.name {
-                    return None;
+                let Some(span) = open.pop().and_then(|index| spans.get_mut(index)) else {
+                    return Ok(None);
+                };
+                if xml.get(span.name.clone()) != Some(tag.name) {
+                    return Ok(None);
                 }
                 span.close = at;
                 span.end = tail;
                 if open.is_empty() {
-                    return Some(spans);
+                    return Ok(Some(spans));
                 }
             }
         }
         pos = tail;
     }
-    None
+    Ok(None)
 }
 
 /// The value of attribute `key` in raw attribute text, as [`parse`] keeps it: the last

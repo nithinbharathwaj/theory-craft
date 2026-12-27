@@ -7,11 +7,15 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use tc_core::RequestBudget;
+use tc_core::budget::{BudgetExceeded, reserve_btree_entry, reserve_vec};
 
 use crate::model::{lua_number, position};
 use crate::ops::Tree;
 use crate::xml::{ElementSpan, RawAttributes, element_spans, raw_attribute};
-use crate::{Attribute, Build, BuildError, Limits, NodeId, OpFault, PassiveSpec, WeaponSet};
+use crate::{
+    Attribute, Build, BuildError, EffectId, Limits, NodeId, OpFault, PassiveSpec, VariantOverride,
+    WeaponSet,
+};
 
 /// One replacement of a byte range of the input.
 struct Splice {
@@ -19,17 +23,21 @@ struct Splice {
     bytes: Vec<u8>,
 }
 
+/// The most bytes a node id takes in a list: ten digits and a comma.
+const ID_BYTES: usize = 11;
+
 /// `xml` with its active spec rewritten to `spec`: the spec's `nodes`, `ascendClassId` and
 /// `ascendancyInternalId`, its `WeaponSet` and `Overrides` children as PoB2's `Save` writes them,
 /// and the `Build` element's `ascendClassName`. Reads the result back and fails unless it holds
-/// `spec`. Charges `budget` for the read.
+/// `spec`. Charges `budget` for every markup item it scans, every buffer before it grows, and
+/// the read.
 ///
 /// # Errors
 ///
 /// [`BuildError::InvalidOp`] with [`OpFault::Unmodelled`] when the spec cannot be found or the
 /// result does not read back as `spec`, [`OpFault::UnknownAscendancy`] when the class has no
 /// such ascendancy; any error reading the result; [`BuildError::BudgetExceeded`].
-// Behaviour reference: src/Classes/PassiveSpec.lua Save (lines 283-393) and
+// Behaviour reference: src/Classes/PassiveSpec.lua Save (lines 283-409) and
 // src/Modules/Build.lua Save § ascendClassName @ 868135ae
 pub fn write_passive_spec(
     xml: &[u8],
@@ -37,7 +45,7 @@ pub fn write_passive_spec(
     tree: &Tree,
     budget: &mut RequestBudget,
 ) -> Result<Vec<u8>, BuildError> {
-    let spans = element_spans(xml).ok_or(OpFault::Unmodelled)?;
+    let spans = element_spans(xml, budget)?.ok_or(OpFault::Unmodelled)?;
     let (build, active) = sections(xml, &spans).ok_or(OpFault::Unmodelled)?;
     let (index, name) = match &spec.ascendancy {
         Some(id) => {
@@ -48,22 +56,28 @@ pub fn write_passive_spec(
     };
     let mut splices = Vec::new();
     let internal_id = spec.ascendancy.as_ref().map_or("", |id| id.0.as_str());
+    let nodes = allocated(spec, budget)?;
+    let nodes = list(nodes.iter().copied(), nodes.len(), budget)?;
+    let index = index.to_string();
+    let values = [
+        ("ascendClassId", index.as_str()),
+        ("ascendancyInternalId", internal_id),
+        ("nodes", nodes.as_str()),
+    ];
+    set_attributes(xml, active, &values, &mut splices, budget)?;
     set_attributes(
         xml,
-        active,
-        &[
-            ("ascendClassId", &index.to_string()),
-            ("ascendancyInternalId", internal_id),
-            ("nodes", &list(&allocated(spec))),
-        ],
+        build,
+        &[("ascendClassName", name)],
         &mut splices,
-    );
-    set_attributes(xml, build, &[("ascendClassName", name)], &mut splices);
-    children(xml, &spans, active, &generated(spec, tree), &mut splices);
+        budget,
+    )?;
+    let block = generated(spec, tree, budget)?;
+    children(xml, &spans, active, block, &mut splices, budget)?;
     budget.reserve_bytes(xml.len().saturating_add(spliced_len(&splices)))?;
     let out = splice(xml, splices);
     let read = Build::from_xml(&out, &Limits::default(), budget)?;
-    if same_spec(&read.passive_spec, spec, tree) {
+    if same_spec(&read.passive_spec, spec, tree, budget)? {
         Ok(out)
     } else {
         Err(OpFault::Unmodelled.into())
@@ -85,18 +99,20 @@ fn sections<'s>(
     };
     let (_, build) = first_child("Build")?;
     let (tree_at, tree) = first_child("Tree")?;
-    let specs: Vec<&ElementSpan> = spans
-        .iter()
-        .filter(|span| span.parent == Some(tree_at) && named(span, "Spec"))
-        .collect();
-    let last = u32::try_from(specs.len()).ok().filter(|&n| n > 0)?;
+    let specs = || {
+        spans
+            .iter()
+            .filter(move |span| span.parent == Some(tree_at) && named(span, "Spec"))
+    };
+    let count = specs().count();
+    let last = u32::try_from(count).ok().filter(|&n| n > 0)?;
     let tree_attributes = xml.get(tree.attributes.clone())?;
     let requested =
         lua_number(raw_attribute(tree_attributes, "activeSpec").as_deref()).unwrap_or(1.0);
     let index = (!requested.is_nan())
         .then(|| requested.min(f64::from(last)))
-        .and_then(|requested| position(requested, specs.len()))?;
-    Some((build, specs.get(index - 1)?))
+        .and_then(|requested| position(requested, count))?;
+    Some((build, specs().nth(index.checked_sub(1)?)?))
 }
 
 /// Sets each attribute of `span`'s tag: every occurrence's value is replaced, and an absent one
@@ -106,20 +122,24 @@ fn set_attributes(
     span: &ElementSpan,
     values: &[(&str, &str)],
     splices: &mut Vec<Splice>,
-) {
+    budget: &mut RequestBudget,
+) -> Result<(), BudgetExceeded> {
     let raw = xml.get(span.attributes.clone()).unwrap_or_default();
     let mut found: Vec<(Range<usize>, Range<usize>)> = Vec::new();
     let mut attributes = RawAttributes::new(raw);
     while let Some(pair) = attributes.next_range() {
+        reserve_vec(&mut found, 1, budget)?;
         found.push(pair);
     }
     for (key, value) in values {
-        let value = escape(value);
+        let value = escape(value, budget)?;
         let mut present = false;
         for (k, v) in &found {
             if raw.get(k.clone()) == Some(key.as_bytes()) {
                 present = true;
                 let start = span.attributes.start;
+                budget.reserve_bytes(value.len())?;
+                reserve_vec(splices, 1, budget)?;
                 splices.push(Splice {
                     range: start + v.start..start + v.end,
                     bytes: value.clone().into_bytes(),
@@ -127,12 +147,15 @@ fn set_attributes(
             }
         }
         if !present {
+            budget.reserve_bytes(key.len().saturating_add(value.len()).saturating_add(4))?;
+            reserve_vec(splices, 1, budget)?;
             splices.push(Splice {
                 range: span.attributes.end..span.attributes.end,
                 bytes: format!(" {key}=\"{value}\"").into_bytes(),
             });
         }
     }
+    Ok(())
 }
 
 /// Replaces the `WeaponSet` and `Overrides` children of `spec` with `block`, where the first of
@@ -141,28 +164,32 @@ fn children(
     xml: &[u8],
     spans: &[ElementSpan],
     spec: &ElementSpan,
-    block: &str,
+    block: String,
     splices: &mut Vec<Splice>,
-) {
+    budget: &mut RequestBudget,
+) -> Result<(), BudgetExceeded> {
     let spec_at = spans.iter().position(|span| span == spec);
-    let replaced: Vec<&ElementSpan> = spans
+    let replaced = spans
         .iter()
         .filter(|span| span.parent.is_some() && span.parent == spec_at)
         .filter(|span| {
             let name = xml.get(span.name.clone()).unwrap_or_default();
             name == b"Overrides" || name.starts_with(b"WeaponSet")
-        })
-        .collect();
-    let mut block = Some(block.as_bytes().to_vec());
+        });
+    let mut block = Some(block.into_bytes());
     for span in replaced {
+        reserve_vec(splices, 1, budget)?;
         splices.push(Splice {
             range: span.open.start..span.end,
             bytes: block.take().unwrap_or_default(),
         });
     }
-    let Some(block) = block else { return };
+    let Some(block) = block else { return Ok(()) };
+    reserve_vec(splices, 1, budget)?;
     if spec.empty {
-        let mut bytes = b">".to_vec();
+        let mut bytes = Vec::new();
+        reserve_vec(&mut bytes, block.len().saturating_add(8), budget)?;
+        bytes.push(b'>');
         bytes.extend_from_slice(&block);
         bytes.extend_from_slice(b"</Spec>");
         splices.push(Splice {
@@ -175,79 +202,150 @@ fn children(
             bytes: block,
         });
     }
+    Ok(())
 }
 
 /// The allocated nodes as PoB2 saves them: ascending, once each.
-fn allocated(spec: &PassiveSpec) -> Vec<NodeId> {
-    let mut nodes = spec.nodes.clone();
+fn allocated(
+    spec: &PassiveSpec,
+    budget: &mut RequestBudget,
+) -> Result<Vec<NodeId>, BudgetExceeded> {
+    let mut nodes = Vec::new();
+    reserve_vec(&mut nodes, spec.nodes.len(), budget)?;
+    nodes.extend_from_slice(&spec.nodes);
     nodes.sort_unstable();
     nodes.dedup();
-    nodes
+    Ok(nodes)
 }
 
-fn list(nodes: &[NodeId]) -> String {
-    let ids: Vec<String> = nodes.iter().map(|id| id.0.to_string()).collect();
-    ids.join(",")
+/// `nodes`, at most `count` of them, joined by commas.
+fn list(
+    nodes: impl Iterator<Item = NodeId>,
+    count: usize,
+    budget: &mut RequestBudget,
+) -> Result<String, BudgetExceeded> {
+    let mut out = String::new();
+    reserve_str(&mut out, count.saturating_mul(ID_BYTES), budget)?;
+    for (i, id) in nodes.enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let _ = write!(out, "{}", id.0);
+    }
+    Ok(out)
+}
+
+/// Reserves room for `additional` more bytes in `out`, charging `budget` its whole new buffer.
+fn reserve_str(
+    out: &mut String,
+    additional: usize,
+    budget: &mut RequestBudget,
+) -> Result<(), BudgetExceeded> {
+    let mut bytes = std::mem::take(out).into_bytes();
+    let reserved = reserve_vec(&mut bytes, additional, budget);
+    *out = String::from_utf8(bytes).unwrap_or_default();
+    reserved
 }
 
 /// The weapon sets of the allocated nodes, by set.
-fn weapon_sets(spec: &PassiveSpec) -> BTreeMap<u8, Vec<NodeId>> {
+fn weapon_sets(
+    spec: &PassiveSpec,
+    budget: &mut RequestBudget,
+) -> Result<BTreeMap<u8, Vec<NodeId>>, BudgetExceeded> {
     let mut sets: BTreeMap<u8, Vec<NodeId>> = BTreeMap::new();
-    for node in allocated(spec) {
+    for node in allocated(spec, budget)? {
         let set = match spec.weapon_sets.get(&node) {
             Some(WeaponSet::First) => 1,
             Some(WeaponSet::Second) => 2,
             None => continue,
         };
-        sets.entry(set).or_default().push(node);
+        if !sets.contains_key(&set) {
+            reserve_btree_entry::<u8, Vec<NodeId>>(budget)?;
+        }
+        let nodes = sets.entry(set).or_default();
+        reserve_vec(nodes, 1, budget)?;
+        nodes.push(node);
     }
-    sets
+    Ok(sets)
+}
+
+/// The variant choices of `overrides`, as [`Tree::choices`] makes them.
+fn choices(
+    tree: &Tree,
+    overrides: &[VariantOverride],
+    budget: &mut RequestBudget,
+) -> Result<BTreeMap<NodeId, EffectId>, BudgetExceeded> {
+    for _ in overrides {
+        reserve_btree_entry::<NodeId, EffectId>(budget)?;
+    }
+    Ok(tree.choices(overrides))
 }
 
 /// The `WeaponSet` and `Overrides` elements of `spec`, as PoB2's `Save` writes them.
-fn generated(spec: &PassiveSpec, tree: &Tree) -> String {
+fn generated(
+    spec: &PassiveSpec,
+    tree: &Tree,
+    budget: &mut RequestBudget,
+) -> Result<String, BudgetExceeded> {
     let mut out = String::new();
-    for (set, nodes) in weapon_sets(spec) {
-        let _ = write!(out, "<WeaponSet{set} nodes=\"{}\"/>", list(&nodes));
+    for (set, nodes) in weapon_sets(spec, budget)? {
+        let nodes = list(nodes.iter().copied(), nodes.len(), budget)?;
+        reserve_str(&mut out, nodes.len().saturating_add(32), budget)?;
+        let _ = write!(out, "<WeaponSet{set} nodes=\"{nodes}\"/>");
     }
+    reserve_str(&mut out, 16, budget)?;
     out.push_str("<Overrides>");
-    for (node, effect) in tree.choices(&spec.variant_overrides) {
+    for (node, effect) in choices(tree, &spec.variant_overrides, budget)? {
+        reserve_str(&mut out, 64, budget)?;
         let _ = write!(
             out,
             "<VariantOverride nodeId=\"{}\" effectId=\"{}\"/>",
             node.0, effect.0
         );
     }
-    let of = |wanted: Attribute| {
-        let nodes: Vec<NodeId> = (spec.attribute_overrides.iter())
-            .filter(|(_, attribute)| **attribute == wanted)
-            .map(|(node, _)| *node)
-            .collect();
-        list(&nodes)
+    let overrides = &spec.attribute_overrides;
+    let mut of = |wanted: Attribute| {
+        let nodes = overrides
+            .iter()
+            .filter(move |(_, attribute)| **attribute == wanted)
+            .map(|(node, _)| *node);
+        list(nodes, overrides.len(), budget)
     };
+    let (str_nodes, dex_nodes, int_nodes) = (
+        of(Attribute::Strength)?,
+        of(Attribute::Dexterity)?,
+        of(Attribute::Intelligence)?,
+    );
+    let lists = str_nodes.len() + dex_nodes.len() + int_nodes.len();
+    reserve_str(&mut out, lists.saturating_add(80), budget)?;
     let _ = write!(
         out,
-        "<AttributeOverride strNodes=\"{}\" dexNodes=\"{}\" intNodes=\"{}\"/></Overrides>",
-        of(Attribute::Strength),
-        of(Attribute::Dexterity),
-        of(Attribute::Intelligence)
+        "<AttributeOverride strNodes=\"{str_nodes}\" dexNodes=\"{dex_nodes}\" intNodes=\"{int_nodes}\"/></Overrides>",
     );
-    out
+    Ok(out)
 }
 
 /// Whether `read` holds what `written` means: the class, ascendancy, allocated nodes, the
 /// weapon sets and variant choices of the allocated nodes, and the attribute overrides.
-fn same_spec(read: &PassiveSpec, written: &PassiveSpec, tree: &Tree) -> bool {
-    read.class == written.class
+fn same_spec(
+    read: &PassiveSpec,
+    written: &PassiveSpec,
+    tree: &Tree,
+    budget: &mut RequestBudget,
+) -> Result<bool, BudgetExceeded> {
+    Ok(read.class == written.class
         && read.ascendancy == written.ascendancy
-        && allocated(read) == allocated(written)
-        && weapon_sets(read) == weapon_sets(written)
-        && tree.choices(&read.variant_overrides) == tree.choices(&written.variant_overrides)
-        && read.attribute_overrides == written.attribute_overrides
+        && allocated(read, budget)? == allocated(written, budget)?
+        && weapon_sets(read, budget)? == weapon_sets(written, budget)?
+        && choices(tree, &read.variant_overrides, budget)?
+            == choices(tree, &written.variant_overrides, budget)?
+        && read.attribute_overrides == written.attribute_overrides)
 }
 
-fn escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
+/// `text` with the five XML special characters escaped.
+fn escape(text: &str, budget: &mut RequestBudget) -> Result<String, BudgetExceeded> {
+    let mut out = String::new();
+    reserve_str(&mut out, text.len().saturating_mul(6), budget)?;
     for c in text.chars() {
         match c {
             '&' => out.push_str("&amp;"),
@@ -258,7 +356,7 @@ fn escape(text: &str) -> String {
             c => out.push(c),
         }
     }
-    out
+    Ok(out)
 }
 
 fn spliced_len(splices: &[Splice]) -> usize {
@@ -266,7 +364,7 @@ fn spliced_len(splices: &[Splice]) -> usize {
 }
 
 /// `xml` with `splices` applied; they never overlap, and an insertion goes before a
-/// replacement starting at the same byte.
+/// replacement starting at the same byte. The caller reserves the result's bytes.
 fn splice(xml: &[u8], mut splices: Vec<Splice>) -> Vec<u8> {
     splices.sort_by_key(|s| (s.range.start, s.range.end));
     let mut out = Vec::with_capacity(xml.len().saturating_add(spliced_len(&splices)));
@@ -287,7 +385,8 @@ mod tests {
     use super::*;
     use crate::ops::tests::node;
     use crate::ops::{AscendancyNode, Role};
-    use crate::{AscendancyId, ClassId, EffectId, VariantOverride};
+    use crate::{AscendancyId, ClassId};
+    use tc_core::budget::{BudgetLimits, Counter};
 
     /// Start 1 and nodes 2 to 4 of class 1, node 4 a variant node with variants 40 and 41, node 3
     /// an attribute node; ascendancy `Witch2` (index 2, Blood Mage) starts at 10.
@@ -409,5 +508,47 @@ mod tests {
             write(xml, &unknown),
             Err(BuildError::InvalidOp(OpFault::UnknownAscendancy))
         ));
+    }
+
+    #[test]
+    fn an_exhausted_budget_is_a_budget_error_at_every_limit_below_what_the_write_needs() {
+        let spec = concat!(
+            r#"		<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="1,2">"#,
+            r#"<WeaponSet1 nodes="2"/><Overrides><AttributeOverride strNodes="3" dexNodes="" "#,
+            r#"intNodes=""/></Overrides></Spec>"#,
+        );
+        let xml = format!("{HEAD}{spec}{TAIL}");
+        let mut edited = read(&xml);
+        edited.nodes.extend([NodeId(3), NodeId(4), NodeId(10)]);
+        edited.weapon_sets.insert(NodeId(3), WeaponSet::Second);
+        edited.variant_overrides.push(VariantOverride {
+            node: NodeId(4),
+            effect: EffectId(40),
+        });
+        edited.ascendancy = Some(AscendancyId("Witch2".to_owned()));
+        let mut full = RequestBudget::default();
+        let want = write_passive_spec(xml.as_bytes(), &edited, &tree(), &mut full).unwrap();
+        let mut reading = RequestBudget::default();
+        Build::from_xml(&want, &Limits::default(), &mut reading).unwrap();
+        assert!(full.used(Counter::XmlNodes) > reading.used(Counter::XmlNodes));
+        assert!(full.used(Counter::Memory) > reading.used(Counter::Memory));
+        for counter in [Counter::XmlNodes, Counter::Memory] {
+            let needed = full.used(counter);
+            assert!(needed > 0, "{counter:?}");
+            for limit in 0..needed {
+                let limits = BudgetLimits::default().with(counter, limit);
+                let mut budget = RequestBudget::new(limits);
+                match write_passive_spec(xml.as_bytes(), &edited, &tree(), &mut budget) {
+                    Err(BuildError::BudgetExceeded(exceeded)) => {
+                        assert_eq!(exceeded.counter, counter, "{counter:?} at {limit}");
+                    }
+                    other => panic!("{counter:?} at {limit}: {other:?}"),
+                }
+            }
+            let limits = BudgetLimits::default().with(counter, needed);
+            let mut budget = RequestBudget::new(limits);
+            let out = write_passive_spec(xml.as_bytes(), &edited, &tree(), &mut budget);
+            assert_eq!(out.unwrap(), want, "{counter:?}");
+        }
     }
 }

@@ -54,8 +54,20 @@ class Engine {
   deallocPath(xml: string, node: number): { ops: object[] };
   setVariant(xml: string, node: number, effect: number): { ops: object[] };
   path(xml: string, node: number): { path: number[] | null };
+  editXml(xml: string, edits: object[]): { xml: string };
+  variant(xml: string, node: number): { variant: number | null };
+  spec(xml: string): { classId: number; ascendancy: string | null };
 }
 ```
+
+- **Tree edits** (note 0019 §6). `editXml` applies each edit in turn and answers the build XML
+  with only the active spec rewritten. Each edit is one of `{kind: "alloc", node}`,
+  `{kind: "dealloc", node}`, `{kind: "setVariant", node, effect}` and
+  `{kind: "setAscendancy", ascendancy}`, where `ascendancy` is an internal id or `null`. An edit
+  of any other shape throws `InvalidOp` with fault `Unmodelled`. `variant` answers the node's
+  chosen or inferred variant after PoB's load. `spec` answers the active spec's class id and
+  ascendancy. All three charge the request budget and throw its errors like the other entry
+  points.
 
 - **Data.** The worker fetches `manifest.json` and each file it lists (ADR-0002 §5) and passes
   them by path; `GameData::load` checks every digest. The data is not in the module.
@@ -89,7 +101,13 @@ class Engine {
   `result-pruned-nodes`, `result-mod-line`, `result-unsupported` (Fireball without quality: two
   `Unsupported` diagnostics), `error-invalid-build`, `error-build`, `error-data`,
   `error-budget-exceeded` (the calculation's) and `error-build-budget-exceeded` (import's)
-  (`.json`, one line each). `tests/samples.rs` regenerates them on
+  (`.json`, one line each). `pathing/` holds the tree-edit payloads:
+  - `ops`, `path` and `error-invalid-op`;
+  - `edit-xml`, which is `editXml` of `edit-input.xml` with a `setAscendancy` edit. The input
+    has a space-separated node list with a trailing comma, an invalid variant override, and
+    repeated `Overrides` and `AttributeOverride` elements; the output equals it outside the
+    active spec and `ascendClassName`.
+  - `variant` and `spec`. `tests/samples.rs` regenerates them on
   native and `wasm32` and fails on any byte of difference; `TC_BLESS_SAMPLES=1 cargo test -p
   tc-wasm --test samples` rewrites them, and the diff is reviewed with the change that caused it.
 - Rust callers use the same pieces without `wasm-bindgen`: `tc_wasm::calculate`,
