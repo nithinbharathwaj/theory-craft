@@ -1,0 +1,26 @@
+# Boneshatter with Poison I (as offence-boneshatter-club-warrior-l50) and added chaos damage: a
+# poison that cannot stack, so it writes no totals or hand stack count (CalcOffence.lua:5796).
+# Not a port. Control: offence-boneshatter-club-warrior-l50.
+schema = "fixture-l4.v1"
+id = "offence-poison-single-chaos-warrior-l50"
+description = "Level 50 Warrior with Boneshatter, Poison I and added chaos damage"
+mechanics = ["offence.poison"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Adds 7 to 12 Chaos Damage to Spells and Attacks
+"""
+input = {}
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = """
+Boneshatter 1/0  1
+Poison I 1/0  1
+"""
+main = true
