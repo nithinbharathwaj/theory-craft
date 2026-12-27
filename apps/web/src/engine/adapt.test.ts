@@ -133,12 +133,12 @@ describe("toCalcResult", () => {
   it.each<[string, RawDiagnostic, Diagnostic]>([
     [
       "an unsupported mechanic",
-      { kind: "Unsupported", mechanic: "tree.keystones", invocation: INVOCATION },
+      { kind: "Unsupported", mechanic: "tree.explode", invocation: INVOCATION },
       {
         code: "unsupported-mechanic",
         severity: "warning",
-        message: "Keystone effects aren't calculated yet.",
-        mechanic: "tree.keystones",
+        message: "Passives that make enemies explode aren't calculated yet.",
+        mechanic: "tree.explode",
       },
     ],
     [

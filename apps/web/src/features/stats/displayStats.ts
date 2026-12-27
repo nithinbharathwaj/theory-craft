@@ -55,6 +55,7 @@ export interface StatRowDef {
   readonly cond?: Check;
   readonly warn?: Warn;
   readonly overCapStat?: NumericOutputKey;
+  readonly zeroIsNegative?: true;
 }
 
 export interface ResistanceRowDef {
@@ -453,6 +454,7 @@ export const STAT_GROUPS: readonly StatGroup[] = [
         colour: "life",
         cond: below("Life"),
         warn: (value) => (value <= 0 ? "Your unreserved Life is below 1" : undefined),
+        zeroIsNegative: true,
       }),
       row("LifeRecoverable", "Life Recoverable", "d", {
         colour: "life",
@@ -461,6 +463,7 @@ export const STAT_GROUPS: readonly StatGroup[] = [
       row("LifeUnreservedPercent", "Unreserved Life", "d%%", {
         colour: "life",
         cond: belowHundred,
+        zeroIsNegative: true,
       }),
       ...recovery("LifeRegenRecovery", "LifeRecovery", ["Life Regen", "Life Recovery"], "life"),
       row("LifeLeechGainRate", "Life Leech/On Hit Rate", ".1f", { colour: "life" }),
