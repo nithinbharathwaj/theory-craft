@@ -135,8 +135,18 @@
   gap: var(--tc-space-4);
 }
 
-.links a {
+.links a,
+.linkButton {
   color: var(--tc-color-text-muted);
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 @media (forced-colors: active) {
