@@ -925,7 +925,7 @@ pub(crate) mod tests {
 
     #[test]
     fn dealloc_refuses_a_node_a_third_weapon_set_node_depends_on() {
-        let b = build("1,2,4", r#"<WeaponSet3 nodes="4"/>"#, "");
+        let b = build("1,2,4", r#"<WeaponSet3 nodes="2,4"/>"#, "");
         refused(b, &Op::Dealloc(NodeId(2)), OpFault::HasDependents);
     }
 
