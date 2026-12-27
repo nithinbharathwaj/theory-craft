@@ -1,9 +1,9 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { ClassInfo } from "../../engine/contract.ts";
 import { type LoadedBuild, useBuildStore } from "../../stores/build.tsx";
+import { Select } from "../../ui/Select.tsx";
 import styles from "./AscendancySelect.module.css";
-import { isExpectedTreeEditFailure } from "./treeEditErrors.ts";
 
 interface Character {
   readonly build: LoadedBuild;
@@ -11,13 +11,16 @@ interface Character {
   readonly ascendancy: string | null;
 }
 
+export type AscendancyFailure = "load" | "change";
+
 interface AscendancySelectProps {
   readonly build: LoadedBuild;
-  readonly onFailure: (error: unknown) => void;
+  readonly onFailure: (failure: AscendancyFailure, error: unknown) => void;
 }
 
+const NONE = "";
+
 export function AscendancySelect({ build, onFailure }: AscendancySelectProps) {
-  const selectId = useId();
   const treeSpec = useBuildStore((s) => s.treeSpec);
   const classes = useBuildStore((s) => s.classes);
   const setAscendancy = useBuildStore((s) => s.setAscendancy);
@@ -35,20 +38,22 @@ export function AscendancySelect({ build, onFailure }: AscendancySelectProps) {
         }
       },
       (error: unknown) => {
-        if (!isExpectedTreeEditFailure(error)) globalThis.reportError(error);
+        if (current) onFailure("load", error);
       },
     );
     return () => {
       current = false;
     };
-  }, [build, open, treeSpec, classes]);
+  }, [build, open, treeSpec, classes, onFailure]);
 
   if (!open || character === undefined) return null;
   const { chosen, ascendancy } = character;
   const change = (next: string) => {
     setBusy(true);
-    setAscendancy(build.id, next === "" ? null : next)
-      .catch(onFailure)
+    setAscendancy(build.id, next === NONE ? null : next)
+      .catch((error: unknown) => {
+        onFailure("change", error);
+      })
       .finally(() => {
         setBusy(false);
       });
@@ -56,25 +61,16 @@ export function AscendancySelect({ build, onFailure }: AscendancySelectProps) {
   return (
     <div className={styles.character}>
       <span className={styles.className}>{chosen.name}</span>
-      <label htmlFor={selectId} className="visually-hidden">
-        Ascendancy
-      </label>
-      <select
-        id={selectId}
-        className={styles.select}
-        value={ascendancy ?? ""}
-        disabled={busy || character.build !== build}
-        onChange={(event) => {
-          change(event.target.value);
-        }}
-      >
-        <option value="">No ascendancy</option>
-        {chosen.ascendancies.map((a) => (
-          <option key={a.internalId} value={a.internalId}>
-            {a.name}
-          </option>
-        ))}
-      </select>
+      <Select
+        label="Ascendancy"
+        value={ascendancy ?? NONE}
+        options={[
+          { value: NONE, label: "No ascendancy" },
+          ...chosen.ascendancies.map((a) => ({ value: a.internalId, label: a.name })),
+        ]}
+        busy={busy || character.build !== build}
+        onChange={change}
+      />
     </div>
   );
 }

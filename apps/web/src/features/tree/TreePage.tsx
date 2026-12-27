@@ -9,7 +9,7 @@ import { PageTitle } from "../../ui/PageTitle.tsx";
 import type { KpiHistory } from "../stats/kpiHistory.ts";
 import { StatsSidebar } from "../stats/StatsSidebar.tsx";
 import { AllocatedNodeList } from "./AllocatedNodeList.tsx";
-import { AscendancySelect } from "./AscendancySelect.tsx";
+import { type AscendancyFailure, AscendancySelect } from "./AscendancySelect.tsx";
 import { type HoverPreview, NodeTooltip } from "./NodeTooltip.tsx";
 import type { Point, TreeModel, TreeNode } from "./render/model.ts";
 import type { TreeHover } from "./render/TreeController.ts";
@@ -215,10 +215,10 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
     else run(`Couldn't allocate ${name}`, variant, { kind: "alloc", node });
   };
   const pickedNode = picker === null ? undefined : nodes.get(picker.node);
-  const ascendancyFailed = useCallback((error: unknown) => {
+  const ascendancyFailed = useCallback((kind: AscendancyFailure, error: unknown) => {
     reportUnexpected(error);
     setFailure({
-      title: "Couldn't change the ascendancy",
+      title: kind === "load" ? "Couldn't load the ascendancies" : "Couldn't change the ascendancy",
       message: describeTreeEditFailure(error),
     });
   }, []);

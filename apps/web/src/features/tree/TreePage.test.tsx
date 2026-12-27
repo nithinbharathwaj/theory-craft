@@ -431,20 +431,65 @@ describe("TreeScreen ascendancy", () => {
       </BuildStoreProvider>,
     );
     const select = await screen.findByRole("combobox", { name: "Ascendancy" });
+    select.focus();
     return { store, select };
+  }
+
+  function choose(select: HTMLElement, name: string) {
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole("option", { name }));
   }
 
   it("shows the class and the engine's ascendancy, and changes it through the engine", async () => {
     const { engine, asked } = witchEngine();
     const { store, select } = await openWitch(engine);
     expect(screen.getByText("Witch")).toBeInTheDocument();
-    expect(select).toHaveDisplayValue("Infernalist");
+    expect(select).toHaveTextContent("Infernalist");
 
-    fireEvent.change(select, { target: { value: "Witch2" } });
+    choose(select, "Blood Mage");
 
-    expect(await screen.findByDisplayValue("Blood Mage")).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(select).toHaveTextContent("Blood Mage");
+    });
     expect(asked).toEqual([[{ kind: "setAscendancy", ascendancy: "Witch2" }]]);
     expect(store.getState().build).toMatchObject({ character: { ascendancyName: "Blood Mage" } });
+  });
+
+  it("stays focused and aria-disabled while the change runs, then shows the new ascendancy", async () => {
+    const finishes: (() => void)[] = [];
+    const { engine, asked } = witchEngine();
+    const { select } = await openWitch(
+      fakeEngine({
+        ...engine,
+        editXml: (xml, edits) =>
+          new Promise((resolve) => {
+            finishes.push(() => {
+              resolve(engine.editXml(xml, edits));
+            });
+          }),
+      }),
+    );
+
+    choose(select, "Blood Mage");
+
+    expect(select).toHaveAttribute("aria-disabled", "true");
+    expect(select).toHaveFocus();
+    fireEvent.click(select);
+    expect(select).toHaveAttribute("aria-expanded", "false");
+    await vi.waitFor(() => {
+      expect(finishes).toHaveLength(1);
+    });
+    act(() => {
+      finishes.forEach((finish) => {
+        finish();
+      });
+    });
+    await vi.waitFor(() => {
+      expect(select).not.toHaveAttribute("aria-disabled");
+    });
+    expect(select).toHaveFocus();
+    expect(select).toHaveTextContent("Blood Mage");
+    expect(asked).toEqual([[{ kind: "setAscendancy", ascendancy: "Witch2" }]]);
   });
 
   it("explains an ascendancy change that fails and keeps the old one", async () => {
@@ -454,12 +499,42 @@ describe("TreeScreen ascendancy", () => {
     });
     const { select } = await openWitch(engine);
 
-    fireEvent.change(select, { target: { value: "" } });
+    choose(select, "No ascendancy");
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn't change the ascendancy");
     expect(alert).toHaveTextContent("The calculation engine crashed and was restarted.");
-    expect(select).toHaveDisplayValue("Infernalist");
+    expect(select).toHaveTextContent("Infernalist");
+  });
+
+  it("explains a class list that fails to load and offers no ascendancy choice", async () => {
+    const reportError = vi.spyOn(globalThis, "reportError").mockImplementation(() => undefined);
+    let calls = 0;
+    const engine = fakeEngine({
+      classes: () => (++calls === 1 ? Promise.resolve([WITCH]) : Promise.reject(CRASHED)),
+    });
+    const store = createBuildStore({ engine, newId: () => "n1" });
+    await store
+      .getState()
+      .createBuild({ classId: 1, ascendancy: "Witch1", level: 50, name: "Fire witch" });
+    render(
+      <BuildStoreProvider store={store}>
+        <MemoryRouter initialEntries={["/b/n1/tree"]}>
+          <Routes>
+            <Route
+              path="/b/:buildId/tree"
+              element={<TreePage create={recordingFactory().create} />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </BuildStoreProvider>,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load the ascendancies");
+    expect(alert).toHaveTextContent("The calculation engine crashed and was restarted.");
+    expect(screen.queryByRole("combobox", { name: "Ascendancy" })).toBeNull();
+    expect(reportError).not.toHaveBeenCalled();
   });
 });
 
