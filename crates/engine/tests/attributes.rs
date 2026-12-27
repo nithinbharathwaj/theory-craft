@@ -12,8 +12,8 @@ use std::num::NonZeroU32;
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_core::model::{ModValue, Modifier, VarId};
-use tc_engine::perform::Attributes;
+use tc_core::model::{ModValue, Modifier, Source, VarId};
+use tc_engine::perform::{Attributes, MiscBuffs};
 use tc_engine::setup::new_state;
 use tc_engine::testkit::set_loadout;
 use tc_engine::{
@@ -82,6 +82,20 @@ fn run_in(given: Given, budget: &mut RequestBudget) -> (State, Result<(), CalcEr
 fn run(given: Given) -> State {
     let (state, result) = run_in(given, &mut RequestBudget::default());
     result.unwrap();
+    state
+}
+
+/// Runs the stage and then `perform.misc_buffs` for the player on `given`.
+fn run_to_misc_buffs(given: Given) -> State {
+    let mut state = run(given);
+    let stage = MiscBuffs::new();
+    let invocation = InvocationId {
+        stage: stage.id(),
+        ..invocation(&Attributes::new(&DATA))
+    };
+    let mut budget = RequestBudget::default();
+    let mut ctx = StageCtx::new(&mut state, &mut budget, &stage, &invocation);
+    stage.run(&mut ctx, &invocation).unwrap();
     state
 }
 
@@ -753,14 +767,9 @@ fn conditions_read_scan_charges_a_mod_evaluation_per_mod() {
 
 #[test]
 fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
-    let fortified = r##""#1":{"type":"Condition","var":"Fortified"},"##;
+    let affected = r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##;
     let cases = [
-        (
-            "attribute mod reading a doActorMisc condition",
-            "Str",
-            fortified,
-            1,
-        ),
+        ("attribute mod reading a buff condition", "Str", affected, 1),
         (
             "attribute mod reading a flask condition",
             "Dex",
@@ -791,7 +800,7 @@ fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
             r##""#1":{"type":"Condition","var":"StrHighestAttribute"},"##,
             0,
         ),
-        ("mod the stage does not read", "Armour", fortified, 0),
+        ("mod the stage does not read", "Armour", affected, 0),
     ];
     for (name, stat, tags, times) in cases {
         let state = run(Given {
@@ -1134,7 +1143,7 @@ fn enemy_modifiers_whose_tags_hold_by_do_actor_misc_are_added_by_its_pass_and_on
     let evasion = r#"{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":10}"#;
     let in_presence = r##""#1":{"type":"Condition","var":"EnemyInPresence"},"##;
     let per_level = r##""#1":{"type":"Multiplier","var":"Level"},"##;
-    let fortified = r##""#1":{"type":"Condition","var":"Fortified"},"##;
+    let cursed = r##""#1":{"type":"Condition","var":"Cursed"},"##;
     let count = |state: &State, name| {
         actor_mods(state, ActorRef::Enemy, name).map_or(0, |mods| mods.matches("\"name\"").count())
     };
@@ -1144,28 +1153,91 @@ fn enemy_modifiers_whose_tags_hold_by_do_actor_misc_are_added_by_its_pass_and_on
             .count()
     };
     let presence = enemy_modifier(hindered, "Tree", in_presence);
-    let set_by_the_stage = run(Given {
+    let set_by_the_stage = run_to_misc_buffs(Given {
         player: vec![presence.clone()],
         ..Given::default()
     });
     assert!(condition(&set_by_the_stage, "EnemyInPresence"));
     assert_eq!(count(&set_by_the_stage, "Condition:Hindered"), 1);
     assert_eq!(reported(&set_by_the_stage), 0);
-    let held_at_the_first_pass = run(Given {
+    let held_at_the_first_pass = run_to_misc_buffs(Given {
         player: vec![presence],
         conditions: &["EnemyInPresence"],
         ..Given::default()
     });
     assert_eq!(count(&held_at_the_first_pass, "Condition:Hindered"), 1);
-    let copied = run(Given {
+    let copied = run_to_misc_buffs(Given {
         player: vec![enemy_modifier(evasion, "Tree", per_level)],
         ..Given::default()
     });
     assert_eq!(count(&copied, "Evasion"), 2);
-    let unmodelled = run(Given {
-        player: vec![enemy_modifier(evasion, "Tree", fortified)],
+    let unmodelled = run_to_misc_buffs(Given {
+        player: vec![enemy_modifier(evasion, "Tree", cursed)],
         ..Given::default()
     });
     assert_eq!(count(&unmodelled, "Evasion"), 0);
-    assert_eq!(reported(&unmodelled), 1);
+    assert_eq!(reported(&unmodelled), 2);
+}
+
+#[test]
+fn warcry_power_is_written_before_the_attributes_read_it() {
+    let per_power = r##""#1":{"type":"Multiplier","var":"WarcryPower"},"##;
+    let cases = [
+        (vec![base("WarcryPower", 20.0)], 20.0),
+        (
+            vec![
+                base("WarcryPower", 5.0),
+                modifier("CryWolfMinimumPower", "FLAG", "true", ""),
+            ],
+            10.0,
+        ),
+        (
+            vec![modifier("WarcryInfinitePower", "FLAG", "true", "")],
+            999_999.0,
+        ),
+    ];
+    for (mut player, power) in cases {
+        player.push(modifier("Str", "BASE", "1", per_power));
+        let state = run(Given {
+            player,
+            ..Given::default()
+        });
+        assert_eq!(stat(&state, OutStat::WarcryPower), Some(power));
+        assert_eq!(stat(&state, OutStat::Str), Some(power));
+    }
+}
+
+#[test]
+fn enemy_modifier_mods_are_added_to_the_enemy_with_their_source_or_the_wrappers() {
+    let nested = |name: &str, source: &str| {
+        let inner = format!(
+            r#"{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":-10{source}}}"#
+        );
+        let mut wrapper = modifier(
+            "EnemyModifier",
+            "LIST",
+            &format!(r#"{{"mod":{inner}}}"#),
+            "",
+        );
+        wrapper.source = Some(Source::new("Tree:7"));
+        wrapper
+    };
+    let state = run(Given {
+        player: vec![
+            nested("FireResist", ""),
+            nested("ColdResist", r#","source":"Item:1""#),
+        ],
+        ..Given::default()
+    });
+    let enemy = |name| common::stage::mods(&state, ActorRef::Enemy, name).unwrap();
+    assert!(
+        enemy("FireResist").contains("Tree:7"),
+        "{}",
+        enemy("FireResist")
+    );
+    assert!(
+        enemy("ColdResist").contains("Item:1"),
+        "{}",
+        enemy("ColdResist")
+    );
 }
