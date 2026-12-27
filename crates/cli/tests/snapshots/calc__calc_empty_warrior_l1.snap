@@ -168,6 +168,7 @@ expression: stdout(&out)
 /MainHand/ChaosMaxBase = 0
 /MainHand/ChaosMin = 0
 /MainHand/ChaosMinBase = 0
+/MainHand/ChaosPoisonChance = 0
 /MainHand/ChaosStoredCombinedAvg = 0
 /MainHand/ChaosStoredCritAvg = 0
 /MainHand/ChaosStoredCritMax = 0
