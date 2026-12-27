@@ -23,11 +23,24 @@ const WRONG_HIT_DAMAGE: [&str; 2] = [
     "port-skills-pinnacle-of-power-sorceress-l50",
 ];
 
-/// The pass and actor outputs the ailment stages write, without a hand prefix.
-const STATS: [&str; 22] = [
+/// The outputs the ailment stages write whole, without a hand prefix.
+const WHOLE: [&str; 9] = [
     "EnemyAilmentThreshold",
     "BurningGroundDPS",
     "BurningGroundFromIgnite",
+    "CausticGroundDPS",
+    "CausticGroundFromPoison",
+    "ChaosPoisonChance",
+    "TotalBleedDPS",
+    "TotalPoisonDPS",
+    "TotalIgniteDPS",
+];
+
+/// The damaging ailments, which prefix the rest of their outputs.
+const AILMENTS: [&str; 3] = ["Bleed", "Poison", "Ignite"];
+
+/// What follows an ailment's name in its outputs.
+const PER_AILMENT: [&str; 14] = [
     "ChanceOnHit",
     "ChanceOnCrit",
     "Chance",
@@ -42,31 +55,24 @@ const STATS: [&str; 22] = [
     "MagnitudeEffect",
     "EffMult",
     "UnmitigatedDamage",
-    "TotalBleedDPS",
-    "TotalPoisonDPS",
-    "TotalIgniteDPS",
-    "Min",
-    "Max",
 ];
 
 /// Whether the output `key` (`/Name` or `/MainHand/Name`) is one the ailment stages write.
 fn is_ailment_output(key: &str) -> bool {
     let name = key.rsplit('/').next().unwrap();
-    if STATS[..3].contains(&name) || STATS[17..20].contains(&name) {
-        return true;
-    }
-    if let Some(rest) = name.strip_prefix("Ignite")
-        && ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
+    WHOLE.contains(&name)
+        || AILMENTS
             .iter()
-            .filter_map(|kind| rest.strip_prefix(kind))
-            .any(|end| STATS[20..].contains(&end))
-    {
-        return true;
-    }
-    ["Bleed", "Poison", "Ignite"]
+            .filter_map(|ailment| name.strip_prefix(ailment))
+            .any(|rest| PER_AILMENT.contains(&rest) || is_range(rest))
+}
+
+/// Whether `rest` is a damage type's `Min` or `Max`, as in `IgniteFireMin`.
+fn is_range(rest: &str) -> bool {
+    ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
         .iter()
-        .filter_map(|ailment| name.strip_prefix(ailment))
-        .any(|rest| STATS[3..17].contains(&rest))
+        .filter_map(|kind| rest.strip_prefix(kind))
+        .any(|end| end == "Min" || end == "Max")
 }
 
 /// Every leaf of `value` under `prefix`, keyed as the golden keys it.

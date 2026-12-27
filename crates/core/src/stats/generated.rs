@@ -794,6 +794,46 @@ pub enum OutStat {
     PoisonStacksMax,
     /// PoB's `IgniteStacksMax`, in family `Offence`.
     IgniteStacksMax,
+    /// PoB's `BleedPhysicalMin`, in family `Offence`.
+    BleedPhysicalMin,
+    /// PoB's `BleedLightningMin`, in family `Offence`.
+    BleedLightningMin,
+    /// PoB's `BleedColdMin`, in family `Offence`.
+    BleedColdMin,
+    /// PoB's `BleedFireMin`, in family `Offence`.
+    BleedFireMin,
+    /// PoB's `BleedChaosMin`, in family `Offence`.
+    BleedChaosMin,
+    /// PoB's `BleedPhysicalMax`, in family `Offence`.
+    BleedPhysicalMax,
+    /// PoB's `BleedLightningMax`, in family `Offence`.
+    BleedLightningMax,
+    /// PoB's `BleedColdMax`, in family `Offence`.
+    BleedColdMax,
+    /// PoB's `BleedFireMax`, in family `Offence`.
+    BleedFireMax,
+    /// PoB's `BleedChaosMax`, in family `Offence`.
+    BleedChaosMax,
+    /// PoB's `PoisonPhysicalMin`, in family `Offence`.
+    PoisonPhysicalMin,
+    /// PoB's `PoisonLightningMin`, in family `Offence`.
+    PoisonLightningMin,
+    /// PoB's `PoisonColdMin`, in family `Offence`.
+    PoisonColdMin,
+    /// PoB's `PoisonFireMin`, in family `Offence`.
+    PoisonFireMin,
+    /// PoB's `PoisonChaosMin`, in family `Offence`.
+    PoisonChaosMin,
+    /// PoB's `PoisonPhysicalMax`, in family `Offence`.
+    PoisonPhysicalMax,
+    /// PoB's `PoisonLightningMax`, in family `Offence`.
+    PoisonLightningMax,
+    /// PoB's `PoisonColdMax`, in family `Offence`.
+    PoisonColdMax,
+    /// PoB's `PoisonFireMax`, in family `Offence`.
+    PoisonFireMax,
+    /// PoB's `PoisonChaosMax`, in family `Offence`.
+    PoisonChaosMax,
     /// PoB's `IgnitePhysicalMin`, in family `Offence`.
     IgnitePhysicalMin,
     /// PoB's `IgniteLightningMin`, in family `Offence`.
@@ -1036,6 +1076,8 @@ pub enum OutStat {
     TotalDotCalcSection,
     /// PoB's `CorruptingBloodDPS`, in family `OffenceDot`.
     CorruptingBloodDPS,
+    /// PoB's `DecayDPS`, in family `OffenceDot`.
+    DecayDPS,
     /// PoB's `ManaCost`, in family `OffenceCosts`.
     ManaCost,
     /// PoB's `LifeCost`, in family `OffenceCosts`.
@@ -1180,6 +1222,8 @@ pub enum OutStat {
     EnemyAilmentThreshold,
     /// PoB's `BurningGroundDPS`, in family `OffenceAilments`.
     BurningGroundDPS,
+    /// PoB's `CausticGroundDPS`, in family `OffenceAilments`.
+    CausticGroundDPS,
     /// PoB's `BleedChancePerHit`, in family `OffenceAilments`.
     BleedChancePerHit,
     /// PoB's `PoisonChancePerHit`, in family `OffenceAilments`.
@@ -1230,11 +1274,13 @@ pub enum OutStat {
     IgniteUnmitigatedDamage,
     /// PoB's `BurningGroundFromIgnite`, in family `OffenceAilments`.
     BurningGroundFromIgnite,
+    /// PoB's `CausticGroundFromPoison`, in family `OffenceAilments`.
+    CausticGroundFromPoison,
 }
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 562] = [
+    pub const ALL: [Self; 585] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1579,6 +1625,26 @@ impl OutStat {
         Self::BleedStacksMax,
         Self::PoisonStacksMax,
         Self::IgniteStacksMax,
+        Self::BleedPhysicalMin,
+        Self::BleedLightningMin,
+        Self::BleedColdMin,
+        Self::BleedFireMin,
+        Self::BleedChaosMin,
+        Self::BleedPhysicalMax,
+        Self::BleedLightningMax,
+        Self::BleedColdMax,
+        Self::BleedFireMax,
+        Self::BleedChaosMax,
+        Self::PoisonPhysicalMin,
+        Self::PoisonLightningMin,
+        Self::PoisonColdMin,
+        Self::PoisonFireMin,
+        Self::PoisonChaosMin,
+        Self::PoisonPhysicalMax,
+        Self::PoisonLightningMax,
+        Self::PoisonColdMax,
+        Self::PoisonFireMax,
+        Self::PoisonChaosMax,
         Self::IgnitePhysicalMin,
         Self::IgniteLightningMin,
         Self::IgniteColdMin,
@@ -1700,6 +1766,7 @@ impl OutStat {
         Self::TotalDot,
         Self::TotalDotCalcSection,
         Self::CorruptingBloodDPS,
+        Self::DecayDPS,
         Self::ManaCost,
         Self::LifeCost,
         Self::ESCost,
@@ -1772,6 +1839,7 @@ impl OutStat {
         Self::ShowBurst,
         Self::EnemyAilmentThreshold,
         Self::BurningGroundDPS,
+        Self::CausticGroundDPS,
         Self::BleedChancePerHit,
         Self::PoisonChancePerHit,
         Self::IgniteChancePerHit,
@@ -1797,6 +1865,7 @@ impl OutStat {
         Self::PoisonUnmitigatedDamage,
         Self::IgniteUnmitigatedDamage,
         Self::BurningGroundFromIgnite,
+        Self::CausticGroundFromPoison,
     ];
 
     /// PoB's output key: the projection table.
@@ -2147,6 +2216,26 @@ impl OutStat {
             Self::BleedStacksMax => "BleedStacksMax",
             Self::PoisonStacksMax => "PoisonStacksMax",
             Self::IgniteStacksMax => "IgniteStacksMax",
+            Self::BleedPhysicalMin => "BleedPhysicalMin",
+            Self::BleedLightningMin => "BleedLightningMin",
+            Self::BleedColdMin => "BleedColdMin",
+            Self::BleedFireMin => "BleedFireMin",
+            Self::BleedChaosMin => "BleedChaosMin",
+            Self::BleedPhysicalMax => "BleedPhysicalMax",
+            Self::BleedLightningMax => "BleedLightningMax",
+            Self::BleedColdMax => "BleedColdMax",
+            Self::BleedFireMax => "BleedFireMax",
+            Self::BleedChaosMax => "BleedChaosMax",
+            Self::PoisonPhysicalMin => "PoisonPhysicalMin",
+            Self::PoisonLightningMin => "PoisonLightningMin",
+            Self::PoisonColdMin => "PoisonColdMin",
+            Self::PoisonFireMin => "PoisonFireMin",
+            Self::PoisonChaosMin => "PoisonChaosMin",
+            Self::PoisonPhysicalMax => "PoisonPhysicalMax",
+            Self::PoisonLightningMax => "PoisonLightningMax",
+            Self::PoisonColdMax => "PoisonColdMax",
+            Self::PoisonFireMax => "PoisonFireMax",
+            Self::PoisonChaosMax => "PoisonChaosMax",
             Self::IgnitePhysicalMin => "IgnitePhysicalMin",
             Self::IgniteLightningMin => "IgniteLightningMin",
             Self::IgniteColdMin => "IgniteColdMin",
@@ -2268,6 +2357,7 @@ impl OutStat {
             Self::TotalDot => "TotalDot",
             Self::TotalDotCalcSection => "TotalDotCalcSection",
             Self::CorruptingBloodDPS => "CorruptingBloodDPS",
+            Self::DecayDPS => "DecayDPS",
             Self::ManaCost => "ManaCost",
             Self::LifeCost => "LifeCost",
             Self::ESCost => "ESCost",
@@ -2340,6 +2430,7 @@ impl OutStat {
             Self::ShowBurst => "ShowBurst",
             Self::EnemyAilmentThreshold => "EnemyAilmentThreshold",
             Self::BurningGroundDPS => "BurningGroundDPS",
+            Self::CausticGroundDPS => "CausticGroundDPS",
             Self::BleedChancePerHit => "BleedChancePerHit",
             Self::PoisonChancePerHit => "PoisonChancePerHit",
             Self::IgniteChancePerHit => "IgniteChancePerHit",
@@ -2365,6 +2456,7 @@ impl OutStat {
             Self::PoisonUnmitigatedDamage => "PoisonUnmitigatedDamage",
             Self::IgniteUnmitigatedDamage => "IgniteUnmitigatedDamage",
             Self::BurningGroundFromIgnite => "BurningGroundFromIgnite",
+            Self::CausticGroundFromPoison => "CausticGroundFromPoison",
         }
     }
 
@@ -2716,6 +2808,26 @@ impl OutStat {
             Self::BleedStacksMax => OutFamily::Offence,
             Self::PoisonStacksMax => OutFamily::Offence,
             Self::IgniteStacksMax => OutFamily::Offence,
+            Self::BleedPhysicalMin => OutFamily::Offence,
+            Self::BleedLightningMin => OutFamily::Offence,
+            Self::BleedColdMin => OutFamily::Offence,
+            Self::BleedFireMin => OutFamily::Offence,
+            Self::BleedChaosMin => OutFamily::Offence,
+            Self::BleedPhysicalMax => OutFamily::Offence,
+            Self::BleedLightningMax => OutFamily::Offence,
+            Self::BleedColdMax => OutFamily::Offence,
+            Self::BleedFireMax => OutFamily::Offence,
+            Self::BleedChaosMax => OutFamily::Offence,
+            Self::PoisonPhysicalMin => OutFamily::Offence,
+            Self::PoisonLightningMin => OutFamily::Offence,
+            Self::PoisonColdMin => OutFamily::Offence,
+            Self::PoisonFireMin => OutFamily::Offence,
+            Self::PoisonChaosMin => OutFamily::Offence,
+            Self::PoisonPhysicalMax => OutFamily::Offence,
+            Self::PoisonLightningMax => OutFamily::Offence,
+            Self::PoisonColdMax => OutFamily::Offence,
+            Self::PoisonFireMax => OutFamily::Offence,
+            Self::PoisonChaosMax => OutFamily::Offence,
             Self::IgnitePhysicalMin => OutFamily::Offence,
             Self::IgniteLightningMin => OutFamily::Offence,
             Self::IgniteColdMin => OutFamily::Offence,
@@ -2837,6 +2949,7 @@ impl OutStat {
             Self::TotalDot => OutFamily::OffenceDot,
             Self::TotalDotCalcSection => OutFamily::OffenceDot,
             Self::CorruptingBloodDPS => OutFamily::OffenceDot,
+            Self::DecayDPS => OutFamily::OffenceDot,
             Self::ManaCost => OutFamily::OffenceCosts,
             Self::LifeCost => OutFamily::OffenceCosts,
             Self::ESCost => OutFamily::OffenceCosts,
@@ -2909,6 +3022,7 @@ impl OutStat {
             Self::ShowBurst => OutFamily::OffenceDps,
             Self::EnemyAilmentThreshold => OutFamily::OffenceAilments,
             Self::BurningGroundDPS => OutFamily::OffenceAilments,
+            Self::CausticGroundDPS => OutFamily::OffenceAilments,
             Self::BleedChancePerHit => OutFamily::OffenceAilments,
             Self::PoisonChancePerHit => OutFamily::OffenceAilments,
             Self::IgniteChancePerHit => OutFamily::OffenceAilments,
@@ -2934,6 +3048,7 @@ impl OutStat {
             Self::PoisonUnmitigatedDamage => OutFamily::OffenceAilments,
             Self::IgniteUnmitigatedDamage => OutFamily::OffenceAilments,
             Self::BurningGroundFromIgnite => OutFamily::OffenceAilments,
+            Self::CausticGroundFromPoison => OutFamily::OffenceAilments,
         }
     }
 
@@ -3285,6 +3400,26 @@ impl OutStat {
             Self::BleedStacksMax => ValueKind::Number,
             Self::PoisonStacksMax => ValueKind::Number,
             Self::IgniteStacksMax => ValueKind::Number,
+            Self::BleedPhysicalMin => ValueKind::Number,
+            Self::BleedLightningMin => ValueKind::Number,
+            Self::BleedColdMin => ValueKind::Number,
+            Self::BleedFireMin => ValueKind::Number,
+            Self::BleedChaosMin => ValueKind::Number,
+            Self::BleedPhysicalMax => ValueKind::Number,
+            Self::BleedLightningMax => ValueKind::Number,
+            Self::BleedColdMax => ValueKind::Number,
+            Self::BleedFireMax => ValueKind::Number,
+            Self::BleedChaosMax => ValueKind::Number,
+            Self::PoisonPhysicalMin => ValueKind::Number,
+            Self::PoisonLightningMin => ValueKind::Number,
+            Self::PoisonColdMin => ValueKind::Number,
+            Self::PoisonFireMin => ValueKind::Number,
+            Self::PoisonChaosMin => ValueKind::Number,
+            Self::PoisonPhysicalMax => ValueKind::Number,
+            Self::PoisonLightningMax => ValueKind::Number,
+            Self::PoisonColdMax => ValueKind::Number,
+            Self::PoisonFireMax => ValueKind::Number,
+            Self::PoisonChaosMax => ValueKind::Number,
             Self::IgnitePhysicalMin => ValueKind::Number,
             Self::IgniteLightningMin => ValueKind::Number,
             Self::IgniteColdMin => ValueKind::Number,
@@ -3406,6 +3541,7 @@ impl OutStat {
             Self::TotalDot => ValueKind::Number,
             Self::TotalDotCalcSection => ValueKind::Number,
             Self::CorruptingBloodDPS => ValueKind::Number,
+            Self::DecayDPS => ValueKind::Number,
             Self::ManaCost => ValueKind::Number,
             Self::LifeCost => ValueKind::Number,
             Self::ESCost => ValueKind::Number,
@@ -3478,6 +3614,7 @@ impl OutStat {
             Self::ShowBurst => ValueKind::Bool,
             Self::EnemyAilmentThreshold => ValueKind::Number,
             Self::BurningGroundDPS => ValueKind::Number,
+            Self::CausticGroundDPS => ValueKind::Number,
             Self::BleedChancePerHit => ValueKind::Number,
             Self::PoisonChancePerHit => ValueKind::Number,
             Self::IgniteChancePerHit => ValueKind::Number,
@@ -3503,6 +3640,7 @@ impl OutStat {
             Self::PoisonUnmitigatedDamage => ValueKind::Number,
             Self::IgniteUnmitigatedDamage => ValueKind::Number,
             Self::BurningGroundFromIgnite => ValueKind::Bool,
+            Self::CausticGroundFromPoison => ValueKind::Bool,
         }
     }
 
@@ -3517,7 +3655,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 562] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 585] = [
     ("Accuracy", OutStat::Accuracy),
     ("AccuracyHitChance", OutStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", OutStat::AccuracyHitChanceUncapped),
@@ -3550,11 +3688,21 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 562] = [
     ("BleedChanceOnCrit", OutStat::BleedChanceOnCrit),
     ("BleedChanceOnHit", OutStat::BleedChanceOnHit),
     ("BleedChancePerHit", OutStat::BleedChancePerHit),
+    ("BleedChaosMax", OutStat::BleedChaosMax),
+    ("BleedChaosMin", OutStat::BleedChaosMin),
+    ("BleedColdMax", OutStat::BleedColdMax),
+    ("BleedColdMin", OutStat::BleedColdMin),
     ("BleedDPS", OutStat::BleedDPS),
     ("BleedDamage", OutStat::BleedDamage),
     ("BleedDuration", OutStat::BleedDuration),
     ("BleedEffMult", OutStat::BleedEffMult),
+    ("BleedFireMax", OutStat::BleedFireMax),
+    ("BleedFireMin", OutStat::BleedFireMin),
+    ("BleedLightningMax", OutStat::BleedLightningMax),
+    ("BleedLightningMin", OutStat::BleedLightningMin),
     ("BleedMagnitudeEffect", OutStat::BleedMagnitudeEffect),
+    ("BleedPhysicalMax", OutStat::BleedPhysicalMax),
+    ("BleedPhysicalMin", OutStat::BleedPhysicalMin),
     ("BleedRollAverage", OutStat::BleedRollAverage),
     ("BleedStackPotential", OutStat::BleedStackPotential),
     ("BleedStackPotentialPercent", OutStat::BleedStackPotentialPercent),
@@ -3570,6 +3718,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 562] = [
     ("BurningGroundFromIgnite", OutStat::BurningGroundFromIgnite),
     ("CappingES", OutStat::CappingES),
     ("CastRate", OutStat::CastRate),
+    ("CausticGroundDPS", OutStat::CausticGroundDPS),
+    ("CausticGroundFromPoison", OutStat::CausticGroundFromPoison),
     ("Chain", OutStat::Chain),
     ("ChainMax", OutStat::ChainMax),
     ("ChainRemaining", OutStat::ChainRemaining),
@@ -3645,6 +3795,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 562] = [
     ("CurseDelay", OutStat::CurseDelay),
     ("CurseDelayBase", OutStat::CurseDelayBase),
     ("CurseEffectMod", OutStat::CurseEffectMod),
+    ("DecayDPS", OutStat::DecayDPS),
     ("DetonationTime", OutStat::DetonationTime),
     ("Devotion", OutStat::Devotion),
     ("Dex", OutStat::Dex),
@@ -3948,11 +4099,21 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 562] = [
     ("PoisonChanceOnCrit", OutStat::PoisonChanceOnCrit),
     ("PoisonChanceOnHit", OutStat::PoisonChanceOnHit),
     ("PoisonChancePerHit", OutStat::PoisonChancePerHit),
+    ("PoisonChaosMax", OutStat::PoisonChaosMax),
+    ("PoisonChaosMin", OutStat::PoisonChaosMin),
+    ("PoisonColdMax", OutStat::PoisonColdMax),
+    ("PoisonColdMin", OutStat::PoisonColdMin),
     ("PoisonDPS", OutStat::PoisonDPS),
     ("PoisonDamage", OutStat::PoisonDamage),
     ("PoisonDuration", OutStat::PoisonDuration),
     ("PoisonEffMult", OutStat::PoisonEffMult),
+    ("PoisonFireMax", OutStat::PoisonFireMax),
+    ("PoisonFireMin", OutStat::PoisonFireMin),
+    ("PoisonLightningMax", OutStat::PoisonLightningMax),
+    ("PoisonLightningMin", OutStat::PoisonLightningMin),
     ("PoisonMagnitudeEffect", OutStat::PoisonMagnitudeEffect),
+    ("PoisonPhysicalMax", OutStat::PoisonPhysicalMax),
+    ("PoisonPhysicalMin", OutStat::PoisonPhysicalMin),
     ("PoisonRollAverage", OutStat::PoisonRollAverage),
     ("PoisonStackPotential", OutStat::PoisonStackPotential),
     ("PoisonStackPotentialPercent", OutStat::PoisonStackPotentialPercent),
@@ -4083,7 +4244,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 562] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 562] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 585] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -4428,6 +4589,26 @@ pub(crate) static OUT_STAT_NAMES: [&str; 562] = [
     "BleedStacksMax",
     "PoisonStacksMax",
     "IgniteStacksMax",
+    "BleedPhysicalMin",
+    "BleedLightningMin",
+    "BleedColdMin",
+    "BleedFireMin",
+    "BleedChaosMin",
+    "BleedPhysicalMax",
+    "BleedLightningMax",
+    "BleedColdMax",
+    "BleedFireMax",
+    "BleedChaosMax",
+    "PoisonPhysicalMin",
+    "PoisonLightningMin",
+    "PoisonColdMin",
+    "PoisonFireMin",
+    "PoisonChaosMin",
+    "PoisonPhysicalMax",
+    "PoisonLightningMax",
+    "PoisonColdMax",
+    "PoisonFireMax",
+    "PoisonChaosMax",
     "IgnitePhysicalMin",
     "IgniteLightningMin",
     "IgniteColdMin",
@@ -4549,6 +4730,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 562] = [
     "TotalDot",
     "TotalDotCalcSection",
     "CorruptingBloodDPS",
+    "DecayDPS",
     "ManaCost",
     "LifeCost",
     "ESCost",
@@ -4621,6 +4803,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 562] = [
     "ShowBurst",
     "EnemyAilmentThreshold",
     "BurningGroundDPS",
+    "CausticGroundDPS",
     "BleedChancePerHit",
     "PoisonChancePerHit",
     "IgniteChancePerHit",
@@ -4646,6 +4829,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 562] = [
     "PoisonUnmitigatedDamage",
     "IgniteUnmitigatedDamage",
     "BurningGroundFromIgnite",
+    "CausticGroundFromPoison",
 ];
 
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.
@@ -5137,6 +5321,46 @@ pub enum HandStat {
     PoisonStacksMax,
     /// PoB's `IgniteStacksMax`, in family `HandOffence`.
     IgniteStacksMax,
+    /// PoB's `BleedPhysicalMin`, in family `HandOffence`.
+    BleedPhysicalMin,
+    /// PoB's `BleedLightningMin`, in family `HandOffence`.
+    BleedLightningMin,
+    /// PoB's `BleedColdMin`, in family `HandOffence`.
+    BleedColdMin,
+    /// PoB's `BleedFireMin`, in family `HandOffence`.
+    BleedFireMin,
+    /// PoB's `BleedChaosMin`, in family `HandOffence`.
+    BleedChaosMin,
+    /// PoB's `BleedPhysicalMax`, in family `HandOffence`.
+    BleedPhysicalMax,
+    /// PoB's `BleedLightningMax`, in family `HandOffence`.
+    BleedLightningMax,
+    /// PoB's `BleedColdMax`, in family `HandOffence`.
+    BleedColdMax,
+    /// PoB's `BleedFireMax`, in family `HandOffence`.
+    BleedFireMax,
+    /// PoB's `BleedChaosMax`, in family `HandOffence`.
+    BleedChaosMax,
+    /// PoB's `PoisonPhysicalMin`, in family `HandOffence`.
+    PoisonPhysicalMin,
+    /// PoB's `PoisonLightningMin`, in family `HandOffence`.
+    PoisonLightningMin,
+    /// PoB's `PoisonColdMin`, in family `HandOffence`.
+    PoisonColdMin,
+    /// PoB's `PoisonFireMin`, in family `HandOffence`.
+    PoisonFireMin,
+    /// PoB's `PoisonChaosMin`, in family `HandOffence`.
+    PoisonChaosMin,
+    /// PoB's `PoisonPhysicalMax`, in family `HandOffence`.
+    PoisonPhysicalMax,
+    /// PoB's `PoisonLightningMax`, in family `HandOffence`.
+    PoisonLightningMax,
+    /// PoB's `PoisonColdMax`, in family `HandOffence`.
+    PoisonColdMax,
+    /// PoB's `PoisonFireMax`, in family `HandOffence`.
+    PoisonFireMax,
+    /// PoB's `PoisonChaosMax`, in family `HandOffence`.
+    PoisonChaosMax,
     /// PoB's `IgnitePhysicalMin`, in family `HandOffence`.
     IgnitePhysicalMin,
     /// PoB's `IgniteLightningMin`, in family `HandOffence`.
@@ -5219,7 +5443,7 @@ pub enum HandStat {
 
 impl HandStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 282] = [
+    pub const ALL: [Self; 302] = [
         Self::PhysicalCritAverage,
         Self::LightningCritAverage,
         Self::ColdCritAverage,
@@ -5463,6 +5687,26 @@ impl HandStat {
         Self::BleedStacksMax,
         Self::PoisonStacksMax,
         Self::IgniteStacksMax,
+        Self::BleedPhysicalMin,
+        Self::BleedLightningMin,
+        Self::BleedColdMin,
+        Self::BleedFireMin,
+        Self::BleedChaosMin,
+        Self::BleedPhysicalMax,
+        Self::BleedLightningMax,
+        Self::BleedColdMax,
+        Self::BleedFireMax,
+        Self::BleedChaosMax,
+        Self::PoisonPhysicalMin,
+        Self::PoisonLightningMin,
+        Self::PoisonColdMin,
+        Self::PoisonFireMin,
+        Self::PoisonChaosMin,
+        Self::PoisonPhysicalMax,
+        Self::PoisonLightningMax,
+        Self::PoisonColdMax,
+        Self::PoisonFireMax,
+        Self::PoisonChaosMax,
         Self::IgnitePhysicalMin,
         Self::IgniteLightningMin,
         Self::IgniteColdMin,
@@ -5751,6 +5995,26 @@ impl HandStat {
             Self::BleedStacksMax => "BleedStacksMax",
             Self::PoisonStacksMax => "PoisonStacksMax",
             Self::IgniteStacksMax => "IgniteStacksMax",
+            Self::BleedPhysicalMin => "BleedPhysicalMin",
+            Self::BleedLightningMin => "BleedLightningMin",
+            Self::BleedColdMin => "BleedColdMin",
+            Self::BleedFireMin => "BleedFireMin",
+            Self::BleedChaosMin => "BleedChaosMin",
+            Self::BleedPhysicalMax => "BleedPhysicalMax",
+            Self::BleedLightningMax => "BleedLightningMax",
+            Self::BleedColdMax => "BleedColdMax",
+            Self::BleedFireMax => "BleedFireMax",
+            Self::BleedChaosMax => "BleedChaosMax",
+            Self::PoisonPhysicalMin => "PoisonPhysicalMin",
+            Self::PoisonLightningMin => "PoisonLightningMin",
+            Self::PoisonColdMin => "PoisonColdMin",
+            Self::PoisonFireMin => "PoisonFireMin",
+            Self::PoisonChaosMin => "PoisonChaosMin",
+            Self::PoisonPhysicalMax => "PoisonPhysicalMax",
+            Self::PoisonLightningMax => "PoisonLightningMax",
+            Self::PoisonColdMax => "PoisonColdMax",
+            Self::PoisonFireMax => "PoisonFireMax",
+            Self::PoisonChaosMax => "PoisonChaosMax",
             Self::IgnitePhysicalMin => "IgnitePhysicalMin",
             Self::IgniteLightningMin => "IgniteLightningMin",
             Self::IgniteColdMin => "IgniteColdMin",
@@ -6040,6 +6304,26 @@ impl HandStat {
             Self::BleedStacksMax => OutFamily::HandOffence,
             Self::PoisonStacksMax => OutFamily::HandOffence,
             Self::IgniteStacksMax => OutFamily::HandOffence,
+            Self::BleedPhysicalMin => OutFamily::HandOffence,
+            Self::BleedLightningMin => OutFamily::HandOffence,
+            Self::BleedColdMin => OutFamily::HandOffence,
+            Self::BleedFireMin => OutFamily::HandOffence,
+            Self::BleedChaosMin => OutFamily::HandOffence,
+            Self::BleedPhysicalMax => OutFamily::HandOffence,
+            Self::BleedLightningMax => OutFamily::HandOffence,
+            Self::BleedColdMax => OutFamily::HandOffence,
+            Self::BleedFireMax => OutFamily::HandOffence,
+            Self::BleedChaosMax => OutFamily::HandOffence,
+            Self::PoisonPhysicalMin => OutFamily::HandOffence,
+            Self::PoisonLightningMin => OutFamily::HandOffence,
+            Self::PoisonColdMin => OutFamily::HandOffence,
+            Self::PoisonFireMin => OutFamily::HandOffence,
+            Self::PoisonChaosMin => OutFamily::HandOffence,
+            Self::PoisonPhysicalMax => OutFamily::HandOffence,
+            Self::PoisonLightningMax => OutFamily::HandOffence,
+            Self::PoisonColdMax => OutFamily::HandOffence,
+            Self::PoisonFireMax => OutFamily::HandOffence,
+            Self::PoisonChaosMax => OutFamily::HandOffence,
             Self::IgnitePhysicalMin => OutFamily::HandOffence,
             Self::IgniteLightningMin => OutFamily::HandOffence,
             Self::IgniteColdMin => OutFamily::HandOffence,
@@ -6329,6 +6613,26 @@ impl HandStat {
             Self::BleedStacksMax => ValueKind::Number,
             Self::PoisonStacksMax => ValueKind::Number,
             Self::IgniteStacksMax => ValueKind::Number,
+            Self::BleedPhysicalMin => ValueKind::Number,
+            Self::BleedLightningMin => ValueKind::Number,
+            Self::BleedColdMin => ValueKind::Number,
+            Self::BleedFireMin => ValueKind::Number,
+            Self::BleedChaosMin => ValueKind::Number,
+            Self::BleedPhysicalMax => ValueKind::Number,
+            Self::BleedLightningMax => ValueKind::Number,
+            Self::BleedColdMax => ValueKind::Number,
+            Self::BleedFireMax => ValueKind::Number,
+            Self::BleedChaosMax => ValueKind::Number,
+            Self::PoisonPhysicalMin => ValueKind::Number,
+            Self::PoisonLightningMin => ValueKind::Number,
+            Self::PoisonColdMin => ValueKind::Number,
+            Self::PoisonFireMin => ValueKind::Number,
+            Self::PoisonChaosMin => ValueKind::Number,
+            Self::PoisonPhysicalMax => ValueKind::Number,
+            Self::PoisonLightningMax => ValueKind::Number,
+            Self::PoisonColdMax => ValueKind::Number,
+            Self::PoisonFireMax => ValueKind::Number,
+            Self::PoisonChaosMax => ValueKind::Number,
             Self::IgnitePhysicalMin => ValueKind::Number,
             Self::IgniteLightningMin => ValueKind::Number,
             Self::IgniteColdMin => ValueKind::Number,
@@ -6382,7 +6686,7 @@ impl HandStat {
 }
 
 /// Every `HandStat` by its PoB output key, in byte order.
-const HAND_STAT_BY_NAME: [(&str, HandStat); 282] = [
+const HAND_STAT_BY_NAME: [(&str, HandStat); 302] = [
     ("Accuracy", HandStat::Accuracy),
     ("AccuracyHitChance", HandStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", HandStat::AccuracyHitChanceUncapped),
@@ -6395,8 +6699,18 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 282] = [
     ("BleedChance", HandStat::BleedChance),
     ("BleedChanceOnCrit", HandStat::BleedChanceOnCrit),
     ("BleedChanceOnHit", HandStat::BleedChanceOnHit),
+    ("BleedChaosMax", HandStat::BleedChaosMax),
+    ("BleedChaosMin", HandStat::BleedChaosMin),
+    ("BleedColdMax", HandStat::BleedColdMax),
+    ("BleedColdMin", HandStat::BleedColdMin),
     ("BleedDPS", HandStat::BleedDPS),
     ("BleedDamage", HandStat::BleedDamage),
+    ("BleedFireMax", HandStat::BleedFireMax),
+    ("BleedFireMin", HandStat::BleedFireMin),
+    ("BleedLightningMax", HandStat::BleedLightningMax),
+    ("BleedLightningMin", HandStat::BleedLightningMin),
+    ("BleedPhysicalMax", HandStat::BleedPhysicalMax),
+    ("BleedPhysicalMin", HandStat::BleedPhysicalMin),
     ("BleedStacksMax", HandStat::BleedStacksMax),
     ("BoltCount", HandStat::BoltCount),
     ("BonusCritDotMultiplier", HandStat::BonusCritDotMultiplier),
@@ -6627,8 +6941,18 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 282] = [
     ("PoisonChance", HandStat::PoisonChance),
     ("PoisonChanceOnCrit", HandStat::PoisonChanceOnCrit),
     ("PoisonChanceOnHit", HandStat::PoisonChanceOnHit),
+    ("PoisonChaosMax", HandStat::PoisonChaosMax),
+    ("PoisonChaosMin", HandStat::PoisonChaosMin),
+    ("PoisonColdMax", HandStat::PoisonColdMax),
+    ("PoisonColdMin", HandStat::PoisonColdMin),
     ("PoisonDPS", HandStat::PoisonDPS),
     ("PoisonDamage", HandStat::PoisonDamage),
+    ("PoisonFireMax", HandStat::PoisonFireMax),
+    ("PoisonFireMin", HandStat::PoisonFireMin),
+    ("PoisonLightningMax", HandStat::PoisonLightningMax),
+    ("PoisonLightningMin", HandStat::PoisonLightningMin),
+    ("PoisonPhysicalMax", HandStat::PoisonPhysicalMax),
+    ("PoisonPhysicalMin", HandStat::PoisonPhysicalMin),
     ("PoisonStacksMax", HandStat::PoisonStacksMax),
     ("PreBifurcateCritChance", HandStat::PreBifurcateCritChance),
     ("PreEffectiveCritChance", HandStat::PreEffectiveCritChance),

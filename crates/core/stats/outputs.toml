@@ -135,7 +135,8 @@ numbers = [
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
   "{damaging}ChanceOnHit", "{damaging}ChanceOnCrit", "{damaging}Chance", "{damaging}DPS",
-  "{damaging}Damage", "Total{damaging}DPS", "{damaging}StacksMax", "Ignite{damage}Min",
+  "{damaging}Damage", "Total{damaging}DPS", "{damaging}StacksMax", "Bleed{damage}Min",
+  "Bleed{damage}Max", "Poison{damage}Min", "Poison{damage}Max", "Ignite{damage}Min",
   "Ignite{damage}Max", "ChaosPoisonChance", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
   "ShockLightningMax", "ShockChance", "ShockDuration", "ShockEffectMod", "ChillChanceOnHit",
   "ChillChanceOnCrit", "chillMinimumThreshold",
@@ -186,7 +187,8 @@ numbers = [
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
   "{damaging}ChanceOnHit", "{damaging}ChanceOnCrit", "{damaging}Chance", "{damaging}DPS",
-  "{damaging}Damage", "Total{damaging}DPS", "{damaging}StacksMax", "Ignite{damage}Min",
+  "{damaging}Damage", "Total{damaging}DPS", "{damaging}StacksMax", "Bleed{damage}Min",
+  "Bleed{damage}Max", "Poison{damage}Min", "Poison{damage}Max", "Ignite{damage}Min",
   "Ignite{damage}Max", "ChaosPoisonChance", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
   "ShockLightningMax", "ShockChance", "ShockDuration", "ShockEffectMod", "ChillChanceOnHit",
   "ChillChanceOnCrit", "chillMinimumThreshold",
@@ -238,14 +240,14 @@ numbers = [
 ]
 flags = ["showTotalDotDPS"]
 
-# Behaviour reference: CalcOffence.lua calcs.offence § skill damage over time (lines 6408-6567)
-# @ 868135ae
+# Behaviour reference: CalcOffence.lua calcs.offence § decay (lines 6334-6378), skill damage over
+# time (lines 6408-6567) @ 868135ae
 [[family]]
 name = "OffenceDot"
 scope = "actor"
 numbers = [
   "{damage}Dot", "{damage}DotEffMult", "TotalDotInstance", "TotalDot", "TotalDotCalcSection",
-  "CorruptingBloodDPS",
+  "CorruptingBloodDPS", "DecayDPS",
 ]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § costs (lines 2344-2582) @ 868135ae
@@ -319,11 +321,11 @@ flags = ["ShowBurst"]
 name = "OffenceAilments"
 scope = "actor"
 numbers = [
-  "EnemyAilmentThreshold", "BurningGroundDPS", "{damaging}ChancePerHit", "{damaging}Duration",
+  "EnemyAilmentThreshold", "BurningGroundDPS", "CausticGroundDPS", "{damaging}ChancePerHit", "{damaging}Duration",
   "{damaging}StackPotential", "{damaging}StackPotentialPercent", "{damaging}RollAverage",
   "{damaging}MagnitudeEffect", "{damaging}EffMult", "{damaging}UnmitigatedDamage",
 ]
-flags = ["BurningGroundFromIgnite"]
+flags = ["BurningGroundFromIgnite", "CausticGroundFromPoison"]
 
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a

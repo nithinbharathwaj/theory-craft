@@ -39,7 +39,7 @@ PoB's order (`:6569` follows loop C):
 | 4 | `offence.combine_ailments` | once, attacks only | `Offence` | none |
 
 `OffenceAilments` is a new actor family: `EnemyAilmentThreshold`, `BurningGroundDPS` and the flag
-`BurningGroundFromIgnite`, and per damaging ailment `ChancePerHit`, `Duration`, `StackPotential`,
+`BurningGroundFromIgnite` (with M5-12, `CausticGroundDPS` and `CausticGroundFromPoison`), and per damaging ailment `ChancePerHit`, `Duration`, `StackPotential`,
 `StackPotentialPercent`, `RollAverage`, `MagnitudeEffect`, `EffMult` and `UnmitigatedDamage`.
 `HandOffence` and its twin `Offence` gain per damaging ailment `ChanceOnHit`, `ChanceOnCrit`,
 `Chance`, `DPS`, `Damage`, `Total…DPS` and `StacksMax`, and `Ignite<Type>Min`/`Max`. A loop C
@@ -95,10 +95,9 @@ ailment is one coupled block: its globals, then its pass stats, in PoB's write o
 
 ## 5. Unsupported until their task
 
-| Mechanic | Reported when | Owner |
-|---|---|---|
-| `offence.bleed` | bleed would be calculated (it can deal its type and its chance is above 0) | M5-11 |
-| `offence.poison` | poison would be calculated | M5-12 |
+M5-10 reported `offence.bleed` and `offence.poison` whenever bleed or poison would be
+calculated (the skill can deal the ailment's type and its chance is above 0); M5-11 and M5-12
+lifted them (§8, §9), so the damaging ailments report nothing of their own.
 
 Non-damaging ailments, knockback, stun and impale write only their own keys (M5-13); skipping
 them changes no key M5-10 writes, so they report nothing. `WithIgniteDPS`, `TotalDotDPS` and
@@ -109,10 +108,11 @@ them changes no key M5-10 writes, so they report nothing. `WithIgniteDPS`, `Tota
 - Unit (`tc_core::calc::ailment`, `hands`): each block on hand-checked values, the float orders
   above, the `CHANCE_AILMENT` share, NaN where PoB divides 0 by 0.
 - Stage: the dot cfg's flags and conditions; `CriticalStrike` left on the pass cfg; the
-  `Condition:SingleIgnite` mod seen by the magnitude query; the bleed and poison diagnostics;
-  `ailmentMode = CRIT`; combine C on two hands.
-- Production (`crates/engine/tests/offence_ailments.rs`): every ignite key on the trace.v2
-  fixtures whose hit damage matches, bit for bit.
+  `Condition:SingleIgnite` mod seen by the magnitude query; bleed's and poison's sources,
+  stacking, resistances and caustic ground; `ailmentMode = CRIT`; combine C on two hands.
+- Production (`crates/engine/tests/offence_ailments.rs`): every damaging ailment key on the
+  trace.v2 fixtures whose hit damage matches, bit for bit. None of them bleeds or poisons yet,
+  so for bleed and poison it pins only that neither writes a key PoB does not.
 - Crosscheck: slice `M5-10`, the threshold and the ignite keys PoB writes on every igniting
   fixture, in parser mode like M3-16. The production test above compares the same goldens in
   oracle mode. Line points for injected slices are added with M5-27.
@@ -125,3 +125,41 @@ them changes no key M5-10 writes, so they report nothing. `WithIgniteDPS`, `Tota
   over `DamagingAilment` keeps one implementation, and M5-11 and M5-12 only lift a diagnostic.
 - Copying the pass cfg for the flat chances: PoB's copy shares its conditions, and a deep copy
   would drop the `CriticalStrike` that later ignite queries read.
+
+## 8. Bleed (M5-11)
+
+Bleed runs the routine of §3 unchanged: PoB's `calcDamagingAilmentOutputs` has no bleed-only
+branch at the pin, so M5-11 lifts the `offence.bleed` diagnostic and adds the outputs the
+routine already computes but had nowhere to write, `Bleed<Type>Min` and `Max` on the pass and
+the actor (every type that can inflict bleed, by default physical, or another type a
+`<Type>CanBleed` mod lets when the skill deals no physical damage).
+
+- Stacking needs nothing new: `BleedCanStack`, `BleedStacks` (`BASE`, `MORE`, `OVERRIDE`) and
+  `Multiplier:BleedStacks` go through the shared stack count; with one active bleed the
+  over-applied stacks shift the average roll and the crit chance of the strongest, as for ignite.
+- Aggravation and a moving enemy are not offence code at the pin: setup's base mod (`100%` more
+  `AilmentMagnitude` for bleed while the enemy is `Moving` or `BleedAggravated`, unless
+  `NoExtraBleedDamageToMovingEnemy`) reaches the routine through `BleedMagnitudeEffect`. The
+  config conditions that set them arrive with M5-23; until then `config.options` is reported.
+- Effective mode meets the enemy's physical resistance and `PhysicalDamageTaken…` without
+  `ElementalDamageTaken`; `BleedToChaos` and `BleedToFire` take the shared branches.
+
+## 9. Poison (M5-12)
+
+Poison also runs the routine of §3; M5-12 lifts `offence.poison` and adds `Poison<Type>Min` and
+`Max` (physical and chaos by default). Two reshapes of the framework, both small:
+
+- **The ground an ailment leaves is data.** PoB's routine has one branch for ignite's burning
+  ground and one for poison's caustic ground, identical but for their names. Each ailment's
+  names now carry an optional `Ground` (the percent mod, the DPS stat and the flag), and one
+  `ground` step writes either; bleed has none. `PoisonDpsAsCausticGround` has no producer at the
+  pin (no mod line or skill stat gives it), so `CausticGroundDPS` is reachable only through a
+  mod a later pin adds; it is written as PoB would.
+- **An ailment's source ranges come from the outputs.** The source writes `<Ailment><Type>Min`
+  and `Max` for every stat `outputs.toml` declares, looked up once by name when the stage is
+  built, instead of a hand-kept table per ailment.
+
+`ChaosPoisonChance`, which loop C sets to 0 on every pass and the damaging routine adds to the
+chances it gates on, is written by `offence.ailment_chances`. Poison stacking needs a
+`PoisonCanStack` mod at the pin (none is a base mod); `PoisonStacks` and `Multiplier:PoisonStacks`
+take the shared stack count. The poison keys of the combined DPS (`WithPoisonDPS`) are M5-14's.
