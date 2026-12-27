@@ -329,15 +329,10 @@ fn setup_with_a_trap_limit_constant_that_is_not_a_number_is_missing_data() {
 
 #[test]
 fn setup_reports_config_options_items_skills_and_party_buffs_it_does_not_read() {
-    let changed = [
-        r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#,
-        r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="1"/></ConfigSet></Config>"#,
-    ];
-    for config in changed {
-        let envs = set_up(&witch("", config));
-        let state = envs.get(PassEnv::Main);
-        assert_eq!(unsupported(state), ["config.options"], "{config}");
-    }
+    let changed = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#;
+    let envs = set_up(&witch("", changed));
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), ["config.options"]);
     let defaults = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="82"/></ConfigSet></Config>"#;
     let envs = set_up(&witch("", defaults));
     let state = envs.get(PassEnv::Main);
