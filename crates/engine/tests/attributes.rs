@@ -6,19 +6,25 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
+use tc_core::calc::damage::DamageType;
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_core::model::{Modifier, Source, VarId};
-use tc_engine::perform::Attributes;
+use tc_core::model::{ModValue, Modifier, Source, VarId};
+use tc_engine::perform::{Attributes, MiscBuffs};
 use tc_engine::setup::new_state;
+use tc_engine::testkit::set_loadout;
 use tc_engine::{
-    ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, Stage, StageCtx, State,
+    ActorRef, CalcError, DiagnosticKind, Hand, InvocationId, OutStat, PassEnv, PassKind, SkillCalc,
+    SkillData, SkillFlags, SkillId, Stage, StageCtx, State, WeaponSource,
 };
+use tc_moddb::QueryCfg;
 
 use common::DATA;
+use common::traced::{fixture_xml, player_entries, run_perform_xml, traced_fixtures};
 
 const PLAYER: ActorRef = ActorRef::Player;
 
@@ -80,6 +86,20 @@ fn run(given: Given) -> State {
     state
 }
 
+/// Runs the stage and then `perform.misc_buffs` for the player on `given`.
+fn run_to_misc_buffs(given: Given) -> State {
+    let mut state = run(given);
+    let stage = MiscBuffs::new();
+    let invocation = InvocationId {
+        stage: stage.id(),
+        ..invocation(&Attributes::new(&DATA))
+    };
+    let mut budget = RequestBudget::default();
+    let mut ctx = StageCtx::new(&mut state, &mut budget, &stage, &invocation);
+    stage.run(&mut ctx, &invocation).unwrap();
+    state
+}
+
 fn stat(state: &State, stat: OutStat) -> Option<f64> {
     state.stats(PLAYER).unwrap().get(stat)
 }
@@ -90,11 +110,16 @@ fn condition(state: &State, var: &str) -> bool {
 
 /// The player's mods named `name`, in canon.
 fn mods(state: &State, name: &str) -> Option<String> {
+    actor_mods(state, PLAYER, name)
+}
+
+/// `actor`'s mods named `name`, in canon.
+fn actor_mods(state: &State, actor: ActorRef, name: &str) -> Option<String> {
     let field = |value: &CanonValue, key: &str| match value {
         CanonValue::Object(fields) => fields.get(&CanonKey::Str(key.into())).cloned(),
         _ => None,
     };
-    let snapshot = state.mods_snapshot(PLAYER).unwrap();
+    let snapshot = state.mods_snapshot(actor).unwrap();
     let CanonValue::Array(layers) = field(&snapshot, "layers").unwrap() else {
         panic!("{snapshot:?}");
     };
@@ -753,6 +778,24 @@ fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
             1,
         ),
         (
+            "attribute mod reading a charm condition",
+            "Dex",
+            r##""#1":{"type":"Condition","var":"UsingThawingCharm"},"##,
+            1,
+        ),
+        (
+            "attribute mod reading a weapon condition the loadout sets",
+            "Str",
+            r##""#1":{"type":"Condition","var":"UsingStaff"},"##,
+            0,
+        ),
+        (
+            "attribute mod reading an armour slot condition the loadout sets",
+            "Int",
+            r##""#1":{"type":"Condition","var":"UsingBody Armour"},"##,
+            0,
+        ),
+        (
             "attribute mod reading a condition the stage sets",
             "Int",
             r##""#1":{"type":"Condition","var":"StrHighestAttribute"},"##,
@@ -774,6 +817,387 @@ fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
             .count();
         assert_eq!(reported, times, "{name}");
     }
+}
+
+/// The conditions `doActorAttribsConditions` sets from the loadout and the main skill.
+const LOADOUT_AND_MAIN_SKILL: [&str; 38] = [
+    "UsingShield",
+    "UsingFocus",
+    "OffHandIsEmpty",
+    "Unarmed",
+    "Unencumbered",
+    "UsingAxe",
+    "UsingBow",
+    "UsingClaw",
+    "UsingCrossbow",
+    "UsingDagger",
+    "UsingFlail",
+    "UsingMace",
+    "UsingSceptre",
+    "UsingSpear",
+    "UsingStaff",
+    "UsingSword",
+    "UsingWand",
+    "UsingMeleeWeapon",
+    "UsingOneHandedWeapon",
+    "UsingTwoHandedWeapon",
+    "UsingMartialWeapon",
+    "UsingHelmet",
+    "UsingBody Armour",
+    "UsingGloves",
+    "UsingBoots",
+    "DualWielding",
+    "DualWieldingClaws",
+    "DualWieldingDaggers",
+    "WieldingDifferentWeaponTypes",
+    "AttackedRecently",
+    "CastSpellRecently",
+    "UsedMovementSkillRecently",
+    "Channelling",
+    "HitRecently",
+    "HitSpellRecently",
+    "HaveTotem",
+    "DetonatedMinesRecently",
+    "TriggeredTrapsRecently",
+];
+
+#[test]
+fn conditions_of_the_loadout_and_main_skill_match_every_traced_offence_entry() {
+    let mut failures = Vec::new();
+    for id in traced_fixtures() {
+        let envs = run_perform_xml(&fixture_xml(&id));
+        let state = envs.get(PassEnv::Main);
+        let Some(entry) = player_entries(&id).into_iter().next() else {
+            continue;
+        };
+        let player = entry.actors.iter().find(|actor| actor.actor == PLAYER);
+        let pob = &player.unwrap().layers[0].conditions;
+        for name in LOADOUT_AND_MAIN_SKILL {
+            let var = VarId::from_pob(name);
+            let want = pob.iter().any(|(held, value)| *held == var && *value);
+            let got = state.condition(PLAYER, &var).unwrap();
+            if got != want {
+                failures.push(format!("{id} {name}: ours {got}, PoB {want}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Runs the stage for the player, whose main skill has `flags` and `data`.
+fn run_with_main(flags: &[&str], data: &[(&str, ModValue)], given: Given) -> State {
+    let mut state = new_state(&DATA, &mut RequestBudget::default()).unwrap();
+    let stage = Attributes::new(&DATA);
+    let mut budget = RequestBudget::default();
+    let skill = state
+        .add_skill(PLAYER, SkillId::new("Strike").unwrap(), &mut budget)
+        .unwrap();
+    let mut invocation = invocation(&stage);
+    invocation.skill = Some(skill.clone());
+    let mut ctx = StageCtx::new(&mut state, &mut budget, &stage, &invocation);
+    let entries = data
+        .iter()
+        .map(|(key, value)| (Box::from(*key), value.clone()));
+    let skill_data = SkillData::try_from(entries.collect::<BTreeMap<_, _>>()).unwrap();
+    let calc = SkillCalc::new(
+        SkillFlags::from_iter(flags.iter().copied()),
+        skill_data,
+        QueryCfg::table(),
+        [None, None],
+    );
+    ctx.set_skill_calc(&skill, calc).unwrap();
+    for modifier in given.player {
+        ctx.add_mod(PLAYER, modifier).unwrap();
+    }
+    for var in given.conditions {
+        ctx.set_condition(PLAYER, VarId::from_pob(var), true)
+            .unwrap();
+    }
+    stage.run(&mut ctx, &invocation).unwrap();
+    state
+}
+
+/// A case's name, the main skill's flags and data, and the conditions it should set.
+type Case<'a> = (&'a str, &'a [&'a str], &'a [(&'a str, ModValue)], [bool; 7]);
+
+#[test]
+fn conditions_of_the_main_skill_follow_its_flags_unless_it_is_triggered_or_placed() {
+    let combat = || Given {
+        conditions: &["Combat"],
+        ..Given::default()
+    };
+    let names = [
+        "AttackedRecently",
+        "CastSpellRecently",
+        "HitRecently",
+        "HitSpellRecently",
+        "HaveTotem",
+        "TotemsSpellHitRecently",
+        "TriggeredTrapsRecently",
+    ];
+    let triggered = [("triggered", ModValue::Bool(true))];
+    let cases: [Case<'_>; 4] = [
+        (
+            "an attack that hits",
+            &["attack", "hit"],
+            &[],
+            [true, false, true, false, false, false, false],
+        ),
+        (
+            "a spell that hits",
+            &["spell", "hit"],
+            &[],
+            [false, true, true, true, false, false, false],
+        ),
+        (
+            "a triggered spell",
+            &["spell", "hit"],
+            &triggered,
+            [false, false, true, true, false, false, false],
+        ),
+        (
+            "a spell totem",
+            &["spell", "hit", "totem"],
+            &[],
+            [false, false, false, false, true, true, false],
+        ),
+    ];
+    for (case, flags, data, want) in cases {
+        let state = run_with_main(flags, data, combat());
+        let got = names.map(|name| condition(&state, name));
+        assert_eq!(got, want, "{case}");
+        assert_eq!(unsupported(&state), Vec::<&str>::new(), "{case}");
+    }
+    let out_of_combat = run_with_main(&["attack", "hit"], &[], Given::default());
+    assert!(!condition(&out_of_combat, "AttackedRecently"));
+}
+
+#[test]
+fn conditions_ailment_from_crit_always_alt_ailments_is_decided_by_the_main_skills_never_crit() {
+    let crit = || modifier("CritAlwaysAltAilments", "FLAG", "true", "");
+    let never_crit = modifier("NeverCrit", "FLAG", "true", "");
+    let can = run_with_main(
+        &[],
+        &[],
+        Given {
+            player: vec![crit()],
+            conditions: &["Combat"],
+            ..Given::default()
+        },
+    );
+    assert!(condition(&can, "CanInflictSap"));
+    let cannot = run_with_main(
+        &[],
+        &[],
+        Given {
+            player: vec![crit(), never_crit],
+            conditions: &["Combat"],
+            ..Given::default()
+        },
+    );
+    assert!(!condition(&cannot, "CanInflictSap"));
+    assert_eq!(unsupported(&cannot), Vec::<&str>::new());
+}
+
+/// An `EnemyModifier` mod from `source` whose nested mod is `nested`, and `tags` on the outer mod.
+fn enemy_modifier(nested: &str, source: &str, tags: &str) -> Modifier {
+    let json = format!(
+        r#"{{{tags}"flags":0,"keywordFlags":0,"name":"EnemyModifier","source":"{source}","type":"LIST","value":{{"mod":{nested}}}}}"#
+    );
+    Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+}
+
+#[test]
+fn enemy_modifiers_of_each_side_are_added_to_its_enemy_with_the_nested_or_outer_source() {
+    let less_evasion =
+        r#"{"flags":0,"keywordFlags":0,"name":"Evasion","type":"MORE","value":-100}"#;
+    let own_source =
+        r#"{"flags":0,"keywordFlags":0,"name":"Armour","source":"Own","type":"MORE","value":-50}"#;
+    let to_player = r#"{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":7}"#;
+    let unmet = r##""#1":{"type":"Condition","var":"Never"},"##;
+    let state = run(Given {
+        player: vec![
+            enemy_modifier(less_evasion, "Item:1:Bow", ""),
+            enemy_modifier(own_source, "Item:1:Bow", ""),
+            enemy_modifier(to_player, "Tree", unmet),
+        ],
+        enemy: vec![enemy_modifier(to_player, "Boss", "")],
+        ..Given::default()
+    });
+    let enemy = |name| actor_mods(&state, ActorRef::Enemy, name);
+    assert_eq!(
+        enemy("Evasion").as_deref(),
+        Some(
+            r#"[{"flags":0,"keywordFlags":0,"name":"Evasion","source":"Item:1:Bow","type":"MORE","value":-100}]"#
+        )
+    );
+    assert_eq!(
+        enemy("Armour").as_deref(),
+        Some(
+            r#"[{"flags":0,"keywordFlags":0,"name":"Armour","source":"Own","type":"MORE","value":-50}]"#
+        )
+    );
+    assert_eq!(enemy("FireResist"), None);
+    assert_eq!(
+        mods(&state, "FireResist").as_deref(),
+        Some(
+            r#"[{"flags":0,"keywordFlags":0,"name":"FireResist","source":"Boss","type":"BASE","value":7}]"#
+        )
+    );
+}
+
+/// A held weapon: its type and whether it counts as every one-handed weapon.
+type Weapon = (&'static str, bool);
+
+/// Runs the stage for the player with the equipped `items` and the weapons `held` in the main
+/// and off hands.
+fn run_loadout(items: &[(&'static str, &str, bool)], held: [Option<Weapon>; 2]) -> State {
+    let items: Vec<_> = (items.iter())
+        .map(|&(slot, kind, weapon)| (slot, kind, weapon, weapon.then_some(0.0)))
+        .collect();
+    let held = held.map(|held| {
+        held.map(|(kind, all_one_handed)| {
+            let mut weapon = WeaponSource::default();
+            weapon.weapon_type = Some(kind.into());
+            if all_one_handed {
+                weapon
+                    .extra
+                    .insert("countsAsAll1H".into(), ModValue::Bool(true));
+            }
+            weapon
+        })
+    });
+    run_weapons(&items, held, Vec::new())
+}
+
+/// Runs the stage for the player with the equipped `items`, the weapons `held` in the main and
+/// off hands, and `mods`.
+fn run_weapons(
+    items: &[(&'static str, &str, bool, Option<f64>)],
+    held: [Option<WeaponSource>; 2],
+    mods: Vec<Modifier>,
+) -> State {
+    let mut state = new_state(&DATA, &mut RequestBudget::default()).unwrap();
+    let stage = Attributes::new(&DATA);
+    let invocation = invocation(&stage);
+    let mut budget = RequestBudget::default();
+    let mut ctx = StageCtx::new(&mut state, &mut budget, &stage, &invocation);
+    set_loadout(&mut ctx, PLAYER, items).unwrap();
+    for (hand, weapon) in Hand::ALL.into_iter().zip(held) {
+        if let Some(weapon) = weapon {
+            ctx.set_weapon(PLAYER, hand, weapon).unwrap();
+        }
+    }
+    for modifier in mods {
+        ctx.add_mod(PLAYER, modifier).unwrap();
+    }
+    stage.run(&mut ctx, &invocation).unwrap();
+    state
+}
+
+#[test]
+fn conditions_of_the_off_hand_item_follow_its_type() {
+    let sword = Some(("One Hand Sword", false));
+    let cases: [(&str, &str, [bool; 3]); 3] = [
+        ("Shield", "Shield", [true, false, false]),
+        ("Focus", "Focus", [false, true, false]),
+        ("Quiver", "Quiver", [false, false, false]),
+    ];
+    for (name, kind, want) in cases {
+        let items = [
+            ("Weapon 1", "One Hand Sword", true),
+            ("Weapon 2", kind, false),
+        ];
+        let state = run_loadout(&items, [sword, None]);
+        let got = ["UsingShield", "UsingFocus", "OffHandIsEmpty"].map(|var| condition(&state, var));
+        assert_eq!(got, want, "{name}");
+    }
+    let state = run_loadout(&[("Weapon 1", "One Hand Sword", true)], [sword, None]);
+    assert!(condition(&state, "OffHandIsEmpty"));
+}
+
+#[test]
+fn conditions_of_dual_wielding_compare_the_weapons_labels_and_count_all_one_handed_weapons() {
+    let cases: [(&str, [Weapon; 2], [bool; 3]); 4] = [
+        (
+            "a sword and a mace",
+            [("One Hand Sword", false), ("One Hand Mace", false)],
+            [true, false, false],
+        ),
+        (
+            "a thrusting sword, labelled a one hand sword, and a sword",
+            [
+                ("Thrusting One Hand Sword", false),
+                ("One Hand Sword", false),
+            ],
+            [false, false, false],
+        ),
+        (
+            "a claw and a weapon counting as every one-handed weapon",
+            [("Claw", false), ("One Hand Mace", true)],
+            [true, true, false],
+        ),
+        (
+            "two claws",
+            [("Claw", false), ("Claw", false)],
+            [false, true, false],
+        ),
+    ];
+    for (name, [main, off], want) in cases {
+        let items = [("Weapon 1", main.0, true), ("Weapon 2", off.0, true)];
+        let state = run_loadout(&items, [Some(main), Some(off)]);
+        assert!(condition(&state, "DualWielding"), "{name}");
+        let got = [
+            "WieldingDifferentWeaponTypes",
+            "DualWieldingClaws",
+            "DualWieldingDaggers",
+        ]
+        .map(|var| condition(&state, var));
+        assert_eq!(got, want, "{name}");
+    }
+}
+
+#[test]
+fn enemy_modifiers_whose_tags_hold_by_do_actor_misc_are_added_by_its_pass_and_only_then() {
+    let hindered =
+        r#"{"flags":0,"keywordFlags":0,"name":"Condition:Hindered","type":"FLAG","value":true}"#;
+    let evasion = r#"{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":10}"#;
+    let in_presence = r##""#1":{"type":"Condition","var":"EnemyInPresence"},"##;
+    let per_level = r##""#1":{"type":"Multiplier","var":"Level"},"##;
+    let cursed = r##""#1":{"type":"Condition","var":"Cursed"},"##;
+    let count = |state: &State, name| {
+        actor_mods(state, ActorRef::Enemy, name).map_or(0, |mods| mods.matches("\"name\"").count())
+    };
+    let reported = |state: &State| {
+        (unsupported(state).into_iter())
+            .filter(|mechanic| *mechanic == "perform.charges_misc_buffs")
+            .count()
+    };
+    let presence = enemy_modifier(hindered, "Tree", in_presence);
+    let set_by_the_stage = run_to_misc_buffs(Given {
+        player: vec![presence.clone()],
+        ..Given::default()
+    });
+    assert!(condition(&set_by_the_stage, "EnemyInPresence"));
+    assert_eq!(count(&set_by_the_stage, "Condition:Hindered"), 1);
+    assert_eq!(reported(&set_by_the_stage), 0);
+    let held_at_the_first_pass = run_to_misc_buffs(Given {
+        player: vec![presence],
+        conditions: &["EnemyInPresence"],
+        ..Given::default()
+    });
+    assert_eq!(count(&held_at_the_first_pass, "Condition:Hindered"), 1);
+    let copied = run_to_misc_buffs(Given {
+        player: vec![enemy_modifier(evasion, "Tree", per_level)],
+        ..Given::default()
+    });
+    assert_eq!(count(&copied, "Evasion"), 2);
+    let unmodelled = run_to_misc_buffs(Given {
+        player: vec![enemy_modifier(evasion, "Tree", cursed)],
+        ..Given::default()
+    });
+    assert_eq!(count(&unmodelled, "Evasion"), 0);
+    assert_eq!(reported(&unmodelled), 2);
 }
 
 #[test]
@@ -837,4 +1261,41 @@ fn enemy_modifier_mods_are_added_to_the_enemy_with_their_source_or_the_wrappers(
         "{}",
         enemy("ColdResist")
     );
+}
+
+#[test]
+fn weapon_base_stats_give_each_weapon_items_damage_and_accuracy_to_stat_tags() {
+    let percent_of = |attribute: &str, stat: &str| {
+        let tag = format!(r##""#1":{{"type":"PercentStat","stat":"{stat}","percent":100}},"##);
+        modifier(attribute, "BASE", "1", &tag)
+    };
+    let mods = || {
+        vec![
+            percent_of("Str", "AccuracyOnWeapon 1"),
+            percent_of("Dex", "PhysicalMaxOnWeapon 2"),
+            percent_of("Int", "FireMinOnWeapon 1"),
+        ]
+    };
+    let mace = || {
+        let mut weapon = WeaponSource::default();
+        weapon.weapon_type = Some("One Hand Mace".into());
+        weapon.damage[DamageType::Physical].max = Some(30.0);
+        weapon
+    };
+    let attributes = |state: &State| {
+        [OutStat::Str, OutStat::Dex, OutStat::Int].map(|attribute| stat(state, attribute))
+    };
+    let both = [
+        ("Weapon 1", "One Hand Mace", true, Some(40.0)),
+        ("Weapon 2", "One Hand Mace", true, Some(0.0)),
+    ];
+    let armed = run_weapons(&both, [Some(mace()), Some(mace())], mods());
+    assert_eq!(attributes(&armed), [Some(40.0), Some(30.0), Some(0.0)]);
+    assert_eq!(unsupported(&armed), Vec::<&str>::new());
+    let unarmed = run_weapons(&[], [None, None], mods());
+    assert_eq!(attributes(&unarmed), [Some(0.0); 3]);
+    let tagged = [("Weapon 1", "One Hand Mace", true, None)];
+    let unknown = run_weapons(&tagged, [Some(mace()), None], mods());
+    assert_eq!(attributes(&unknown), [Some(0.0); 3]);
+    assert_eq!(unsupported(&unknown), vec!["items.weapon_accuracy"]);
 }

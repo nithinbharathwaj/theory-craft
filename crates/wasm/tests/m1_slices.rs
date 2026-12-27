@@ -51,6 +51,13 @@ const GRANTED_MAIN: [(&str, &str); 3] = [
     ),
 ];
 
+/// The main skill of each fixture whose active skills have buffs, which reports them as
+/// unsupported.
+const BUFFED_MAIN: [(&str, &str); 1] = [(
+    "tree-variant-option-stats-mercenary-l50",
+    "VirtuousBarrierPlayer",
+)];
+
 /// The diagnostics fixture `id` must have, as `calculation_json` writes them.
 fn diagnostics(id: &str) -> String {
     let find = |table: &[(&str, &'static str)]| {
@@ -60,12 +67,17 @@ fn diagnostics(id: &str) -> String {
     let pruned = find(&PRUNED).map(|nodes| {
         format!(r#"{{"kind":"PrunedNodes","nodes":{nodes},"invocation":"setup.tree|player|-|-|main|1"}}"#)
     });
+    let buffed = find(&BUFFED_MAIN).map(|skill| {
+        format!(
+            r#"{{"kind":"Unsupported","mechanic":"perform.charges_misc_buffs","invocation":"perform.attributes|player|{skill}|-|main|1"}}"#
+        )
+    });
     let reserving = find(&GRANTED_MAIN).map(|skill| {
         format!(
             r#"{{"kind":"Unsupported","mechanic":"defence.skill_reservation","invocation":"defence.pools|player|{skill}|-|main|1"}}"#
         )
     });
-    let json: Vec<String> = pruned.into_iter().chain(reserving).collect();
+    let json: Vec<String> = pruned.into_iter().chain(buffed).chain(reserving).collect();
     format!("[{}]", json.join(","))
 }
 
@@ -112,7 +124,12 @@ fn m1_slices() -> Vec<Slice> {
 /// `calculation_json`, and the JSON text of the diagnostics, which ends it.
 fn result(id: &str) -> (CanonValue, String) {
     let xml = build_xml(id);
-    let calculation = calculate(&DATA, BuildInput::Xml(&xml), &mut RequestBudget::default());
+    let calculation = calculate(
+        &DATA,
+        DATA.oracle(),
+        BuildInput::Xml(&xml),
+        &mut RequestBudget::default(),
+    );
     let text = calculation_json(&calculation.unwrap());
     let json: Value = serde_json::from_str(&text).unwrap();
     let output = canon::decode(&serde_json::to_vec(&json["output"]).unwrap()).unwrap();

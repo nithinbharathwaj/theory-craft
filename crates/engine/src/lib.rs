@@ -21,6 +21,7 @@ mod embedded;
 mod error;
 mod explain;
 mod ids;
+mod loadout;
 mod offence_call;
 mod pipeline;
 mod projection;

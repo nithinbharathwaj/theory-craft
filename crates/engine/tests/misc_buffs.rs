@@ -101,7 +101,7 @@ fn got<const N: usize>(state: &State, wanted: [OutStat; N]) -> [Option<f64>; N] 
 }
 
 #[test]
-fn misc_buffs_out_of_combat_add_nothing() {
+fn misc_buffs_out_of_combat_add_only_the_enemy_modifiers() {
     let inner = r#"{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":-10}"#;
     let wrapper = modifier(
         "EnemyModifier",
@@ -116,7 +116,10 @@ fn misc_buffs_out_of_combat_add_nothing() {
     );
     assert_eq!(got(&state, [FortificationStacks]), [None]);
     assert_eq!(added(&state, PLAYER, "Speed"), Vec::<String>::new());
-    assert_eq!(added(&state, ENEMY, "FireResist"), Vec::<String>::new());
+    assert_eq!(
+        added(&state, ENEMY, "FireResist"),
+        ["BASE -10 null flags=0"]
+    );
 }
 
 #[test]
@@ -422,9 +425,9 @@ fn misc_buffs_soul_eater_limits_its_stacks_by_the_override_or_else_the_sum() {
 
 #[test]
 fn misc_buffs_mod_reading_a_step_before_the_defences_is_reported() {
-    let axe = r##""#1":{"type":"Condition","var":"UsingAxe"},"##;
+    let flask = r##""#1":{"type":"Condition","var":"UsingLifeFlask"},"##;
     let state = run_with(
-        vec![modifier("MaximumRage", "BASE", "10", axe)],
+        vec![modifier("MaximumRage", "BASE", "10", flask)],
         vec![],
         false,
     );

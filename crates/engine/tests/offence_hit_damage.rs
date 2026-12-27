@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
 use tc_core::calc::damage::DamageType;
 use tc_core::canon::{self, CanonValue};
@@ -20,10 +21,13 @@ use tc_crosscheck::injected::{InjectedPoints, SliceHand, checkpoint_with, instan
 use tc_engine::offence::Conversion;
 use tc_engine::offence::hit_damage::HitDamage;
 use tc_engine::testkit::ctx_from_checkpoint;
-use tc_engine::{ActorRef, CalcEnv, Hand, InvocationId, PassKind, Stage};
+use tc_engine::{
+    ActorRef, CalcEnv, DiagnosticKind, Hand, InvocationId, PassKind, Stage, calculate,
+};
 use tc_moddb::Precision;
 
 use common::DATA;
+use common::traced::fixture_xml;
 
 /// The project's comparison rule (`tests/crosscheck/tolerance.toml`).
 const ULPS: u128 = 4;
@@ -261,4 +265,90 @@ fn injected_hit_damage_matches_the_leech_entry_on_every_m3_12_slice_pair() {
         ("M3-12-skill", 23),
     ];
     assert_eq!(counts, want);
+}
+
+/// The fixtures whose production hit damage differs from PoB's before `offence.hit_damage` runs.
+const UPSTREAM_DIVERGENT: [(&str, &str); 4] = [
+    (
+        "offence-conversion-skill-global-ranger-l50",
+        "perform.charges_misc_buffs",
+    ),
+    (
+        "port-attacks-accuracy-long-distance-warrior-l50",
+        "config.options",
+    ),
+    ("port-attacks-drillneck-pierce-ranger-l50", "config.options"),
+    (
+        "port-skills-culmination-combo-cap-monk-l50",
+        "config.options",
+    ),
+];
+
+/// The `(slice, fixture, differing keys)` of the M3-12 hand slices whose production hit damage
+/// differs from PoB's golden in a `/MainHand/` or `/OffHand/` slice key.
+fn production_mismatches() -> Vec<(String, String, Vec<String>, Vec<&'static str>)> {
+    let mut mismatched = Vec::new();
+    let hands = [SliceHand::MainHand, SliceHand::OffHand].map(Some);
+    for slice in slices()
+        .iter()
+        .filter(|slice| hands.contains(&slice.points.hand))
+    {
+        for fixture in &slice.fixtures {
+            let build = Build::from_xml(
+                fixture_xml(fixture).as_bytes(),
+                &Limits::default(),
+                &mut RequestBudget::default(),
+            )
+            .unwrap();
+            let calculation =
+                calculate(&build, &DATA, DATA.oracle(), &mut RequestBudget::default()).unwrap();
+            let ours = canon::flatten(calculation.output()).unwrap();
+            let golden = fs::read(root().join(format!("golden/L4/{fixture}/golden.json"))).unwrap();
+            let golden: serde_json::Value = serde_json::from_slice(&golden).unwrap();
+            let theirs = &golden["actors"]["player"]["output"];
+            let diffs: Vec<String> = (slice.keys.iter())
+                .filter(|key| key.starts_with("/MainHand/") || key.starts_with("/OffHand/"))
+                .filter_map(|key| {
+                    let ours = ours.iter().find(|(path, _)| path.as_str() == key.as_str());
+                    let ours = ours.and_then(|(_, value)| match value {
+                        CanonValue::Number(n) => Some(*n),
+                        _ => None,
+                    });
+                    let pob = theirs[key.as_str()].as_f64();
+                    let agree = match (ours, pob) {
+                        (Some(ours), Some(pob)) => ulp_distance(ours, pob) <= ULPS,
+                        (None, None) => true,
+                        _ => false,
+                    };
+                    (!agree).then(|| format!("{key}: ours {ours:?}, PoB {pob:?}"))
+                })
+                .collect();
+            if !diffs.is_empty() {
+                let unsupported = (calculation.diagnostics().iter())
+                    .filter_map(|diagnostic| match diagnostic.kind {
+                        DiagnosticKind::Unsupported { mechanic } => Some(mechanic),
+                        _ => None,
+                    })
+                    .collect();
+                mismatched.push((slice.name.clone(), fixture.clone(), diffs, unsupported));
+            }
+        }
+    }
+    mismatched
+}
+
+#[test]
+fn calculate_matches_pob_hit_damage_of_each_hand_on_every_m3_12_hand_slice_fixture() {
+    let mismatched = production_mismatches();
+    for (slice, fixture, diffs, unsupported) in &mismatched {
+        let listed = UPSTREAM_DIVERGENT.iter().find(|(f, _)| f == fixture);
+        assert!(
+            slice == "M3-12-main-hand"
+                && listed.is_some_and(|(_, mechanic)| unsupported.contains(mechanic)),
+            "{slice} {fixture}: {}; unsupported {unsupported:?}",
+            diffs.join("; ")
+        );
+    }
+    let fixtures: Vec<&str> = mismatched.iter().map(|(_, f, _, _)| f.as_str()).collect();
+    assert_eq!(fixtures, UPSTREAM_DIVERGENT.map(|(fixture, _)| fixture));
 }
