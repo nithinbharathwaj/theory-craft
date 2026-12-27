@@ -262,6 +262,152 @@ fn config_shaped_count_options_add_their_value_per_name() {
     assert_shaped(count, "OVERRIDE", "3", cases);
 }
 
+fn number_input(var: &str, value: &str) -> String {
+    format!(r##"<Input name="{var}" number="{value}"/>"##)
+}
+
+fn assert_adds(var: &str, value: &str, actor: ActorRef, name: &str, want: &str) {
+    let input = number_input(var, value);
+    let envs = set_up(&input);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(
+        mods(state, actor, name),
+        Some(format!("[{want}]")),
+        "{input} {name}"
+    );
+    assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
+}
+
+#[test]
+fn config_options_scale_and_clamp_their_value() {
+    let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
+    let combat = Some("Combat");
+    let stationary = "Multiplier:StationarySeconds";
+    assert_adds(
+        "conditionStationary",
+        "5",
+        player,
+        stationary,
+        &config_mod(stationary, "BASE", "5", None),
+    );
+    let flag = config_mod("Condition:Stationary", "FLAG", "true", None);
+    assert_adds(
+        "conditionStationary",
+        "5",
+        player,
+        "Condition:Stationary",
+        &flag,
+    );
+    assert_adds(
+        "conditionStationary",
+        "-3",
+        player,
+        stationary,
+        &config_mod(stationary, "BASE", "0", None),
+    );
+    let envs = set_up(&number_input("conditionStationary", "-3"));
+    assert_eq!(
+        mods(envs.get(PassEnv::Main), player, "Condition:Stationary"),
+        None
+    );
+    let after_first = "Multiplier:WhirlwindStageAfterFirst";
+    for (value, want) in [("6", "3"), ("2", "1")] {
+        let want = config_mod(after_first, "BASE", want, combat);
+        assert_adds("whirlwindStages", value, player, after_first, &want);
+    }
+    let stages = "Multiplier:WhirlwindStages";
+    assert_adds(
+        "whirlwindStages",
+        "6",
+        player,
+        stages,
+        &config_mod(stages, "BASE", "4", combat),
+    );
+    let hoarfrost = config_mod("HoarfrostFreezeDuration", "INC", "40", Some("Effective"));
+    assert_adds(
+        "HoarfrostStacks",
+        "2",
+        enemy,
+        "HoarfrostFreezeDuration",
+        &hoarfrost,
+    );
+    let pvp = config_mod("PvpDamageMultiplier", "MORE", "50", None);
+    assert_adds(
+        "multiplierPvpDamage",
+        "150",
+        player,
+        "PvpDamageMultiplier",
+        &pvp,
+    );
+    let size = config_mod("EnemyRadius", "BASE", "3", None);
+    let radius = config_mod("EnemyRadius", "OVERRIDE", "1", None);
+    assert_adds(
+        "enemyRadius",
+        "0",
+        player,
+        "EnemyRadius",
+        &format!("{size},{radius}"),
+    );
+}
+
+#[test]
+fn config_options_compare_their_value_for_flags() {
+    let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
+    let flag = |name: &str, value: &str| config_mod(name, "FLAG", value, Some("Combat"));
+    let only_one = "Condition:OnlyOneNearbyEnemy";
+    assert_adds(
+        "multiplierNearbyEnemies",
+        "1",
+        player,
+        only_one,
+        &flag(only_one, "true"),
+    );
+    assert_adds(
+        "multiplierNearbyEnemies",
+        "2",
+        player,
+        only_one,
+        &flag(only_one, "false"),
+    );
+    let rare = "multiplierNearbyRareOrUniqueEnemies";
+    let at_most = "Condition:AtMostOneNearbyRareOrUniqueEnemy";
+    assert_adds(rare, "0", player, at_most, &flag(at_most, "true"));
+    let nearby = "Condition:NearbyRareOrUniqueEnemy";
+    assert_adds(rare, "0", enemy, nearby, &flag(nearby, "false"));
+    assert_adds(rare, "2", enemy, nearby, &flag(nearby, "true"));
+    assert_adds(rare, "1", enemy, nearby, &flag(nearby, "true"));
+    assert_adds(rare, "1", player, at_most, &flag(at_most, "true"));
+    assert_adds(rare, "2", player, at_most, &flag(at_most, "false"));
+}
+
+#[test]
+fn config_options_write_their_tags_as_pob_does() {
+    let check = |var: &str| format!(r##"<Input name="{var}" boolean="true"/>"##);
+    for (input, actor, name, want) in [
+        (
+            check("conditionInDodgeRoll"),
+            ActorRef::Player,
+            "Condition:InDodgeRoll",
+            format!(r##"[{{{COMBAT}"#2":{{"neg":true,"type":"Condition","var":"CannotDodgeRoll"}},"flags":0,"keywordFlags":0,"name":"Condition:InDodgeRoll","source":"Config","type":"FLAG","value":true}}]"##),
+        ),
+        (
+            check("buffVaalArcLuckyHits"),
+            ActorRef::Player,
+            "LuckyHits",
+            r##"[{"#1":{"type":"Condition","var":"LuckyHits"},"flags":0,"keywordFlags":0,"name":"LuckyHits","source":"Base","type":"FLAG","value":true},{"#1":{"type":"Condition","varList":["Combat","CanBeLucky"]},"#2":{"includeTransfigured":true,"skillName":"Arc","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"LuckyHits","source":"Config","type":"FLAG","value":true}]"##.to_owned(),
+        ),
+    ] {
+        let envs = set_up(&input);
+        let state = envs.get(PassEnv::Main);
+        assert_eq!(mods(state, actor, name), Some(want), "{input}");
+        assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
+    }
+    let corroded = r##"{"#1":{"type":"Multiplier","var":"CorrosionStack"},"#2":{"actor":"enemy","type":"ActorCondition","var":"CanCorrode"},"flags":0,"keywordFlags":0,"name":"Armour","source":"Corrosion","type":"BASE","value":-5000}"##;
+    let envs = set_up(&number_input("multiplierCorrosionStackCount", "2"));
+    let armour = mods(envs.get(PassEnv::Main), ActorRef::Enemy, "Armour").unwrap();
+    assert!(armour.starts_with(&format!("[{corroded},")), "{armour}");
+}
+
 #[test]
 fn config_options_that_do_not_apply_add_nothing() {
     for (input, actor, name) in [
@@ -389,7 +535,8 @@ fn config_boss_preset_sets_the_enemy_level_resists_and_defences() {
 #[test]
 fn config_reports_options_and_inputs_it_cannot_apply() {
     let reported = [
-        r##"<Input name="conditionStationary" number="5"/>"##,
+        r##"<Input name="conditionHaveArborix" boolean="true"/>"##,
+        r##"<Input name="enemyMaxResist" boolean="true"/>"##,
         r##"<Input name="enemySpeed" number="900"/>"##,
         r##"<Input name="enemyIsBoss" string="Uber"/>"##,
         r##"<Input name="enemyLevel" number="84"/>"##,

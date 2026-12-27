@@ -6,12 +6,15 @@
 
 use tc_core::calc::pob_math::lua::{self, tostring};
 use tc_core::model::{
-    ActorLink, LuaTable, ModKind, ModValue, Modifier, NameMatch, Number, OneOrList, OutputName,
-    SkillIdTag, SkillNameTag, SkillTypeId, StatAmount, StatThresholdTag, TableKey, TagKind,
+    ActorLink, ConditionTag, LuaTable, ModKind, ModValue, Modifier, NameMatch, Number, OneOrList,
+    OutputName, SkillIdTag, SkillNameTag, SkillTypeId, StatAmount, StatThresholdTag, TableKey,
+    TagKind, VarId,
 };
 use tc_data::{ConfigInput, ConfigOption};
 
-use super::super::new_mod::{NewMod, actor_condition, condition, raw, skill_type, text};
+use super::super::new_mod::{
+    NewMod, actor_condition, condition, multiplier, not_condition, raw, skill_type, text,
+};
 use super::super::tables::Tables;
 use super::options::{DIRECT_READS, RULES};
 use super::shapes;
@@ -106,6 +109,7 @@ pub(super) enum When {
     Is(Choice),
     In(&'static [Choice]),
     Below(f64),
+    Above(f64),
 }
 
 /// A list item's value.
@@ -132,10 +136,27 @@ pub(super) enum Val {
     Number(f64),
     /// The value, scaled.
     Input(Scale),
+    Compare(Compare, f64),
     /// `{ key = "enable", value = true }`.
     EnableSkill,
     /// `{ mod = createMod(name, "FLAG", true, "Config") }`.
     MinionFlag(&'static str),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Compare {
+    Equal,
+    AtLeast,
+    AtMost,
+}
+
+impl Val {
+    fn reads_number(self) -> bool {
+        match self {
+            Self::Input(_) | Self::Compare(..) => true,
+            Self::True | Self::Number(_) | Self::EnableSkill | Self::MinionFlag(_) => false,
+        }
+    }
 }
 
 /// `(clamp(value) + offset) * factor`, where clamping applies the cap, then the floor.
@@ -159,6 +180,9 @@ pub(super) enum Src {
 #[derive(Clone, Copy, Debug)]
 pub(super) enum T {
     Cond(&'static str),
+    NotCond(&'static str),
+    Conds(&'static [&'static str]),
+    Multiplier(&'static str),
     ActorCond(ActorLink, &'static str, bool),
     GlobalEffect(Option<&'static str>, Option<&'static str>),
     SkillName(&'static str, NameMatch, bool),
@@ -217,14 +241,13 @@ impl Rule {
     }
 
     fn reads_number(&self) -> bool {
-        let reads = |spec: &Spec| {
-            matches!(spec.value, Val::Input(_)) || matches!(spec.source, Src::Stacks(_))
-        };
+        let reads =
+            |spec: &Spec| spec.value.reads_number() || matches!(spec.source, Src::Stacks(_));
         self.always.specs().any(|spec| reads(&spec))
             || self
                 .groups
                 .iter()
-                .any(|group| matches!(group.when, When::Below(_)) || group.mods.iter().any(reads))
+                .any(|group| group.when.reads_number() || group.mods.iter().any(reads))
     }
 
     /// The mods the rule adds to `side` for `value`, which it [covers](Self::covers).
@@ -258,6 +281,24 @@ impl When {
             Self::Is(choice) => choice.is(value),
             Self::In(choices) => choices.iter().any(|choice| choice.is(value)),
             Self::Below(limit) => matches!(value, ConfigInput::Number(number) if *number < limit),
+            Self::Above(limit) => matches!(value, ConfigInput::Number(number) if *number > limit),
+        }
+    }
+
+    fn reads_number(self) -> bool {
+        match self {
+            Self::Below(_) | Self::Above(_) => true,
+            Self::Is(_) | Self::In(_) => false,
+        }
+    }
+}
+
+impl Compare {
+    fn holds(self, value: f64, than: f64) -> bool {
+        match self {
+            Self::Equal => (value - than).abs().total_cmp(&0.0).is_eq(),
+            Self::AtLeast => value >= than,
+            Self::AtMost => value <= than,
         }
     }
 }
@@ -280,6 +321,10 @@ impl Scale {
         let capped = self.cap.map_or(value, |cap| lua::min(value, cap));
         self.floor.map_or(capped, |floor| lua::max(capped, floor))
     }
+
+    fn apply(self, value: f64) -> f64 {
+        (self.clamp(value) + self.offset) * self.factor
+    }
 }
 
 impl Spec {
@@ -287,9 +332,8 @@ impl Spec {
         let value = match self.value {
             Val::True => ModValue::Bool(true),
             Val::Number(value) => ModValue::Number(value),
-            Val::Input(scale) => {
-                ModValue::Number((scale.clamp(number) + scale.offset) * scale.factor)
-            }
+            Val::Input(scale) => ModValue::Number(scale.apply(number)),
+            Val::Compare(compare, than) => ModValue::Bool(compare.holds(number, than)),
             Val::EnableSkill => {
                 let mut table = LuaTable::new();
                 for (key, value) in [("key", text("enable")), ("value", ModValue::Bool(true))] {
@@ -317,7 +361,11 @@ impl Spec {
             Src::Stacks(suffix) => {
                 let clamped = match self.value {
                     Val::Input(scale) => scale.clamp(number),
-                    Val::True | Val::Number(_) | Val::EnableSkill | Val::MinionFlag(_) => number,
+                    Val::True
+                    | Val::Number(_)
+                    | Val::Compare(..)
+                    | Val::EnableSkill
+                    | Val::MinionFlag(_) => number,
                 };
                 modifier.source(&format!("{}{suffix}", tostring(clamped)))
             }
@@ -330,6 +378,13 @@ impl T {
     fn build(self, tables: Tables<'_>) -> Result<TagKind, CalcError> {
         Ok(match self {
             Self::Cond(var) => condition(var),
+            Self::NotCond(var) => not_condition(var),
+            Self::Conds(vars) => TagKind::Condition(ConditionTag {
+                actor: None,
+                vars: OneOrList::List(vars.iter().map(|&var| VarId::from_pob(var)).collect()),
+                neg: false,
+            }),
+            Self::Multiplier(var) => multiplier(var).into(),
             Self::ActorCond(actor, var, neg) => {
                 let mut tag = actor_condition(actor, &[var]);
                 if let TagKind::ActorCondition(fields) = &mut tag {

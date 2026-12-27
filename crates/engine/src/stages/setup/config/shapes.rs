@@ -385,6 +385,7 @@ static ENEMY_FLAGS: &[Row] = &[
 #[rustfmt::skip]
 static BASES: &[Row] = &[
     ("unwillingOfferingPower", &["Multiplier:UnwillingOfferingPower"]),
+    ("nearbyBleedingEnemies", &["Multiplier:NearbyBleedingEnemies"]),
     ("ActiveBrands", &["Multiplier:ConfigActiveBrands"]),
     ("BrandsAttachedToEnemy", &["Multiplier:ConfigBrandsAttachedToEnemy"]),
     ("carrionGolemNearbyMinion", &["Multiplier:NearbyNonGolemMinion"]),

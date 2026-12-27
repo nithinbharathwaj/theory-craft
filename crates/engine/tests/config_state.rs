@@ -259,7 +259,8 @@ fn config_state_modelled_says_which_values_the_engine_applies() {
         ("enemyFireResist", Coverage::Partial(None)),
         ("repeatMode", Coverage::Partial(None)),
         ("conditionLowLife", Coverage::Partial(None)),
-        ("conditionStationary", Coverage::Missing),
+        ("conditionStationary", Coverage::Full),
+        ("conditionHaveArborix", Coverage::Missing),
         ("enemyDamageType", Coverage::Missing),
         ("enemyLevel", Coverage::Partial(None)),
     ] {

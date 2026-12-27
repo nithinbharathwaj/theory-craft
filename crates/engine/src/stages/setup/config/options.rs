@@ -5,7 +5,8 @@
 use tc_core::model::{ActorLink, ModKind, NameMatch};
 
 use super::rules::{
-    Always, Choice, DirectRead, Group, Reacts, Rule, Scale, Spec, Src, T, Val, Values, When,
+    Always, Choice, Compare, DirectRead, Group, Reacts, Rule, Scale, Spec, Src, T, Val, Values,
+    When,
 };
 use crate::ActorRef::{self, Enemy, Player};
 
@@ -355,6 +356,493 @@ pub(super) static RULES: &[Rule] = &[
                 ]),
         ],
     ),
+    always(
+        "arcLightningInfused",
+        &[player_flag("Condition:ArcLightningInfused")
+            .tags(&[T::NotCond("CannotConsumeInfusion")])],
+    ),
+    always(
+        "bladestormInBloodstorm",
+        &[player_flag("Condition:BladestormInBloodstorm").tags(&[BLADESTORM])],
+    ),
+    always(
+        "bladestormInSandstorm",
+        &[player_flag("Condition:BladestormInSandstorm").tags(&[BLADESTORM])],
+    ),
+    always(
+        "ColdSnapBypassCD",
+        &[bypass_cooldown(&[T::SkillName(
+            "Cold Snap",
+            NameMatch::Transfigured,
+            false,
+        )])],
+    ),
+    always(
+        "flameWallInfused",
+        &[player_flag("Condition:FlameWallInfused").tags(&[T::Cond("FlameWallAddedDamage")])],
+    ),
+    always(
+        "iceNovaCastOnFrostbolt",
+        &[
+            player_flag("Condition:CastOnFrostbolt").tags(&[T::SkillName(
+                "Ice Nova of Frostbolts",
+                NameMatch::Exact,
+                false,
+            )]),
+        ],
+    ),
+    always(
+        "perforateSpikeOverlap",
+        &[
+            player_base("Multiplier:PerforateSpikeOverlap").tags(&[T::SkillName(
+                "Perforate",
+                NameMatch::Transfigured,
+                false,
+            )]),
+        ],
+    ),
+    always("risingTempestLightning", &[RISING_TEMPEST]),
+    always("risingTempestCold", &[RISING_TEMPEST]),
+    always("risingTempestFire", &[RISING_TEMPEST]),
+    always(
+        "siphoningTrapAffectedEnemies",
+        &[
+            player_base("Multiplier:EnemyAffectedBySiphoningTrap"),
+            player_flag("Condition:SiphoningTrapSiphoning"),
+        ],
+    ),
+    always(
+        "vortexCastOnFrostbolt",
+        &[
+            player_flag("Condition:CastOnFrostbolt").tags(&[T::SkillName(
+                "Vortex of Projection",
+                NameMatch::Exact,
+                false,
+            )]),
+        ],
+    ),
+    always(
+        "multiplierWarcryPower",
+        &[player_base("WarcryPower").kind(ModKind::Override)],
+    ),
+    always(
+        "whirlwindBuffCold",
+        &[
+            player_flag("Condition:WhirlwindBuffCold").tags(&[COMBAT]),
+            enemy_flag("Condition:Chilled").tags(&[EFFECTIVE]),
+        ],
+    ),
+    always(
+        "whirlwindBuffFire",
+        &[
+            player_flag("Condition:WhirlwindBuffFire").tags(&[COMBAT]),
+            enemy_flag("Condition:Ignited").tags(&[EFFECTIVE]),
+        ],
+    ),
+    always(
+        "whirlwindBuffLightning",
+        &[
+            player_flag("Condition:WhirlwindBuffLightning").tags(&[COMBAT]),
+            enemy_flag("Condition:Shocked").tags(&[EFFECTIVE]),
+        ],
+    ),
+    always(
+        "TotalSpectreLife",
+        &[player_base("TotalSpectreLife").kind(ModKind::Override)],
+    ),
+    always(
+        "TotalCompanionLife",
+        &[player_base("TotalCompanionLife").kind(ModKind::Override)],
+    ),
+    always(
+        "conditionSprinting",
+        &[player_flag("Condition:Sprinting").tags(&[COMBAT, T::Cond("CanSprint")])],
+    ),
+    always(
+        "buffLifetap",
+        &[
+            player_flag("Condition:Lifetap").tags(&[COMBAT]),
+            fixed(Player, "FlaskLifeRecovery", ModKind::Inc, 20.0).source("Lifetap"),
+        ],
+    ),
+    always(
+        "buffVaalArcLuckyHits",
+        &[player_flag("LuckyHits").tags(&[
+            T::Conds(&["Combat", "CanBeLucky"]),
+            T::SkillName("Arc", NameMatch::Transfigured, false),
+        ])],
+    ),
+    always(
+        "conditionShocked",
+        &[
+            player_flag("Condition:Shocked").tags(&[COMBAT]),
+            fixed(Player, "DamageTaken", ModKind::Inc, 15.0)
+                .source("Shock")
+                .tags(&[T::Cond("Shocked")]),
+        ],
+    ),
+    always(
+        "multiplierChannelling",
+        &recently("Multiplier:ChannellingTime", "Condition:Channelling"),
+    ),
+    always(
+        "multiplierKilledRecently",
+        &recently("Multiplier:EnemyKilledRecently", "Condition:KilledRecently"),
+    ),
+    always(
+        "multiplierTotemsKilledRecently",
+        &recently(
+            "Multiplier:EnemyKilledByTotemsRecently",
+            "Condition:TotemsKilledRecently",
+        ),
+    ),
+    always(
+        "multiplierMinionsKilledRecently",
+        &recently(
+            "Multiplier:EnemyKilledByMinionsRecently",
+            "Condition:MinionsKilledRecently",
+        ),
+    ),
+    always(
+        "conditionInDodgeRoll",
+        &[player_flag("Condition:InDodgeRoll").tags(&[COMBAT, T::NotCond("CannotDodgeRoll")])],
+    ),
+    always(
+        "multiplierSkillUsedRecently",
+        &recently(
+            "Multiplier:SkillUsedRecently",
+            "Condition:UsedSkillRecently",
+        ),
+    ),
+    always(
+        "multiplierHitsSuppressedRecently",
+        &recently(
+            "Multiplier:HitsSuppressedRecently",
+            "Condition:SuppressedRecently",
+        ),
+    ),
+    always(
+        "multiplierCorpseConsumedRecently",
+        &recently(
+            "Multiplier:CorpseConsumedRecently",
+            "Condition:ConsumedCorpseRecently",
+        ),
+    ),
+    always(
+        "multiplierEnduranceChargesLostRecently",
+        &recently(
+            "Multiplier:EnduranceChargesLostRecently",
+            "Condition:LostEnduranceChargeInPast8Sec",
+        ),
+    ),
+    always(
+        "multiplierImpalesOnEnemy",
+        &[enemy_base("Multiplier:ImpaleStacks").tags(&[COMBAT])],
+    ),
+    always(
+        "EverlastingSacrifice",
+        &[
+            everlasting("ElementalResistMax"),
+            everlasting("ChaosResistMax"),
+        ],
+    ),
+    always(
+        "multiplierBoltsReloadedPer6Seconds",
+        &[player_base("Multiplier:BoltsReloadedPastSixSeconds")
+            .kind(ModKind::Override)
+            .tags(&[EFFECTIVE])],
+    ),
+    always(
+        "multiplierBoltsReloadedPer8Seconds",
+        &[player_base("Multiplier:BoltsReloadedPastEightSeconds")
+            .kind(ModKind::Override)
+            .tags(&[EFFECTIVE])],
+    ),
+    always(
+        "multiplierBleedsOnEnemy",
+        &[enemy_base("Multiplier:BleedStacks").tags(&[COMBAT])],
+    ),
+    always(
+        "overrideBuffBlinded",
+        &[enemy_base("BlindEffect")
+            .kind(ModKind::Override)
+            .tags(&[T::GlobalEffect(Some("Buff"), None)])],
+    ),
+    always(
+        "conditionScorchedEffect",
+        &[enemy_base("ScorchVal").tags(&[T::Cond("ScorchedConfig")])],
+    ),
+    always(
+        "multiplierChilledByYouSeconds",
+        &[
+            enemy_base("Multiplier:ChilledByYouSeconds").tags(&[COMBAT]),
+            enemy_flag("Condition:ChilledByYou").tags(&[EFFECTIVE]),
+        ],
+    ),
+    always(
+        "conditionEnemyChilledEffect",
+        &[enemy_base("ChillVal")
+            .source("Chill")
+            .tags(&[T::Cond("ChilledConfig")])],
+    ),
+    always(
+        "multiplierFrozenByYouSeconds",
+        &[
+            enemy_base("Multiplier:FrozenByYouSeconds").tags(&[COMBAT]),
+            enemy_flag("Condition:FrozenByYou").tags(&[EFFECTIVE]),
+        ],
+    ),
+    always(
+        "conditionBrittleEffect",
+        &[enemy_base("BrittleVal").tags(&[T::Cond("BrittleConfig")])],
+    ),
+    always(
+        "conditionShockEffect",
+        &[enemy_base("ShockVal")
+            .source("Shock")
+            .tags(&[T::Cond("ShockedConfig")])],
+    ),
+    always(
+        "conditionSapEffect",
+        &[enemy_base("SapVal")
+            .source("Sap")
+            .tags(&[T::Cond("SappedConfig")])],
+    ),
+    always(
+        "conditionEnemyFireExposure",
+        &[fixed(Enemy, "FireExposure", ModKind::Base, 20.0).tags(&[
+            EFFECTIVE,
+            T::ActorCond(ActorLink::Enemy, "CanApplyFireExposure", false),
+        ])],
+    ),
+    always(
+        "conditionEnemyColdExposure",
+        &[fixed(Enemy, "ColdExposure", ModKind::Base, 20.0).tags(&[
+            EFFECTIVE,
+            T::ActorCond(ActorLink::Enemy, "CanApplyColdExposure", false),
+        ])],
+    ),
+    always(
+        "conditionEnemyLightningExposure",
+        &[
+            fixed(Enemy, "LightningExposure", ModKind::Base, 20.0).tags(&[
+                EFFECTIVE,
+                T::ActorCond(ActorLink::Enemy, "CanApplyLightningExposure", false),
+            ]),
+        ],
+    ),
+    always(
+        "conditionEnemyOnProfaneGround",
+        &[
+            enemy_flag("Condition:OnProfaneGround").tags(&[EFFECTIVE]),
+            fixed(Enemy, "CurseEffectOnSelf", ModKind::Inc, 10.0).tags(&[PROFANE]),
+            fixed(Enemy, "SelfCritChance", ModKind::Inc, 100.0).tags(&[PROFANE]),
+        ],
+    ),
+    always(
+        "enemyConditionHitByFireDamage",
+        &[enemy_flag("Condition:HitByFireDamage")],
+    ),
+    always(
+        "enemyConditionHitByColdDamage",
+        &[enemy_flag("Condition:HitByColdDamage")],
+    ),
+    always(
+        "enemyConditionHitByLightningDamage",
+        &[enemy_flag("Condition:HitByLightningDamage")],
+    ),
+    always("conditionEnemyFireResZero", &[res_zero("FireResist")]),
+    always("conditionEnemyColdResZero", &[res_zero("ColdResist")]),
+    always(
+        "conditionEnemyLightningResZero",
+        &[res_zero("LightningResist")],
+    ),
+    always(
+        "enemyPhysicalReduction",
+        &[enemy_base("PhysicalDamageReduction").source("EnemyConfig")],
+    ),
+    always("enemyBlockChance", &[enemy_base("BlockChance")]),
+    always(
+        "enemyMultiplierPvpDamage",
+        &[enemy_base("MultiplierPvpDamage")],
+    ),
+    always(
+        "multiplierCorrosionStackCount",
+        &[
+            enemy_base("Multiplier:CorrosionStack").tags(&[EFFECTIVE]),
+            corrosion("Armour", -5000.0),
+            corrosion("Evasion", -1000.0),
+        ],
+    ),
+    always(
+        "guardAmount",
+        &[
+            fixed(Player, "GuardAbsorbRate", ModKind::Base, 100.0).tags(&[COMBAT]),
+            player_base("GuardAbsorbLimit")
+                .kind(ModKind::Max)
+                .tags(&[COMBAT]),
+        ],
+    ),
+    always(
+        "overrideCruelty",
+        &[player_base("Cruelty")
+            .kind(ModKind::Override)
+            .value(scaled(Some(40.0), 0.0, 1.0))
+            .tags(&[COMBAT])],
+    ),
+    always(
+        "stoicismSeconds",
+        &[
+            player_flag("Condition:UsingStoicism"),
+            player_base("Multiplier:StoicismSeconds").value(clamped(20.0, 0.0)),
+            fixed(Player, "Multiplier:StoicismCap", ModKind::Base, 20.0),
+        ],
+    ),
+    always(
+        "raiseSpidersSpiderCount",
+        &[player_base("Multiplier:RaisedSpider").value(scaled(Some(20.0), 0.0, 1.0))],
+    ),
+    always(
+        "configSpectralWolfCount",
+        &[player_base("Multiplier:SpectralWolfCount").value(scaled(Some(10.0), 0.0, 1.0))],
+    ),
+    always(
+        "configMistRavenCount",
+        &[player_base("Multiplier:MistRavenCount").value(scaled(Some(30.0), 0.0, 1.0))],
+    ),
+    always(
+        "shardsConsumed",
+        &[player_base("Multiplier:SteelShardConsumed").value(scaled(Some(12.0), 0.0, 1.0))],
+    ),
+    always(
+        "configResonanceCount",
+        &[player_base("Multiplier:ResonanceCount").value(clamped(300.0, 0.0))],
+    ),
+    always(
+        "whirlwindStages",
+        &[
+            player_base("Multiplier:WhirlwindStageAfterFirst")
+                .value(scaled(Some(4.0), -1.0, 1.0))
+                .tags(&[COMBAT]),
+            player_base("Multiplier:WhirlwindStages")
+                .value(scaled(Some(4.0), 0.0, 1.0))
+                .tags(&[COMBAT]),
+        ],
+    ),
+    always(
+        "multiplierWoCExpiredDuration",
+        &[player_base("Multiplier:WoCDurationExpired")
+            .value(scaled(Some(100.0), 0.0, 1.0))
+            .tags(&[EFFECTIVE])],
+    ),
+    always(
+        "enemyRadius",
+        &[player_base("EnemyRadius")
+            .kind(ModKind::Override)
+            .value(floored(1.0))],
+    ),
+    always(
+        "multiplierDefiance",
+        &[player_base("Multiplier:Defiance")
+            .value(scaled(Some(10.0), 0.0, 1.0))
+            .tags(&[COMBAT])],
+    ),
+    always(
+        "TotemsSummoned",
+        &[
+            player_base("TotemsSummoned")
+                .kind(ModKind::Override)
+                .tags(&[COMBAT]),
+            compared("Condition:HaveTotem", Compare::AtLeast),
+        ],
+    ),
+    always(
+        "multiplierNearbyEnemies",
+        &[
+            player_base("Multiplier:NearbyEnemies").tags(&[COMBAT]),
+            compared("Condition:OnlyOneNearbyEnemy", Compare::Equal),
+        ],
+    ),
+    always(
+        "multiplierNearbyRareOrUniqueEnemies",
+        &[
+            player_base("Multiplier:NearbyRareOrUniqueEnemies").tags(&[COMBAT]),
+            player_base("Multiplier:NearbyEnemies").tags(&[COMBAT]),
+            compared(
+                "Condition:AtMostOneNearbyRareOrUniqueEnemy",
+                Compare::AtMost,
+            ),
+            Spec {
+                side: Enemy,
+                ..compared("Condition:NearbyRareOrUniqueEnemy", Compare::AtLeast)
+            },
+        ],
+    ),
+    always(
+        "multiplierBeenHitRecently",
+        &[
+            player_base("Multiplier:BeenHitRecently").tags(&[COMBAT]),
+            compared("Condition:BeenHitRecently", Compare::AtLeast),
+        ],
+    ),
+    always(
+        "multiplierFragileRegrowth",
+        &[player_base("Multiplier:FragileRegrowthCount")
+            .value(scaled(Some(10.0), 0.0, 1.0))
+            .tags(&[COMBAT])],
+    ),
+    always(
+        "multiplierPvpDamage",
+        &[player_base("PvpDamageMultiplier")
+            .kind(ModKind::More)
+            .value(scaled(None, -100.0, 1.0))],
+    ),
+    always(
+        "multiplierHazardsTriggeredRecently",
+        &[player_base("Multiplier:HazardsTriggeredRecently")
+            .value(floored(0.0))
+            .tags(&[COMBAT])],
+    ),
+    always(
+        "multiplierHazardsTriggeredPast8s",
+        &[player_base("Multiplier:HazardsTriggeredPast8s")
+            .value(floored(0.0))
+            .tags(&[COMBAT])],
+    ),
+    always(
+        "multiplierIncisionStackCount",
+        &[enemy_base("Multiplier:IncisionStack")
+            .value(scaled(Some(10.0), 0.0, 1.0))
+            .tags(&[EFFECTIVE])],
+    ),
+    always(
+        "multiplierFaerieFireStackCount",
+        &[enemy_base("Multiplier:FaerieFireStack")
+            .value(scaled(Some(10.0), 0.0, 1.0))
+            .tags(&[EFFECTIVE])],
+    ),
+    always(
+        "multiplierWitheredStackCount",
+        &[enemy_base("Multiplier:WitheredStack")
+            .value(clamped(10.0, 0.0))
+            .tags(&[EFFECTIVE])],
+    ),
+    always(
+        "HoarfrostStacks",
+        &[enemy_base("HoarfrostFreezeDuration")
+            .kind(ModKind::Inc)
+            .value(scaled(None, 0.0, 20.0))
+            .tags(&[EFFECTIVE])],
+    ),
+    Rule {
+        var: "conditionStationary",
+        values: Values::Any,
+        always: Always::Mods(&[player_base("Multiplier:StationarySeconds").value(floored(0.0))]),
+        groups: &[Group {
+            when: When::Above(0.0),
+            mods: &[player_flag("Condition:Stationary")],
+        }],
+    },
 ];
 
 /// Every `configInput` read in src/Modules/Calc*.lua @ 868135ae, by variable.
@@ -604,6 +1092,61 @@ impl Spec {
         self.kind = kind;
         self
     }
+}
+
+const BLADESTORM: T = T::SkillName("Bladestorm", NameMatch::Transfigured, false);
+const PROFANE: T = T::Cond("OnProfaneGround");
+const RISING_TEMPEST: Spec = fixed(
+    Player,
+    "Multiplier:DifferentElementalSkillUsedRecently",
+    ModKind::Base,
+    1.0,
+);
+
+const fn floored(floor: f64) -> Val {
+    Val::Input(Scale {
+        cap: None,
+        floor: Some(floor),
+        offset: 0.0,
+        factor: 1.0,
+    })
+}
+
+const fn combat_flag(name: &'static str) -> Spec {
+    player_flag(name).tags(&[COMBAT])
+}
+
+const fn recently(multiplier: &'static str, condition: &'static str) -> [Spec; 2] {
+    [
+        player_base(multiplier).tags(&[COMBAT]),
+        combat_flag(condition),
+    ]
+}
+
+const fn compared(name: &'static str, compare: Compare) -> Spec {
+    player_flag(name)
+        .value(Val::Compare(compare, 1.0))
+        .tags(&[COMBAT])
+}
+
+const fn everlasting(name: &'static str) -> Spec {
+    fixed(Player, name, ModKind::Base, 5.0).tags(&[COMBAT, T::Cond("EverlastingSacrifice")])
+}
+
+const fn res_zero(name: &'static str) -> Spec {
+    fixed(Enemy, name, ModKind::Override, 0.0).tags(&[
+        EFFECTIVE,
+        T::ActorCond(ActorLink::Enemy, "HaveTrickstersSmile", false),
+    ])
+}
+
+const fn corrosion(name: &'static str, value: f64) -> Spec {
+    fixed(Enemy, name, ModKind::Base, value)
+        .source("Corrosion")
+        .tags(&[
+            T::Multiplier("CorrosionStack"),
+            T::ActorCond(ActorLink::Enemy, "CanCorrode", false),
+        ])
 }
 
 const fn bypass_cooldown(skill: &'static [T]) -> Spec {
