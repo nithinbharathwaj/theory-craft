@@ -1,0 +1,23 @@
+# Skill reservation (PLAN M5-05, design note 0023): doActorLifeManaSpiritReservation with
+# reserving skills: supports that add spirit or scale the reservation, efficiency and less
+# reservation, life reserved per spirit, a disabled skill and more spirit reserved than the
+# pool holds. The keys are explicit; xtask/tests/fixture_slices.rs checks them against each
+# listed golden.
+schema = "slice.v1"
+name = "M5-05"
+mode = ["oracle"]
+fixtures = [
+  "reservation-buff-supports-witch-l50", "reservation-life-per-spirit-witch-l50",
+  "reservation-over-spirit-witch-l50",
+]
+actors = ["player"]
+keys = [
+  "/LifeUnreserved", "/LifeUnreservedPercent", "/LifeReserved", "/LifeReservedPercent",
+  "/LifeCancellableReservation", "/LifeUncancellableReservation",
+  "/ManaUnreserved", "/ManaUnreservedPercent", "/ManaReserved", "/ManaReservedPercent",
+  "/ManaCancellableReservation", "/ManaUncancellableReservation",
+  "/SpiritUnreserved", "/SpiritUnreservedPercent", "/SpiritReserved", "/SpiritReservedPercent",
+  "/SpiritCancellableReservation", "/SpiritUncancellableReservation",
+]
+exact_keys = ["/Life", "/Mana", "/Spirit"]
+absent_keys = []

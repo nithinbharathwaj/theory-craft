@@ -23,11 +23,11 @@ pub use modifier::{HiddenTags, ModKind, Modifier, SourceSlot};
 pub use source::Source;
 pub use tag::{
     ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag,
-    Fallback, GlobalLimit, ItemConditionTag, ItemSearch, ItemSlots, KeywordFlagAndTag, Limit,
-    LimitMode, LimitTag, ModFlagOrTag, MultiplierTag, MultiplierThresholdTag, NameMatch, Number,
-    Numeral, OneOrList, PerStatTag, PercentStatTag, RampPoint, RawTag, SkillIdTag, SkillNameTag,
-    SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, StatAmount, StatSet, StatThresholdTag, Tag,
-    TagKind, VarSet,
+    EffectStack, EffectType, Fallback, GlobalEffectTag, GlobalLimit, ItemConditionTag, ItemSearch,
+    ItemSlots, KeywordFlagAndTag, Limit, LimitMode, LimitTag, ModFlagOrTag, MultiplierTag,
+    MultiplierThresholdTag, NameMatch, Number, Numeral, OneOrList, PerStatTag, PercentStatTag,
+    RampPoint, RawTag, SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag, SocketedInTag, Sockets,
+    StatAmount, StatSet, StatThresholdTag, Tag, TagKind, VarSet,
 };
 pub use template::{ModTemplate, TemplateValue};
 pub use value::{FnRef, LuaTable, ModValue, TableKey};

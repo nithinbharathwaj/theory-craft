@@ -13,7 +13,9 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tc_datagen::assets::{Focus, Kind, TextureArray, Variant, decompress, render};
+use tc_datagen::assets::{
+    ASCENDANCY_ARRAY, Focus, Kind, TextureArray, Variant, decompress, render,
+};
 
 use crate::data::{drift, read_dir};
 use crate::sha256_hex;
@@ -107,7 +109,7 @@ fn build(root: &Path) -> Result<(String, BTreeMap<String, Vec<u8>>)> {
     let dds_name = ARRAY.trim_end_matches(".zst");
     let want = lock.decoded.get(dds_name).context("no decoded hash")?;
     verify(dds_name, &dds, want)?;
-    let array = TextureArray::parse(&dds)?;
+    let array = TextureArray::parse_exact(&dds, &ASCENDANCY_ARRAY)?;
     let items = tree.items()?;
     let focus = lock.focus(&items)?;
     let mut images = Vec::new();
@@ -445,7 +447,7 @@ fn files(dir: &str, pin: &Pin, images: Vec<Image>) -> Result<BTreeMap<String, Ve
          comes from the files published by Path of Building and is used in a free fan tool. \
          theory-craft is not affiliated with or endorsed by Grinding Gear Games.\n\n\
          Source: https://github.com/{} at commit {}.\n\n\
-         These images are not covered by theory-craft's MIT licence.\n",
+         These images are not covered by theory-craft's licence.\n",
         pin.repo, pin.commit
     );
     let mut files = BTreeMap::from([

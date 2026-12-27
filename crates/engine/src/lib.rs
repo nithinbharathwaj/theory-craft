@@ -19,12 +19,15 @@ mod capture;
 mod diagnostics;
 mod embedded;
 mod error;
+mod explain;
 mod ids;
+mod loadout;
 mod offence_call;
 mod pipeline;
 mod projection;
 mod schedule;
 mod skill_calc;
+mod skill_reservation;
 mod stage;
 mod stages;
 mod state;
@@ -42,6 +45,7 @@ pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
 pub use embedded::{EmbeddedHook, embedded_hook};
 pub use error::{CalcError, InvalidBuild, ScheduleProblem};
+pub use explain::{Contribution, ContributionKind, Term};
 pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,
     SkillRef, StageId,
