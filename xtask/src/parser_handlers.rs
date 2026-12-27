@@ -1,6 +1,6 @@
 //! `cargo xtask parser-handlers [--check | --list]`: writes the registry coverage report under
 //! `tests/crosscheck/meta/parser_handlers/`, one file per handler group, from the committed
-//! parser tables and the handlers (design note 0016). `--list` prints each function without a
+//! parser tables and the handlers (design note 0017). `--list` prints each function without a
 //! current handler, with the fingerprint a binding of it is written against, and writes nothing.
 
 use std::fs;

@@ -1,4 +1,4 @@
-//! The registry coverage report (design note 0016): for each handler group, the
+//! The registry coverage report (design note 0017): for each handler group, the
 //! `parser_sections.toml` sections it claims and how many of its functions a current handler
 //! binds, one file per group under [`DIR`] so that parallel group changes never touch one file.
 

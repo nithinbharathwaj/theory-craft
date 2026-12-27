@@ -1,5 +1,5 @@
 //! Which functions of PoB's parser tables a current handler binds, by handler group (design note
-//! 0016).
+//! 0017).
 
 use std::collections::BTreeMap;
 
