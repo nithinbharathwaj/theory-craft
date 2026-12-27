@@ -65,6 +65,7 @@ expression: stdout(&out)
 /EnduranceChargesDuration = 15
 /EnduranceChargesMax = 3
 /EnduranceChargesMin = 0
+/EnemyAilmentThreshold = 71303
 /EnergyShield = 0
 /EnergyShieldLeechAmountAvg = 0
 /EnergyShieldLeechAmountInstant = 0
@@ -152,6 +153,8 @@ expression: stdout(&out)
 /MainHand/AncestralEmpowermentDamageEffect = 1
 /MainHand/AverageDamage = 0.16355625000000004
 /MainHand/AverageHit = 1.2581250000000002
+/MainHand/BleedChanceOnCrit = 0
+/MainHand/BleedChanceOnHit = 0
 /MainHand/BonusCritDotMultiplier = 0
 /MainHand/CastRate = 1.6499999999999999
 /MainHand/ChaosCritAverage = 0
@@ -240,6 +243,10 @@ expression: stdout(&out)
 /MainHand/FireSummedMinBase = 0
 /MainHand/FistOfWarDamageEffect = 1
 /MainHand/HitChance = 13
+/MainHand/IgniteChanceOnCrit = 0
+/MainHand/IgniteChanceOnHit = 0
+/MainHand/IgniteFireMax = 0
+/MainHand/IgniteFireMin = 0
 /MainHand/LifeLeechActiveInstances = 0
 /MainHand/LifeLeechAmountAvg = 0
 /MainHand/LifeLeechAmountCritAvg = 0
@@ -321,6 +328,8 @@ expression: stdout(&out)
 /MainHand/PhysicalStoredHitMin = 2
 /MainHand/PhysicalSummedMaxBase = 8
 /MainHand/PhysicalSummedMinBase = 2
+/MainHand/PoisonChanceOnCrit = 0
+/MainHand/PoisonChanceOnHit = 0
 /MainHand/PreBifurcateCritChance = 0.65000000000000002
 /MainHand/PreEffectiveCritChance = 5
 /MainHand/PreEffectiveCritMultiplier = 2

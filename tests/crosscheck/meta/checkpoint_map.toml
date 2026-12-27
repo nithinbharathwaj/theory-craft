@@ -28,6 +28,8 @@ stages = [
   "offence.skill_data", "offence.costs", "offence.conversion", "offence.pass_list",
   "offence.hit_chance_speed", "offence.combine_speed", "offence.hand_buffs", "offence.crit",
   "offence.damage_effects", "offence.hit_damage", "offence.leech", "offence.average_dps",
-  "offence.combine_dps", "offence.combine_leech", "offence.per_second_costs",
+  "offence.combine_dps", "offence.combine_leech", "offence.ailment_threshold",
+  "offence.ailment_chances", "offence.damaging_ailments", "offence.combine_ailments",
+  "offence.per_second_costs",
 ]
 boundary = "reliable"
