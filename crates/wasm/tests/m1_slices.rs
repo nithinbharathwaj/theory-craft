@@ -112,7 +112,12 @@ fn m1_slices() -> Vec<Slice> {
 /// `calculation_json`, and the JSON text of the diagnostics, which ends it.
 fn result(id: &str) -> (CanonValue, String) {
     let xml = build_xml(id);
-    let calculation = calculate(&DATA, BuildInput::Xml(&xml), &mut RequestBudget::default());
+    let calculation = calculate(
+        &DATA,
+        DATA.oracle(),
+        BuildInput::Xml(&xml),
+        &mut RequestBudget::default(),
+    );
     let text = calculation_json(&calculation.unwrap());
     let json: Value = serde_json::from_str(&text).unwrap();
     let output = canon::decode(&serde_json::to_vec(&json["output"]).unwrap()).unwrap();
