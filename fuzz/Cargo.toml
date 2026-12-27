@@ -22,6 +22,7 @@ tc-core = { path = "../crates/core" }
 tc-data = { path = "../crates/data" }
 tc-item = { path = "../crates/item" }
 tc-luapat = { path = "../crates/luapat" }
+tc-modparser = { path = "../crates/modparser", features = ["fuzzing"] }
 
 [lints.clippy]
 unwrap_used = "deny"
@@ -63,6 +64,13 @@ bench = false
 [[bin]]
 name = "item_parse"
 path = "fuzz_targets/item_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "modparser_parse"
+path = "fuzz_targets/modparser_parse.rs"
 test = false
 doc = false
 bench = false

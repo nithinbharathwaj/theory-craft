@@ -39,6 +39,23 @@ pub enum Request<'a> {
         /// The fixture.
         scenario: &'a Value,
     },
+    /// Loads build XML, applies an `l6-ops.v1` list to it and answers with the build saved.
+    Build {
+        /// The build XML.
+        xml: &'a str,
+        /// The ops.
+        ops: &'a Value,
+    },
+    /// As [`Request::Build`], then makes PoB's own tree edit and answers with the build saved:
+    /// the reference side of `crosscheck pathing` (docs/design/crosscheck.md §11).
+    Edit {
+        /// The build XML.
+        xml: &'a str,
+        /// The ops.
+        ops: &'a Value,
+        /// The edit: `{op: "alloc" | "dealloc" | "set_variant", node_id, effect_id}`.
+        edit: &'a Value,
+    },
 }
 
 #[derive(Serialize)]
@@ -67,6 +84,13 @@ pub struct BuildFiles {
     pub golden: String,
     /// `mods.json`.
     pub mods: String,
+}
+
+/// The build the oracle saved after a `build` request.
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+pub struct SavedBuild {
+    /// The build XML.
+    pub build_xml: String,
 }
 
 #[derive(Deserialize)]
@@ -148,6 +172,18 @@ impl Oracle {
     /// Builds `fixture`, a `fixture-l4.v1` fixture in its JSON form, and returns its golden files.
     pub fn scenario(&mut self, fixture: &Value) -> Result<Answer<BuildFiles>> {
         self.call(&Request::Scenario { scenario: fixture })
+    }
+
+    /// Loads `xml`, applies `ops`, an `l6-ops.v1` list, and returns the build PoB saved.
+    pub fn build(&mut self, xml: &str, ops: &Value) -> Result<Answer<SavedBuild>> {
+        self.call(&Request::Build { xml, ops })
+    }
+
+    /// Loads `xml`, applies `ops`, makes the tree edit `edit` as PoB's tree view does, and returns
+    /// the build PoB saved. PoB chooses the path and dependents; a refused edit is
+    /// [`Answer::Refused`].
+    pub fn edit(&mut self, xml: &str, ops: &Value, edit: &Value) -> Result<Answer<SavedBuild>> {
+        self.call(&Request::Edit { xml, ops, edit })
     }
 
     /// Sends `request` and decodes the fields of a served response as `T`.
@@ -282,6 +318,15 @@ mod tests {
                     json!({"request_id": id, "ok": true, "op": "scenario",
                            "build_xml": name, "golden": name, "mods": name})
                 }
+                Some("build") => {
+                    let xml = format!("{}{}", request["xml"].as_str().unwrap(), request["ops"]);
+                    json!({"request_id": id, "ok": true, "op": "build", "build_xml": xml})
+                }
+                Some("edit") => {
+                    let (xml, ops) = (request["xml"].as_str().unwrap(), &request["ops"]);
+                    let xml = format!("{xml}{ops}{}", request["edit"]);
+                    json!({"request_id": id, "ok": true, "op": "edit", "build_xml": xml})
+                }
                 _ => json!({"request_id": id, "ok": false, "error": "unknown op"}),
             };
             writeln!(w, "{response}").is_ok()
@@ -323,6 +368,18 @@ mod tests {
             assert_eq!(oracle.scenario(&fixture).unwrap(), files(name));
         }
         assert_eq!(launches.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn build_answers_with_the_saved_build() {
+        let (mut oracle, _) = fake_oracle(HOUR, |_| session(serve(pin())));
+        let saved = oracle.build("<x/>", &json!([])).unwrap();
+        let build_xml = "<x/>[]".to_owned();
+        assert_eq!(saved, Answer::Served(SavedBuild { build_xml }));
+        let edit = json!({"op": "alloc", "node_id": 1});
+        let edited = oracle.edit("<x/>", &json!([]), &edit).unwrap();
+        let build_xml = r#"<x/>[]{"node_id":1,"op":"alloc"}"#.to_owned();
+        assert_eq!(edited, Answer::Served(SavedBuild { build_xml }));
     }
 
     #[test]
@@ -447,7 +504,21 @@ mod tests {
         let schema = crate::schema::Schema::load(&root, "oracle-request.v1").unwrap();
         let (mut oracle, _) = fake_oracle(HOUR, |_| session(serve(pin())));
         let fixture = json!({"schema": "fixture-l4.v1", "id": "a"});
-        for request in [Request::Hello, Request::Scenario { scenario: &fixture }] {
+        let ops = json!([{"op": "alloc", "node_id": 1}]);
+        let edit = json!({"op": "set_variant", "node_id": 635, "effect_id": 20051});
+        for request in [
+            Request::Hello,
+            Request::Scenario { scenario: &fixture },
+            Request::Build {
+                xml: "<x/>",
+                ops: &ops,
+            },
+            Request::Edit {
+                xml: "<x/>",
+                ops: &ops,
+                edit: &edit,
+            },
+        ] {
             let line = oracle.line(&request).unwrap();
             schema
                 .validate(&serde_json::from_str(&line).unwrap())
@@ -459,6 +530,9 @@ mod tests {
             json!({"request_id": 1, "op": "hello", "line": "x"}),
             json!({"request_id": 1, "op": "parse"}),
             json!({"request_id": 1, "op": "scenario", "scenario": {"id": "a"}}),
+            json!({"request_id": 1, "op": "build", "xml": "<x/>"}),
+            json!({"request_id": 1, "op": "edit", "xml": "<x/>", "ops": []}),
+            json!({"request_id": 1, "op": "edit", "xml": "<x/>", "ops": [], "edit": {"op": "jump", "node_id": 1}}),
             json!({"request_id": 1, "op": "nope"}),
         ] {
             assert!(schema.validate(&bad).is_err(), "{bad}");

@@ -1252,6 +1252,7 @@ dependencies = [
  "flate2",
  "proptest",
  "tc-core",
+ "tc-data",
  "thiserror",
  "wasm-bindgen-test",
 ]
@@ -1442,6 +1443,7 @@ name = "tc-wasm"
 version = "0.0.0"
 dependencies = [
  "js-sys",
+ "jsonschema",
  "serde_json",
  "tc-build",
  "tc-core",
@@ -1776,9 +1778,11 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tc-build",
  "tc-canon",
  "tc-core",
  "tc-crosscheck",
+ "tc-data",
  "tc-datagen",
  "tc-gate",
  "tc-item",
