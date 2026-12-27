@@ -65,7 +65,7 @@ order each name first appears. Only float sums over buff mods of one stat could 
 | `perform.curses_debuffs` | a `Debuff`, `AuraDebuff`, `Curse` or `CurseBuff` buff, or an aura's `ExtraAuraDebuffEffect` (M5-03) |
 | `perform.warcry_buffs` | a `Warcry` buff (M5-19) |
 | `perform.totem_auras` | an aura or extra aura while the main skill is a totem's |
-| `perform.remnant_buffs` | a skill that generates remnants, or a buff whose remnants affect allies |
+| `perform.remnant_buffs` | a skill that generates remnants with Breach flame chaos gain, whose purple flame buff is built in the loop |
 | `perform.guard_order` | two guards that are not Vaal: PoB's pick depends on `pairs` order |
 | `perform.buff_keystones` | a buff adds a `Keystone` mod, which PoB merges again |
 | `perform.charges_misc_buffs` | an added buff mod reads a value a later perform step sets |

@@ -70,6 +70,7 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 4]) 
     let [attributes, pools, resistances, base_defences] = stages(&DATA);
     let perform = PerformStages {
         attributes: attributes.as_ref(),
+        buffs: &Stub("perform.buffs"),
         pools: pools.as_ref(),
         resistances: resistances.as_ref(),
         base_defences: base_defences.as_ref(),

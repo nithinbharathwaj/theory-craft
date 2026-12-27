@@ -337,18 +337,43 @@ pub(super) fn report_reads(
     db: Db,
     names: &[&str],
 ) -> Result<(), CalcError> {
-    let condition = |name: &str| !NOT_SET.contains(&name) && matches(name, &CONDITIONS);
-    let multiplier = |name: &str| !NOT_SET.contains(&name) && matches(name, &MULTIPLIERS);
-    let output = |name: &str| is_output(name);
-    let unmodelled = |_| Reads {
-        condition: &condition,
-        multiplier: &multiplier,
-        output: &output,
-    };
-    if any_read(ctx, db, names, unmodelled)? {
+    if any_read(ctx, db, names, |_| unmodelled())? {
         ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
     }
     Ok(())
+}
+
+/// Reports [`MECHANIC`] unsupported, once, when one of `mods`, which a stage adds, reads a
+/// condition, multiplier or output of [`CONDITIONS`], [`MULTIPLIERS`] or [`OUTPUTS`].
+pub(super) fn report_added<'m>(
+    ctx: &mut StageCtx<'_>,
+    mods: impl IntoIterator<Item = &'m Modifier>,
+) -> Result<(), CalcError> {
+    let reads = unmodelled();
+    let mut any = false;
+    for modifier in mods {
+        ctx.charge_iter(1)?;
+        any = any || reads.modifier(modifier);
+    }
+    if any {
+        ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
+    }
+    Ok(())
+}
+
+/// The reads of a variable no step before `calcs.defence` sets yet.
+fn unmodelled() -> Reads<'static> {
+    fn condition(name: &str) -> bool {
+        !NOT_SET.contains(&name) && matches(name, &CONDITIONS)
+    }
+    fn multiplier(name: &str) -> bool {
+        !NOT_SET.contains(&name) && matches(name, &MULTIPLIERS)
+    }
+    Reads {
+        condition: &condition,
+        multiplier: &multiplier,
+        output: &is_output,
+    }
 }
 
 /// Whether `name` is an output of [`OUTPUTS`], which a step before `calcs.defence` writes.

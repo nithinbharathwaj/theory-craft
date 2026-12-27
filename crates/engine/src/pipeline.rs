@@ -13,7 +13,9 @@ use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 
 use crate::offence::{Offence, OffenceStages, PassList};
-use crate::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances, SpeedMods};
+use crate::perform::{
+    Attributes, BaseDefences, Buffs, PerformStages, Pools, Resistances, SpeedMods,
+};
 use crate::setup::{Setup, SetupStages, new_state};
 use crate::{
     ActorRef, CalcEnv, CalcError, Capture, Envs, PassEnv, PassKind, Progress, Schedule, Scope,
@@ -25,6 +27,7 @@ pub struct Pipeline<'d> {
     data: &'d GameData,
     setup: SetupStages<'d>,
     attributes: Attributes<'d>,
+    buffs: Buffs<'d>,
     pools: Pools<'d>,
     resistances: Resistances<'d>,
     base_defences: BaseDefences,
@@ -61,6 +64,7 @@ impl<'d> Pipeline<'d> {
             data,
             setup: SetupStages::new(build, data, setup, env, source),
             attributes: Attributes::new(data),
+            buffs: Buffs::new(data, env.buffs),
             pools: Pools::new(data),
             resistances: Resistances::new(data),
             base_defences: BaseDefences::new(),
@@ -74,6 +78,7 @@ impl<'d> Pipeline<'d> {
     pub fn perform(&self) -> PerformStages<'_> {
         PerformStages {
             attributes: &self.attributes,
+            buffs: &self.buffs,
             pools: &self.pools,
             resistances: &self.resistances,
             base_defences: &self.base_defences,

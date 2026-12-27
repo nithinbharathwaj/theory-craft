@@ -11,7 +11,10 @@ use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::Modifier;
-use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances, SpeedMods};
+use tc_engine::offence::BuffMode;
+use tc_engine::perform::{
+    Attributes, BaseDefences, Buffs, PerformStages, Pools, Resistances, SpeedMods,
+};
 use tc_engine::{OutStat, State, calculate_with};
 
 use common::DATA;
@@ -105,7 +108,10 @@ fn movement_speed_equal_to_linked_players_reports_party() {
 fn speed_mods_match_every_l4_golden_after_the_perform_stages() {
     let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
     let (resistances, base_defences) = (Resistances::new(&DATA), BaseDefences::new());
-    let speed = SpeedMods::new(&DATA);
+    let (speed, buffs) = (
+        SpeedMods::new(&DATA),
+        Buffs::new(&DATA, BuffMode::Effective),
+    );
     let mut checked = 0;
     for entry in fs::read_dir(golden()).unwrap() {
         let dir = entry.unwrap().path();
@@ -116,6 +122,7 @@ fn speed_mods_match_every_l4_golden_after_the_perform_stages() {
         let build = Build::from_xml(&xml, &Limits::default(), budget).unwrap();
         let perform = PerformStages {
             attributes: &attributes,
+            buffs: &buffs,
             pools: &pools,
             resistances: &resistances,
             base_defences: &base_defences,

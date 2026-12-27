@@ -58,6 +58,7 @@ fn field<'v>(table: &'v CanonValue, key: &str) -> Option<&'v CanonValue> {
 fn calculate_with_projects_the_player_output_after_the_perform_stages() {
     let stubs = [
         Stub("perform.attributes", None),
+        Stub("perform.buffs", None),
         Stub("defence.pools", None),
         Stub("defence.resists", None),
         Stub("defence.base_defences", None),
@@ -65,10 +66,11 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
     ];
     let perform = PerformStages {
         attributes: &stubs[0],
-        pools: &stubs[1],
-        resistances: &stubs[2],
-        base_defences: &stubs[3],
-        speed: &stubs[4],
+        buffs: &stubs[1],
+        pools: &stubs[2],
+        resistances: &stubs[3],
+        base_defences: &stubs[4],
+        speed: &stubs[5],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();
@@ -153,6 +155,7 @@ impl Stage for ReservationMore {
 #[test]
 fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits() {
     let stubs = [
+        Stub("perform.buffs", None),
         Stub("defence.pools", None),
         Stub("defence.resists", None),
         Stub("defence.base_defences", None),
@@ -160,10 +163,11 @@ fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits()
     ];
     let perform = PerformStages {
         attributes: &ReservationMore,
-        pools: &stubs[0],
-        resistances: &stubs[1],
-        base_defences: &stubs[2],
-        speed: &stubs[3],
+        buffs: &stubs[0],
+        pools: &stubs[1],
+        resistances: &stubs[2],
+        base_defences: &stubs[3],
+        speed: &stubs[4],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();
