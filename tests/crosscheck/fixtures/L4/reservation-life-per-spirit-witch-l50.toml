@@ -1,0 +1,24 @@
+# Skill reservation (design note 0023): Atziri's Communion makes Berserk reserve 0.66% of life
+# per spirit instead of spirit, on top of the tree's 33% of life reserved. Control:
+# empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "reservation-life-per-spirit-witch-l50"
+description = "Level 50 Witch reserving life instead of spirit with Atziri's Communion"
+mechanics = []
+attribution = ""
+items = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Reserves 33% of Life
+"""
+input = {}
+
+[[skills]]
+paste = """
+skillId:BerserkPlayer Berserk 1/0  1
+Atziri's Communion 1/0  1
+"""
+main = true

@@ -68,6 +68,14 @@ describe("stat tiles", () => {
     );
   });
 
+  it("shows chaos resistance as Immune and at cap under Chaos Inoculation", () => {
+    renderTiles({ ...OUTPUT, ChaosInoculation: true, ChaosResist: -12.5 });
+
+    const resistances = tile("Resistances");
+    expect(resistances).toHaveTextContent("3 of 4 at cap");
+    expect(within(resistances).getByText("Immune")).toBeInTheDocument();
+  });
+
   it("lists attributes and defences with their values", () => {
     renderTiles(OUTPUT);
 

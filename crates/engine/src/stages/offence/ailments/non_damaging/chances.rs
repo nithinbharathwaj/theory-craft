@@ -108,7 +108,6 @@ struct ShockNames {
     enemy: [ModName; 1],
     cannot: [ModName; 1],
     never_crit: [ModName; 1],
-    stats: DamageTypeMap<Option<[HandStat; 2]>>,
 }
 
 /// The names of one element's exposure.
@@ -163,7 +162,6 @@ impl NonDamagingChances {
                 enemy: names(["SelfShockChance"]),
                 cannot: names(["CannotShock"]),
                 never_crit: names(["NeverCrit"]),
-                stats: type_stats("Shock")?,
             },
             exposure: [
                 exposure(DamageType::Fire.name()),
@@ -282,10 +280,7 @@ impl NonDamagingChances {
         let mods = Mods::skill(ctx, &at.skill)?;
         let enemy = Mods::actor(ctx, enemy_of(ctx, at.actor)?)?;
         let names = &self.shock;
-        let damage = names
-            .source
-            .range(ctx, at, |kind| names.stats[kind])?
-            .halfway();
+        let damage = names.source.range(ctx, at)?.halfway();
         let cfg = at.cfg();
         let chance_mods = ChanceMods {
             base: mods.sum(ctx, ModKind::Base, cfg, &names.chance)?

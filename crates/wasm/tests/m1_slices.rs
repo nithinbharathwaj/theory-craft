@@ -37,36 +37,13 @@ const PRUNED: [(&str, &str); 7] = [
     ("tree-variant-override-hides-duelist-l50", "[52449]"),
 ];
 
-/// The main skill of each fixture whose tree grants it, which reports what it reserves as
-/// unsupported. Every other fixture's main skill is the default unarmed attack.
-const GRANTED_MAIN: [(&str, &str); 3] = [
-    ("tree-variant-inferred-duelist-l50", "BrinerotConduitPlayer"),
-    (
-        "tree-variant-option-stats-mercenary-l50",
-        "VirtuousBarrierPlayer",
-    ),
-    (
-        "tree-variant-override-hides-duelist-l50",
-        "BrinerotConduitPlayer",
-    ),
-];
-
 /// The diagnostics fixture `id` must have, as `calculation_json` writes them.
 fn diagnostics(id: &str) -> String {
-    let find = |table: &[(&str, &'static str)]| {
-        let entry = table.iter().find(|(fixture, _)| *fixture == id);
-        entry.map(|(_, value)| *value)
-    };
-    let pruned = find(&PRUNED).map(|nodes| {
+    let entry = PRUNED.iter().find(|(fixture, _)| *fixture == id);
+    let pruned = entry.map(|(_, nodes)| {
         format!(r#"{{"kind":"PrunedNodes","nodes":{nodes},"invocation":"setup.tree|player|-|-|main|1"}}"#)
     });
-    let reserving = find(&GRANTED_MAIN).map(|skill| {
-        format!(
-            r#"{{"kind":"Unsupported","mechanic":"defence.skill_reservation","invocation":"defence.pools|player|{skill}|-|main|1"}}"#
-        )
-    });
-    let json: Vec<String> = pruned.into_iter().chain(reserving).collect();
-    format!("[{}]", json.join(","))
+    format!("[{}]", pruned.unwrap_or_default())
 }
 
 /// A fixture slice's name, fixtures and assertions, every present key compared exactly.
@@ -112,7 +89,12 @@ fn m1_slices() -> Vec<Slice> {
 /// `calculation_json`, and the JSON text of the diagnostics, which ends it.
 fn result(id: &str) -> (CanonValue, String) {
     let xml = build_xml(id);
-    let calculation = calculate(&DATA, BuildInput::Xml(&xml), &mut RequestBudget::default());
+    let calculation = calculate(
+        &DATA,
+        DATA.oracle(),
+        BuildInput::Xml(&xml),
+        &mut RequestBudget::default(),
+    );
     let text = calculation_json(&calculation.unwrap());
     let json: Value = serde_json::from_str(&text).unwrap();
     let output = canon::decode(&serde_json::to_vec(&json["output"]).unwrap()).unwrap();

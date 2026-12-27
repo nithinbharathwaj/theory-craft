@@ -21,8 +21,8 @@ use tc_crosscheck::l4::{self, Applicability, Golden, Policy, Slice};
 use tc_crosscheck::records::{Actor, Assertion, ItemId, RecordKey, Status};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
-use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances, SpeedMods};
-use tc_engine::{Stage, calculate_with, instances_json};
+use tc_engine::setup::resolve;
+use tc_engine::{CalcEnv, Pipeline, Stage, instances_json};
 
 use crate::calc::BuildInput;
 use crate::workspace::{Workspace, read_file};
@@ -128,7 +128,7 @@ pub fn run(workspace: &Workspace, data: &GameData, id: &str) -> Result<Diff, Cli
         .collect();
     diff.passing = passing.len();
     diff.failing = failing;
-    let ours = match our_instances(workspace, &dir, data) {
+    let (ours, writes) = match our_instances(workspace, &dir, data) {
         Ok(ours) => ours,
         Err(err) => {
             diff.notes
@@ -139,7 +139,7 @@ pub fn run(workspace: &Workspace, data: &GameData, id: &str) -> Result<Diff, Cli
     let trace = workspace.read(&format!("{dir}/trace.json"))?;
     let pob = parse_trace_captures(&trace).map_err(|err| CliError::corpus("trace.json", err))?;
     let owners = Owners {
-        writes: stage_writes(data)?,
+        writes,
         pob_writers: pob_writers(workspace)?,
     };
     let map =
@@ -296,30 +296,9 @@ fn tolerance(workspace: &Workspace) -> Result<Tolerance, CliError> {
     Tolerance::from_toml(&workspace.read_text(path)?).map_err(|err| CliError::corpus(path, err))
 }
 
-/// The perform stages, in schedule order.
-fn perform_stages(
-    data: &GameData,
-) -> (
-    Attributes<'_>,
-    Pools<'_>,
-    Resistances<'_>,
-    BaseDefences,
-    SpeedMods<'_>,
-) {
-    (
-        Attributes::new(data),
-        Pools::new(data),
-        Resistances::new(data),
-        BaseDefences::new(),
-        SpeedMods::new(data),
-    )
-}
-
-fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
-    let (attributes, pools, resistances, base_defences, speed) = perform_stages(data);
-    let stages: [&dyn Stage; 5] = [&attributes, &pools, &resistances, &base_defences, &speed];
+/// The family paths each of `stages` writes, by stage.
+fn stage_writes<'p>(stages: impl Iterator<Item = &'p dyn Stage>) -> Result<StageWrites, CliError> {
     stages
-        .iter()
         .map(|stage| {
             let name: Name =
                 (stage.id().name().parse()).map_err(|err| CliError::corpus("a stage id", err))?;
@@ -329,30 +308,28 @@ fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
         .collect()
 }
 
-/// Our checkpoint instances of the fixture, in schedule order. Every error is the candidate's.
+/// Our checkpoint instances of the fixture, in schedule order, as production `calculate` runs
+/// it, and what each stage of the run writes. Every error is the candidate's.
 fn our_instances(
     workspace: &Workspace,
     dir: &str,
     data: &GameData,
-) -> Result<Vec<Instance>, CliError> {
+) -> Result<(Vec<Instance>, StageWrites), CliError> {
     let xml = read_file(
         &workspace.path(&format!("{dir}/build.xml")),
         crate::l4::BUILD_CAP,
     )?;
-    let (attributes, pools, resistances, base_defences, speed) = perform_stages(data);
-    let perform = PerformStages {
-        attributes: &attributes,
-        pools: &pools,
-        resistances: &resistances,
-        base_defences: &base_defences,
-        speed: &speed,
-    };
     let budget = &mut RequestBudget::default();
     let build = BuildInput::Xml(xml).build(budget)?;
-    let calculation =
-        calculate_with(&build, data, mod_source(data), perform, budget).map_err(CliError::Calc)?;
-    let json = instances_json(calculation.captures()).map_err(CliError::Calc)?;
-    parse_instances(json.as_bytes()).map_err(|err| CliError::corpus("our instances", err))
+    let resolved = resolve(&build, data, budget).map_err(CliError::Calc)?;
+    let env = CalcEnv::new(&build, data, &resolved).map_err(CliError::Calc)?;
+    let pipeline =
+        Pipeline::new(&build, data, &resolved, &env, mod_source(data)).map_err(CliError::Calc)?;
+    let run = pipeline.run(budget).map_err(CliError::Calc)?;
+    let json = instances_json(run.captures.as_slice()).map_err(CliError::Calc)?;
+    let instances =
+        parse_instances(json.as_bytes()).map_err(|err| CliError::corpus("our instances", err))?;
+    Ok((instances, stage_writes(pipeline.stages())?))
 }
 
 /// The typed paths of the keys of `family`: its stats, each hand's stats, or the skill DPS list.

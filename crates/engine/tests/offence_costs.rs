@@ -202,7 +202,7 @@ fn injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
-    assert_eq!(passed.values().sum::<usize>(), 70, "{passed:#?}");
+    assert_eq!(passed.values().sum::<usize>(), 82, "{passed:#?}");
     for costed in COSTED {
         assert!(passed.contains_key(costed), "{costed}: {passed:#?}");
     }

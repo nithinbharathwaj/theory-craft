@@ -1,0 +1,30 @@
+# Boneshatter with Poison I (as offence-boneshatter-club-warrior-l50), one more poison stack,
+# increased poison magnitude, faster poison and +5% critical hit chance: stacking poison's
+# totals and stack count (CalcOffence.lua:5579-5584, :5795-5800). Not a port. Control:
+# offence-boneshatter-club-warrior-l50.
+schema = "fixture-l4.v1"
+id = "offence-poison-stack-warrior-l50"
+description = "Level 50 Warrior with Boneshatter, Poison I, an extra poison stack and poison magnitude and rate"
+mechanics = ["offence.poison"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Targets can be affected by +1 of your Poisons at the same time
+25% increased Magnitude of Poison you inflict
+Poisons you inflict deal Damage 30% faster
++5% to Critical Hit Chance
+"""
+input = {}
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = """
+Boneshatter 1/0  1
+Poison I 1/0  1
+"""
+main = true
