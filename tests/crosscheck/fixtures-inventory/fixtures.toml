@@ -358,7 +358,67 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "offence-bleed-base-duration-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-bleed-crit-magnitude-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-boneshatter-club-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "offence-conversion-skill-global-ranger-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-leech-alternating-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-leech-crit-bow-ranger-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-leech-double-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-leech-spell-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-poison-chaos-doubled-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-poison-single-chaos-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-poison-stack-warrior-l50"
 level = "L4"
 status = "active"
 trace_state = true
@@ -757,6 +817,21 @@ status = "active"
 
 [[fixture]]
 id = "proj-two-skill-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "reservation-buff-supports-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "reservation-life-per-spirit-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "reservation-over-spirit-witch-l50"
 level = "L4"
 status = "active"
 

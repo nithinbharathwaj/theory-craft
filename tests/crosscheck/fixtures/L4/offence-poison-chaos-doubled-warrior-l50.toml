@@ -1,0 +1,28 @@
+# Boneshatter with Poison III (as offence-boneshatter-club-warrior-l50), added chaos damage and
+# doubled poison stacks: poison scaling from physical and chaos hits, a MORE stack count and
+# over-applied stacks (CalcOffence.lua:5390-5412, :5582). Not a port. Control:
+# offence-boneshatter-club-warrior-l50.
+schema = "fixture-l4.v1"
+id = "offence-poison-chaos-doubled-warrior-l50"
+description = "Level 50 Warrior with Boneshatter, Poison III, added chaos damage and doubled poison stacks"
+mechanics = ["offence.poison"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Adds 7 to 12 Chaos Damage to Spells and Attacks
+Double the number of your Poisons that targets can be affected by at the same time
+"""
+input = {}
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = """
+Boneshatter 1/0  1
+Poison III 1/0  1
+"""
+main = true

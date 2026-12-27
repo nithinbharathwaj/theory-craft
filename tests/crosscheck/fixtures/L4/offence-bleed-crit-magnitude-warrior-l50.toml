@@ -1,0 +1,31 @@
+# Boneshatter with Bleed I (as offence-boneshatter-club-warrior-l50), +5% critical hit chance,
+# increased bleeding magnitude, magnitude with critical hits only, faster bleeding and increased
+# duration: one active bleed over-applied, so its roll and crit chance shift towards the
+# strongest (CalcOffence.lua:5546-5873). Not a port. Control: offence-boneshatter-club-warrior-l50.
+schema = "fixture-l4.v1"
+id = "offence-bleed-crit-magnitude-warrior-l50"
+description = "Level 50 Warrior with Boneshatter, Bleed I and bleeding magnitude, rate and duration"
+mechanics = ["offence.bleed"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++5% to Critical Hit Chance
+15% increased Magnitude of Bleeding you inflict
+40% increased Magnitude of Bleeding you inflict with Critical Hits
+Bleeding you inflict deals damage 10% faster
+20% increased Bleeding Duration
+"""
+input = {}
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = """
+Boneshatter 1/0  1
+Bleed I 1/0  1
+"""
+main = true

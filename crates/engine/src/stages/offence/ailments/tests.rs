@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use tc_core::budget::RequestBudget;
-use tc_core::model::{ActorLink, ModKind, ModValue, Modifier, VarId};
+use tc_core::calc::pob_math::lua;
+use tc_core::model::{ActorLink, KeywordFlags, ModKind, ModValue, Modifier, VarId};
 use tc_moddb::{Precision, QueryCfg};
 
 use super::*;
@@ -401,14 +402,198 @@ fn a_skill_that_cannot_deal_fire_or_damage_over_time_does_not_ignite() {
     }
 }
 
-#[test]
-fn bleed_and_poison_with_a_chance_report_their_mechanics_and_deal_nothing() {
+/// The spell with a 25% chance to bleed on hit and on crit and none to ignite, whose physical
+/// hits deal 40-60 and crits 60-90.
+fn bleeding() -> Rig {
     let mut rig = igniting();
-    rig.out(OutStat::BleedChanceOnCrit, 10.0)
-        .out(OutStat::PoisonChanceOnHit, 10.0)
+    rig.out(OutStat::IgniteChanceOnHit, 0.0)
+        .out(OutStat::IgniteChanceOnCrit, 0.0)
+        .out(OutStat::BleedChanceOnHit, 25.0)
+        .out(OutStat::BleedChanceOnCrit, 25.0)
+        .pass(
+            None,
+            &[
+                (HandStat::PhysicalStoredHitMin, 40.0),
+                (HandStat::PhysicalStoredHitMax, 60.0),
+                (HandStat::PhysicalStoredCritMin, 60.0),
+                (HandStat::PhysicalStoredCritMax, 90.0),
+            ],
+        );
+    rig
+}
+
+fn misc(key: &'static str) -> f64 {
+    Tables::new(&DATA).constant("misc", key).unwrap()
+}
+
+#[test]
+fn overlapping_bleeds_deal_the_strongest_physical_roll_and_write_its_range() {
+    let mut rig = bleeding();
+    rig.damaging(BuffMode::Effective);
+    let duration = misc("BleedDurationBase");
+    let application = 25.0 / 100.0 * (1.0 - 10.0 / 100.0) + 25.0 / 100.0 * 10.0 / 100.0;
+    let stacks = 100.0 / 100.0 * application * 1.0 * duration * 2.0;
+    let roll = (stacks - (1.0 - 1.0) / 2.0) / (stacks + 1.0) * 100.0;
+    let crit = 100.0 * (1.0 - lua::pow(1.0 - 10.0 / 100.0, stacks));
+    let (hit_damage, crit_damage) = (40.0 + 20.0 * roll / 100.0, 60.0 + 30.0 * roll / 100.0);
+    let from_hit = 25.0 * (1.0 - crit / 100.0);
+    let from_crit = 25.0 * crit / 100.0;
+    let rolled = hit_damage * from_hit / (from_hit + from_crit)
+        + crit_damage * from_crit / (from_hit + from_crit);
+    let dps = rolled * misc("BleedPercentBase");
+    for (stat, want) in [
+        (OutStat::BleedChancePerHit, 25.0),
+        (OutStat::BleedStacksMax, 1.0),
+        (OutStat::BleedDuration, duration),
+        (OutStat::BleedStackPotential, stacks),
+        (OutStat::BleedRollAverage, roll),
+        (OutStat::BleedEffMult, 1.0),
+        (OutStat::BleedChance, from_hit + from_crit),
+        (OutStat::BleedDPS, dps),
+        (OutStat::BleedDamage, dps * duration),
+        (OutStat::BleedPhysicalMin, 40.0),
+        (OutStat::BleedPhysicalMax, 60.0),
+    ] {
+        assert_eq!(rig.stat(stat), Some(want), "{stat:?}");
+    }
+    assert!(stacks > 1.0 && !rig.skill_flag("Condition:SingleBleed"));
+    assert!(rig.has_flag("bleed") && !rig.has_flag("ignite"));
+    assert_eq!(rig.stat(OutStat::BleedFireMin), None);
+    assert!(rig.mechanics().is_empty());
+}
+
+#[test]
+fn bleed_meets_physical_resistance_and_damage_taken_but_not_elemental() {
+    let mut rig = bleeding();
+    rig.enemy_mod(modifier("PhysicalResist", ModKind::Base, 20.0))
+        .enemy_mod(modifier("PhysicalDamageTakenOverTime", ModKind::Inc, 10.0))
+        .enemy_mod(modifier("ElementalDamageTaken", ModKind::More, 50.0))
         .damaging(BuffMode::Effective);
-    assert_eq!(rig.mechanics(), [damaging::BLEED, damaging::POISON]);
-    assert_eq!(rig.stat(OutStat::BleedDPS), None);
+    let mult = (1.0 - 20.0 / 100.0) * (1.0 + 10.0 / 100.0) * 1.0;
+    assert_eq!(rig.stat(OutStat::BleedEffMult), Some(mult));
+}
+
+#[test]
+fn bleed_scales_from_the_type_a_mod_allows_when_the_skill_deals_no_physical() {
+    let mut rig = bleeding();
+    let dot_magnitude = |keyword, value| {
+        NewMod::new("AilmentMagnitude", ModKind::Inc, value)
+            .keyword_flags(keyword)
+            .build()
+    };
+    rig.skill_mod(flag("DealNoPhysical"))
+        .skill_mod(flag("FireCanBleed"))
+        .skill_mod(dot_magnitude(KeywordFlags::FIRE_DOT, 20.0))
+        .skill_mod(dot_magnitude(KeywordFlags::PHYSICAL_DOT, 100.0))
+        .skill_mod(modifier(
+            "EnemyElementalAilmentDuration",
+            ModKind::Inc,
+            50.0,
+        ))
+        .skill_mod(modifier(
+            "EnemyPhysicalAilmentDuration",
+            ModKind::Inc,
+            100.0,
+        ))
+        .enemy_mod(modifier("FireResist", ModKind::Base, 30.0))
+        .enemy_mod(modifier("ElementalDamageTaken", ModKind::More, 50.0))
+        .enemy_mod(modifier("PhysicalResist", ModKind::Base, 40.0))
+        .damaging(BuffMode::Effective);
+    assert_eq!(rig.stat(OutStat::BleedFireMin), Some(100.0));
+    assert_eq!(rig.stat(OutStat::BleedFireMax), Some(200.0));
+    assert_eq!(rig.stat(OutStat::BleedPhysicalMin), None);
+    let mult = (1.0 - 30.0 / 100.0) * (1.0 + 0.0 / 100.0) * 1.5;
+    assert_eq!(rig.stat(OutStat::BleedEffMult), Some(mult));
+    assert_eq!(rig.stat(OutStat::BleedMagnitudeEffect), Some(1.2));
+    let duration = misc("BleedDurationBase") * 1.5;
+    assert_eq!(rig.stat(OutStat::BleedDuration), Some(duration));
+    assert!(rig.has_flag("bleed"));
+}
+
+/// The spell with a 40% chance to poison on hit and on crit and none to ignite, whose physical
+/// hits deal 40-60 and crits 60-90, and chaos hits 10-20 and crits 15-30.
+fn poisoning() -> Rig {
+    let mut rig = igniting();
+    rig.out(OutStat::IgniteChanceOnHit, 0.0)
+        .out(OutStat::IgniteChanceOnCrit, 0.0)
+        .out(OutStat::PoisonChanceOnHit, 40.0)
+        .out(OutStat::PoisonChanceOnCrit, 40.0)
+        .pass(
+            None,
+            &[
+                (HandStat::PhysicalStoredHitMin, 40.0),
+                (HandStat::PhysicalStoredHitMax, 60.0),
+                (HandStat::PhysicalStoredCritMin, 60.0),
+                (HandStat::PhysicalStoredCritMax, 90.0),
+                (HandStat::ChaosStoredHitMin, 10.0),
+                (HandStat::ChaosStoredHitMax, 20.0),
+                (HandStat::ChaosStoredCritMin, 15.0),
+                (HandStat::ChaosStoredCritMax, 30.0),
+            ],
+        );
+    rig
+}
+
+#[test]
+fn stacking_poisons_scale_from_physical_and_chaos_and_meet_chaos_resistance() {
+    let mut rig = poisoning();
+    rig.skill_mod(flag("PoisonCanStack"))
+        .skill_mod(modifier("PoisonStacks", ModKind::Base, 1.0))
+        .enemy_mod(modifier("ChaosResist", ModKind::Base, 20.0))
+        .enemy_mod(modifier("ElementalDamageTaken", ModKind::More, 50.0))
+        .damaging(BuffMode::Effective);
+    let duration = misc("PoisonDurationBase");
+    let application = 40.0 / 100.0 * (1.0 - 10.0 / 100.0) + 40.0 / 100.0 * 10.0 / 100.0;
+    let stacks = 100.0 / 100.0 * application * 1.0 * duration * 2.0;
+    let roll = (stacks - (2.0 - 1.0) / 2.0) / (stacks + 1.0) * 100.0;
+    let crit = 100.0 * (1.0 - lua::pow(1.0 - 10.0 / 100.0, stacks / 2.0));
+    let (hit_damage, crit_damage) = (50.0 + 30.0 * roll / 100.0, 75.0 + 45.0 * roll / 100.0);
+    let from_hit = 40.0 * (1.0 - crit / 100.0);
+    let from_crit = 40.0 * crit / 100.0;
+    let rolled = hit_damage * from_hit / (from_hit + from_crit)
+        + crit_damage * from_crit / (from_hit + from_crit);
+    let mult = (1.0 - 20.0 / 100.0) * (1.0 + 0.0 / 100.0) * 1.0;
+    let dps = rolled * misc("PoisonPercentBase") * 1.0 * 1.0 * 2.0 * mult;
+    for (stat, want) in [
+        (OutStat::PoisonStacksMax, 2.0),
+        (OutStat::PoisonStackPotential, stacks / 2.0),
+        (OutStat::PoisonRollAverage, roll),
+        (OutStat::PoisonEffMult, mult),
+        (OutStat::PoisonChance, from_hit + from_crit),
+        (OutStat::PoisonDPS, dps),
+        (OutStat::TotalPoisonDPS, dps),
+        (OutStat::PoisonDamage, dps * duration),
+        (OutStat::PoisonPhysicalMin, 40.0),
+        (OutStat::PoisonPhysicalMax, 60.0),
+        (OutStat::PoisonChaosMin, 10.0),
+        (OutStat::PoisonChaosMax, 20.0),
+    ] {
+        assert_eq!(rig.stat(stat), Some(want), "{stat:?}");
+    }
+    assert!(rig.has_flag("poison") && rig.has_flag("poisonCanStack"));
+    assert!(!rig.skill_flag("Condition:SinglePoison"));
+    assert_eq!(rig.stat(OutStat::CausticGroundDPS), None);
+    assert!(rig.mechanics().is_empty());
+}
+
+#[test]
+fn poison_dps_as_caustic_ground_takes_the_larger_percent_of_one_poison() {
+    let mut rig = poisoning();
+    rig.skill_mod(modifier("PoisonDpsAsCausticGround", ModKind::Max, 50.0))
+        .enemy_mod(modifier("PoisonDpsAsCausticGround", ModKind::Max, 20.0))
+        .damaging(BuffMode::Effective);
+    let one = rig.stat(OutStat::PoisonDPS).unwrap();
+    assert_eq!(rig.stat(OutStat::PoisonStacksMax), Some(1.0));
+    let ground = rig.stat(OutStat::CausticGroundDPS).unwrap();
+    assert!(
+        (ground - one * 0.5).abs() <= 1e-12 * ground,
+        "{ground} vs {}",
+        one * 0.5
+    );
+    let flag = |stat| rig.state.stats(PLAYER).unwrap().flag(stat);
+    assert_eq!(flag(OutStat::CausticGroundFromPoison), Some(true));
+    assert_eq!(flag(OutStat::BurningGroundFromIgnite), None);
+    assert_eq!(rig.stat(OutStat::BurningGroundDPS), None);
 }
 
 #[test]

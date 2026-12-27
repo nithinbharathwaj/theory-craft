@@ -13,11 +13,11 @@ use tc_core::budget::RequestBudget;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{ActorLink, ModValue, Modifier, SkillTypeId};
 use tc_crosscheck::data::load_dir;
-use tc_data::GameData;
+use tc_data::{Colour, GameData};
 use tc_engine::offence::skill_data::SkillStats;
 use tc_engine::{
     ActorRef, DiagnosticKind, InvocationId, OutStat, PassKind, SkillCalc, SkillData, SkillFlags,
-    SkillId, SkillRef, Stage, StageCtx, State,
+    SkillId, SkillRef, Stage, StageCtx, State, SupportGem,
 };
 use tc_moddb::{Precision, QueryCfg};
 
@@ -83,6 +83,8 @@ struct Case<'a> {
     data: &'a [(&'a str, ModValue)],
     mods: Vec<Modifier>,
     enemy: Vec<Modifier>,
+    player: Vec<Modifier>,
+    supports: Vec<Option<Colour>>,
 }
 
 struct Ran {
@@ -118,7 +120,15 @@ fn run(case: Case<'_>) -> Ran {
         .map(|(key, value)| ((*key).into(), value.clone()))
         .collect();
     let flags = SkillFlags::from_iter(case.flags.iter().copied());
-    let calc = SkillCalc::new(flags, SkillData::try_from(data).unwrap(), cfg, [None, None]);
+    let mut calc = SkillCalc::new(flags, SkillData::try_from(data).unwrap(), cfg, [None, None]);
+    calc.supports = (case.supports.iter())
+        .map(|&colour| SupportGem {
+            skill: "SupportProbe".into(),
+            colour,
+            level: 1.0,
+            quality: None,
+        })
+        .collect();
     let stage = SkillStats::new(&DATA);
     let invocation = InvocationId {
         stage: stage.id(),
@@ -135,6 +145,9 @@ fn run(case: Case<'_>) -> Ran {
     }
     for modifier in case.enemy {
         ctx.add_mod(ActorRef::Enemy, modifier).unwrap();
+    }
+    for modifier in case.player {
+        ctx.add_mod(PLAYER, modifier).unwrap();
     }
     stage.run(&mut ctx, &invocation).unwrap();
     let mechanics = state
@@ -438,4 +451,61 @@ fn a_mod_reading_a_flask_output_is_reported() {
     });
     assert_eq!(ran.mechanics, ["offence.skill_mod_conversion"]);
     assert!(run(Case::default()).mechanics.is_empty());
+}
+
+#[test]
+fn integrated_efficiency_adds_each_flag_value_per_support_of_its_colour() {
+    let (red, green, blue) = (Some(Colour::Red), Some(Colour::Green), Some(Colour::Blue));
+    let ran = run(Case {
+        player: vec![
+            modifier("SkillDamageIncreasedPerRedSupport", "FLAG", "15"),
+            modifier("SkillSpeedIncreasedPerGreenSupport", "FLAG", "4"),
+            modifier("SkillCritChanceIncreasedPerBlueSupport", "FLAG", "7"),
+        ],
+        supports: vec![red, blue, red, None, Some(Colour::White), green, red],
+        ..Case::default()
+    });
+    let added: Vec<(String, f64)> = (ran.state.skill_mods(&ran.skill).unwrap().iter())
+        .map(|m| match (&m.value, &m.source) {
+            (ModValue::Number(value), Some(source)) if source.as_str() == "Test" => {
+                (m.name.to_pob(), *value)
+            }
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        added,
+        [
+            ("Damage", 45.0),
+            ("Speed", 4.0),
+            ("WarcrySpeed", 4.0),
+            ("TotemPlacementSpeed", 4.0),
+            ("CritChance", 7.0),
+        ]
+        .map(|(name, value)| (name.to_owned(), value))
+    );
+    assert!(ran.mechanics.is_empty());
+}
+
+#[test]
+fn integrated_efficiency_without_supports_of_its_colour_adds_zero() {
+    let ran = run(Case {
+        player: vec![modifier("SkillDamageIncreasedPerRedSupport", "FLAG", "15")],
+        supports: vec![Some(Colour::Blue)],
+        ..Case::default()
+    });
+    let mods = ran.state.skill_mods(&ran.skill).unwrap();
+    let added: Vec<_> = mods.iter().map(|m| (m.name.to_pob(), &m.value)).collect();
+    assert_eq!(added, [("Damage".to_owned(), &number(0.0))]);
+}
+
+#[test]
+fn integrated_efficiency_flag_only_on_the_skill_is_reported() {
+    let ran = run(Case {
+        mods: vec![modifier("SkillDamageIncreasedPerRedSupport", "FLAG", "15")],
+        supports: vec![Some(Colour::Red)],
+        ..Case::default()
+    });
+    assert_eq!(ran.mechanics, ["offence.skill_mod_conversion"]);
+    assert_eq!(ran.state.skill_mods(&ran.skill).unwrap().len(), 1);
 }

@@ -1,0 +1,37 @@
+.table {
+  width: 100%;
+  margin: var(--tc-space-4) 0;
+  border-collapse: collapse;
+}
+
+.table td {
+  padding: var(--tc-space-1) 0;
+  color: var(--tc-color-text-secondary);
+}
+
+.keys {
+  width: 40%;
+  white-space: nowrap;
+}
+
+.then {
+  color: var(--tc-color-text-muted);
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-2);
+  font-weight: var(--tc-font-weight-semibold);
+}
+
+.toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--tc-color-border-accent);
+}
+
+.note {
+  margin: var(--tc-space-1) 0 var(--tc-space-6);
+  color: var(--tc-color-text-muted);
+}

@@ -11,6 +11,7 @@
 // parseMod sets on the first tag of an `EnemyModifier`'s mod (line 7001) @ 0ed218c5
 
 use crate::model::tag::TagKind;
+use crate::model::tag::effect::GlobalEffectTag;
 use crate::model::tag::fields::{Misfit, Reader, Writer, required};
 use crate::model::tag::gear::{ItemConditionTag, SocketedInTag};
 use crate::model::tag::scale::{DistanceRampTag, LimitTag};
@@ -546,6 +547,10 @@ pub(super) fn decode(kind: &str, table: &LuaTable) -> Option<Result<TagKind, Mis
             exact(table, ItemConditionTag::read).map(|t| TagKind::ItemCondition(Box::new(t)))
         }
         "Global" => exact(table, |_| Ok(())).map(|()| TagKind::Global),
+        "GlobalEffect" => {
+            exact(table, GlobalEffectTag::read).map(|t| TagKind::GlobalEffect(Box::new(t)))
+        }
+        "IgnoreCond" => exact(table, |_| Ok(())).map(|()| TagKind::IgnoreCond),
         _ => return None,
     })
 }
@@ -575,6 +580,8 @@ pub(super) fn encode(kind: &TagKind) -> LuaTable {
         TagKind::SocketedIn(tag) => tag.write(),
         TagKind::ItemCondition(tag) => tag.write(),
         TagKind::Global => Writer::new("Global").finish(),
+        TagKind::GlobalEffect(tag) => tag.write(),
+        TagKind::IgnoreCond => Writer::new("IgnoreCond").finish(),
         TagKind::Unknown(raw) => raw.table.clone(),
     }
 }
