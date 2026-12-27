@@ -7,8 +7,8 @@ use tc_moddb::{Precision, QueryCfg};
 
 use super::*;
 use crate::stages::offence::BuffMode;
-use crate::stages::offence::ailments::AilmentMode;
-use crate::stages::setup::new_mod::NewMod;
+use crate::stages::offence::ailments::{AilmentChances, AilmentMode};
+use crate::stages::setup::new_mod::{NewMod, condition};
 use crate::stages::setup::tables::Tables;
 use crate::test_data::DATA;
 use crate::{
@@ -201,6 +201,40 @@ fn secondary_chances_zero_the_legacy_chances_and_knock_back_by_flag() {
 }
 
 #[test]
+fn crit_only_knockback_counts_only_before_the_ailment_chances_leave_the_pass_critting() {
+    for (secondary_first, want) in [(true, 0.0), (false, 100.0)] {
+        let mut rig = Rig::spell(0.0);
+        let on_crit =
+            NewMod::new("Knockback", ModKind::Flag, true).tag(condition("CriticalStrike"));
+        rig.skill_mod(on_crit.build())
+            .out(OutStat::Speed, 2.0)
+            .pass(
+                None,
+                &[
+                    (HandStat::HitChance, 100.0),
+                    (HandStat::DpsMultiplier, 1.0),
+                    (HandStat::FireStoredHitMin, 0.0),
+                    (HandStat::FireStoredHitMax, 0.0),
+                    (HandStat::FireStoredCritMin, 0.0),
+                    (HandStat::FireStoredCritMax, 0.0),
+                ],
+            );
+        let ailments = AilmentChances::new(&DATA, AilmentMode::Average).unwrap();
+        let secondary = SecondaryChances::new();
+        let order: [&dyn Stage; 2] = if secondary_first {
+            [&secondary, &ailments]
+        } else {
+            [&ailments, &secondary]
+        };
+        for stage in order {
+            rig.run(stage, None).unwrap();
+        }
+        let on_hit = rig.stat(OutStat::KnockbackChanceOnHit);
+        assert_eq!(on_hit, Some(want), "secondary first: {secondary_first}");
+    }
+}
+
+#[test]
 fn chill_is_certain_only_above_the_threshold_over_its_effect_multiplier() {
     let minimum = 1000.0 / game("ChillEffectMultiplier");
     for (cold, chills) in [(minimum, false), (minimum + 1.0, true)] {
@@ -291,6 +325,30 @@ fn heavy_stun_buildup_variants_change_its_increase_crits_or_whether_it_counts() 
         assert_eq!(rig.stat(OutStat::HeavyStunBuildupAvg), Some(want), "{case}");
         assert_eq!(rig.stat(OutStat::HeavyStunPhysicalMax), max, "{case}");
     }
+}
+
+#[test]
+fn each_buildup_reads_its_own_threshold_names_on_the_enemy() {
+    let mut rig = stunning();
+    rig.skill_mod(flag("PhysicalCanElectrocute"))
+        .enemy_mod(modifier("HeavyStunThreshold", ModKind::Inc, 10.0))
+        .enemy_mod(modifier("ElectrocuteThreshold", ModKind::Inc, 20.0))
+        .enemy_mod(modifier("EnemyStunThreshold", ModKind::Inc, 30.0))
+        .enemy_mod(modifier("EnemyAilmentThreshold", ModKind::Inc, 40.0))
+        .chances(AilmentMode::Average);
+    let heavy_stun = (POISE_AT_LEVEL_1 * 1.95_f64).floor();
+    let heavy_stun_rate = game("HeavyStunDamageScale") / heavy_stun * 2.0 * 100.0;
+    let electrocute = (POISE_AT_LEVEL_1 * 2.15_f64).floor();
+    let electrocute_rate = game("ElectrocuteDamageScale") / electrocute * 100.0;
+    let buildup = |stat| rig.stat(stat);
+    assert_eq!(
+        buildup(OutStat::HeavyStunBuildupAvg),
+        Some((30.0 * 0.75 + 60.0 * 0.25) * heavy_stun_rate)
+    );
+    assert_eq!(
+        buildup(OutStat::ElectrocuteBuildupAvg),
+        Some((20.0 * 0.75 + 40.0 * 0.25) * electrocute_rate)
+    );
 }
 
 /// A spell critting 20% of the time whose lightning hits store 100-300 and crits 200-600, half
@@ -508,6 +566,7 @@ fn knockback_distance_is_written_only_with_a_chance_to_knock_back() {
         ("no chance", 0.0, 0.0, 0.0, None),
         ("certain on hit and crit", 100.0, 0.0, 100.0, Some(5.0)),
         ("the enemy's own chance", 0.0, 30.0, 30.0, Some(5.0)),
+        ("capped at certain", 100.0, 30.0, 100.0, Some(5.0)),
     ];
     for (case, on_hit, enemy, chance, distance) in cases {
         let mut rig = affecting(&["hit"], &[], &[]);
