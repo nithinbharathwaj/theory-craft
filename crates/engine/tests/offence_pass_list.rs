@@ -218,23 +218,6 @@ fn run_call(bytes: &[u8], call: &Call, stage: &ConfigurePasses<'_>) -> Outcome {
     Outcome::Ran(found)
 }
 
-const BLOCKED_BY_SOURCE_SLOT: [&str; 14] = [
-    "port-attacks-crit-damage-ranger-l50",
-    "port-attacks-crit-damage-static-ranger-l50",
-    "port-attacks-drillneck-pierce-ranger-l50",
-    "port-attacks-garukhan-bifurcated-monk-l50",
-    "port-attacks-garukhan-normal-monk-l50",
-    "port-attacks-heavy-bow-crit-damage-ranger-l50",
-    "port-attacks-inevitable-crit-bifurcated-ranger-l50",
-    "port-attacks-inevitable-crit-ranger-l50",
-    "port-attacks-inevitable-crit-zero-chance-ranger-l50",
-    "port-attacks-life-added-chaos-warrior-l50",
-    "port-attacks-local-crit-spell-local-monk-l50",
-    "port-attacks-spell-damage-to-attacks-witch-l50",
-    "port-offence-conversion-fractional-sorceress-l50",
-    "port-offence-conversion-rounding-sorceress-l50",
-];
-
 #[test]
 fn every_l4_offence_call_matches_pob_after_the_pass_list() {
     let root = repo().join("tests/crosscheck/golden/L4");
@@ -245,7 +228,6 @@ fn every_l4_offence_call_matches_pob_after_the_pass_list() {
     fixtures.sort();
     let (mut passed, mut total) = (0, 0);
     let mut report = Vec::new();
-    let mut blocked = Vec::new();
     for fixture in fixtures {
         let bytes = fs::read(fixture.join("trace.json")).unwrap();
         if !bytes.windows(10).any(|window| window == b"\"trace.v2\"") {
@@ -256,11 +238,6 @@ fn every_l4_offence_call_matches_pob_after_the_pass_list() {
         for call in calls(&bytes) {
             match run_call(&bytes, &call, &stage) {
                 Outcome::Skipped => {}
-                Outcome::Undecodable(err) if err.contains("sourceSlot") => {
-                    if !blocked.contains(&id) {
-                        blocked.push(id.clone());
-                    }
-                }
                 Outcome::Undecodable(err) => report.push(format!("{id} {}: {err}", call.label())),
                 Outcome::Ran(found) => {
                     total += 1;
@@ -273,14 +250,7 @@ fn every_l4_offence_call_matches_pob_after_the_pass_list() {
             }
         }
     }
-    eprintln!(
-        "offence pass list: {passed}/{total} calls match; {} fixtures blocked by sourceSlot",
-        blocked.len()
-    );
+    eprintln!("offence pass list: {passed}/{total} calls match");
     assert!(report.is_empty(), "{}", report.join("\n"));
     assert!(total > 0, "no offence call ran");
-    assert_eq!(
-        blocked, BLOCKED_BY_SOURCE_SLOT,
-        "the fixtures blocked by sourceSlot changed"
-    );
 }
