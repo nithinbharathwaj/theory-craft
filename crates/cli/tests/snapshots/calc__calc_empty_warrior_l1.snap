@@ -2,11 +2,26 @@
 source: crates/cli/tests/calc.rs
 expression: stdout(&out)
 ---
+/AbsorptionCharges = 0
+/AbsorptionChargesMax = 0
+/AbsorptionChargesMin = 0
+/AfflictionCharges = 0
+/AfflictionChargesMax = 0
+/AfflictionChargesMin = 0
 /Armour = 0
 /ArmourDefense = 0
+/BlitzCharges = 0
+/BlitzChargesMax = 0
 /BlockChance = 0
 /BlockChanceMax = 50
 /BlockChanceOverCap = 0
+/BloodCharges = 5
+/BloodChargesMax = 5
+/BrutalCharges = 0
+/BrutalChargesMax = 0
+/BrutalChargesMin = 0
+/ChallengerCharges = 0
+/ChallengerChargesMax = 0
 /ChaosResist = 0
 /ChaosResistOver75 = 0
 /ChaosResistOverCap = 0
@@ -17,9 +32,15 @@ expression: stdout(&out)
 /ColdResistOverCap = 0
 /ColdResistOverTime = -50
 /ColdResistTotal = -50
+/CrabBarriers = 0
+/CrabBarriersMax = 0
 /Devotion = 0
 /Dex = 7
 /EmptyCharms = 0
+/EnduranceCharges = 0
+/EnduranceChargesDuration = 15
+/EnduranceChargesMax = 3
+/EnduranceChargesMin = 0
 /EnergyShield = 0
 /EnergyShieldRecoveryCap = 0
 /Evasion = 7
@@ -28,11 +49,18 @@ expression: stdout(&out)
 /FireResistOverCap = 0
 /FireResistOverTime = -50
 /FireResistTotal = -50
+/FrenzyCharges = 0
+/FrenzyChargesDuration = 15
+/FrenzyChargesMax = 3
+/FrenzyChargesMin = 0
 /FullLifePercentage = 100
 /Gear:Armour = 0
 /Gear:EnergyShield = 0
 /Gear:Evasion = 0
 /Gear:Ward = 0
+/GhostShrouds = 0
+/InspirationCharges = 5
+/InspirationChargesMax = 5
 /Int = 7
 /Life = 82
 /LifeCancellableReservation = 100
@@ -70,11 +98,21 @@ expression: stdout(&out)
 /MissingTotemFireResist = 35
 /MissingTotemLightningResist = 35
 /PhysicalResist = 0
+/PowerCharges = 0
+/PowerChargesDuration = 15
+/PowerChargesMax = 3
+/PowerChargesMin = 0
 /PresenceRadius = 40
 /PresenceRadiusMetres = 4
 /ProjectileBlockChance = 0
 /ProjectileEvasion = 7
+/RemovableEnduranceCharges = 0
+/RemovableFrenzyCharges = 0
+/RemovablePowerCharges = 0
+/RemovableTotalCharges = 0
 /ShieldBlockChance = 0
+/SiphoningCharges = 0
+/SiphoningChargesMax = 0
 /SpellBlockChance = 0
 /SpellBlockChanceMax = 50
 /SpellBlockChanceOverCap = 0
@@ -83,6 +121,8 @@ expression: stdout(&out)
 /SpellProjectileEvasion = 7
 /Spirit = 100
 /SpiritCancellableReservation = 100
+/SpiritCharges = 0
+/SpiritChargesMax = 0
 /SpiritHasOverride = false
 /SpiritReserved = 0
 /SpiritReservedPercent = 0
@@ -93,6 +133,7 @@ expression: stdout(&out)
 /SurroundedRadius = 30
 /SurroundedRadiusMetres = 3
 /TotalAttr = 29
+/TotalCharges = 0
 /TotemChaosResist = 20
 /TotemChaosResistOverCap = 0
 /TotemChaosResistTotal = 20
@@ -106,4 +147,5 @@ expression: stdout(&out)
 /TotemLightningResistOverCap = 0
 /TotemLightningResistTotal = 40
 /Tribute = 0
+/WarcryPower = 20
 /Ward = 0

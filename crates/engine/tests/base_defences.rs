@@ -260,7 +260,7 @@ fn unmodelled_mechanics_are_reported() {
                 "Evasion",
                 "INC",
                 "10",
-                r##""#1":{"type":"Multiplier","var":"FrenzyCharge"},"##,
+                r##""#1":{"type":"Multiplier","var":"Herald"},"##,
             ),
             "perform.charges_misc_buffs",
         ),

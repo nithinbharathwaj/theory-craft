@@ -27,7 +27,7 @@ importing one. It replaces the Import screen as home; Import moves to `/import`
 │ [tc] theory-craft                                                     About │ top bar 56
 ├──────────────────────────────────────────────────────────────────────────────┤
 │                        (aurora backdrop behind everything)                   │ 72
-│           (Free) Open-source build planner for Path of Exile 2   eyebrow pill  │
+│           (Free) Source-available build planner for Path of Exile 2 eyebrow pill │
 │           Plan your build              title-hero 52/56, "your build" in gradient text│
 │           Start a new character from a class, or bring in…   lead            │ 40
 │           ┌────────────────────────────┐ ┌────────────────────────────┐      │
@@ -51,8 +51,8 @@ importing one. It replaces the Import screen as home; Import moves to `/import`
   960px (2.1; was `size.startMax` 880px), centred, with 72px top padding, 48px bottom padding and
   a 40px gap between sections.
 - **Hero (2.1):** an eyebrow pill (a glass pill with a 1px edge: a small `effect.gradient.accent`
-  badge "Free" in `text.onAccent` 12/700, then "Open-source build planner for Path of Exile 2" in
-  13px `text.secondary`), 16px, the title in `title-hero` with "your build" in GradientText, 16px,
+  badge "Free" in `text.onAccent` 12/700, then "Source-available build planner for Path of Exile 2"
+  in 13px `text.secondary`), 16px, the title in `title-hero` with "your build" in GradientText, 16px,
   the lead at 17/26 in `text.secondary`, at most 60ch.
 - **Choices:** two ChoiceCards (glass, Spotlight, Lift, optional Tilt; see
   [components.md](../components.md#choicecard)) in a 2-column grid with a 20px gap. The New build card's top row is
@@ -119,7 +119,7 @@ ChoiceCard, ClassMedallion, Button, Banner, Kbd, BuildCard (M4-08); see
 
 ## Copy
 
-- Eyebrow: badge "Free", text "Open-source build planner for Path of Exile 2".
+- Eyebrow: badge "Free", text "Source-available build planner for Path of Exile 2".
 - Title: "Plan your build" ("your build" in gradient text). Lead: "Start a new character from a class, or bring in a build from
   Path of Building."
 - New build card: title "New build", body "Choose a class and an ascendancy, then set a level. Three
