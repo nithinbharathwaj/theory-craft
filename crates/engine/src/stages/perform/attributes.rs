@@ -1,6 +1,6 @@
-//! The attribute stage, `perform.attributes`: the empty charm slots `calcs.perform` counts just
-//! before it, then the conditions, attributes, attribute bonuses and buff radii PoB's
-//! `doActorAttribsConditions` gives one actor (design note 0004).
+//! The attribute stage, `perform.attributes`: the warcry power (design note 0021) and empty charm
+//! slots `calcs.perform` sets before it, then the conditions, attributes, attribute bonuses and
+//! buff radii PoB's `doActorAttribsConditions` gives one actor (design note 0004).
 
 // Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 264-530; conditions
 // 473-628 @ 868135ae),
@@ -12,13 +12,15 @@ mod loadout;
 use std::f64::consts::PI;
 
 use tc_core::calc::pob_math::{helpers, lua};
-use tc_core::model::{ModKind, VarId};
+use tc_core::model::{ModKind, ModName, VarId};
 use tc_data::GameData;
 
 use super::charms;
 use super::db::Db;
 use super::enemy_modifiers;
 use super::unmodelled;
+use super::warcry;
+use crate::explain::{Term, TermNames};
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId};
@@ -27,7 +29,7 @@ use crate::{CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageI
 const ID: StageId = StageId::new("perform.attributes");
 
 /// Every mod stat name the stage reads, its conditions' included.
-const READS: [&str; 35] = [
+const READS: [&str; 39] = [
     "Str",
     "Dex",
     "Int",
@@ -49,6 +51,10 @@ const READS: [&str; 35] = [
     "SurroundedArea",
     "SurroundedMinimum",
     "CharmLimit",
+    "WarcryPower",
+    "CryWolfMinimumPower",
+    "WarcryInfinitePower",
+    "EnemyModifier",
     "EnemyScorchChance",
     "IgniteCanScorch",
     "EnemyBrittleChance",
@@ -94,11 +100,12 @@ impl Stage for Attributes<'_> {
     }
 
     fn writes(&self) -> &'static [OutFamily] {
-        &[OutFamily::Charms, OutFamily::Attributes]
+        &[OutFamily::Warcry, OutFamily::Charms, OutFamily::Attributes]
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
+        warcry::warcry_power(ctx, db)?;
         enemy_modifiers::apply(ctx, db.actor)?;
         charms::empty_charms(ctx, db)?;
         unmodelled::report_reads(ctx, db, &READS)?;
@@ -120,7 +127,6 @@ impl Stage for Attributes<'_> {
         let presence = buff_radius(ctx, db, &PRESENCE)?;
         let surrounded = buff_radius(ctx, db, &SURROUNDED)?;
         distance_conditions(ctx, db, presence, surrounded)?;
-        enemy_modifiers::apply_again(ctx, db.actor)?;
         conditions::report_read(ctx, db, &undecided)
     }
 }
@@ -171,6 +177,16 @@ impl Values {
     }
 }
 
+/// The attributes whose `calcLib.val` [`evaluate`] reads.
+const ATTRIBUTES: [OutStat; 3] = [OutStat::Str, OutStat::Dex, OutStat::Int];
+
+/// The mod names behind attribute `stat`: its own, as [`evaluate`] reads it.
+pub(super) fn explained(stat: &str) -> Option<Vec<TermNames>> {
+    let attribute = ATTRIBUTES.iter().find(|a| a.pob_name() == stat)?;
+    let names = Box::new([ModName::from_pob(attribute.pob_name())]);
+    Some(vec![TermNames::new(Term::Value, names)])
+}
+
 /// One evaluation of `calculateAttributes`: each attribute is its `calcLib.val` rounded and at
 /// least 0, written to the output before the next is read, so a later attribute's `PerStat` tag
 /// reads it; then the lowest attribute and the attribute conditions.
@@ -179,10 +195,11 @@ fn evaluate(ctx: &mut StageCtx<'_>, db: Db) -> Result<Values, CalcError> {
         let value = lua::max(helpers::round(db.val(ctx, stat.pob_name())?), 0.0);
         ctx.set_stat(db.actor, stat, value).map(|()| value)
     };
+    let [str, dex, int] = ATTRIBUTES;
     let values = Values {
-        str: value(ctx, OutStat::Str)?,
-        dex: value(ctx, OutStat::Dex)?,
-        int: value(ctx, OutStat::Int)?,
+        str: value(ctx, str)?,
+        dex: value(ctx, dex)?,
+        int: value(ctx, int)?,
     };
     let [lowest, ..] = values.sorted();
     ctx.set_stat(db.actor, OutStat::LowestAttribute, lowest)?;
