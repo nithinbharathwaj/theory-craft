@@ -197,6 +197,10 @@
   color: var(--tc-color-status-warning);
 }
 
+.negative {
+  color: var(--tc-color-status-negative);
+}
+
 .alert {
   flex: none;
 }
@@ -270,6 +274,10 @@
   background: var(--tc-color-stat-spirit);
 }
 
+.rage {
+  background: var(--tc-color-stat-rage);
+}
+
 .str {
   background: var(--tc-color-stat-str);
 }
@@ -288,6 +296,10 @@
 
 .evasion {
   background: var(--tc-color-stat-evasion);
+}
+
+.physical {
+  background: var(--tc-color-stat-physical);
 }
 
 .fire {
