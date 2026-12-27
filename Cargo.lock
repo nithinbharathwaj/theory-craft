@@ -1251,9 +1251,11 @@ dependencies = [
  "base64",
  "flate2",
  "proptest",
+ "serde",
  "tc-core",
  "tc-data",
  "thiserror",
+ "toml",
  "wasm-bindgen-test",
 ]
 
@@ -1773,6 +1775,7 @@ dependencies = [
  "anyhow",
  "bitflags",
  "ctrlc",
+ "insta",
  "jsonschema",
  "libc",
  "ruzstd",
