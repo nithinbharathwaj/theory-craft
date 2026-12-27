@@ -1,0 +1,41 @@
+.dialog {
+  width: min(560px, 100% - 2 * var(--tc-space-4));
+  padding: var(--tc-space-6);
+  border: var(--tc-borderWidth-hairline) solid var(--tc-color-border-default);
+  border-radius: 16px;
+  box-shadow: var(--tc-effect-glass-highlight), var(--tc-elevation-4);
+  color: var(--tc-color-text-primary);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--tc-font-size-lg);
+}
+
+.body {
+  margin: var(--tc-space-2) 0 var(--tc-space-6);
+  color: var(--tc-color-text-secondary);
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--tc-space-3);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] {
+    animation: enter var(--tc-motion-duration-moderate) var(--tc-motion-easing-glide);
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}

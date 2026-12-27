@@ -325,9 +325,9 @@ fn assert_unmodelled_reads(cases: &[(&str, &str, &str, bool)]) {
 fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
     assert_unmodelled_reads(&[
         (
-            "condition set by doActorMisc",
+            "condition set by a buff",
             "Life",
-            r##""#1":{"type":"Condition","var":"Fortified"},"##,
+            r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##,
             true,
         ),
         (
@@ -337,9 +337,9 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
-            "multiplier set by doActorCharges",
+            "multiplier set by a buff",
             "ExtraLifeReserved",
-            r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##,
+            r##""#1":{"type":"Multiplier","var":"Herald"},"##,
             true,
         ),
         (
@@ -349,33 +349,33 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
-            "multiplier set by doActorCharges as a limit",
+            "multiplier set by a hex as a limit",
             "Life",
-            r##""#1":{"type":"Multiplier","var":"Level","limitVar":"PowerChargeMax"},"##,
+            r##""#1":{"type":"Multiplier","var":"Level","limitVar":"HexDoom"},"##,
             true,
         ),
         (
             "condition in a variable list",
             "Life",
-            r##""#1":{"type":"Condition","varList":["Combat","Fortified"]},"##,
+            r##""#1":{"type":"Condition","varList":["Combat","AffectedByArcaneSurge"]},"##,
             true,
         ),
         (
-            "multiplier set by doActorCharges as a divisor",
+            "multiplier set by a buff as a divisor",
             "Life",
-            r##""#1":{"type":"Multiplier","var":"Level","divVar":"PowerCharge"},"##,
+            r##""#1":{"type":"Multiplier","var":"Level","divVar":"Herald"},"##,
             true,
         ),
         (
-            "multiplier set by doActorCharges as a threshold variable",
+            "multiplier set by a buff as a threshold variable",
             "Mana",
-            r##""#1":{"type":"MultiplierThreshold","var":"Level","thresholdVar":"PowerCharge"},"##,
+            r##""#1":{"type":"MultiplierThreshold","var":"Level","thresholdVar":"Herald"},"##,
             true,
         ),
         (
             "multiplier set before the attributes",
             "Mana",
-            r##""#1":{"type":"Multiplier","var":"WarcryPower"},"##,
+            r##""#1":{"type":"Multiplier","var":"BannerValour"},"##,
             true,
         ),
         (
@@ -393,6 +393,24 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
         (
             "mod the stage does not read",
             "Armour",
+            r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##,
+            false,
+        ),
+    ]);
+}
+
+#[test]
+fn modelled_condition_or_multiplier_read_by_a_pool_mod_is_not_reported() {
+    assert_unmodelled_reads(&[
+        (
+            "multiplier the charge stage sets",
+            "ExtraLifeReserved",
+            r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##,
+            false,
+        ),
+        (
+            "condition the misc buff stage sets",
+            "Life",
             r##""#1":{"type":"Condition","var":"Fortified"},"##,
             false,
         ),
@@ -403,9 +421,9 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
 fn unmodelled_multiplier_read_as_a_limit_tags_limit_is_reported_once() {
     assert_unmodelled_reads(&[
         (
-            "multiplier set by doActorCharges as a Limit tag's limit",
+            "multiplier set by a hex as a Limit tag's limit",
             "Life",
-            r##""#1":{"type":"Limit","limitVar":"PowerChargeMax"},"##,
+            r##""#1":{"type":"Limit","limitVar":"HexDoom"},"##,
             true,
         ),
         (
@@ -421,27 +439,33 @@ fn unmodelled_multiplier_read_as_a_limit_tags_limit_is_reported_once() {
 fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
     assert_unmodelled_reads(&[
         (
-            "output written by doActorCharges per stat",
+            "output written by the loot step per stat",
+            "Mana",
+            r##""#1":{"type":"PerStat","stat":"LootQuantityNormalEnemies","div":1},"##,
+            true,
+        ),
+        (
+            "output the charge stage writes per stat",
             "Mana",
             r##""#1":{"type":"PerStat","stat":"PowerCharges","div":1},"##,
-            true,
+            false,
         ),
         (
-            "multiplier set by doActorCharges as a per stat divisor",
+            "multiplier set by a buff as a per stat divisor",
             "Mana",
-            r##""#1":{"type":"PerStat","stat":"Str","divVar":"FrenzyCharge"},"##,
+            r##""#1":{"type":"PerStat","stat":"Str","divVar":"Herald"},"##,
             true,
         ),
         (
-            "multiplier set by doActorMisc as a percentage",
+            "multiplier set by a buff as a percentage",
             "Life",
-            r##""#1":{"type":"PercentStat","stat":"Str","percentVar":"Rage"},"##,
+            r##""#1":{"type":"PercentStat","stat":"Str","percentVar":"Herald"},"##,
             true,
         ),
         (
-            "multiplier set by doActorCharges as a threshold percentage",
+            "multiplier set by a buff as a threshold percentage",
             "Spirit",
-            r##""#1":{"type":"StatThreshold","stat":"Str","threshold":1,"thresholdPercentVar":"PowerCharge"},"##,
+            r##""#1":{"type":"StatThreshold","stat":"Str","threshold":1,"thresholdPercentVar":"Herald"},"##,
             true,
         ),
         (
@@ -457,9 +481,9 @@ fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
             false,
         ),
         (
-            "output written by doActorMisc as a percentage",
+            "output written by the totem step as a percentage",
             "Life",
-            r##""#1":{"type":"PercentStat","stat":"Rage","percent":10},"##,
+            r##""#1":{"type":"PercentStat","stat":"TotemsSummoned","percent":10},"##,
             true,
         ),
         (
@@ -502,10 +526,10 @@ fn unmodelled_read_in_a_nested_mod_is_reported_once() {
             "",
         )
     };
-    let fortified = nested(r##""#1":{"type":"Condition","var":"Fortified"},"##);
+    let affected = nested(r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##);
     let untagged = nested("");
     let mechanic = "perform.charges_misc_buffs";
-    assert_eq!(reported(&run(vec![fortified]), mechanic), 1);
+    assert_eq!(reported(&run(vec![affected]), mechanic), 1);
     assert_eq!(reported(&run(vec![untagged]), mechanic), 0);
 }
 
@@ -551,6 +575,12 @@ fn pool_mod_reading_the_stage_own_or_later_results_is_reported_as_feedback() {
                 false,
             ),
             (
+                "output of the charge stage",
+                "Life",
+                r##""#1":{"type":"PerStat","stat":"PowerChargesMax"},"##,
+                false,
+            ),
+            (
                 "condition the stage does not set",
                 "Life",
                 r##""#1":{"type":"Condition","var":"Combat"},"##,
@@ -573,4 +603,26 @@ fn pool_total_or_conversion_to_a_pool_is_reported_as_readded_by_defence() {
         let times = usize::from(reported_name);
         assert_eq!(reported(&state, "defence.pool_conversion"), times, "{name}");
     }
+}
+
+#[test]
+fn enemy_modifiers_of_the_enemy_reach_the_player_after_its_pools() {
+    let life = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":100}"#;
+    let json = format!(
+        r#"{{"flags":0,"keywordFlags":0,"name":"EnemyModifier","source":"Boss","type":"LIST","value":{{"mod":{life}}}}}"#
+    );
+    let enemy_modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+    let setup = &mut RequestBudget::default();
+    let mut state = new_state(&DATA, setup).unwrap();
+    let stage = Pools::new(&DATA);
+    let invocation = invocation(&stage);
+    let mut ctx = StageCtx::new(&mut state, setup, &stage, &invocation);
+    ctx.add_mod(PLAYER, base("Life", 50.0)).unwrap();
+    ctx.add_mod(ActorRef::Enemy, enemy_modifier).unwrap();
+    stage.run(&mut ctx, &invocation).unwrap();
+    assert_eq!(stats(&state, [OutStat::Life]), [Some(50.0)]);
+    let snapshot = canon::encode(&state.mods_snapshot(PLAYER).unwrap());
+    let added =
+        r#"{"flags":0,"keywordFlags":0,"name":"Life","source":"Boss","type":"BASE","value":100}"#;
+    assert!(snapshot.contains(added), "{snapshot}");
 }

@@ -12,6 +12,7 @@ use tc_moddb::QueryCfg;
 
 use super::db::Db;
 use super::unmodelled;
+use crate::explain::{Term, TermNames};
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{
@@ -172,6 +173,28 @@ impl Names {
     }
 }
 
+/// The mod names behind resistance `stat`, as [`resistance`] reads them.
+/// The flag under which the maximum block chance mods raise every maximum resistance.
+const BLOCK_MAX_APPLIES: &str = "MaxBlockChanceModsApplyMaxResist";
+
+/// The maximum block chance, whose `BASE` mods [`block_max_bonus`] adds to each maximum.
+const BLOCK_CHANCE_MAX: &str = "BlockChanceMax";
+
+/// The mod names behind resistance `stat`, as [`resistance`] reads them: its own, then its
+/// maximum's, with the block bonus under [`BLOCK_MAX_APPLIES`].
+pub(super) fn explained(stat: &str) -> Option<Vec<TermNames>> {
+    let element = ELEMENTS
+        .into_iter()
+        .find(|element| element.stats().resist.pob_name() == stat)?;
+    let Names { resist, max, .. } = Names::new(element);
+    let bonus = Box::new([ModName::from_pob(BLOCK_CHANCE_MAX)]);
+    Some(vec![
+        TermNames::new(Term::Value, resist),
+        TermNames::new(Term::Maximum, max),
+        TermNames::bonus(Term::Maximum, bonus, ModName::from_pob(BLOCK_MAX_APPLIES)),
+    ])
+}
+
 /// The head of a name list: the resistance's own name, which overrides are read by.
 fn own(names: &[ModName]) -> &[ModName] {
     names
@@ -202,8 +225,8 @@ impl<'d> Resistances<'d> {
         });
         let flags = [
             "ElementalResistMaxIsHighestResistMax",
-            "MaxBlockChanceModsApplyMaxResist",
-            "BlockChanceMax",
+            BLOCK_MAX_APPLIES,
+            BLOCK_CHANCE_MAX,
         ];
         let flags = flags.map(ModName::from_pob);
         let reads = unmodelled::stat_names(lists.chain(&flags));
@@ -351,7 +374,7 @@ fn resistance(
     };
     let total = truncate(total);
     ctx.set_stat(db.actor, out.total, total)?;
-    let bonus = if db.flag(ctx, "MaxBlockChanceModsApplyMaxResist")? {
+    let bonus = if db.flag(ctx, BLOCK_MAX_APPLIES)? {
         Some(block_max_bonus(ctx, db)?)
     } else {
         None
@@ -384,8 +407,8 @@ fn resistance(
 /// What the maximum block chance mods add to each maximum: nothing when the maximum block
 /// chance is overridden, else their `BASE` sum.
 fn block_max_bonus(ctx: &mut StageCtx<'_>, db: Db) -> Result<f64, CalcError> {
-    Ok(match db.override_number(ctx, "BlockChanceMax")? {
+    Ok(match db.override_number(ctx, BLOCK_CHANCE_MAX)? {
         Some(_) => 0.0,
-        None => db.sum(ctx, ModKind::Base, "BlockChanceMax")?,
+        None => db.sum(ctx, ModKind::Base, BLOCK_CHANCE_MAX)?,
     })
 }
