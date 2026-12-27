@@ -44,18 +44,18 @@ impl NewMod {
         self
     }
 
-    pub(super) fn flags(mut self, flags: ModFlags) -> Self {
+    pub(in crate::stages) fn flags(mut self, flags: ModFlags) -> Self {
         self.0.flags = flags;
         self
     }
 
-    pub(super) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
+    pub(in crate::stages) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
         self.0.keyword_flags = flags;
         self
     }
 
     /// Appends tags, in order.
-    pub(super) fn tags(mut self, tags: impl IntoIterator<Item = TagKind>) -> Self {
+    pub(in crate::stages) fn tags(mut self, tags: impl IntoIterator<Item = TagKind>) -> Self {
         let mut all = Vec::from(std::mem::take(&mut self.0.tags));
         all.extend(tags.into_iter().map(|kind| Tag {
             kind,
@@ -66,7 +66,7 @@ impl NewMod {
         self
     }
 
-    pub(super) fn tag(self, tag: TagKind) -> Self {
+    pub(in crate::stages) fn tag(self, tag: TagKind) -> Self {
         self.tags([tag])
     }
 
@@ -117,7 +117,7 @@ fn var(name: &str) -> VarId {
 }
 
 /// `{ type = "Condition", var = name }`.
-pub(super) fn condition(name: &str) -> TagKind {
+pub(in crate::stages) fn condition(name: &str) -> TagKind {
     TagKind::Condition(ConditionTag {
         actor: None,
         vars: OneOrList::One(var(name)),
@@ -148,7 +148,7 @@ pub(super) fn actor_condition(actor: ActorLink, names: &[&str]) -> TagKind {
 }
 
 /// `{ type = "Multiplier", var = name }`; its builder methods add the optional fields.
-pub(super) fn multiplier(name: &str) -> Multiplier {
+pub(in crate::stages) fn multiplier(name: &str) -> Multiplier {
     Multiplier(MultiplierTag {
         actor: None,
         limit_actor: None,
@@ -162,7 +162,7 @@ pub(super) fn multiplier(name: &str) -> Multiplier {
 }
 
 /// A `Multiplier` tag under construction.
-pub(super) struct Multiplier(MultiplierTag);
+pub(in crate::stages) struct Multiplier(MultiplierTag);
 
 impl Multiplier {
     pub(super) fn base(mut self, base: f64) -> Self {
@@ -170,7 +170,7 @@ impl Multiplier {
         self
     }
 
-    pub(super) fn limit(mut self, limit: f64) -> Self {
+    pub(in crate::stages) fn limit(mut self, limit: f64) -> Self {
         self.0.limit = Some(Limit {
             amount: Amount::Value(Number::Value(limit)),
             mode: LimitMode::Cap,

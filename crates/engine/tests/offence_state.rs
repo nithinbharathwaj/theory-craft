@@ -201,6 +201,18 @@ fn a_hand_stat_set_directly_after_the_pass_list_is_mirrored_too() {
 }
 
 #[test]
+fn weapon_ranges_persist_on_the_actor() {
+    with_attack(|ctx, _| {
+        assert_eq!(ctx.weapon_range(PLAYER, Hand::MainHand).unwrap(), None);
+        ctx.set_weapon_range(PLAYER, Hand::OffHand, 13.0).unwrap();
+        assert_eq!(ctx.weapon_range(PLAYER, Hand::OffHand).unwrap(), Some(13.0));
+        assert_eq!(ctx.weapon_range(PLAYER, Hand::MainHand).unwrap(), None);
+        let missing = ctx.weapon_range(ActorRef::Enemy, Hand::MainHand);
+        assert!(matches!(missing, Err(CalcError::UnknownActor { .. })));
+    });
+}
+
+#[test]
 fn a_crit_toggle_on_a_hand_cfg_reaches_only_that_hand() {
     with_attack(|ctx, skill| {
         let tag = r##""#1":{"type":"Condition","var":"CriticalStrike"},"##;

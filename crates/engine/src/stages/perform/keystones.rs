@@ -77,7 +77,7 @@ impl Stage for Keystones<'_> {
         let db = Db::of(ctx, invocation)?;
         if self.merge == KeystoneMerge::AfterBuffs {
             // Only here: PoB has set the unmodelled state by this merge, not by the first.
-            unmodelled::report_reads(ctx, db, &["Keystone"])?;
+            unmodelled::report_reads_before_charges(ctx, db, &["Keystone"])?;
         }
         for Listed { name, source } in listed(ctx, db)? {
             if ctx.state().keystones().contains(&name) {
