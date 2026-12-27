@@ -7,6 +7,8 @@
 
 mod common;
 
+use tc_core::RequestBudget;
+use tc_core::budget::{BudgetLimits, Counter};
 use tc_wasm::{items_json, read_items};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -35,7 +37,10 @@ Implicits: 2
 {crafted}+20 to maximum Life";
 
 fn json(texts: &[&str]) -> String {
-    items_json(&read_items(&DATA, texts))
+    items_json(
+        &read_items(&DATA, texts, &mut RequestBudget::default()),
+        &DATA,
+    )
 }
 
 #[test]
@@ -44,7 +49,9 @@ fn read_items_reads_a_game_copy_into_its_header_sections_and_line_support() {
         json(&[GAME_COPY]),
         concat!(
             r#"[{"kind":"Item","rarity":"RARE","name":"Doom Spiral, Ruby Ring","#,
-            r#""title":"Doom Spiral","baseName":"Ruby Ring","quality":null,"itemLevel":80,"#,
+            r#""title":"Doom Spiral","baseName":"Ruby Ring","#,
+            r#""base":{"type":"Ring","subType":null,"tags":["default","genesis_tree_caster","genesis_tree_minion","ring"]},"#,
+            r#""quality":null,"itemLevel":80,"#,
             r#""corrupted":true,"doubleCorrupted":false,"mirrored":false,"sanctified":false,"#,
             r#""lines":[{"section":"Implicit","text":"+8% to Fire Resistance","#,
             r#""flags":["implicit"],"supported":true},"#,
@@ -61,7 +68,9 @@ fn read_items_reads_pob_text_markers_into_enchant_rune_and_crafted_lines() {
         json(&[POB_TEXT]),
         concat!(
             r#"[{"kind":"Item","rarity":"MAGIC","name":"Ruby Ring of the Whale","title":null,"#,
-            r#""baseName":"Ruby Ring","quality":null,"itemLevel":null,"corrupted":false,"#,
+            r#""baseName":"Ruby Ring","#,
+            r#""base":{"type":"Ring","subType":null,"tags":["default","genesis_tree_caster","genesis_tree_minion","ring"]},"#,
+            r#""quality":null,"itemLevel":null,"corrupted":false,"#,
             r#""doubleCorrupted":false,"mirrored":false,"sanctified":false,"lines":["#,
             r#"{"section":"Enchant","text":"+10% to Fire Resistance","#,
             r#""flags":["enchant","implicit"],"supported":true},"#,
@@ -85,4 +94,26 @@ fn read_items_answers_text_that_names_no_base_as_unreadable_in_its_place() {
 #[test]
 fn read_items_of_no_texts_is_an_empty_array() {
     assert_eq!(json(&[]), "[]");
+}
+
+#[test]
+fn read_items_meters_every_text_with_the_one_budget_it_is_given() {
+    let mut one = RequestBudget::default();
+    let _ = read_items(&DATA, &[POB_TEXT], &mut one);
+    let one_text = BudgetLimits::default().with(Counter::Iterations, one.used(Counter::Iterations));
+
+    let reads = items_json(
+        &read_items(
+            &DATA,
+            &[POB_TEXT, POB_TEXT],
+            &mut RequestBudget::new(one_text),
+        ),
+        &DATA,
+    );
+
+    assert!(reads.starts_with(r#"[{"kind":"Item","#), "{reads}");
+    assert!(
+        reads.ends_with(r#"},{"kind":"Unreadable","reason":"BudgetExceeded"}]"#),
+        "{reads}"
+    );
 }

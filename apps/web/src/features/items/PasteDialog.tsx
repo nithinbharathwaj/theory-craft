@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
+import type { ParsedItem } from "../../engine/contract.ts";
 import { SLOT_NAMES, type SlotName, normaliseItemText } from "../../lib/build/items.ts";
 import { Button } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
@@ -8,6 +9,7 @@ import { ItemCard, itemName } from "./ItemCard.tsx";
 import { slotLabel } from "./itemArt.tsx";
 import styles from "./Items.module.css";
 import type { SlotContent } from "./SlotGrid.tsx";
+import { validSlots } from "./slotRules.ts";
 import { useItemReads } from "./useItemReads.ts";
 
 export const NOT_AN_ITEM =
@@ -18,6 +20,7 @@ const NO_SLOT = "";
 interface PasteDialogProps {
   readonly initialText: string;
   readonly slots: ReadonlyMap<SlotName, SlotContent>;
+  readonly mainHand: (slot: SlotName) => ParsedItem | undefined;
   readonly defaultSlot: SlotName | undefined;
   readonly onAdd: (text: string, slot: SlotName | undefined) => Promise<boolean>;
   readonly onClose: () => void;
@@ -27,18 +30,27 @@ function isSlot(value: string): value is SlotName {
   return SLOT_NAMES.some((slot) => slot === value);
 }
 
-export function PasteDialog({ initialText, slots, defaultSlot, onAdd, onClose }: PasteDialogProps) {
+export function PasteDialog({
+  initialText,
+  slots,
+  mainHand,
+  defaultSlot,
+  onAdd,
+  onClose,
+}: PasteDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const textId = useId();
   const slotId = useId();
   const problemId = useId();
   const [text, setText] = useState(initialText);
-  const [slot, setSlot] = useState<SlotName | undefined>(defaultSlot);
+  const [chosen, setChosen] = useState<SlotName | undefined>(defaultSlot);
   const [adding, setAdding] = useState(false);
   const normalised = normaliseItemText(text);
   const reads = useItemReads(normalised === "" ? [] : [normalised]);
   const read = reads.kind === "ready" ? reads.reads.get(normalised) : undefined;
+  const valid = read?.kind === "Item" ? validSlots(read, mainHand) : SLOT_NAMES;
+  const slot = chosen !== undefined && valid.includes(chosen) ? chosen : undefined;
   const replaced = slot === undefined ? undefined : slots.get(slot)?.read;
 
   useEffect(() => {
@@ -91,11 +103,11 @@ export function PasteDialog({ initialText, slots, defaultSlot, onAdd, onClose }:
               className={styles.control}
               onChange={(event) => {
                 const value = event.target.value;
-                setSlot(isSlot(value) ? value : undefined);
+                setChosen(isSlot(value) ? value : undefined);
               }}
             >
               <option value={NO_SLOT}>Don&apos;t equip</option>
-              {SLOT_NAMES.map((name) => (
+              {valid.map((name) => (
                 <option key={name} value={name}>
                   {slotLabel(name)}
                 </option>

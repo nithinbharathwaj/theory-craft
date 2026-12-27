@@ -11,6 +11,7 @@ function parsed(rarity: ParsedItem["rarity"], name: string, title: string | null
     name,
     title,
     baseName: "Ruby Ring",
+    base: { type: "Ring", subType: null, tags: ["default", "ring"] },
     quality: null,
     itemLevel: null,
     corrupted: false,
@@ -155,5 +156,13 @@ describe("ItemList", () => {
     expect(onSelect).toHaveBeenCalledWith(2);
     expect(onEquip).toHaveBeenCalledWith(2);
     expect(onPreview).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("selects the focused row on Enter", () => {
+    const { onSelect } = renderList();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Azure Amulet/ }), { key: "Enter" });
+
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(2);
   });
 });

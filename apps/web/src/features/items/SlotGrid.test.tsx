@@ -12,6 +12,7 @@ const RING: ParsedItem = {
   name: "Andvarius, Gold Ring",
   title: "Andvarius",
   baseName: "Gold Ring",
+  base: { type: "Ring", subType: null, tags: ["default", "ring"] },
   quality: null,
   itemLevel: null,
   corrupted: false,

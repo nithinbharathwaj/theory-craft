@@ -73,7 +73,8 @@ fn read_items_returns_the_array_items_json_writes() {
     let engine = Engine::load(&manifest, &files).unwrap();
     let texts = vec!["Rarity: Magic\nRuby Ring".to_owned(), "nothing".to_owned()];
     let object = engine.read_items(texts.clone()).unwrap();
-    assert_eq!(stringify(&object), items_json(&read_items(&DATA, &texts)));
+    let rust = read_items(&DATA, &texts, &mut RequestBudget::default());
+    assert_eq!(stringify(&object), items_json(&rust, &DATA));
 }
 
 #[test]

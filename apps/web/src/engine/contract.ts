@@ -437,6 +437,14 @@ const ParsedItemSchema = z
     name: z.string(),
     title: z.string().nullable(),
     baseName: z.string(),
+    base: z
+      .strictObject({
+        type: z.string(),
+        subType: z.string().nullable(),
+        tags: z.array(z.string()).readonly(),
+      })
+      .readonly()
+      .nullable(),
     quality: z.number().nullable(),
     itemLevel: z.number().nullable(),
     corrupted: z.boolean(),

@@ -52,6 +52,7 @@ class Engine {
   deallocPath(xml: string, node: number): { ops: object[] };
   setVariant(xml: string, node: number, effect: number): { ops: object[] };
   path(xml: string, node: number): { path: number[] | null };
+  readItems(texts: string[]): object[];
 }
 ```
 
@@ -68,6 +69,14 @@ class Engine {
   `CalcError`, and the variant's fields follow (`max` for each limit, `fault`, `element`,
   `field`, `stage`, `counter` and so on). A variant added later than this crate maps to
   `{kind: "Other", message}`; messages carry no input text.
+- **Items** (M5-24). `readItems` reads each text with `tc_item::parse` on the data's bases and
+  the oracle parse table, all of them within one request budget created at the call, and
+  returns one object per text in order: `{kind: "Item", rarity, name, title, baseName, base,
+  quality, itemLevel, corrupted, doubleCorrupted, mirrored, sanctified, lines}`, where `base` is
+  the data base's `{type, subType, tags}` and each line `{section, text, flags, supported}`, or
+  `{kind: "Unreadable", reason}` with the `ItemError` variant's name (`BudgetExceeded` also when
+  the mod source ran out of budget). Text that is not an item is an answer, never a throw. Rust
+  callers use `tc_wasm::read_items` and `items_json`.
 - **Panics** write `tc-wasm panicked: …` to `console.error` from a hook installed at
   instantiation, then trap; the worker sees a `RuntimeError`, terminates and respawns
   (ADR-0004 §2).
@@ -76,7 +85,8 @@ class Engine {
 - **Contract samples.** tc-wasm owns the payload shape; the web's schemas follow it.
   `crates/wasm/tests/samples/` holds one payload per shape: `result-clean`,
   `result-pruned-nodes`, `result-mod-line`, `error-invalid-build`, `error-build`, `error-data`,
-  `error-budget-exceeded` (the calculation's) and `error-build-budget-exceeded` (import's)
+  `error-budget-exceeded` (the calculation's), `error-build-budget-exceeded` (import's) and
+  `items-read` (one item and one unreadable text)
   (`.json`, one line each). `tests/samples.rs` regenerates them on
   native and `wasm32` and fails on any byte of difference; `TC_BLESS_SAMPLES=1 cargo test -p
   tc-wasm --test samples` rewrites them, and the diff is reviewed with the change that caused it.

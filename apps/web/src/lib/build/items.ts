@@ -42,8 +42,13 @@ export interface BuildItems {
 
 export type ItemEdit =
   | { readonly kind: "add"; readonly text: string; readonly slot: SlotName | undefined }
-  | { readonly kind: "equip"; readonly item: number; readonly slot: SlotName }
-  | { readonly kind: "unequip"; readonly slot: SlotName }
+  | {
+      readonly kind: "equip";
+      readonly item: number;
+      readonly slot: SlotName;
+      readonly set: number | undefined;
+    }
+  | { readonly kind: "unequip"; readonly slot: SlotName; readonly set: number | undefined }
   | { readonly kind: "setActiveSet"; readonly id: number };
 
 const EMPTY_SLOT = 0;
@@ -156,8 +161,21 @@ function ensureActiveSet(doc: XMLDocument, items: Element): Element {
   return set;
 }
 
-function setSlot(doc: XMLDocument, items: Element, slot: SlotName, itemId: number): void {
-  const set = ensureActiveSet(doc, items);
+function targetSet(doc: XMLDocument, items: Element, setId: number | undefined): Element {
+  if (setId === undefined) return ensureActiveSet(doc, items);
+  const found = children(items, "ItemSet").find((set) => id(set, "id") === setId);
+  if (found === undefined) throw new BuildXmlError(`the build has no item set ${String(setId)}`);
+  return found;
+}
+
+function setSlot(
+  doc: XMLDocument,
+  items: Element,
+  slot: SlotName,
+  itemId: number,
+  setId?: number,
+): void {
+  const set = targetSet(doc, items, setId);
   const found = children(set, "Slot").find((element) => element.getAttribute("name") === slot);
   if (found !== undefined) {
     found.setAttribute("itemId", String(itemId));
@@ -198,10 +216,10 @@ export function applyItemEdit(xml: string, edit: ItemEdit): string {
     case "equip":
       if (!hasItem(items, edit.item))
         throw new BuildXmlError(`the build has no item ${String(edit.item)}`);
-      setSlot(doc, items, edit.slot, edit.item);
+      setSlot(doc, items, edit.slot, edit.item, edit.set);
       break;
     case "unequip":
-      setSlot(doc, items, edit.slot, EMPTY_SLOT);
+      setSlot(doc, items, edit.slot, EMPTY_SLOT, edit.set);
       break;
     case "setActiveSet":
       items.setAttribute("activeItemSet", String(edit.id));

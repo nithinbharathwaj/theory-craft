@@ -133,8 +133,8 @@ impl Engine {
         self.explain(BuildInput::Code(code), stat)
     }
 
-    /// Reads each of `texts` as item text: an array, in order, of the objects [`items_json`]
-    /// writes. Text that is not an item is an `Unreadable` entry, never a throw.
+    /// Reads each of `texts` as item text, within one request budget: an array, in order, of
+    /// the objects [`items_json`] writes. Text that is not an item is an `Unreadable` entry, never a throw.
     ///
     /// # Errors
     ///
@@ -145,7 +145,11 @@ impl Engine {
         reason = "wasm-bindgen hands a JavaScript array of strings over as an owned Vec"
     )]
     pub fn read_items(&self, texts: Vec<String>) -> Result<JsValue, JsValue> {
-        JSON::parse(&items_json(&read_items(&self.data, &texts)))
+        let budget = &mut RequestBudget::default();
+        JSON::parse(&items_json(
+            &read_items(&self.data, &texts, budget),
+            &self.data,
+        ))
     }
 }
 

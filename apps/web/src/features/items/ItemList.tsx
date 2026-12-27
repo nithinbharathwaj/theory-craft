@@ -89,6 +89,9 @@ export function ItemList({ items, selected, onSelect, onPreview, onEquip }: Item
       setFocused(next);
       const target = list[next];
       if (target !== undefined) rows.current.get(target.id)?.focus();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      onSelect(id);
     } else if (event.key === "e" || event.key === "E") {
       event.preventDefault();
       onEquip(id);

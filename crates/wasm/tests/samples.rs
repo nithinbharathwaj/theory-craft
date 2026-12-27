@@ -87,7 +87,10 @@ fn samples() -> Vec<(&'static str, String)> {
     vec![
         (
             "items-read.json",
-            items_json(&read_items(&DATA, &[ring, "not an item"])),
+            items_json(
+                &read_items(&DATA, &[ring, "not an item"], &mut RequestBudget::default()),
+                &DATA,
+            ),
         ),
         ("result-clean.json", xml_reply(&build_xml("empty-witch-l1"))),
         (

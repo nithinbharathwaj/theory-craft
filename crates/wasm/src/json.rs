@@ -87,17 +87,19 @@ fn contribution(contribution: &Contribution, data: &GameData) -> String {
 /// `{"kind":"Item","rarity":…,"name":…,"title":…,"baseName":…,"quality":…,"itemLevel":…,
 /// "corrupted":…,"doubleCorrupted":…,"mirrored":…,"sanctified":…,"lines":[…]}`, where `rarity`
 /// is `NORMAL`, `MAGIC`, `RARE`, `UNIQUE` or `RELIC`, `title`, `quality` and `itemLevel` may be
-/// `null`, and each of the item's active lines is `{"section":…,"text":…,"flags":[…],
+/// `null`, `base` is `{"type":…,"subType":…,"tags":[…]}` from `data`'s base of the item (its
+/// type, sub-type or `null`, and the names of its set tags, ascending) or `null` when `data`
+/// lacks it, and each of the item's active lines is `{"section":…,"text":…,"flags":[…],
 /// "supported":…}`: `section` one of `Enchant`, `Rune`, `ClassRequirement`, `Implicit` and
 /// `Explicit`, `flags` the line's markers by name and `supported` whether the line parsed
 /// whole. Text that is not an item is `{"kind":"Unreadable","reason":…}`, `reason` naming the
 /// [`ItemError`] variant, or `Other`.
 #[must_use]
-pub fn items_json(reads: &[Result<Item, ItemError>]) -> String {
+pub fn items_json(reads: &[Result<Item, ItemError>], data: &GameData) -> String {
     let reads: Vec<String> = reads
         .iter()
         .map(|read| match read {
-            Ok(item) => item_object(item),
+            Ok(item) => item_object(item, data),
             Err(error) => Object::kind("Unreadable")
                 .text("reason", unreadable(error))
                 .finish(),
@@ -106,7 +108,34 @@ pub fn items_json(reads: &[Result<Item, ItemError>]) -> String {
     format!("[{}]", reads.join(","))
 }
 
-fn item_object(item: &Item) -> String {
+fn item_base(item: &Item, data: &GameData) -> String {
+    let bases = data.item_bases();
+    let Ok(at) = bases.binary_search_by(|base| (*base.id).cmp(&*item.base)) else {
+        return "null".to_owned();
+    };
+    let Some(base) = bases.get(at) else {
+        return "null".to_owned();
+    };
+    let tags: Vec<String> = base
+        .tags
+        .iter()
+        .filter(|(_, set)| **set)
+        .map(|(tag, _)| text(tag))
+        .collect();
+    Object::new()
+        .text("type", &base.kind)
+        .raw(
+            "subType",
+            &base
+                .sub_type
+                .as_deref()
+                .map_or_else(|| "null".to_owned(), text),
+        )
+        .raw("tags", &format!("[{}]", tags.join(",")))
+        .finish()
+}
+
+fn item_object(item: &Item, data: &GameData) -> String {
     let number = |value: Option<f64>| {
         value.map_or_else(
             || "null".to_owned(),
@@ -130,6 +159,7 @@ fn item_object(item: &Item) -> String {
                 .map_or_else(|| "null".to_owned(), text),
         )
         .text("baseName", &item.base_name)
+        .raw("base", &item_base(item, data))
         .raw("quality", &number(item.quality))
         .raw("itemLevel", &number(item.item_level))
         .raw("corrupted", &item.state.corrupted.to_string())
@@ -162,7 +192,9 @@ fn unreadable(error: &ItemError) -> &'static str {
         ItemError::TooLarge { .. } => "TooLarge",
         ItemError::TooManyLines { .. } => "TooManyLines",
         ItemError::NoBase => "NoBase",
-        ItemError::Budget(_) => "BudgetExceeded",
+        ItemError::Budget(_) | ItemError::Parse(tc_core::Error::BudgetExceeded(_)) => {
+            "BudgetExceeded"
+        }
         ItemError::Parse(_) => "ModSource",
         ItemError::UnevenRuneValues => "UnevenRuneValues",
         ItemError::UnscalableRuneMod => "UnscalableRuneMod",
@@ -482,7 +514,7 @@ mod tests {
     }
 
     #[test]
-    fn items_json_names_each_reason_text_is_not_an_item() {
+    fn unreadable_names_each_reason_text_is_not_an_item() {
         let rows = [
             (ItemError::TooLarge { max: 8 }, "TooLarge"),
             (ItemError::TooManyLines { max: 8 }, "TooManyLines"),
@@ -494,14 +526,22 @@ mod tests {
                 }),
                 "BudgetExceeded",
             ),
+            (
+                ItemError::Parse(tc_core::Error::BudgetExceeded(BudgetExceeded {
+                    stage: "item",
+                    counter: Counter::ParsedLines,
+                })),
+                "BudgetExceeded",
+            ),
+            (
+                ItemError::Parse(tc_core::Error::IntKeyOutOfRange),
+                "ModSource",
+            ),
             (ItemError::UnevenRuneValues, "UnevenRuneValues"),
             (ItemError::UnscalableRuneMod, "UnscalableRuneMod"),
         ];
         for (error, reason) in rows {
-            assert_eq!(
-                items_json(&[Err(error)]),
-                format!(r#"[{{"kind":"Unreadable","reason":"{reason}"}}]"#)
-            );
+            assert_eq!(unreadable(&error), reason);
         }
     }
 

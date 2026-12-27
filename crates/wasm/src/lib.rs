@@ -101,10 +101,15 @@ pub fn explain(
 }
 
 /// Reads each of `texts` as item text, as a build or a paste holds it, with [`tc_item::parse`]
-/// on `data`'s bases and its oracle parse table, each within its own [`RequestBudget::default`]
-/// and [`tc_item::Limits::default`].
+/// on `data`'s bases and its oracle parse table, within [`tc_item::Limits::default`]. The one
+/// `budget` meters the whole call: once it runs out, each text left is
+/// [`ItemError::Budget`].
 #[must_use]
-pub fn read_items<T: AsRef<str>>(data: &GameData, texts: &[T]) -> Vec<Result<Item, ItemError>> {
+pub fn read_items<T: AsRef<str>>(
+    data: &GameData,
+    texts: &[T],
+    budget: &mut RequestBudget,
+) -> Vec<Result<Item, ItemError>> {
     let items = ItemData {
         bases: BaseCatalog::new(data.item_bases()),
         scalability: data.mod_scalability(),
@@ -116,9 +121,6 @@ pub fn read_items<T: AsRef<str>>(data: &GameData, texts: &[T]) -> Vec<Result<Ite
     let limits = tc_item::Limits::default();
     texts
         .iter()
-        .map(|text| {
-            let budget = &mut RequestBudget::default();
-            tc_item::parse(text.as_ref(), &items, data.oracle(), &limits, budget)
-        })
+        .map(|text| tc_item::parse(text.as_ref(), &items, data.oracle(), &limits, budget))
         .collect()
 }
