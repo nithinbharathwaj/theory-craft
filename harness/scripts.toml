@@ -128,3 +128,8 @@ outputs = [".cache/harness/gen_geometry"]
 kind = "batch"
 args = []
 outputs = [".cache/harness/gen_l1_synth"]
+
+[scripts.gen_config_applies]
+kind = "batch"
+args = []
+outputs = [".cache/harness/gen_config_applies"]

@@ -3,6 +3,7 @@
 //! producer manifest and proves that producers reproduce their outputs (§10). `HOST_PRODUCERS` is
 //! the registry of every artefact-writing host command.
 
+mod config_applies;
 mod geometry;
 pub(crate) mod inventory;
 pub mod live;
@@ -62,6 +63,10 @@ const HOST_PRODUCERS: &[HostProducer] = &[
     HostProducer {
         command: "geometry install",
         run: geometry::install,
+    },
+    HostProducer {
+        command: "config-applies install",
+        run: config_applies::install,
     },
     HostProducer {
         command: "numerics-scan",

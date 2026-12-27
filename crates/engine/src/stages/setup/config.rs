@@ -4,6 +4,8 @@
 // src/Modules/ConfigOptions.lua questModsRewards (lines 41-55), src/Modules/CalcSetup.lua
 // calcs.initEnv (lines 1054-1055) @ 868135ae
 
+#[cfg(test)]
+mod corpus;
 mod options;
 mod rules;
 mod shapes;

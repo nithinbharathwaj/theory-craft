@@ -179,3 +179,17 @@ script = "gen_l3"
 args = ["L4", "L3/paste.jsonl"]
 outputs = [".cache/harness/gen_l3/"]
 since = "M2-27"
+
+[[producer]]
+name = "gen_config_applies"
+kind = "container"
+script = "gen_config_applies"
+outputs = [".cache/harness/gen_config_applies/"]
+since = "M5-23"
+
+[[producer]]
+name = "config-applies-install"
+kind = "host"
+command = "config-applies install"
+outputs = ["tests/crosscheck/golden/config/"]
+since = "M5-23"
