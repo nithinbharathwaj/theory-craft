@@ -26,6 +26,8 @@ type Phase = "drawing" | "restoring" | "webgl" | "failed";
 
 export const MAX_REBUILD_ATTEMPTS = 3;
 
+export const RESTORE_TIMEOUT_MS = 5000;
+
 const createController: CreateTreeRenderer = (deps) => TreeController.create(deps);
 
 function prefersReducedMotion(): boolean {
@@ -43,8 +45,16 @@ export function TreeCanvas({ model, store, create = createController }: TreeCanv
     if (element === null) return;
     let disposed = false;
     let renderer: TreeRenderer | undefined;
+    let restoreTimer: ReturnType<typeof setTimeout> | undefined;
     const rebuild = () => {
       if (!disposed) setGeneration((g) => g + 1);
+    };
+    const retry = () => {
+      if (disposed) return;
+      if (failedRebuilds.current < MAX_REBUILD_ATTEMPTS) {
+        failedRebuilds.current += 1;
+        rebuild();
+      } else setPhase("failed");
     };
     create({
       host: element,
@@ -52,9 +62,15 @@ export function TreeCanvas({ model, store, create = createController }: TreeCanv
       store,
       reducedMotion: prefersReducedMotion,
       onContextLost: () => {
-        if (!disposed) setPhase("restoring");
+        if (disposed) return;
+        setPhase("restoring");
+        clearTimeout(restoreTimer);
+        restoreTimer = setTimeout(retry, RESTORE_TIMEOUT_MS);
       },
-      onContextRestored: rebuild,
+      onContextRestored: () => {
+        clearTimeout(restoreTimer);
+        rebuild();
+      },
     }).then(
       (created) => {
         if (disposed) {
@@ -68,14 +84,13 @@ export function TreeCanvas({ model, store, create = createController }: TreeCanv
       (error: unknown) => {
         if (disposed) return;
         if (error instanceof TreeUnavailableError) setPhase("webgl");
-        else if (generation > 0 && failedRebuilds.current < MAX_REBUILD_ATTEMPTS) {
-          failedRebuilds.current += 1;
-          rebuild();
-        } else setPhase("failed");
+        else if (generation > 0) retry();
+        else setPhase("failed");
       },
     );
     return () => {
       disposed = true;
+      clearTimeout(restoreTimer);
       renderer?.destroy();
     };
   }, [model, store, create, generation]);

@@ -1,7 +1,13 @@
 import { Buffer, BufferUsage, Geometry, Mesh, Shader, UniformGroup } from "pixi.js";
 
 import { COLOR, NUMBER } from "../../../styles/tokens.ts";
-import { writeEdgeStates, type EdgeBuffers, type EdgeState } from "./edgeMesh.ts";
+import {
+  mergeRanges,
+  writeEdgeStates,
+  type EdgeBuffers,
+  type EdgeState,
+  type VertexRange,
+} from "./edgeMesh.ts";
 
 const VERTEX = `
 in vec2 aPosition;
@@ -81,6 +87,7 @@ export class EdgeLayer {
   readonly #states: Buffer;
   readonly #uniforms = edgeUniforms();
   #current: readonly EdgeState[];
+  #pending: VertexRange | undefined;
 
   constructor(buffers: EdgeBuffers) {
     this.#buffers = buffers;
@@ -108,9 +115,14 @@ export class EdgeLayer {
   setStates(next: readonly EdgeState[]): void {
     const span = writeEdgeStates(this.#buffers.states, this.#buffers.ranges, this.#current, next);
     this.#current = next;
-    if (span === undefined) return;
+    this.#pending = mergeRanges(this.#pending, span);
+  }
+
+  flush(): void {
+    if (this.#pending === undefined) return;
     const bytes = Float32Array.BYTES_PER_ELEMENT;
-    this.#states.update(span.count * bytes, span.first * bytes);
+    this.#states.update(this.#pending.count * bytes, this.#pending.first * bytes);
+    this.#pending = undefined;
   }
 
   setScale(scale: number): void {

@@ -1,9 +1,14 @@
 import { act, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildTreeModel } from "./render/model.ts";
 import type { TreeControllerDeps } from "./render/TreeController.ts";
-import { TreeCanvas, type CreateTreeRenderer, type TreeRenderer } from "./TreeCanvas.tsx";
+import {
+  RESTORE_TIMEOUT_MS,
+  TreeCanvas,
+  type CreateTreeRenderer,
+  type TreeRenderer,
+} from "./TreeCanvas.tsx";
 import { createTreeViewStore } from "./treeViewStore.ts";
 
 const model = buildTreeModel(
@@ -106,5 +111,63 @@ describe("TreeCanvas", () => {
     await act(() => Promise.resolve());
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getByRole("application", { name: "Passive tree" })).toBeInTheDocument();
+  });
+
+  describe("when the context is never restored", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("rebuilds after the timeout and ends in the error state once the attempts run out", async () => {
+      const fake = fakeFactory(["ok", "fail", "fail", "fail"]);
+      render(<TreeCanvas model={model} store={createTreeViewStore()} create={fake.create} />);
+      await act(() => Promise.resolve());
+      act(() => {
+        lastCall(fake).onContextLost();
+      });
+
+      await act(() => vi.advanceTimersByTimeAsync(RESTORE_TIMEOUT_MS - 1));
+      expect(fake.calls).toHaveLength(1);
+
+      await act(() => vi.advanceTimersByTimeAsync(1));
+
+      expect(fake.calls).toHaveLength(4);
+      expect(screen.getByText(/Something went wrong while drawing/)).toBeInTheDocument();
+    });
+
+    it("cancels the timeout when the context is restored", async () => {
+      const fake = fakeFactory();
+      render(<TreeCanvas model={model} store={createTreeViewStore()} create={fake.create} />);
+      await act(() => Promise.resolve());
+      act(() => {
+        lastCall(fake).onContextLost();
+      });
+      await act(async () => {
+        lastCall(fake).onContextRestored();
+        await Promise.resolve();
+      });
+
+      await act(() => vi.advanceTimersByTimeAsync(RESTORE_TIMEOUT_MS * 2));
+
+      expect(fake.calls).toHaveLength(2);
+    });
+
+    it("cancels the timeout on unmount", async () => {
+      const fake = fakeFactory();
+      const { unmount } = render(
+        <TreeCanvas model={model} store={createTreeViewStore()} create={fake.create} />,
+      );
+      await act(() => Promise.resolve());
+      act(() => {
+        lastCall(fake).onContextLost();
+      });
+      unmount();
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });
