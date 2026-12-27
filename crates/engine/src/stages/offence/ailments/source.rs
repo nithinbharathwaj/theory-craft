@@ -37,12 +37,12 @@ pub(super) struct AilmentSource {
 
 impl AilmentSource {
     /// The sources of the ailment PoB names `ailment`, which scales from the types
-    /// `scales_from` accepts.
-    pub(super) fn new(ailment: &str, scales_from: impl Fn(DamageType) -> bool) -> Self {
+    /// `scales_from` holds.
+    pub(super) fn new(ailment: &str, scales_from: DamageTypeMap<bool>) -> Self {
         let pair =
             |first: String, second: String| [ModName::from_pob(&first), ModName::from_pob(&second)];
         Self {
-            scales_from: DamageTypeMap::from_fn(scales_from),
+            scales_from,
             types: DamageTypeMap::from_fn(|kind| TypeNames {
                 deal_no: pair(format!("DealNo{kind}"), "DealNoDamage".to_owned()),
                 cannot: pair(format!("{kind}Cannot{ailment}"), format!("Cannot{ailment}")),

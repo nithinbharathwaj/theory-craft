@@ -14,6 +14,8 @@ mod stats;
 #[cfg(test)]
 mod tests;
 
+use tc_core::calc::ailment::DamagingAilment;
+use tc_core::calc::damage::{DamageType, DamageTypeMap};
 use tc_core::model::ModName;
 use tc_data::GameData;
 
@@ -38,6 +40,23 @@ const THRESHOLDS: &str = "monsterAilmentThresholdTable";
 const CLEARED_FLAGS: [&str; 7] = [
     "bleed", "poison", "ignite", "chill", "freeze", "shock", "impale",
 ];
+
+/// PoB's `data.defaultAilmentDamageTypes`.
+const DEFAULT_TYPES: &str = "defaultAilmentDamageTypes";
+
+/// The types `ailment` scales from without a mod letting it, and the type it deals, from
+/// `data.defaultAilmentDamageTypes`.
+fn default_types(
+    tables: Tables<'_>,
+    ailment: DamagingAilment,
+) -> Result<(DamageTypeMap<bool>, DamageType), CalcError> {
+    let (scales_from, damage_type) = tables.damage_types(DEFAULT_TYPES, ailment.name())?;
+    let damage_type = damage_type.ok_or(CalcError::MissingData {
+        table: DEFAULT_TYPES,
+        key: ailment.name(),
+    })?;
+    Ok((scales_from, damage_type))
+}
 
 /// The skill condition of a crit, which an ailment's queries set.
 const CRITICAL_STRIKE: &str = "CriticalStrike";

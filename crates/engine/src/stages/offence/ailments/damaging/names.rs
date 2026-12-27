@@ -4,13 +4,16 @@ use tc_core::calc::ailment::DamagingAilment;
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
 use tc_core::model::ModName;
 
-use crate::stages::offence::ailments::one;
+use crate::CalcError;
 use crate::stages::offence::ailments::source::AilmentSource;
+use crate::stages::offence::ailments::{default_types, one};
+use crate::stages::setup::tables::Tables;
 
 /// The names of one damaging ailment.
 #[derive(Debug)]
 pub(super) struct AilmentNames {
     pub(super) ailment: DamagingAilment,
+    pub(super) damage_type: DamageType,
     pub(super) type_can: DamageTypeMap<[ModName; 1]>,
     pub(super) can_stack: [ModName; 1],
     pub(super) can_stack_flag: Box<str>,
@@ -31,12 +34,14 @@ pub(super) struct AilmentNames {
 }
 
 impl AilmentNames {
-    fn new(ailment: DamagingAilment) -> Self {
+    fn new(tables: Tables<'_>, ailment: DamagingAilment) -> Result<Self, CalcError> {
+        let (scales_from, damage_type) = default_types(tables, ailment)?;
         let name = ailment.name();
         let lower = name.to_lowercase();
         let named = |pattern: &str| one(&pattern.replace("{A}", name));
-        Self {
+        Ok(Self {
             ailment,
+            damage_type,
             type_can: DamageTypeMap::from_fn(|kind| one(&format!("{kind}Can{name}"))),
             can_stack: named("{A}CanStack"),
             can_stack_flag: format!("{lower}CanStack").into(),
@@ -69,8 +74,8 @@ impl AilmentNames {
             flag: lower.into(),
             to_chaos: named("{A}ToChaos"),
             to_fire: named("{A}ToFire"),
-            source: AilmentSource::new(name, |kind| ailment.scales_from(kind)),
-        }
+            source: AilmentSource::new(name, scales_from),
+        })
     }
 
     /// The duration modifiers of `kind`, with the skill's duration's when the ailment lasts as
@@ -112,7 +117,7 @@ pub(super) struct Names {
 }
 
 impl Names {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(tables: Tables<'_>) -> Result<Self, CalcError> {
         let taken = |kind: DamageType, elemental: bool| -> Box<[ModName]> {
             let mut names = vec![
                 "DamageTaken".to_owned(),
@@ -125,8 +130,13 @@ impl Names {
             }
             names.iter().map(|pob| ModName::from_pob(pob)).collect()
         };
-        Self {
-            ailments: DamagingAilment::ALL.map(AilmentNames::new),
+        let [bleed, poison, ignite] = DamagingAilment::ALL;
+        Ok(Self {
+            ailments: [
+                AilmentNames::new(tables, bleed)?,
+                AilmentNames::new(tables, poison)?,
+                AilmentNames::new(tables, ignite)?,
+            ],
             deal_no: DamageTypeMap::from_fn(|kind| {
                 [
                     ModName::from_pob(&format!("DealNo{kind}")),
@@ -146,6 +156,6 @@ impl Names {
             taken: DamageTypeMap::from_fn(|kind| taken(kind, kind.is_elemental())),
             fire_taken: taken(DamageType::Fire, false),
             burning_ground: one("IgniteDpsAsBurningGround"),
-        }
+        })
     }
 }

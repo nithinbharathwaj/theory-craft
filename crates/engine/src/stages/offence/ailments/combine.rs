@@ -72,8 +72,9 @@ impl Stage for CombineAilments {
     }
 }
 
-/// PoB's `CHANCE` and `CHANCE_AILMENT` modes: one hand's value when one hand attacks, and
-/// `combine` of both hands' values, weighted by `weight` times hit chance, when both hold it.
+/// PoB's `CHANCE` and `CHANCE_AILMENT` modes: `combine` of both hands' values, weighted by
+/// `weight` times hit chance, when both attack and hold it, else the main hand's or the off
+/// hand's.
 fn weighted(
     ctx: &mut StageCtx<'_>,
     actor: ActorRef,
@@ -88,9 +89,9 @@ fn weighted(
         main_hand: hand(Hand::MainHand, hand_stat),
         off_hand: hand(Hand::OffHand, hand_stat),
     };
-    let value = if wielding == Wielding::Single {
-        hands.main_hand.or(hands.off_hand)
-    } else if let (Some(main), Some(off)) = (hands.main_hand, hands.off_hand) {
+    let value = if wielding != Wielding::Single
+        && let (Some(main), Some(off)) = (hands.main_hand, hands.off_hand)
+    {
         let weight = |side| {
             let chance = hand(side, weight).ok_or(not_a_number(weight.pob_name()))?;
             let hit = hand(side, HandStat::HitChance).ok_or(not_a_number("HitChance"))?;
@@ -102,7 +103,7 @@ fn weighted(
             [weight(Hand::MainHand)?, weight(Hand::OffHand)?],
         ))
     } else {
-        None
+        hands.main_hand.or(hands.off_hand)
     };
     match value {
         Some(value) => ctx.set_stat(actor, stat, value),
