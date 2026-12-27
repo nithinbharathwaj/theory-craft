@@ -335,7 +335,7 @@ pub enum WeaponSet {
 }
 
 impl WeaponSet {
-    /// The set's number, as PoB numbers it: 1 for [`First`](Self::First), 2 for
+    /// The `<n>` of PoB's `WeaponSet<n>` spec element: 1 for [`First`](Self::First), 2 for
     /// [`Second`](Self::Second).
     #[must_use]
     pub fn number(self) -> u8 {

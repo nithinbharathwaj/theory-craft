@@ -84,7 +84,7 @@ impl Engine {
         JSON::parse(&tree_geometry_json(self.data.tree_geometry()))
     }
 
-    /// Calculates build XML: `{output, diagnostics}` as [`calculation_json`] writes it.
+    /// Calculates build XML: `{output, diagnostics, skillFlags, allocatedNodes}` as [`calculation_json`] writes it.
     ///
     /// # Errors
     ///

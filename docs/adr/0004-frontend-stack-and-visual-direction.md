@@ -38,7 +38,7 @@ React is decided (user, 2026-12-09).
 ```ts
 interface Engine {
   load(dataVersion: string): Promise<void>;
-  calculate(buildXml: string, opts?: CalcOptions): Promise<CalcResult>; // { output, diagnostics, timings }
+  calculate(buildXml: string, opts?: CalcOptions): Promise<CalcResult>; // { output, diagnostics, skillFlags, allocatedNodes, timings }
   diff(buildXml: string, change: BuildChange): Promise<StatDelta>;      // hover deltas
   optimize?(req: OptimizeRequest, onProgress: (p: Progress) => void): Promise<OptimizeResult>;
 }

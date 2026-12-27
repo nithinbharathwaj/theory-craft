@@ -247,6 +247,8 @@ export const DiagnosticSchema = z.object({
 
 export type Diagnostic = z.infer<typeof DiagnosticSchema>;
 
+/** A passive node the active spec has allocated; `weaponSet` is its weapon set's number, or
+ * `null` when it is allocated for both sets (PoB `allocMode` 0). */
 export const AllocatedNodeSchema = z
   .strictObject({
     node: z.number().int().nonnegative(),
@@ -261,6 +263,8 @@ export const CalcResultSchema = z.object({
   diagnostics: z.array(DiagnosticSchema),
   /** The main skill's true PoB `skillFlags` after the calculation pass, ascending; may be empty. */
   skillFlags: z.array(z.string()).readonly(),
+  /** Ascending by node id, class and ascendancy starts included; unknown ids and nodes PoB
+   * deallocates on load (unconnected, or a required variant not chosen) are left out. */
   allocatedNodes: z.array(AllocatedNodeSchema).readonly(),
   timings: z.object({ totalMs: z.number().nonnegative() }),
 });
