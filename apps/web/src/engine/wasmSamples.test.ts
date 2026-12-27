@@ -10,7 +10,7 @@ import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 
 const SAMPLES = new URL("../../../../crates/wasm/tests/samples/", import.meta.url);
 const ENGINE_SOURCE = new URL("../../../../crates/engine/src/", import.meta.url);
-const BARE_MECHANICS = ["items", "skills", "party"];
+const BARE_MECHANICS = ["skills", "party"];
 
 const IN_EVERY_BUILD: readonly NumericOutputKey[] = [
   "Str",
@@ -79,10 +79,52 @@ describe("engine contract samples", () => {
     expect(IN_EVERY_BUILD.filter((key) => typeof raw.output[key] !== "number")).toEqual([]);
   });
 
+  it("result-clean maps the default attack's main-hand accuracy and no off-hand row", () => {
+    const raw = RawCalculationSchema.parse(sample("result-clean.json"));
+    expect(raw.output.OffHand).toEqual({ $t: "empty" });
+    const result = toCalcResult(raw, 1);
+    expect(typeof result.output.MainHandAccuracy).toBe("number");
+    expect(result.output.OffHandAccuracy).toBeUndefined();
+  });
+
+  it("result-unsupported keeps each mechanic id and the main skill's flags", () => {
+    const result = toCalcResult(RawCalculationSchema.parse(sample("result-unsupported.json")), 1);
+
+    expect(result.diagnostics.map((d) => [d.code, d.mechanic])).toEqual([
+      ["unsupported-mechanic", "skills.instance_stats"],
+      ["unsupported-mechanic", "defence.skill_reservation"],
+    ]);
+    expect(result.skillFlags).toEqual([
+      "buffs",
+      "chaining",
+      "combat",
+      "effective",
+      "hit",
+      "notAverage",
+      "projectile",
+      "selfCast",
+      "spell",
+    ]);
+  });
+
+  it("result-pruned-nodes allocates the start and its neighbour, not the pruned node", () => {
+    const raw = RawCalculationSchema.parse(sample("result-pruned-nodes.json"));
+    const pruned = raw.diagnostics.flatMap((d) => (d.kind === "PrunedNodes" ? d.nodes : []));
+    const result = toCalcResult(raw, 1);
+
+    expect(pruned).not.toEqual([]);
+    expect(result.allocatedNodes).toEqual([
+      { node: 44871, weaponSet: null },
+      { node: 54447, weaponSet: null },
+    ]);
+    expect(result.allocatedNodes.filter(({ node }) => pruned.includes(node))).toEqual([]);
+  });
+
   it.each<[string, string, readonly (string | number)[]]>([
     ["a calculation", "result-clean.json", []],
     ["a diagnostic", "result-mod-line.json", ["diagnostics", 0]],
     ["a line origin", "result-mod-line.json", ["diagnostics", 0, "origin"]],
+    ["an allocated node", "result-clean.json", ["allocatedNodes", 0]],
     ["an error", "error-build.json", ["error"]],
     ["a nested build error", "error-invalid-build.json", ["error", "build"]],
     ["a data error", "error-data.json", ["error"]],

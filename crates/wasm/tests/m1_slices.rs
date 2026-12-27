@@ -109,15 +109,21 @@ fn m1_slices() -> Vec<Slice> {
 }
 
 /// Fixture `id`'s result as JavaScript receives it: the output read back from
-/// `calculation_json`, and the JSON text of the diagnostics, which ends it.
+/// `calculation_json`, and the JSON text of the diagnostics.
 fn result(id: &str) -> (CanonValue, String) {
     let xml = build_xml(id);
-    let calculation = calculate(&DATA, BuildInput::Xml(&xml), &mut RequestBudget::default());
+    let calculation = calculate(
+        &DATA,
+        DATA.oracle(),
+        BuildInput::Xml(&xml),
+        &mut RequestBudget::default(),
+    );
     let text = calculation_json(&calculation.unwrap());
     let json: Value = serde_json::from_str(&text).unwrap();
     let output = canon::decode(&serde_json::to_vec(&json["output"]).unwrap()).unwrap();
-    let (_, diagnostics) = text.rsplit_once(r#","diagnostics":"#).unwrap();
-    (output, diagnostics.trim_end_matches('}').to_owned())
+    let (_, rest) = text.rsplit_once(r#","diagnostics":"#).unwrap();
+    let (diagnostics, _) = rest.rsplit_once(r#","skillFlags":"#).unwrap();
+    (output, diagnostics.to_owned())
 }
 
 /// The golden's player output of fixture `id`.

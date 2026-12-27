@@ -72,6 +72,13 @@ function unparsedMod(raw: Extract<RawDiagnostic, { kind: "ModLine" }>): Diagnost
         message: `1 modifier on passive node ${String(raw.origin.node)} isn't understood and was ignored: ${line}`,
         source: "Tree",
       };
+    case "Item":
+      return {
+        code: "unparsed-mod",
+        severity: "warning",
+        message: `1 modifier on the item in ${raw.origin.slot} isn't understood and was ignored: ${line}`,
+        source: "Items",
+      };
     case "Other":
       return {
         code: "unparsed-mod",
@@ -88,6 +95,7 @@ function toDiagnostic(raw: RawDiagnostic): Diagnostic {
         code: "unsupported-mechanic",
         severity: "warning",
         message: mechanicMessage(raw.mechanic),
+        mechanic: raw.mechanic,
       };
     case "ModLine":
       return unparsedMod(raw);
@@ -141,6 +149,8 @@ export function toCalcResult(raw: RawCalculation, totalMs: number): CalcResult {
   return {
     output: OutputSchema.parse(Object.fromEntries(values)),
     diagnostics: [...raw.diagnostics.map(toDiagnostic), ...notFinite],
+    skillFlags: raw.skillFlags,
+    allocatedNodes: raw.allocatedNodes,
     timings: { totalMs },
   };
 }

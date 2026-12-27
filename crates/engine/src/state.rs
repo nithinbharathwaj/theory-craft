@@ -29,6 +29,7 @@ struct Actor {
     weapons: [Option<WeaponSource>; 2],
     weapon_ranges: [Option<f64>; 2],
     offence: Option<Box<OffenceCall>>,
+    main_skill: Option<SkillRef>,
 }
 
 /// One active skill.
@@ -181,6 +182,7 @@ impl State {
             weapons: [None, None],
             weapon_ranges: [None, None],
             offence: None,
+            main_skill: None,
         };
         self.actors.push(entry, budget)?;
         Ok(chain)
@@ -313,6 +315,15 @@ impl State {
         Ok(self.entry(actor)?.offence.as_deref())
     }
 
+    /// `actor`'s main skill, PoB's `actor.mainSkill`, once setup has chosen it.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn main_skill(&self, actor: ActorRef) -> Result<Option<&SkillRef>, CalcError> {
+        Ok(self.entry(actor)?.main_skill.as_ref())
+    }
+
     /// Every skill of the state, in the order they were added.
     #[must_use]
     pub fn skills(&self) -> &[SkillState] {
@@ -417,6 +428,22 @@ impl State {
         Ok(request(held)?.unwrap_or(false))
     }
 
+    /// The value of multiplier `var` of `actor`, as `actor.modDB.multipliers` holds it, 0 when
+    /// unset. Outside every request, so it charges no budget.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`]; [`CalcError::ModDb`] when a stored value is not a number.
+    pub fn multiplier(&self, actor: ActorRef, var: &VarId) -> Result<f64, CalcError> {
+        let store = self.mod_db(actor)?;
+        let cfg = QueryCfg::default();
+        let lookup = ModLookup::VarsOnly;
+        let held = self
+            .world
+            .multiplier(store, var, &cfg, lookup, &mut RequestBudget::default());
+        request(held)
+    }
+
     /// The diagnostics reported so far, in the order they were reported.
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
@@ -424,7 +451,6 @@ impl State {
     }
 
     /// The world's handle of `actor`.
-    #[cfg(feature = "testkit")]
     pub(crate) fn actor_id(&self, actor: ActorRef) -> Result<ActorId, CalcError> {
         Ok(self.entry(actor)?.id)
     }
@@ -572,6 +598,16 @@ impl State {
 
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
         self.alt_quality = alt_quality;
+    }
+
+    pub(crate) fn set_main_skill(
+        &mut self,
+        actor: ActorRef,
+        skill: SkillRef,
+    ) -> Result<(), CalcError> {
+        self.skill(&skill)?;
+        self.entry_mut(actor)?.main_skill = Some(skill);
+        Ok(())
     }
 
     pub(crate) fn add_keystone(

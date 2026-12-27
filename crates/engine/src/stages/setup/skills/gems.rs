@@ -223,6 +223,11 @@ pub(super) fn valid_level(skill: &Skill, gem: Option<&Gem>, level: f64) -> Optio
 
 /// The skill's level `level`, if it is an integer the skill has.
 pub(super) fn level_of(skill: &Skill, level: f64) -> Option<&SkillLevel> {
+    skill.levels.get(level_number(level)?)
+}
+
+/// `level` as a table index: a whole number from 1.
+pub(super) fn level_number(level: f64) -> Option<u32> {
     if level.fract() != 0.0 || !(1.0..=f64::from(u32::MAX)).contains(&level) {
         return None;
     }
@@ -231,7 +236,7 @@ pub(super) fn level_of(skill: &Skill, level: f64) -> Option<&SkillLevel> {
         clippy::cast_sign_loss,
         reason = "level is an integer in the u32 range, checked above"
     )]
-    skill.levels.get(level as u32)
+    Some(level as u32)
 }
 
 /// Lua's `#levels`: the count of levels 1 to n without a gap, 0 without level 1, and `None` for

@@ -152,7 +152,7 @@ static EVERY_NODE: LazyLock<String> = LazyLock::new(|| {
 /// `code` calculated within `limits`: the result and the budget it left.
 fn run(code: &str, limits: BudgetLimits) -> (Result<Calculation, Error>, RequestBudget) {
     let mut budget = RequestBudget::new(limits);
-    let result = calculate(&DATA, BuildInput::Code(code), &mut budget);
+    let result = calculate(&DATA, DATA.oracle(), BuildInput::Code(code), &mut budget);
     (result, budget)
 }
 
@@ -180,7 +180,7 @@ fn every_counter_is_charged_and_one_less_stops_the_request_with_its_payload() {
     assert!(result.is_ok());
     let rows = [
         (Counter::ScheduleSteps, "calc", "request"),
-        (Counter::ModEvals, "calc", "defence.base_defences"),
+        (Counter::ModEvals, "calc", "offence.average_dps"),
         (Counter::Iterations, "calc", "request"),
         (Counter::Memory, "calc", "request"),
         (Counter::InflateBytes, "build", "import.code"),

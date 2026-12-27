@@ -1,0 +1,54 @@
+# Hit damage (PLAN M3-12, design note 0010 §3, §4): a coupled block. The conversion table
+# (M3-11) has no trace boundary, so the injected run builds it from the entry state and runs it
+# with the pass's gain table and hit damage, up to the leech point.
+# The dual wields: the off hand's keys.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-12-off-hand"
+mode = ["injected"]
+fixtures = [
+  "pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-alternating-warrior-l50",
+  "port-attacks-dual-wield-double-warrior-l50",
+]
+actors = ["player"]
+keys = [
+  "/OffHand/ChaosCritAverage", "/OffHand/ChaosCritMax", "/OffHand/ChaosCritMin",
+  "/OffHand/ChaosHitAverage", "/OffHand/ChaosMax", "/OffHand/ChaosMaxBase", "/OffHand/ChaosMin",
+  "/OffHand/ChaosMinBase", "/OffHand/ChaosStoredCombinedAvg", "/OffHand/ChaosStoredCritAvg",
+  "/OffHand/ChaosStoredCritMax", "/OffHand/ChaosStoredCritMin", "/OffHand/ChaosStoredHitAvg",
+  "/OffHand/ChaosStoredHitMax", "/OffHand/ChaosStoredHitMin", "/OffHand/ChaosSummedMaxBase",
+  "/OffHand/ChaosSummedMinBase", "/OffHand/ColdCritAverage", "/OffHand/ColdCritMax",
+  "/OffHand/ColdCritMin", "/OffHand/ColdHitAverage", "/OffHand/ColdMax", "/OffHand/ColdMaxBase",
+  "/OffHand/ColdMin", "/OffHand/ColdMinBase", "/OffHand/ColdStoredCombinedAvg",
+  "/OffHand/ColdStoredCritAvg", "/OffHand/ColdStoredCritMax", "/OffHand/ColdStoredCritMin",
+  "/OffHand/ColdStoredHitAvg", "/OffHand/ColdStoredHitMax", "/OffHand/ColdStoredHitMin",
+  "/OffHand/ColdSummedMaxBase", "/OffHand/ColdSummedMinBase", "/OffHand/FireCritAverage",
+  "/OffHand/FireCritMax", "/OffHand/FireCritMin", "/OffHand/FireHitAverage", "/OffHand/FireMax",
+  "/OffHand/FireMaxBase", "/OffHand/FireMin", "/OffHand/FireMinBase",
+  "/OffHand/FireStoredCombinedAvg", "/OffHand/FireStoredCritAvg", "/OffHand/FireStoredCritMax",
+  "/OffHand/FireStoredCritMin", "/OffHand/FireStoredHitAvg", "/OffHand/FireStoredHitMax",
+  "/OffHand/FireStoredHitMin", "/OffHand/FireSummedMaxBase", "/OffHand/FireSummedMinBase",
+  "/OffHand/LightningCritAverage", "/OffHand/LightningCritMax", "/OffHand/LightningCritMin",
+  "/OffHand/LightningHitAverage", "/OffHand/LightningMax", "/OffHand/LightningMaxBase",
+  "/OffHand/LightningMin", "/OffHand/LightningMinBase", "/OffHand/LightningStoredCombinedAvg",
+  "/OffHand/LightningStoredCritAvg", "/OffHand/LightningStoredCritMax",
+  "/OffHand/LightningStoredCritMin", "/OffHand/LightningStoredHitAvg",
+  "/OffHand/LightningStoredHitMax", "/OffHand/LightningStoredHitMin",
+  "/OffHand/LightningSummedMaxBase", "/OffHand/LightningSummedMinBase",
+  "/OffHand/PhysicalCritAverage", "/OffHand/PhysicalCritMax", "/OffHand/PhysicalCritMin",
+  "/OffHand/PhysicalEffMult", "/OffHand/PhysicalHitAverage", "/OffHand/PhysicalMax",
+  "/OffHand/PhysicalMaxBase", "/OffHand/PhysicalMin", "/OffHand/PhysicalMinBase",
+  "/OffHand/PhysicalStoredCombinedAvg", "/OffHand/PhysicalStoredCritAvg",
+  "/OffHand/PhysicalStoredCritMax", "/OffHand/PhysicalStoredCritMin",
+  "/OffHand/PhysicalStoredHitAvg", "/OffHand/PhysicalStoredHitMax", "/OffHand/PhysicalStoredHitMin",
+  "/OffHand/PhysicalSummedMaxBase", "/OffHand/PhysicalSummedMinBase", "/OffHand/TotalMax",
+  "/OffHand/TotalMin", "/OffHand/allMult",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.hit_damage"
+exit = ["offence.leech"]
+pass = "main"
+hand = "off-hand"

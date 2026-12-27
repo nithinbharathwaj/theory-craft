@@ -23,7 +23,7 @@ use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
     Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MiscBuffs, PerformStages, Pools,
-    Resistances,
+    Resistances, SpeedMods,
 };
 use tc_engine::{Stage, calculate_with, instances_json};
 
@@ -299,7 +299,7 @@ fn tolerance(workspace: &Workspace) -> Result<Tolerance, CliError> {
     Tolerance::from_toml(&workspace.read_text(path)?).map_err(|err| CliError::corpus(path, err))
 }
 
-/// The M1 perform stages, in schedule order.
+/// The perform stages, in schedule order.
 fn perform_stages(
     data: &GameData,
 ) -> (
@@ -309,6 +309,7 @@ fn perform_stages(
     Pools<'_>,
     Resistances<'_>,
     BaseDefences,
+    SpeedMods<'_>,
 ) {
     (
         Attributes::new(data),
@@ -317,18 +318,21 @@ fn perform_stages(
         Pools::new(data),
         Resistances::new(data),
         BaseDefences::new(),
+        SpeedMods::new(data),
     )
 }
 
 fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
-    let (attributes, charges, misc_buffs, pools, resistances, base_defences) = perform_stages(data);
-    let stages: [&dyn Stage; 6] = [
+    let (attributes, charges, misc_buffs, pools, resistances, base_defences, speed) =
+        perform_stages(data);
+    let stages: [&dyn Stage; 7] = [
         &attributes,
         &charges,
         &misc_buffs,
         &pools,
         &resistances,
         &base_defences,
+        &speed,
     ];
     stages
         .iter()
@@ -351,7 +355,8 @@ fn our_instances(
         &workspace.path(&format!("{dir}/build.xml")),
         crate::l4::BUILD_CAP,
     )?;
-    let (attributes, charges, misc_buffs, pools, resistances, base_defences) = perform_stages(data);
+    let (attributes, charges, misc_buffs, pools, resistances, base_defences, speed) =
+        perform_stages(data);
     let keystones = Keystones::new(data, mod_source(data), KeystoneMerge::Start);
     let after_buffs = Keystones::new(data, mod_source(data), KeystoneMerge::AfterBuffs);
     let perform = PerformStages {
@@ -363,6 +368,7 @@ fn our_instances(
         pools: &pools,
         resistances: &resistances,
         base_defences: &base_defences,
+        speed: &speed,
     };
     let budget = &mut RequestBudget::default();
     let build = BuildInput::Xml(xml).build(budget)?;

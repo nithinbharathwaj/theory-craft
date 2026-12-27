@@ -1,6 +1,6 @@
-//! The `perform` part of the schedule: the attribute, charge, misc buff, pool, resistance and
-//! base-defence stages for the player, then the `AfterDefence` checkpoint (design notes 0002 §9
-//! and 0021).
+//! The `perform` part of the schedule: the attribute, charge, misc buff, pool, resistance,
+//! base-defence and speed stages for the player, then the `AfterDefence` checkpoint (design notes
+//! 0002 §9 and 0021).
 
 // Behaviour reference: CalcPerform.lua calcs.perform § doActorAttribsConditions (line 1863),
 // calcs.defence (line 3451); CalcSetup.lua calcs.initEnv § the default main skill
@@ -16,7 +16,8 @@ mod keystones;
 mod misc;
 mod pools;
 mod resistances;
-mod unmodelled;
+mod speed;
+pub(in crate::stages) mod unmodelled;
 mod warcry;
 
 use std::fmt;
@@ -35,6 +36,7 @@ pub use self::keystones::{KeystoneMerge, Keystones};
 pub use self::misc::MiscBuffs;
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
+pub use self::speed::SpeedMods;
 
 /// The mod names a perform stage reads for output stat `stat`, by the term of the stat's formula
 /// they feed, each list headed by the name whose overrides apply; `None` for a stat no stage
@@ -82,6 +84,8 @@ pub struct PerformStages<'s> {
     pub resistances: &'s dyn Stage,
     /// Armour, evasion, energy shield and ward (`defence.base_defences`).
     pub base_defences: &'s dyn Stage,
+    /// Action and movement speed (`defence.speed`).
+    pub speed: &'s dyn Stage,
 }
 
 impl<'s> PerformStages<'s> {
@@ -105,7 +109,7 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE, scope, budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 8] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 9] {
         [
             self.keystones,
             self.attributes,
@@ -115,6 +119,7 @@ impl<'s> PerformStages<'s> {
             self.pools,
             self.resistances,
             self.base_defences,
+            self.speed,
         ]
     }
 }

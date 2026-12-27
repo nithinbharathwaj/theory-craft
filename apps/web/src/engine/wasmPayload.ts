@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { EngineErrorPayloadSchema } from "./contract.ts";
+import { AllocatedNodeSchema, EngineErrorPayloadSchema } from "./contract.ts";
 
 export const FloatMarkerSchema = z.strictObject({ $f: z.enum(["-0", "inf", "-inf", "nan"]) });
 
@@ -41,6 +41,7 @@ const id = z.number().int().nonnegative();
 const LineOriginSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("Custom"), block: id }),
   z.strictObject({ kind: z.literal("TreeNode"), node: id }),
+  z.strictObject({ kind: z.literal("Item"), slot: z.string() }),
   z.strictObject({ kind: z.literal("Other") }),
 ]);
 
@@ -63,6 +64,8 @@ export type RawDiagnostic = z.infer<typeof RawDiagnosticSchema>;
 export const RawCalculationSchema = z.strictObject({
   output: z.record(z.string(), CanonValueSchema),
   diagnostics: z.array(RawDiagnosticSchema),
+  skillFlags: z.array(z.string()),
+  allocatedNodes: z.array(AllocatedNodeSchema),
 });
 
 export type RawCalculation = z.infer<typeof RawCalculationSchema>;

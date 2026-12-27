@@ -31,6 +31,8 @@ pub struct ActiveEffect {
     pub quality: f64,
     /// The index of the skill's stat set, from 1.
     pub stat_set: f64,
+    /// Whether its gem's granted effect is a support, `gemData.grantedEffect.support`.
+    pub from_support_gem: bool,
 }
 
 /// A support effect: a support skill of an enabled gem in a processed group, as PoB's
@@ -120,6 +122,7 @@ pub(super) fn activate(
         for (gem_index, gem) in group.gems.iter().enumerate() {
             budget.charge_iter(Counter::Iterations, 1)?;
             let effects = effects(gem, records, budget)?;
+            let from_support_gem = granted_support(gem, &effects);
             let mut counted = false;
             for (skill_index, skill) in effects.into_iter().enumerate() {
                 let global = gem.enable_global.get(skill_index).copied().unwrap_or(false);
@@ -150,6 +153,7 @@ pub(super) fn activate(
                     quality: gem.quality,
                     stat_set: stat_set.map_or(1.0, |(_, set)| *set),
                     skill,
+                    from_support_gem,
                 });
             }
         }
@@ -199,6 +203,13 @@ fn effects(
         }
     }
     Ok(skills)
+}
+
+/// Whether the granted effect of `gem`'s gem data, among its decoded `effects`, is a support.
+fn granted_support(gem: &GemInstance<'_>, effects: &[Arc<Skill>]) -> bool {
+    gem.gem.is_some_and(|data| {
+        (effects.iter()).any(|skill| skill.support && *skill.id == *data.granted_effect)
+    })
 }
 
 /// Adds a gem's motes: 2 to its one required attribute, else 1 to each.

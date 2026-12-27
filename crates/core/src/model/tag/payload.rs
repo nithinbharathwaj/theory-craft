@@ -229,6 +229,8 @@ pub struct MultiplierTag {
     pub invert: bool,
     /// `base`: added after scaling.
     pub base: Option<Number>,
+    /// `scalar`: a multiplier the skill data names, which PoB's `EvalMod` does not read.
+    pub scalar: Option<VarId>,
 }
 
 /// `MultiplierThreshold`: the mod applies while a multiplier is at least (or, with `upper`, at
@@ -247,6 +249,8 @@ pub struct MultiplierThresholdTag {
     pub upper: bool,
     /// `equals`: the multiplier must equal the threshold.
     pub equals: bool,
+    /// `scalar`: a multiplier the skill data names, which PoB's `EvalMod` does not read.
+    pub scalar: Option<VarId>,
 }
 
 impl ConditionTag {
@@ -296,6 +300,7 @@ impl MultiplierTag {
             limit: fields.limit()?,
             invert: fields.switch("invert")?,
             base: fields.number("base")?,
+            scalar: fields.name("scalar", VarId::from_pob)?,
         })
     }
 
@@ -309,6 +314,7 @@ impl MultiplierTag {
         fields.limit(self.limit.as_ref());
         fields.switch("invert", self.invert);
         fields.number("base", self.base.as_ref());
+        fields.name("scalar", self.scalar.as_ref().map(VarId::pob_name));
         fields.finish()
     }
 }
@@ -322,6 +328,7 @@ impl MultiplierThresholdTag {
             threshold: required(fields.amount("threshold", "thresholdVar")?, "threshold")?,
             upper: fields.switch("upper")?,
             equals: fields.switch("equals")?,
+            scalar: fields.name("scalar", VarId::from_pob)?,
         })
     }
 
@@ -333,6 +340,7 @@ impl MultiplierThresholdTag {
         fields.amount("threshold", "thresholdVar", Some(&self.threshold));
         fields.switch("upper", self.upper);
         fields.switch("equals", self.equals);
+        fields.name("scalar", self.scalar.as_ref().map(VarId::pob_name));
         fields.finish()
     }
 }
