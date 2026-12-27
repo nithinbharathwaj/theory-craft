@@ -197,6 +197,10 @@
   color: var(--tc-color-status-warning);
 }
 
+.negative {
+  color: var(--tc-color-status-negative);
+}
+
 .alert {
   flex: none;
 }
