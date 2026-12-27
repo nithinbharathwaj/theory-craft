@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use xtask::crosscheck::{self, HostProducer};
 use xtask::{
-    class_art, codegen, coverage_check, data, deps_check, doc_examples, fixture, harness,
+    assets, class_art, codegen, coverage_check, data, deps_check, doc_examples, fixture, harness,
     headline_keys, model_roundtrip, numerics, parser_handlers, parser_sections, pob, stages,
     trace_aggregate, trace_mods,
 };
@@ -26,6 +26,7 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                      | headline-keys [--check] | parser-sections [--check] \
                      | parser-handlers [--check | --list] \
                      | codegen [--check] | class-art [--check] \
+                     | assets [--pob <checkout>] [--check] \
                      | gate <plan | collect | evaluate | approve | selftest> ... \
                      | guard --base <sha> --head <sha> --repository <owner/name> --pr <n>>";
 
@@ -62,6 +63,7 @@ fn main() -> Result<()> {
         ["parser-handlers", "--list"] => parser_handlers::run(&root, &["--list"]),
         ["codegen", "--check"] => codegen::run(&root, &["--check"]),
         ["class-art", rest @ ..] => class_art::run(&root, rest),
+        ["assets", rest @ ..] => assets::run(&root, rest),
         ["guard", rest @ ..] => tc_gate::guard::run(&root, rest),
         #[cfg(unix)]
         ["gate", rest @ ..] => tc_gate::gate::run(&root, rest),
