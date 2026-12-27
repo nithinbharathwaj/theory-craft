@@ -8,7 +8,10 @@ use tc_core::RequestBudget;
 use tc_data::{GameData, Manifest};
 use wasm_bindgen::prelude::*;
 
-use crate::{BuildInput, Error, calculate, calculation_json, tree_geometry_json};
+use crate::{
+    BuildInput, Error, calculate, calculation_json, config_state, config_state_json,
+    tree_geometry_json,
+};
 
 #[wasm_bindgen]
 extern "C" {
@@ -103,6 +106,27 @@ impl Engine {
     pub fn calculate_code(&self, code: &str) -> Result<JsValue, JsValue> {
         self.calculate(BuildInput::Code(code))
     }
+
+    /// The config tab of build XML, as [`config_state_json`] writes it.
+    ///
+    /// # Errors
+    ///
+    /// As [`calculate_xml`](Self::calculate_xml).
+    #[wasm_bindgen(js_name = configStateXml)]
+    pub fn config_state_xml(&self, xml: &str) -> Result<JsValue, JsValue> {
+        self.config_state(BuildInput::Xml(xml))
+    }
+
+    /// The config tab of a build code, as [`config_state_xml`](Self::config_state_xml) reads
+    /// build XML.
+    ///
+    /// # Errors
+    ///
+    /// As [`calculate_xml`](Self::calculate_xml).
+    #[wasm_bindgen(js_name = configStateCode)]
+    pub fn config_state_code(&self, code: &str) -> Result<JsValue, JsValue> {
+        self.config_state(BuildInput::Code(code))
+    }
 }
 
 impl Engine {
@@ -110,6 +134,14 @@ impl Engine {
         let budget = &mut RequestBudget::default();
         match calculate(&self.data, input, budget) {
             Ok(calculation) => JSON::parse(&calculation_json(&calculation)),
+            Err(error) => Err(payload(&error)),
+        }
+    }
+
+    fn config_state(&self, input: BuildInput<'_>) -> Result<JsValue, JsValue> {
+        let budget = &mut RequestBudget::default();
+        match config_state(&self.data, input, budget) {
+            Ok(state) => JSON::parse(&config_state_json(&state)),
             Err(error) => Err(payload(&error)),
         }
     }

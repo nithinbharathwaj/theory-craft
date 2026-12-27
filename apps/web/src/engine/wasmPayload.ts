@@ -1,10 +1,8 @@
 import { z } from "zod";
 
-import { EngineErrorPayloadSchema } from "./contract.ts";
+import { EngineErrorPayloadSchema, type FloatMarker, FloatMarkerSchema } from "./contract.ts";
 
-export const FloatMarkerSchema = z.strictObject({ $f: z.enum(["-0", "inf", "-inf", "nan"]) });
-
-export type FloatMarker = z.infer<typeof FloatMarkerSchema>;
+export { type FloatMarker, FloatMarkerSchema };
 
 const EmptyTableSchema = z.strictObject({ $t: z.literal("empty") });
 

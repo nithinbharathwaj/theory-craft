@@ -11,7 +11,7 @@ mod common;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_data::GameData;
-use tc_wasm::{BuildInput, Error, calculate, calculation_json};
+use tc_wasm::{BuildInput, Error, calculate, calculation_json, config_state, config_state_json};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -41,6 +41,14 @@ fn xml_reply(xml: &str) -> String {
     reply(BuildInput::Xml(xml), &mut RequestBudget::default())
 }
 
+fn config_state_reply(xml: &str) -> String {
+    let budget = &mut RequestBudget::default();
+    match config_state(&DATA, BuildInput::Xml(xml), budget) {
+        Ok(state) => config_state_json(&state),
+        Err(error) => error.to_json(),
+    }
+}
+
 /// Each sample's file name and the payload it holds.
 fn samples() -> Vec<(&'static str, String)> {
     let unknown_line = concat!(
@@ -52,6 +60,11 @@ fn samples() -> Vec<(&'static str, String)> {
     let data_error = GameData::load(&manifest, |_| None).unwrap_err();
     let one_step = BudgetLimits::default().with(Counter::ScheduleSteps, 1);
     let one_node = BudgetLimits::default().with(Counter::XmlNodes, 1);
+    let uber_fireball = concat!(
+        r#"<Skills><SkillSet id="1"><Skill><Gem skillId="FireballPlayer"/></Skill></SkillSet>"#,
+        r#"</Skills><Config activeConfigSet="1"><ConfigSet id="1">"#,
+        r#"<Input name="enemyIsBoss" string="Uber"/></ConfigSet></Config>"#,
+    );
     vec![
         ("result-clean.json", xml_reply(&build_xml("empty-witch-l1"))),
         (
@@ -60,6 +73,14 @@ fn samples() -> Vec<(&'static str, String)> {
         ),
         ("result-mod-line.json", xml_reply(&xml(1, unknown_line))),
         ("error-invalid-build.json", xml_reply(&xml(5, ""))),
+        (
+            "config-state-new.json",
+            config_state_reply(&build_xml("empty-witch-l1")),
+        ),
+        (
+            "config-state-uber-fireball.json",
+            config_state_reply(&xml(1, uber_fireball)),
+        ),
         ("error-build.json", xml_reply("<PathOfBuilding2>")),
         ("error-data.json", Error::Data(data_error).to_json()),
         (

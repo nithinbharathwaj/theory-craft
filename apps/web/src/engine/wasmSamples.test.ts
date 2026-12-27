@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { describeImportFailure } from "../features/import/importErrors.ts";
 import { toCalcResult } from "./adapt.ts";
-import { CalcResultSchema, type NumericOutputKey } from "./contract.ts";
+import { CalcResultSchema, ConfigStateSchema, type NumericOutputKey } from "./contract.ts";
 import { MECHANIC_MESSAGES } from "./mechanics.ts";
 import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 
@@ -69,14 +69,41 @@ describe("engine contract samples", () => {
     } else if (name.startsWith("error-")) {
       const failure = RawEngineErrorSchema.parse(sample(name));
       expect(describeImportFailure(failure, "xml", "0_5")).not.toBe("");
+    } else if (name.startsWith("config-state-")) {
+      expect(ConfigStateSchema.safeParse(sample(name)).success).toBe(true);
     } else {
-      throw new Error(`${name} is neither result-*.json nor error-*.json; classify it`);
+      throw new Error(`${name} is not result-*, error-* or config-state-*.json; classify it`);
     }
   });
 
   it("result-clean has every stat the sidebar shows for an empty build", () => {
     const raw = RawCalculationSchema.parse(sample("result-clean.json"));
     expect(IN_EVERY_BUILD.filter((key) => typeof raw.output[key] !== "number")).toEqual([]);
+  });
+
+  it("config-state-new has the default boss preset's placeholders and coverage", () => {
+    const state = ConfigStateSchema.parse(sample("config-state-new.json"));
+    expect(state.placeholders.enemyFireResist).toBe(50);
+    expect(state.inputs.enemyIsBoss).toBe("Pinnacle");
+    expect(state.modelled.presetBossSkills).toEqual({ status: "partial", values: ["None"] });
+    expect(state.unknownPlaceholders).toEqual([]);
+  });
+
+  it("config-state-uber-fireball has unknown placeholders and skill types", () => {
+    const state = ConfigStateSchema.parse(sample("config-state-uber-fireball.json"));
+    expect(state.unknownPlaceholders).toEqual(["enemyArmour", "enemyEvasion"]);
+    expect(state.placeholders).not.toHaveProperty("enemyArmour");
+    expect(state.used.skillTypes.length).toBeGreaterThan(0);
+  });
+
+  it.each<[string, readonly (string | number)[]]>([
+    ["the state", []],
+    ["a coverage", ["modelled", "conditionMoving"]],
+    ["the used sets", ["used"]],
+  ])("rejects a field the config state contract does not name on %s", (_, path) => {
+    const state = sample("config-state-new.json");
+    expect(ConfigStateSchema.safeParse(state).success).toBe(true);
+    expect(ConfigStateSchema.safeParse(withField(state, path)).success).toBe(false);
   });
 
   it.each<[string, string, readonly (string | number)[]]>([

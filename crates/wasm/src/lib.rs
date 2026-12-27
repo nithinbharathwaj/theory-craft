@@ -4,8 +4,9 @@
 //! [`tc_engine::calculate`] on it, with the data's oracle parse table as the mod source
 //! (ADR-0001 §8). Results and errors cross the boundary as JSON: [`calculation_json`] and
 //! [`Error::to_json`] write it, and on `wasm32` the exported `Engine` class hands it to
-//! JavaScript as plain objects (design note 0005). [`tree_geometry_json`] writes the passive
-//! tree's node positions and edges for the tree renderer.
+//! JavaScript as plain objects (design note 0005). [`config_state`] reads a build's config tab
+//! for the config screen, and [`config_state_json`] writes it. [`tree_geometry_json`] writes the
+//! passive tree's node positions and edges for the tree renderer.
 //!
 //! ```
 //! use tc_build::BuildError;
@@ -29,7 +30,7 @@ pub use error::Error;
 pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;
-pub use json::calculation_json;
+pub use json::{calculation_json, config_state_json};
 
 // The parser edge ADR-0005 §1 allows; this crate wires `RustModParser` as a `ModSource` once
 // parser mode lands (PLAN M2-07).
@@ -39,6 +40,7 @@ use tc_build::{Build, Limits, decode};
 use tc_core::RequestBudget;
 use tc_data::GameData;
 use tc_engine::Calculation;
+use tc_engine::setup::ConfigState;
 
 /// A build as the user gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,13 +64,32 @@ pub fn calculate(
     input: BuildInput<'_>,
     budget: &mut RequestBudget,
 ) -> Result<Calculation, Error> {
+    let build = import(input, budget)?;
+    tc_engine::calculate(&build, data, data.oracle(), budget).map_err(Error::Calc)
+}
+
+/// The config tab of the build `input` on `data`, read within `budget` as [`calculate`] reads
+/// the build: its inputs and placeholders after setup, and what the engine applies.
+///
+/// # Errors
+///
+/// As [`calculate`].
+pub fn config_state(
+    data: &GameData,
+    input: BuildInput<'_>,
+    budget: &mut RequestBudget,
+) -> Result<ConfigState, Error> {
+    let build = import(input, budget)?;
+    tc_engine::setup::config_state(&build, data, data.oracle(), budget).map_err(Error::Calc)
+}
+
+fn import(input: BuildInput<'_>, budget: &mut RequestBudget) -> Result<Build, Error> {
     let limits = Limits::default();
-    let build = match input {
+    match input {
         BuildInput::Xml(xml) => Build::from_xml(xml.as_bytes(), &limits, budget),
         BuildInput::Code(code) => {
             decode(code, &limits, budget).and_then(|xml| Build::from_xml(&xml, &limits, budget))
         }
     }
-    .map_err(Error::Build)?;
-    tc_engine::calculate(&build, data, data.oracle(), budget).map_err(Error::Calc)
+    .map_err(Error::Build)
 }

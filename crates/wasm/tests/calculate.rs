@@ -10,7 +10,7 @@ mod common;
 
 use serde_json::Value;
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
-use tc_wasm::{BuildInput, calculate, calculation_json};
+use tc_wasm::{BuildInput, calculate, calculation_json, config_state, config_state_json};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -48,6 +48,17 @@ fn calculate_code_gives_the_result_of_its_xml() {
     let xml = build_xml(FIXTURE);
     let code = tc_build::encode(xml.as_bytes());
     assert_eq!(json(BuildInput::Code(&code)), json(BuildInput::Xml(&xml)));
+}
+
+#[test]
+fn config_state_code_gives_the_state_of_its_xml() {
+    let state = |input| {
+        let state = config_state(&DATA, input, &mut RequestBudget::default()).unwrap();
+        config_state_json(&state)
+    };
+    let xml = build_xml(FIXTURE);
+    let code = tc_build::encode(xml.as_bytes());
+    assert_eq!(state(BuildInput::Code(&code)), state(BuildInput::Xml(&xml)));
 }
 
 #[test]

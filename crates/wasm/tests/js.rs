@@ -12,7 +12,7 @@ use js_sys::{JSON, Map, Uint8Array};
 use serde_json::Value;
 use tc_core::RequestBudget;
 use tc_data::Manifest;
-use tc_wasm::{BuildInput, Engine, calculate, calculation_json};
+use tc_wasm::{BuildInput, Engine, calculate, calculation_json, config_state, config_state_json};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -47,6 +47,25 @@ fn load_then_calculate_xml_returns_the_object_calculation_json_writes() {
     assert_eq!(
         serde_json::from_str::<Value>(&stringify(&object)).unwrap(),
         expected
+    );
+}
+
+#[test]
+fn config_state_xml_returns_the_object_config_state_json_writes() {
+    let (manifest, files) = data_files();
+    let engine = Engine::load(&manifest, &files).unwrap();
+    let xml = build_xml("tree-life-witch-l90");
+    let object = engine.config_state_xml(&xml).unwrap();
+    let rust = config_state(&DATA, BuildInput::Xml(&xml), &mut RequestBudget::default()).unwrap();
+    let expected: Value = serde_json::from_str(&config_state_json(&rust)).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&stringify(&object)).unwrap(),
+        expected
+    );
+    let thrown = engine.config_state_code("!!!!").unwrap_err();
+    assert_eq!(
+        stringify(&thrown),
+        r#"{"source":"build","error":{"kind":"Truncated"}}"#
     );
 }
 

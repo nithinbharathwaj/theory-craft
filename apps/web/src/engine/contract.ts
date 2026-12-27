@@ -289,6 +289,79 @@ export type ClassInfo = z.infer<typeof ClassInfoSchema>;
 
 export const ClassListSchema = z.array(ClassInfoSchema).readonly();
 
+export const FloatMarkerSchema = z.strictObject({ $f: z.enum(["-0", "inf", "-inf", "nan"]) });
+
+export type FloatMarker = z.infer<typeof FloatMarkerSchema>;
+
+/** A config input or placeholder: `-0`, the infinities and NaN arrive as float markers. */
+const ConfigValueSchema = z.union([z.number(), z.string(), z.boolean(), FloatMarkerSchema]);
+
+export type ConfigValue = z.infer<typeof ConfigValueSchema>;
+
+/**
+ * How much of a config option the engine applies. `partial` lists the values it applies when they
+ * are known; the others, and every value of a `none` option but the default, make the calculation
+ * report the `config.options` mechanic.
+ */
+const CoverageSchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("full") }),
+  z.strictObject({
+    status: z.literal("partial"),
+    values: z.array(ConfigValueSchema).min(1).readonly().optional(),
+  }),
+  z.strictObject({ status: z.literal("none") }),
+]);
+
+export type Coverage = z.infer<typeof CoverageSchema>;
+
+/**
+ * The sets of PoB's main calculation that the config screen's relevance rules read and the engine
+ * does not compute yet.
+ */
+export const UNAVAILABLE_USED_SETS = [
+  "conditions",
+  "enemyConditions",
+  "minionConditions",
+  "multipliers",
+  "enemyMultipliers",
+  "perStats",
+  "enemyPerStats",
+  "tagTypes",
+  "mods",
+  "keystones",
+  "skills",
+  "skillFlags",
+  "mainSkillFlags",
+  "minionFlags",
+  "skillData",
+  "gemFamilies",
+] as const;
+
+/**
+ * A build's config tab as `Engine.configStateXml` and `configStateCode` return it, keyed by option
+ * variable.
+ *
+ * - `inputs`: each option's default, then the saved inputs after PoB's load-time renames.
+ * - `placeholders`: what PoB's `GetDefaultState` returns after the boss preset has run; a
+ *   variable it returns nil for is absent, as are the `unknownPlaceholders`, which PoB sets from
+ *   data the engine lacks.
+ * - `modelled`: how much of each option variable the engine applies.
+ * - `used.skillTypes`: the `SkillType` values of the active skills (`ifSkillType`);
+ *   `used.unavailable` names the other sets, which the engine does not compute yet.
+ */
+export const ConfigStateSchema = z.strictObject({
+  inputs: z.record(z.string(), ConfigValueSchema),
+  placeholders: z.record(z.string(), ConfigValueSchema),
+  unknownPlaceholders: z.array(z.string()).readonly(),
+  modelled: z.record(z.string(), CoverageSchema),
+  used: z.strictObject({
+    skillTypes: z.array(z.number().int().nonnegative()).readonly(),
+    unavailable: z.array(z.enum(UNAVAILABLE_USED_SETS)).readonly(),
+  }),
+});
+
+export type ConfigState = z.infer<typeof ConfigStateSchema>;
+
 const COUNTERS = [
   "ScheduleSteps",
   "ModEvals",

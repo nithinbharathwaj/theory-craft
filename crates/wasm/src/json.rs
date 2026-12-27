@@ -4,11 +4,14 @@
 //! Every object is written field by field, in a fixed order, so the bytes do not depend on a JSON
 //! library's map order. Kinds are the Rust variant names.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use tc_build::BuildError;
 use tc_core::budget::BudgetExceeded;
 use tc_core::canon::{self, CanonValue};
+use tc_data::ConfigInput;
+use tc_engine::setup::{ConfigState, Coverage};
 use tc_engine::{
     CalcError, Calculation, Diagnostic, DiagnosticKind, InvalidBuild, LineOrigin, StageId,
 };
@@ -24,6 +27,93 @@ pub fn calculation_json(calculation: &Calculation) -> String {
     Object::new()
         .raw("output", &canon::encode(calculation.output()))
         .raw("diagnostics", &format!("[{}]", diagnostics.join(",")))
+        .finish()
+}
+
+const UNAVAILABLE: [&str; 16] = [
+    "conditions",
+    "enemyConditions",
+    "minionConditions",
+    "multipliers",
+    "enemyMultipliers",
+    "perStats",
+    "enemyPerStats",
+    "tagTypes",
+    "mods",
+    "keystones",
+    "skills",
+    "skillFlags",
+    "mainSkillFlags",
+    "minionFlags",
+    "skillData",
+    "gemFamilies",
+];
+
+/// `state` as `{"inputs","placeholders","unknownPlaceholders","modelled","used"}`.
+///
+/// `inputs` and `placeholders` map option variables to their values, ascending by name; a value
+/// is a JSON string, boolean or number in canon's form (`-0`, the infinities and NaN are `$f`
+/// markers). `unknownPlaceholders` lists the variables whose placeholder PoB sets from data the
+/// engine lacks. `modelled` maps each option variable to `{"status":"full"}`, `{"status":"none"}`
+/// or `{"status":"partial"}`, with `"values"` when the values the engine applies are known.
+/// `used` holds `skillTypes`, the active skills' skill types ascending, and `unavailable`, the
+/// names of the sets the engine does not compute yet.
+#[must_use]
+pub fn config_state_json(state: &ConfigState) -> String {
+    let modelled = state.modelled.iter().map(|(var, coverage)| {
+        let status = |status| Object::new().text("status", status);
+        let object = match coverage {
+            Coverage::Full => status("full"),
+            Coverage::Partial(None) => status("partial"),
+            Coverage::Partial(Some(values)) => {
+                status("partial").raw("values", &list(values.iter().map(value)))
+            }
+            Coverage::Missing => status("none"),
+            _ => status("none"),
+        };
+        (&**var, object.finish())
+    });
+    let skill_types = state
+        .skill_types
+        .iter()
+        .map(|id| canon::encode(&CanonValue::Number(id.pob_value())));
+    let used = Object::new().raw("skillTypes", &list(skill_types)).raw(
+        "unavailable",
+        &list(UNAVAILABLE.iter().map(|name| text(name))),
+    );
+    Object::new()
+        .raw("inputs", &values(&state.inputs))
+        .raw("placeholders", &values(&state.placeholders))
+        .raw(
+            "unknownPlaceholders",
+            &list(state.unknown_placeholders.iter().map(|var| text(var))),
+        )
+        .raw("modelled", &map(modelled))
+        .raw("used", &used.finish())
+        .finish()
+}
+
+fn values(values: &BTreeMap<Box<str>, ConfigInput>) -> String {
+    map(values.iter().map(|(var, input)| (&**var, value(input))))
+}
+
+fn value(input: &ConfigInput) -> String {
+    canon::encode(&match input {
+        ConfigInput::Number(number) => CanonValue::Number(*number),
+        ConfigInput::Text(text) => CanonValue::Str(text.to_string()),
+        ConfigInput::Boolean(flag) => CanonValue::Bool(*flag),
+    })
+}
+
+fn list(items: impl Iterator<Item = String>) -> String {
+    format!("[{}]", items.collect::<Vec<_>>().join(","))
+}
+
+fn map<'a>(fields: impl Iterator<Item = (&'a str, String)>) -> String {
+    fields
+        .fold(Object::new(), |object, (name, json)| {
+            object.raw(name, &json)
+        })
         .finish()
 }
 

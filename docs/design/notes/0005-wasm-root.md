@@ -48,6 +48,8 @@ class Engine {
   readonly treeVersion: string;
   calculateXml(xml: string): { output: object; diagnostics: object[] };
   calculateCode(code: string): { output: object; diagnostics: object[] };
+  configStateXml(xml: string): ConfigState;
+  configStateCode(code: string): ConfigState;
 }
 ```
 
@@ -59,6 +61,30 @@ class Engine {
   `{kind, …, invocation}`: `Unsupported {mechanic}`, `ModLine {origin, line, problem}` with
   `origin` `{kind: "Custom", block}` or `{kind: "TreeNode", node}`, and `PrunedNodes {nodes}`;
   `invocation` is the reporting stage's instance key.
+- **Config state** (`configStateXml`, `configStateCode`) is the config tab after setup, for the
+  config screen, built by `tc_engine::setup::config_state` and written by `config_state_json`.
+  It throws as the calculation does. Every map is keyed by option variable, in ascending order:
+  - `inputs`: each option's default, then the saved inputs after the renames `tc-build` makes on
+    load (`enemyIsBoss` `Shaper` and `Sirus` to `Pinnacle`, `Uber Atziri` to `Boss`;
+    `presetBossSkills` loses `Uber `). Saved names no option has are kept.
+  - `placeholders`: what `ConfigTab:GetDefaultState` returns after `BuildModList`: the numeric
+    placeholder, which the `enemyIsBoss` preset overwrites for the enemy's resists, level,
+    damage, penetration, armour, evasion, speed and critical hits (design note 0020), else the
+    control's default. `unknownPlaceholders` lists the variables whose placeholder PoB sets from
+    data the engine lacks (`data.bossStats` for `Uber`, or `Pinnacle` away from the snapshot's
+    enemy level; every level-driven one when the enemy level is not a whole number); they are
+    not in `placeholders`.
+  - `modelled`: `{"status":"full"}`, `{"status":"none"}` or `{"status":"partial"}`, with
+    `values` when the values the engine applies are known. It follows when `setup.config`
+    reports `config.options`: a rule's values, quest rewards without snapshot mods, the
+    `enemyIsBoss` presets, and the direct reads (`Above` is partial; `Set` and `Differs` are
+    partial with an `apply`, else none; an input nothing applies or reads is none).
+  - `used.skillTypes`: the `SkillType` values of the player's active skills after setup, which
+    PoB's `ifSkillType` reads; nothing after setup changes them. `used.unavailable` names the
+    sets PoB fills from its main calculation (`Calcs.lua` `buildOutput`) that the engine does
+    not compute yet: the condition, multiplier, stat, tag type and mod sets read from the ModDbs
+    after `calcs.perform`, offence and defence; the keystones `calcs.perform` merges; the skill
+    flags offence sets; and the skills, which include minions' skills.
 - **Errors** are thrown as plain objects `{source, error: {kind, …}}`, never strings: `source` is
   `data`, `build` or `calc`, `kind` is the variant name of `tc_data::Error`, `BuildError` or
   `CalcError`, and the variant's fields follow (`max` for each limit, `fault`, `element`,
@@ -71,7 +97,9 @@ class Engine {
   `{source: "data", error: {kind: "NotBytes", path}}`; an absent path is `MissingFile`.
 - **Contract samples.** tc-wasm owns the payload shape; the web's schemas follow it.
   `crates/wasm/tests/samples/` holds one payload per shape: `result-clean`,
-  `result-pruned-nodes`, `result-mod-line`, `error-invalid-build`, `error-build`, `error-data`,
+  `result-pruned-nodes`, `result-mod-line`, `config-state-new` (an empty build),
+  `config-state-uber-fireball` (unknown placeholders and skill types), `error-invalid-build`,
+  `error-build`, `error-data`,
   `error-budget-exceeded` (the calculation's) and `error-build-budget-exceeded` (import's)
   (`.json`, one line each). `tests/samples.rs` regenerates them on
   native and `wasm32` and fails on any byte of difference; `TC_BLESS_SAMPLES=1 cargo test -p
