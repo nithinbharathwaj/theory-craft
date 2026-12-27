@@ -8,7 +8,7 @@
 //! a node list, and skips config entries it cannot read. It fails closed, with a [`BuildError`]
 //! and never a guess, where PoB2 itself fails or its result is not modelled: an unknown or
 //! unsupported passive tree version, a missing field PoB2 cannot load without, a repeated
-//! section, or a feature not covered yet (jewel sockets, mastery effects, legacy tree URLs).
+//! section, or a feature not covered yet (jewel sockets, legacy tree URLs).
 
 use std::collections::BTreeMap;
 use std::mem::size_of;
@@ -332,6 +332,8 @@ pub enum WeaponSet {
     First,
     /// Weapon set 2.
     Second,
+    /// Weapon set 3.
+    Third,
 }
 
 impl WeaponSet {
@@ -342,6 +344,7 @@ impl WeaponSet {
         match self {
             Self::First => 1,
             Self::Second => 2,
+            Self::Third => 3,
         }
     }
 }
@@ -442,11 +445,6 @@ fn passive_spec(spec: &Element, budget: &mut RequestBudget) -> Result<PassiveSpe
         id => Some(AscendancyId(owned(id, budget)?)),
     };
     let nodes = node_list(spec, SPEC, "nodes", budget)?;
-    if attr(spec, "masteryEffects").is_some_and(|m| !m.is_empty()) {
-        return Err(BuildError::Unsupported {
-            feature: "mastery effects",
-        });
-    }
     let mut out = PassiveSpec {
         tree_version,
         class,
@@ -490,7 +488,8 @@ fn read_weapon_set(
     let set = match suffix.bytes().next() {
         Some(b'1') => Some(WeaponSet::First),
         Some(b'2') => Some(WeaponSet::Second),
-        Some(b'3'..=b'9') => {
+        Some(b'3') => Some(WeaponSet::Third),
+        Some(b'4'..=b'9') => {
             return Err(BuildError::Unsupported {
                 feature: "weapon set",
             });
