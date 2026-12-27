@@ -11,6 +11,7 @@ import { BuildStoreProvider, type LoadedBuild, createBuildStore } from "../../st
 import { CALC_RESULT, fakeEngine } from "../../test/fakeEngine.ts";
 import { toastStore } from "../../ui/toast/toastStore.ts";
 import { ItemsPage } from "./ItemsPage.tsx";
+import { NOT_AN_ITEM } from "./PasteDialog.tsx";
 
 const RING_TEXT = "Rarity: RARE\nDoom Spiral\nRuby Ring";
 const HELM_TEXT = "Rarity: MAGIC\nIron Hat of the Whale";
@@ -217,11 +218,96 @@ describe("ItemsPage", () => {
     await lastItems(calculated).toMatchObject({ activeSet: 2, equipped: new Map([["Helmet", 2]]) });
   });
 
-  it("says a build with no items has none", () => {
+  it("says a build with no items has none and offers to paste one", () => {
     renderItems({ format: "xml", text: "<PathOfBuilding2/>" });
 
     expect(screen.getByText("No items yet")).toBeVisible();
-    expect(screen.getByText("This build has no items.")).toBeVisible();
+    expect(screen.getByText("Paste an item copied from the game or from trade.")).toBeVisible();
+    fireEvent.click(screen.getAllByRole("button", { name: "Paste item" })[1] ?? document.body);
+    expect(screen.getByRole("dialog", { name: "Paste item" })).toBeVisible();
+  });
+
+  it("pastes an item into the chosen slot and recalculates with it equipped", async () => {
+    const { calculated } = renderItems();
+    fireEvent.click(await within(grid()).findByRole("button", { name: /^Ring 1, Doom Spiral/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste item" }));
+    const dialog = screen.getByRole("dialog", { name: "Paste item" });
+    expect(within(dialog).getByRole("combobox", { name: "Equip in" })).toHaveDisplayValue("Ring 1");
+    expect(within(dialog).getByText("Replaces Doom Spiral")).toBeVisible();
+
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Item text" }), {
+      target: { value: `  ${HELM_TEXT}\n\n` },
+    });
+    expect(
+      await within(dialog).findByRole("heading", { level: 2, name: "Iron Hat of the Whale" }),
+    ).toBeVisible();
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Equip in" }), {
+      target: { value: "Helmet" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add item" }));
+
+    await lastItems(calculated).toMatchObject({
+      items: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4, text: HELM_TEXT }],
+      equipped: new Map([
+        ["Ring 1", 1],
+        ["Helmet", 4],
+      ]),
+    });
+    await expect.poll(() => screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("adds a pasted item without equipping it when asked not to", async () => {
+    const { calculated } = renderItems();
+    fireEvent.click(screen.getByRole("button", { name: "Paste item" }));
+    const dialog = screen.getByRole("dialog", { name: "Paste item" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Item text" }), {
+      target: { value: RING_TEXT },
+    });
+
+    expect(within(dialog).getByRole("combobox", { name: "Equip in" })).toHaveDisplayValue(
+      "Don't equip",
+    );
+    expect(
+      await within(dialog).findByRole("heading", { level: 2, name: "Doom Spiral" }),
+    ).toBeVisible();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add item" }));
+
+    await lastItems(calculated).toMatchObject({ equipped: new Map([["Ring 1", 1]]) });
+    expect(calculated.at(-1)?.text.match(/<Item /g)).toHaveLength(4);
+  });
+
+  it("opens the paste dialog with the clipboard text on Ctrl V outside a text field", async () => {
+    renderItems();
+
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.assign(event, { clipboardData: { getData: () => RING_TEXT } });
+    document.body.dispatchEvent(event);
+
+    const dialog = await screen.findByRole("dialog", { name: "Paste item" });
+    expect(event.defaultPrevented).toBe(true);
+    expect(within(dialog).getByRole("textbox", { name: "Item text" })).toHaveValue(RING_TEXT);
+  });
+
+  it("says pasted text that is not an item isn't one and cannot be added", async () => {
+    renderItems();
+    fireEvent.click(screen.getByRole("button", { name: "Paste item" }));
+    const dialog = screen.getByRole("dialog", { name: "Paste item" });
+
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Item text" }), {
+      target: { value: "hello there" },
+    });
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(NOT_AN_ITEM);
+    expect(within(dialog).getByRole("textbox", { name: "Item text" })).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(within(dialog).getByRole("button", { name: "Add item" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("says when the engine cannot read the items", async () => {

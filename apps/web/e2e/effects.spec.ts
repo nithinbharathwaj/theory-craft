@@ -2,7 +2,9 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 
 import { z } from "zod";
 
+import { readGolden } from "../scripts/fixtures.ts";
 import { expectAxeClean } from "./axe.ts";
+import { importCode } from "./importBuild.ts";
 
 const VISUAL = process.env.TC_VISUAL === "1";
 
@@ -107,6 +109,34 @@ async function createWitch(page: Page): Promise<void> {
   await expect(heading(page, "Witch build")).toBeFocused();
 }
 
+const ITEMS_FIXTURE = {
+  id: "gear-jewellery-mods-mercenary-l50",
+  golden: "gear-jewellery-mods-mercenary-l50",
+};
+
+const PASTED_ITEM = [
+  "Rarity: Rare",
+  "Gale Stride",
+  "Rawhide Boots",
+  "--------",
+  "+20 to maximum Life",
+  "This line is not a modifier",
+].join("\n");
+
+async function openItems(page: Page): Promise<Locator> {
+  await page
+    .getByRole("navigation", { name: "Build sections" })
+    .getByRole("link", { name: "Items" })
+    .click();
+  await expect(heading(page, "Items")).toBeFocused();
+  return page.getByRole("grid", { name: "Equipped items" });
+}
+
+async function openImportedItems(page: Page): Promise<Locator> {
+  await importCode(page, readGolden(ITEMS_FIXTURE).code);
+  return openItems(page);
+}
+
 const SCREENS: readonly Screen[] = [
   {
     name: "start",
@@ -160,6 +190,42 @@ const SCREENS: readonly Screen[] = [
       await page.getByRole("menuitem", { name: "Monk, level 50, custom modifiers" }).click();
       await expect(heading(page, "Imported build")).toBeVisible();
       return calculated(page, "1 warning");
+    },
+  },
+  {
+    name: "items overview",
+    open: async (page) => {
+      const grid = await openImportedItems(page);
+      await grid.getByRole("button", { name: /^Ring 1, Blood Loop/ }).click();
+      return page.getByRole("heading", { level: 2, name: "Blood Loop" });
+    },
+  },
+  {
+    name: "items paste dialog",
+    open: async (page) => {
+      await openImportedItems(page);
+      await page.getByRole("button", { name: "Paste item" }).click();
+      const dialog = page.getByRole("dialog", { name: "Paste item" });
+      await dialog.getByRole("textbox", { name: "Item text" }).fill(PASTED_ITEM);
+      await expect(dialog.getByText("Not supported")).toBeVisible();
+      return dialog;
+    },
+  },
+  {
+    name: "items empty",
+    open: async (page) => {
+      await createWitch(page);
+      await openItems(page);
+      return page.getByText("No items yet");
+    },
+  },
+  {
+    name: "items narrow",
+    open: async (page) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const grid = await openImportedItems(page);
+      await grid.getByRole("button", { name: /^Amulet, Soul Torc/ }).click();
+      return page.getByRole("heading", { level: 2, name: "Soul Torc" });
     },
   },
   {
