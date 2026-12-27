@@ -97,7 +97,7 @@ impl From<ModValue> for Value {
 }
 
 /// `modLib.setSource`: sets the mod's source, and that of the mod nested in its value, if any.
-pub(super) fn set_source(modifier: &mut Modifier, source: &str) {
+pub(in crate::stages) fn set_source(modifier: &mut Modifier, source: &str) {
     modifier.source = Some(Source::new(source));
     if let ModValue::Table(table) = &mut modifier.value
         && let Some(mut nested) = table.set_nested_mod(None)

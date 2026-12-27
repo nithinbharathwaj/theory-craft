@@ -17,7 +17,8 @@ use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
-    AFTER_DEFENCE, Attributes, BaseDefences, PerformStages, Pools, Resistances,
+    AFTER_DEFENCE, Attributes, BaseDefences, KeystoneMerge, Keystones, PerformStages, Pools,
+    Resistances,
 };
 use tc_engine::{
     ActorRef, CalcError, Calculation, InvocationId, OutFamily, Stage, StageCtx, StageId,
@@ -68,8 +69,12 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 4]) 
     let budget = &mut RequestBudget::default();
     let build = Build::from_xml(&xml, &Limits::default(), budget).unwrap();
     let [attributes, pools, resistances, base_defences] = stages(&DATA);
+    let keystones = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::Start);
+    let after_buffs = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::AfterBuffs);
     let perform = PerformStages {
+        keystones: &keystones,
         attributes: attributes.as_ref(),
+        keystones_after_buffs: &after_buffs,
         pools: pools.as_ref(),
         resistances: resistances.as_ref(),
         base_defences: base_defences.as_ref(),

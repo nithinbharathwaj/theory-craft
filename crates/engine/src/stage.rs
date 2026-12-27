@@ -280,6 +280,11 @@ impl<'a> StageCtx<'a> {
         self.state.push_effect(effect, self.budget)
     }
 
+    pub(crate) fn add_keystone(&mut self, name: &str) -> Result<(), CalcError> {
+        self.budget.reserve_bytes(name.len())?;
+        self.state.add_keystone(name.into(), self.budget)
+    }
+
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
         self.state.set_alt_quality(alt_quality);
     }
