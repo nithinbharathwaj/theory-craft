@@ -20,8 +20,8 @@ use tc_engine::perform::{
     AFTER_DEFENCE, Attributes, BaseDefences, PerformStages, Pools, Resistances,
 };
 use tc_engine::{
-    ActorRef, CalcError, Calculation, InvocationId, OutFamily, Stage, StageCtx, StageId,
-    calculate_with,
+    ActorRef, CalcError, Calculation, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx,
+    StageId, calculate_with,
 };
 
 fn repo() -> PathBuf {
@@ -148,14 +148,17 @@ fn slice_failures(
     name: &str,
     stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 4],
 ) -> Vec<String> {
-    failures_against(name, stages, golden_output)
+    failures_against(name, stages, golden_output, &[])
 }
 
-/// As [`slice_failures`], comparing with `expected`'s output of each fixture.
+/// As [`slice_failures`], comparing with `expected`'s output of each fixture, and taking the
+/// `Unsupported` diagnostics `allowed` lists, as `(fixture, mechanic)`, for passes; each must be
+/// reported.
 fn failures_against(
     name: &str,
     stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 4],
     expected: impl Fn(&str) -> CanonValue,
+    allowed: &[(&str, &str)],
 ) -> Vec<String> {
     let slice = slice(name);
     assert!(!slice.fixtures.is_empty(), "{name} has no fixtures");
@@ -186,7 +189,28 @@ fn failures_against(
                 .filter(|(_, verdict)| **verdict != Verdict::Pass)
                 .map(|(path, verdict)| format!("{id} {path:?}: {verdict:?}")),
         );
-        failures.extend(run.diagnostics().iter().map(|d| format!("{id}: {d:?}")));
+        let mut missing: Vec<&str> = allowed
+            .iter()
+            .filter(|(fixture, _)| fixture == id)
+            .map(|(_, mechanic)| *mechanic)
+            .collect();
+        for diagnostic in run.diagnostics() {
+            let found = match &diagnostic.kind {
+                DiagnosticKind::Unsupported { mechanic } => {
+                    missing.iter().position(|allowed| allowed == mechanic)
+                }
+                _ => None,
+            };
+            match found {
+                Some(at) => _ = missing.remove(at),
+                None => failures.push(format!("{id}: {diagnostic:?}")),
+            }
+        }
+        failures.extend(
+            missing
+                .iter()
+                .map(|mechanic| format!("{id}: no {mechanic}")),
+        );
     }
     failures
 }
@@ -243,6 +267,44 @@ fn slice_m1_20_resistance_and_defence_keys_match_every_golden_byte_for_byte() {
     }
 }
 
+/// The setup diagnostics of the M5-05 fixtures, whose supports skill setup does not fully model
+/// yet, each reported once; the reservation keys match PoB regardless.
+const M5_05_SETUP: [(&str, &str); 4] = [
+    (
+        "reservation-buff-supports-witch-l50",
+        "skills.support_effects",
+    ),
+    (
+        "reservation-buff-supports-witch-l50",
+        "skills.supported_gem_property",
+    ),
+    (
+        "reservation-life-per-spirit-witch-l50",
+        "skills.support_effects",
+    ),
+    (
+        "reservation-over-spirit-witch-l50",
+        "skills.support_effects",
+    ),
+];
+
+/// The failures of slice M5-05 against `expected`, with its setup diagnostics allowed.
+fn m5_05_failures(expected: impl Fn(&str) -> CanonValue) -> Vec<String> {
+    failures_against("M5-05", m1_20, expected, &M5_05_SETUP)
+}
+
+#[test]
+fn slice_m5_05_reservation_keys_match_every_golden_byte_for_byte() {
+    let failures = m5_05_failures(golden_output);
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn after_defence_instance_matches_pob_defence_exit_on_every_reservation_key() {
+    let failures = m5_05_failures(pob_defence_exit);
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
 #[test]
 fn after_defence_instance_matches_pob_defence_exit_on_every_m1_perform_key() {
     for name in [
@@ -252,7 +314,7 @@ fn after_defence_instance_matches_pob_defence_exit_on_every_m1_perform_key() {
         "M1-20-armour-defense",
         "M1-20-no-armour-defense",
     ] {
-        let failures = failures_against(name, m1_20, pob_defence_exit);
+        let failures = failures_against(name, m1_20, pob_defence_exit, &[]);
         assert!(failures.is_empty(), "{name}: {failures:#?}");
     }
 }
