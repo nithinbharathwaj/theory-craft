@@ -151,7 +151,7 @@ impl Engine {
 impl Engine {
     fn calculate(&self, input: BuildInput<'_>) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
-        match calculate(&self.data, input, budget) {
+        match calculate(&self.data, self.data.oracle(), input, budget) {
             Ok(calculation) => JSON::parse(&calculation_json(&calculation)),
             Err(error) => Err(payload(&error)),
         }
@@ -159,7 +159,7 @@ impl Engine {
 
     fn explain(&self, input: BuildInput<'_>, stat: &str) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
-        match explain(&self.data, input, stat, budget) {
+        match explain(&self.data, self.data.oracle(), input, stat, budget) {
             Ok(contributions) => {
                 JSON::parse(&explanation_json(contributions.as_deref(), &self.data))
             }

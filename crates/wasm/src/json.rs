@@ -556,9 +556,9 @@ mod tests {
         let rows = [
             (
                 DiagnosticKind::Unsupported {
-                    mechanic: "tree.keystones",
+                    mechanic: "tree.explode",
                 },
-                r#"{"kind":"Unsupported","mechanic":"tree.keystones","invocation":"setup.tree|player|-|-|main|1"}"#,
+                r#"{"kind":"Unsupported","mechanic":"tree.explode","invocation":"setup.tree|player|-|-|main|1"}"#,
             ),
             (
                 DiagnosticKind::ModLine {
