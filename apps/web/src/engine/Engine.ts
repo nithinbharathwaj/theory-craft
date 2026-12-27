@@ -1,9 +1,11 @@
 import type { TreeModel } from "../features/tree/render/model.ts";
 import type {
+  Breakdown,
   BuildText,
   CalcResult,
   ClassInfo,
   EngineInfo,
+  NumericOutputKey,
   TreeEdit,
   TreeOps,
   TreePath,
@@ -16,6 +18,7 @@ export interface Engine {
   tree(): Promise<TreeModel>;
   editTree(xml: string, edit: TreeEdit): Promise<TreeOps>;
   treePath(xml: string, node: number): Promise<TreePath>;
+  explain(build: BuildText, stat: NumericOutputKey): Promise<Breakdown>;
 }
 
 export interface EngineClient extends Engine {
