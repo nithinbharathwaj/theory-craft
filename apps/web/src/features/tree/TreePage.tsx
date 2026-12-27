@@ -53,6 +53,7 @@ interface TreeScreenProps {
   readonly create?: CreateTreeRenderer;
 }
 
+/** The stats sidebar and passive tree of `build`; imported builds draw nothing allocated yet. */
 export function TreeScreen({ build, history, create }: TreeScreenProps) {
   const allocated = build.origin === "new" ? build.allocated : NONE;
   const [store] = useState(() => createTreeViewStore(allocated));
@@ -105,6 +106,7 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
   );
 }
 
+/** Route element of `/b/:buildId/tree`; redirects to `/` unless that build is the open one. */
 export function TreePage() {
   const { buildId } = useParams();
   const build = useBuildStore((s) => s.build);

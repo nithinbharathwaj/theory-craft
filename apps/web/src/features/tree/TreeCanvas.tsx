@@ -20,6 +20,7 @@ interface TreeCanvasProps {
   readonly model: TreeModel;
   readonly store: TreeViewStore;
   readonly create?: CreateTreeRenderer;
+  /** Shown under the error banner when the tree can't be drawn. */
   readonly fallback?: ReactNode;
 }
 

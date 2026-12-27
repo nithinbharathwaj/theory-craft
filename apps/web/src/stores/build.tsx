@@ -38,6 +38,7 @@ export interface NewBuild extends BuildRecord {
   readonly origin: "new";
   readonly name: string;
   readonly character: BuildCharacter;
+  /** Ids of the allocated nodes; a new build holds only its start nodes. */
   readonly allocated: ReadonlySet<number>;
 }
 
@@ -56,6 +57,7 @@ export interface BuildState {
   readonly createBuild: (request: NewBuildRequest) => Promise<NewBuild | undefined>;
   readonly updateBuild: (id: string, request: NewBuildRequest) => Promise<NewBuild | undefined>;
   readonly classes: () => Promise<readonly ClassInfo[]>;
+  /** The passive tree, loaded once per store; a failed load is not cached, so a later call retries. */
   readonly tree: () => Promise<TreeModel>;
 }
 

@@ -61,6 +61,7 @@ export function resolveCharacter(
   return { class: found, ascendancy, level };
 }
 
+/** The class start node and any ascendancy start node of the character, ascending. */
 export function startNodes({ class: chosen, ascendancy }: ResolvedCharacter): readonly number[] {
   return [chosen.startNode, ...(ascendancy === null ? [] : [ascendancy.startNode])].toSorted(
     (a, b) => a - b,

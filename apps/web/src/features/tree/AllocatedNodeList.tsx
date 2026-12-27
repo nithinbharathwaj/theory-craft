@@ -23,6 +23,7 @@ interface AllocatedNodeListProps {
   readonly allocated: ReadonlySet<number>;
 }
 
+/** Names of the `allocated` nodes of `model`, grouped by kind: the text stand-in for the canvas. */
 export function AllocatedNodeList({ model, allocated }: AllocatedNodeListProps) {
   const headingId = useId();
   const nodes = model.nodes.filter((node) => allocated.has(node.id));
