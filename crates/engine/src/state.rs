@@ -13,7 +13,10 @@ use tc_core::stats::OutStat;
 use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
-use crate::{ActiveSkill, ActorRef, CalcError, Diagnostic, SkillId, SkillRef, StatStore};
+use crate::{
+    ActiveSkill, ActorRef, Armour, ArmourPiece, ArmourSlot, CalcError, Diagnostic, SkillId,
+    SkillRef, StatStore,
+};
 
 /// One actor: its handle in the world, its main ModDb and its results.
 #[derive(Debug)]
@@ -22,6 +25,7 @@ struct Actor {
     id: ActorId,
     mod_db: StoreId,
     stats: StatStore,
+    armour: Armour,
 }
 
 /// One active skill.
@@ -167,6 +171,7 @@ impl State {
             id,
             mod_db,
             stats,
+            armour: Armour::default(),
         };
         self.actors.push(entry, budget)?;
         Ok(chain)
@@ -298,6 +303,29 @@ impl State {
     /// [`CalcError::UnknownActor`] when `actor` is not in the state.
     pub fn stats(&self, actor: ActorRef) -> Result<&StatStore, CalcError> {
         Ok(&self.entry(actor)?.stats)
+    }
+
+    /// The armour pieces `actor` has equipped.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`] when `actor` is not in the state.
+    pub fn armour(&self, actor: ActorRef) -> Result<&Armour, CalcError> {
+        Ok(&self.entry(actor)?.armour)
+    }
+
+    pub(crate) fn equip_armour(
+        &mut self,
+        actor: ActorRef,
+        slot: ArmourSlot,
+        piece: ArmourPiece,
+    ) -> Result<(), CalcError> {
+        let entry = self.actors.iter_mut().find(|entry| entry.actor == actor);
+        entry
+            .ok_or(CalcError::UnknownActor { actor })?
+            .armour
+            .equip(slot, piece);
+        Ok(())
     }
 
     /// `actor`'s ModDb as a `mods.json` actor entry (crosscheck.md §5.2): one layer, each

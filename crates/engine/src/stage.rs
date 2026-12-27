@@ -10,7 +10,8 @@ use crate::StageId;
 use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{
-    ActiveSkill, ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId, State,
+    ActiveSkill, ActorRef, ArmourPiece, ArmourSlot, CalcError, Diagnostic, DiagnosticKind,
+    EffectState, InvocationId, State,
 };
 
 /// One step of the calculation, run by the schedule for each of its invocations.
@@ -301,6 +302,20 @@ impl<'a> StageCtx<'a> {
     /// [`CalcError::BudgetExceeded`].
     pub fn push_effect(&mut self, effect: EffectState) -> Result<(), CalcError> {
         self.state.push_effect(effect, self.budget)
+    }
+
+    /// Equips `piece` in `actor`'s `slot`, replacing any piece there.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`] when `actor` is not in the state.
+    pub fn equip_armour(
+        &mut self,
+        actor: ActorRef,
+        slot: ArmourSlot,
+        piece: ArmourPiece,
+    ) -> Result<(), CalcError> {
+        self.state.equip_armour(actor, slot, piece)
     }
 
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {

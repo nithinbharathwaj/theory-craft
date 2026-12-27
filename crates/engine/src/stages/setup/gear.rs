@@ -8,18 +8,21 @@ use std::fmt;
 
 use tc_build::{Element, Node as XmlNode};
 use tc_core::ModSource;
+use tc_core::calc::pob_math::helpers::round;
 use tc_core::calc::pob_math::lua::tostring;
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, Source, TableKey, TagKind, VarId};
 use tc_data::{GameData, ItemBase};
-use tc_item::{Item, ItemData, ItemError, Limits, Rarity, Section, SlotMods, has_range};
+use tc_item::{
+    ArmourData, Item, ItemData, ItemError, Limits, Rarity, Section, SlotMods, has_range,
+};
 use tc_moddb::QueryCfg;
 
 use super::Setup;
 use super::new_mod::NewMod;
 use super::tree::{active_item_set, attr, key, lua_number};
 use crate::{
-    ActorRef, CalcError, DiagnosticKind, InvocationId, LineOrigin, LineProblem, OutFamily, Stage,
-    StageCtx, StageId,
+    ActorRef, ArmourPiece, ArmourSlot, CalcError, DiagnosticKind, InvocationId, LineOrigin,
+    LineProblem, OutFamily, Stage, StageCtx, StageId,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -105,6 +108,7 @@ pub(super) struct Gear<'d> {
     setup: &'d Setup<'d>,
     source: &'d dyn ModSource,
     phase: Phase,
+    level: f64,
 }
 
 impl fmt::Debug for Gear<'_> {
@@ -122,6 +126,7 @@ impl<'d> Gear<'d> {
         setup: &'d Setup<'d>,
         source: &'d dyn ModSource,
         phase: Phase,
+        level: u8,
     ) -> Self {
         let has_items = items.is_some_and(|items| children(items, "Item").next().is_some());
         Self {
@@ -130,6 +135,7 @@ impl<'d> Gear<'d> {
             setup,
             source,
             phase,
+            level: f64::from(level),
         }
     }
 }
@@ -154,6 +160,7 @@ impl Stage for Gear<'_> {
         match self.phase {
             Phase::Items => {
                 let equipped = self.equip(ctx, items, data, Report::Diagnose)?;
+                equip_armour(ctx, actor, self.level, &equipped)?;
                 self.add_items(ctx, actor, data, &equipped)
             }
             Phase::Bonuses => {
@@ -337,6 +344,36 @@ impl<'d> Gear<'d> {
             }
         }
         set_counts(ctx, actor, data, equipped)
+    }
+}
+
+/// Gives `actor` the armour data of each item in a slot the defence stages read, at the
+/// character's `level` (`item:GetArmourDataValue(name, level)`).
+fn equip_armour(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    level: f64,
+    equipped: &[Equipped<'_>],
+) -> Result<(), CalcError> {
+    for equipped in equipped.iter().filter(|equipped| equipped.mods.is_some()) {
+        let slot = ArmourSlot::from_name(equipped.slot.base_name);
+        if let (Some(slot), Some(data)) = (slot, &equipped.item.armour) {
+            ctx.equip_armour(actor, slot, armour_piece(data, level))?;
+        }
+    }
+    Ok(())
+}
+
+fn armour_piece(data: &ArmourData, level: f64) -> ArmourPiece {
+    let value = |base: Option<f64>, per_level: Option<f64>| {
+        base.unwrap_or(0.0) + round(per_level.unwrap_or(0.0) * level)
+    };
+    ArmourPiece {
+        armour: value(data.armour, None),
+        evasion: value(data.evasion, data.evasion_per_level),
+        energy_shield: value(data.energy_shield, data.energy_shield_per_level),
+        ward: value(data.ward, data.ward_per_level),
+        block_chance: data.block_chance,
     }
 }
 
