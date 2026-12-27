@@ -1,0 +1,303 @@
+use std::collections::BTreeMap;
+use std::num::NonZeroU32;
+
+use tc_core::budget::RequestBudget;
+use tc_core::calc::damage::DamageTypeMap;
+use tc_core::model::{ActorLink, KeywordFlags, ModFlags, ModKind, ModValue, Modifier, SkillTypeId};
+use tc_core::stats::OutStat;
+use tc_moddb::{Precision, QueryCfg};
+
+use super::*;
+use crate::stages::offence::BuffMode;
+use crate::stages::setup::new_mod::NewMod;
+use crate::stages::setup::tables::Tables;
+use crate::test_data::DATA;
+use crate::{
+    ActorRef, CalcError, DiagnosticKind, InvocationId, PassKind, SkillCalc, SkillData, SkillFlags,
+    SkillId, SkillRef, Stage, StageCtx, State,
+};
+
+const PLAYER: ActorRef = ActorRef::Player;
+const ENEMY: ActorRef = ActorRef::Enemy;
+
+fn modifier(name: &str, kind: ModKind, value: f64) -> Modifier {
+    NewMod::new(name, kind, value).build()
+}
+
+fn flag(name: &str) -> Modifier {
+    NewMod::new(name, ModKind::Flag, true).build()
+}
+
+fn skill_type(name: &'static str) -> SkillTypeId {
+    let value = Tables::new(&DATA).constant("SkillType", name).unwrap();
+    SkillTypeId::from_pob(value).unwrap()
+}
+
+fn cap() -> f64 {
+    Tables::new(&DATA).constant("misc", "DotDpsCap").unwrap()
+}
+
+struct Rig {
+    state: State,
+    budget: RequestBudget,
+    skill: SkillRef,
+}
+
+impl Rig {
+    fn new(flags: &[&str], data: &[(&str, ModValue)], cfg: QueryCfg) -> Self {
+        let mut budget = RequestBudget::default();
+        let mut state = State::new(Precision::new(2).unwrap());
+        for actor in [PLAYER, ENEMY] {
+            state.add_actor(actor, &mut budget).unwrap();
+        }
+        state
+            .link(PLAYER, ActorLink::Enemy, ENEMY, &mut budget)
+            .unwrap();
+        let skill = SkillId::new("Skill").unwrap();
+        let skill = state.add_skill(PLAYER, skill, &mut budget).unwrap();
+        let data: BTreeMap<Box<str>, ModValue> = (data.iter())
+            .map(|(key, value)| ((*key).into(), value.clone()))
+            .collect();
+        let calc = SkillCalc::new(
+            SkillFlags::from_iter(flags.iter().copied()),
+            SkillData::try_from(data).unwrap(),
+            cfg,
+            [None, None],
+        );
+        state.set_skill_calc(&skill, calc, &mut budget).unwrap();
+        Self {
+            state,
+            budget,
+            skill,
+        }
+    }
+
+    fn chaos_spell() -> Self {
+        Self::with_data(&[("ChaosDot", ModValue::Number(10.0))])
+    }
+
+    fn with_data(data: &[(&str, ModValue)]) -> Self {
+        let mut cfg = QueryCfg::table();
+        cfg.flags = ModFlags::SPELL | ModFlags::HIT | ModFlags::AREA;
+        cfg.keyword_flags = Some(KeywordFlags::SPELL | KeywordFlags::HIT);
+        Self::new(&[], data, cfg)
+    }
+
+    fn skill_mod(&mut self, modifier: Modifier) -> &mut Self {
+        let store = self.state.skill(&self.skill).unwrap().mod_list();
+        let world = self.state.world_mut();
+        world.add_mod(store, modifier, &mut self.budget).unwrap();
+        self
+    }
+
+    fn actor_mod(&mut self, actor: ActorRef, modifier: Modifier) -> &mut Self {
+        let store = self.state.mod_db(actor).unwrap();
+        let world = self.state.world_mut();
+        world.add_mod(store, modifier, &mut self.budget).unwrap();
+        self
+    }
+
+    fn run(&mut self, stage: &dyn Stage) -> Result<(), CalcError> {
+        let invocation = InvocationId {
+            stage: stage.id(),
+            actor: PLAYER,
+            skill: Some(self.skill.clone()),
+            hand: None,
+            pass: PassKind::Main,
+            occurrence: NonZeroU32::MIN,
+        };
+        let mut ctx = StageCtx::new(&mut self.state, &mut self.budget, stage, &invocation);
+        stage.run(&mut ctx, &invocation)
+    }
+
+    fn skill_dot(&mut self, mode: BuffMode) -> &mut Self {
+        let stage = SkillDot::new(&DATA, mode, DamageTypeMap::from_fn(|_| None)).unwrap();
+        self.run(&stage).unwrap();
+        self
+    }
+
+    fn stat(&self, stat: OutStat) -> Option<f64> {
+        self.state.stats(PLAYER).unwrap().get(stat)
+    }
+
+    fn has_flag(&self, name: &str) -> bool {
+        self.state
+            .skill_calc(&self.skill)
+            .unwrap()
+            .flags
+            .contains(name)
+    }
+
+    fn mechanics(&self) -> Vec<&'static str> {
+        let kinds = self.state.diagnostics().iter().map(|d| &d.kind);
+        kinds
+            .filter_map(|kind| match kind {
+                DiagnosticKind::Unsupported { mechanic } => Some(*mechanic),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn skill_dot_scales_the_base_and_meets_the_enemy_resist_and_damage_taken() {
+    let mut rig = Rig::chaos_spell();
+    rig.skill_mod(modifier("Damage", ModKind::Inc, 50.0))
+        .skill_mod(modifier("ChaosDamage", ModKind::More, 20.0))
+        .skill_mod(modifier("DotMultiplier", ModKind::Base, 10.0))
+        .skill_mod(modifier("ChaosDotMultiplier", ModKind::Base, 20.0))
+        .actor_mod(ENEMY, modifier("ChaosResist", ModKind::Base, 25.0))
+        .actor_mod(ENEMY, modifier("DamageTakenOverTime", ModKind::Inc, 10.0))
+        .skill_dot(BuffMode::Effective);
+    let effective = (1.0 - 25.0 / 100.0) * (1.0 + 10.0 / 100.0) * 1.0;
+    let total = 10.0 * 1.5 * 1.2 * (1.0 + 30.0 / 100.0) * 1.0 * effective;
+    assert_eq!(rig.stat(OutStat::ChaosDotEffMult), Some(effective));
+    assert_eq!(rig.stat(OutStat::ChaosDot), Some(total));
+    for stat in [
+        OutStat::TotalDotInstance,
+        OutStat::TotalDot,
+        OutStat::TotalDotCalcSection,
+    ] {
+        assert_eq!(rig.stat(stat), Some(total), "{stat:?}");
+    }
+    assert!(rig.has_flag("dot"));
+    assert_eq!(rig.stat(OutStat::FireDot), None);
+    assert!(rig.mechanics().is_empty());
+}
+
+#[test]
+fn skill_dot_outside_effective_mode_ignores_the_enemy() {
+    let mut rig = Rig::chaos_spell();
+    rig.actor_mod(ENEMY, modifier("ChaosResist", ModKind::Base, 25.0))
+        .skill_dot(BuffMode::Buffed);
+    assert_eq!(rig.stat(OutStat::ChaosDot), Some(10.0));
+    assert_eq!(rig.stat(OutStat::ChaosDotEffMult), None);
+}
+
+#[test]
+fn skill_dot_of_an_element_adds_the_elemental_damage_and_damage_taken() {
+    let mut rig = Rig::with_data(&[("FireDot", ModValue::Number(100.0))]);
+    rig.skill_mod(modifier("ElementalDamage", ModKind::Inc, 50.0))
+        .actor_mod(ENEMY, modifier("FireDamageTaken", ModKind::Inc, 10.0))
+        .actor_mod(ENEMY, modifier("ElementalDamageTaken", ModKind::Inc, 20.0))
+        .actor_mod(ENEMY, modifier("ElementalDamageTaken", ModKind::More, 50.0))
+        .skill_dot(BuffMode::Effective);
+    let effective = 1.0 * (1.0 + 30.0 / 100.0) * 1.5;
+    assert_eq!(rig.stat(OutStat::FireDotEffMult), Some(effective));
+    assert_eq!(rig.stat(OutStat::FireDot), Some(100.0 * 1.5 * effective));
+}
+
+#[test]
+fn skill_dot_of_physical_damage_meets_the_capped_physical_damage_reduction() {
+    let mut rig = Rig::with_data(&[("PhysicalDot", ModValue::Number(100.0))]);
+    rig.actor_mod(
+        ENEMY,
+        modifier("PhysicalDamageReduction", ModKind::Base, 90.0),
+    )
+    .actor_mod(ENEMY, modifier("PhysicalResist", ModKind::Base, 50.0))
+    .skill_dot(BuffMode::Effective);
+    assert_eq!(rig.stat(OutStat::PhysicalDotEffMult), Some(0.25));
+    assert_eq!(rig.stat(OutStat::PhysicalDot), Some(25.0));
+}
+
+#[test]
+fn skill_dot_cfg_drops_area_spell_and_hit_unless_the_skill_data_keeps_them() {
+    let scaled = |data: &[(&str, ModValue)]| {
+        let mut rig = Rig::with_data(data);
+        for flags in [ModFlags::AREA, ModFlags::SPELL] {
+            let more = NewMod::new("Damage", ModKind::More, 100.0).flags(flags);
+            rig.skill_mod(more.build());
+        }
+        let hit = NewMod::new("Damage", ModKind::More, 100.0).keyword_flags(KeywordFlags::HIT);
+        let dot = NewMod::new("Damage", ModKind::More, 100.0)
+            .flags(ModFlags::DOT)
+            .keyword_flags(KeywordFlags::CHAOS_DOT);
+        let taken = NewMod::new("DamageTaken", ModKind::More, 100.0).flags(ModFlags::SPELL);
+        rig.skill_mod(hit.build())
+            .skill_mod(dot.build())
+            .actor_mod(ENEMY, taken.build())
+            .skill_dot(BuffMode::Effective);
+        rig.stat(OutStat::ChaosDot).unwrap()
+    };
+    let base = ("ChaosDot", ModValue::Number(10.0));
+    assert_eq!(scaled(std::slice::from_ref(&base)), 20.0);
+    let area = ("dotIsArea", ModValue::Bool(true));
+    assert_eq!(scaled(&[base.clone(), area]), 40.0);
+    let spell = ("dotIsSpell", ModValue::Bool(true));
+    assert_eq!(scaled(&[base, spell]), 40.0);
+}
+
+#[test]
+fn skill_dot_multiplier_override_replaces_both_sums() {
+    let mut rig = Rig::chaos_spell();
+    rig.skill_mod(modifier("DotMultiplier", ModKind::Override, 50.0))
+        .skill_mod(modifier("ChaosDotMultiplier", ModKind::Base, 20.0))
+        .skill_dot(BuffMode::Buffed);
+    assert_eq!(rig.stat(OutStat::ChaosDot), Some(15.0));
+}
+
+#[test]
+fn skill_dot_of_an_aura_scales_by_aura_effect_and_magnitude_unless_remote_mined() {
+    let dot = |types: &[&'static str]| {
+        let mut cfg = QueryCfg::table();
+        cfg.skill.types = types.iter().map(|name| skill_type(name)).collect();
+        let mut rig = Rig::new(&[], &[("ChaosDot", ModValue::Number(10.0))], cfg);
+        rig.skill_mod(modifier("AuraEffect", ModKind::Inc, 50.0))
+            .skill_mod(modifier("Magnitude", ModKind::Inc, 20.0))
+            .skill_dot(BuffMode::Buffed);
+        rig.stat(OutStat::ChaosDot).unwrap()
+    };
+    assert_eq!(dot(&[]), 10.0);
+    assert_eq!(dot(&["Aura"]), 10.0 * 1.5 * 1.2);
+    assert_eq!(dot(&["Aura", "RemoteMined"]), 10.0);
+}
+
+#[test]
+fn skill_dot_is_not_dealt_without_dot_or_the_damage_type() {
+    for name in ["DealNoDamageOverTime", "DealNoChaos", "DealNoDamage"] {
+        let mut rig = Rig::chaos_spell();
+        rig.skill_mod(flag(name)).skill_dot(BuffMode::Effective);
+        assert_eq!(rig.stat(OutStat::ChaosDot), None, "{name}");
+        assert_eq!(rig.stat(OutStat::TotalDot), Some(0.0), "{name}");
+        assert!(!rig.has_flag("dot"), "{name}");
+    }
+}
+
+#[test]
+fn skill_dot_caps_the_instance_after_each_type() {
+    let huge = ModValue::Number(cap());
+    let mut rig = Rig::with_data(&[("FireDot", huge.clone()), ("ChaosDot", huge)]);
+    rig.skill_dot(BuffMode::Buffed);
+    assert_eq!(rig.stat(OutStat::TotalDotInstance), Some(cap()));
+    assert_eq!(rig.stat(OutStat::TotalDot), Some(cap()));
+}
+
+#[test]
+fn corrupting_blood_moves_the_instance_out_of_the_skill_dot() {
+    let mut rig = Rig::chaos_spell();
+    rig.skill_mod(flag("dotIsCorruptingBlood"))
+        .skill_dot(BuffMode::Buffed);
+    assert_eq!(rig.stat(OutStat::TotalDot), Some(0.0));
+    assert_eq!(rig.stat(OutStat::TotalDotCalcSection), Some(10.0));
+    assert_eq!(rig.stat(OutStat::CorruptingBloodDPS), Some(10.0));
+}
+
+#[test]
+fn skill_dot_reports_decay_burning_ground_and_the_variants_it_does_not_calculate() {
+    let mut rig = Rig::with_data(&[("decay", ModValue::Number(50.0))]);
+    rig.skill_dot(BuffMode::Buffed);
+    assert_eq!(rig.mechanics(), [DECAY]);
+    let mut rig = Rig::with_data(&[("ChaosDotIfDecay", ModValue::Number(50.0))]);
+    rig.skill_dot(BuffMode::Buffed);
+    assert_eq!(rig.mechanics(), [DECAY]);
+    let mut rig = Rig::chaos_spell();
+    rig.actor_mod(PLAYER, modifier("DropsBurningGround", ModKind::Base, 30.0))
+        .skill_mod(flag("DotCanStack"))
+        .skill_dot(BuffMode::Buffed);
+    assert_eq!(rig.mechanics(), [DROPS_BURNING_GROUND, DOT_VARIANT]);
+    let mut rig = Rig::with_data(&[("decay", ModValue::Number(50.0))]);
+    rig.actor_mod(PLAYER, modifier("DropsBurningGround", ModKind::Base, 30.0))
+        .skill_mod(flag("DealNoDamageOverTime"))
+        .skill_dot(BuffMode::Buffed);
+    assert!(rig.mechanics().is_empty());
+}

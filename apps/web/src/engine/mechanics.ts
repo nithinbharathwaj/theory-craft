@@ -35,11 +35,15 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "offence.corpse_explosion": "Corpse and enemy explosion damage isn't calculated yet.",
+    "offence.decay": "Decay and damage that depends on it aren't calculated yet.",
+    "offence.drops_burning_ground": "Burning ground dropped while moving isn't calculated yet.",
     "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
     "offence.per_second_cost_rate":
       "Costs per second of traps, mines, totems and fully unleashed seals aren't calculated yet.",
     "offence.poison": "Poison isn't calculated yet.",
     "offence.pvp": "PvP damage scaling isn't calculated yet.",
+    "offence.skill_dot_variant":
+      "Stacking skill damage over time and damage over time left as ground aren't calculated yet.",
     "offence.skill_mod_conversion":
       "Some effects that convert or add to a skill's modifiers aren't calculated yet.",
     "offence.skill_type_stats":
