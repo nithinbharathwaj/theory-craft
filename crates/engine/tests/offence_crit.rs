@@ -237,9 +237,6 @@ fn differences(state: &State, at: &OffenceAt, theirs: &BTreeMap<String, f64>) ->
 /// Why a fixture's crit captures cannot match yet.
 #[derive(Clone, Copy, Debug)]
 enum Blocker {
-    /// The entry state does not decode: its weapon mods carry `sourceSlot`, which the mod model
-    /// does not read yet.
-    SourceSlot,
     /// The skill-data prelude adds the Integrated Efficiency `CritChance` INC mod
     /// (CalcOffence.lua:1014) after the `offence.entry` state the case starts from.
     PreludeMod,
@@ -248,70 +245,15 @@ enum Blocker {
 impl Blocker {
     fn holds(self, diffs: &[String]) -> bool {
         match self {
-            Self::SourceSlot => diffs
-                .iter()
-                .any(|diff| diff.starts_with("entry state") && diff.contains("sourceSlot")),
             Self::PreludeMod => !diffs.is_empty(),
         }
     }
 }
 
-const BLOCKED: [(&str, Blocker); 15] = [
-    ("port-attacks-crit-damage-ranger-l50", Blocker::SourceSlot),
-    (
-        "port-attacks-crit-damage-static-ranger-l50",
-        Blocker::SourceSlot,
-    ),
-    (
-        "port-attacks-drillneck-pierce-ranger-l50",
-        Blocker::SourceSlot,
-    ),
-    (
-        "port-attacks-garukhan-bifurcated-monk-l50",
-        Blocker::SourceSlot,
-    ),
-    ("port-attacks-garukhan-normal-monk-l50", Blocker::SourceSlot),
-    (
-        "port-attacks-heavy-bow-crit-damage-ranger-l50",
-        Blocker::SourceSlot,
-    ),
-    (
-        "port-attacks-inevitable-crit-bifurcated-ranger-l50",
-        Blocker::SourceSlot,
-    ),
-    (
-        "port-attacks-inevitable-crit-ranger-l50",
-        Blocker::SourceSlot,
-    ),
-    (
-        "port-attacks-inevitable-crit-zero-chance-ranger-l50",
-        Blocker::SourceSlot,
-    ),
-    (
-        "port-attacks-life-added-chaos-warrior-l50",
-        Blocker::SourceSlot,
-    ),
-    (
-        "port-attacks-local-crit-spell-local-monk-l50",
-        Blocker::SourceSlot,
-    ),
-    (
-        "port-attacks-spell-damage-to-attacks-witch-l50",
-        Blocker::SourceSlot,
-    ),
-    (
-        "port-offence-conversion-fractional-sorceress-l50",
-        Blocker::SourceSlot,
-    ),
-    (
-        "port-offence-conversion-rounding-sorceress-l50",
-        Blocker::SourceSlot,
-    ),
-    (
-        "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
-        Blocker::PreludeMod,
-    ),
-];
+const BLOCKED: [(&str, Blocker); 1] = [(
+    "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
+    Blocker::PreludeMod,
+)];
 
 fn blocker(fixture: &str) -> Option<Blocker> {
     BLOCKED
@@ -349,5 +291,5 @@ fn crit_matches_pob_at_every_stateful_l4_capture() {
     }
     println!("offence.crit: {passed} passed, {blocked} blocked");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!((passed, blocked), (61, 16));
+    assert_eq!((passed, blocked), (75, 2));
 }
