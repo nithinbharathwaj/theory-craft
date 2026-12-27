@@ -1,4 +1,4 @@
-import type { TreeOp } from "../../engine/contract.ts";
+import type { AscendancyInfo, ClassInfo, TreeOp } from "../../engine/contract.ts";
 import type { TreeModel, TreeNode } from "./render/model.ts";
 
 export class TreeXmlError extends Error {
@@ -147,14 +147,78 @@ class SpecEditor {
 
 const DECLARATION = /^\s*<\?xml[^>]*\?>/;
 
-export function applyTreeOps(xml: string, ops: readonly TreeOp[], model: TreeModel): string {
+function parse(xml: string): Document {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   if (doc.getElementsByTagName("parsererror").length > 0) {
     throw new TreeXmlError("the build XML does not parse");
   }
-  const editor = new SpecEditor(activeSpec(doc), model);
-  for (const op of ops) editor.apply(op);
+  return doc;
+}
+
+function serialize(doc: Document, xml: string): string {
   const out = new XMLSerializer().serializeToString(doc);
   const declaration = DECLARATION.exec(xml)?.[0];
   return declaration === undefined || DECLARATION.test(out) ? out : `${declaration.trim()}\n${out}`;
+}
+
+export function applyTreeOps(xml: string, ops: readonly TreeOp[], model: TreeModel): string {
+  const doc = parse(xml);
+  const editor = new SpecEditor(activeSpec(doc), model);
+  for (const op of ops) editor.apply(op);
+  return serialize(doc, xml);
+}
+
+export interface SpecClass {
+  readonly classId: number;
+  readonly ascendancy: string | null;
+}
+
+export function readSpecClass(xml: string): SpecClass {
+  const spec = activeSpec(parse(xml));
+  const classText = spec.getAttribute("classInternalId") ?? "";
+  if (!/^\d+$/.test(classText)) throw new TreeXmlError("the passive spec has no class");
+  const classId = Number(classText);
+  const ascendancy = spec.getAttribute("ascendancyInternalId") ?? "";
+  return { classId, ascendancy: ascendancy === "" ? null : ascendancy };
+}
+
+export function setAscendancy(
+  xml: string,
+  model: TreeModel,
+  chosen: ClassInfo,
+  next: AscendancyInfo | null,
+): string {
+  const doc = parse(xml);
+  const spec = activeSpec(doc);
+  const previous = chosen.ascendancies.find(
+    (a) => a.internalId === spec.getAttribute("ascendancyInternalId"),
+  );
+  const dropped = new Set(
+    previous === undefined
+      ? []
+      : [
+          previous.startNode,
+          ...model.nodes.filter((n) => n.ascendancy === previous.name).map((n) => n.id),
+        ],
+  );
+  const kept = readList(spec, "nodes").filter((id) => !dropped.has(id));
+  writeList(spec, "nodes", next === null ? kept : [...kept, next.startNode]);
+  for (const set of Array.from(spec.children)) {
+    if (set.tagName.startsWith("WeaponSet")) {
+      writeList(
+        set,
+        "nodes",
+        readList(set, "nodes").filter((id) => !dropped.has(id)),
+      );
+    }
+  }
+  for (const override of Array.from(spec.getElementsByTagName("VariantOverride"))) {
+    if (dropped.has(Number(override.getAttribute("nodeId")))) override.remove();
+  }
+  spec.setAttribute("ascendClassId", String(next?.index ?? 0));
+  spec.setAttribute("ascendancyInternalId", next?.internalId ?? "");
+  for (const build of children(doc.documentElement, "Build")) {
+    build.setAttribute("ascendClassName", next?.name ?? "None");
+  }
+  return serialize(doc, xml);
 }

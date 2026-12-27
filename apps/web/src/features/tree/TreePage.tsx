@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, useParams } from "react-router";
 
 import { type LoadedBuild, useBuildStore } from "../../stores/build.tsx";
@@ -8,6 +8,7 @@ import { PageTitle } from "../../ui/PageTitle.tsx";
 import type { KpiHistory } from "../stats/kpiHistory.ts";
 import { StatsSidebar } from "../stats/StatsSidebar.tsx";
 import { AllocatedNodeList } from "./AllocatedNodeList.tsx";
+import { AscendancySelect } from "./AscendancySelect.tsx";
 import { type HoverPreview, NodeTooltip } from "./NodeTooltip.tsx";
 import type { TreeModel, TreeNode } from "./render/model.ts";
 import type { TreeHover } from "./render/TreeController.ts";
@@ -168,6 +169,13 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
       });
     });
   };
+  const ascendancyFailed = useCallback((error: unknown) => {
+    reportUnexpected(error);
+    setFailure({
+      title: "Couldn't change the ascendancy",
+      message: describeTreeEditFailure(error),
+    });
+  }, []);
   const hoveredNode = hover === null ? undefined : nodes.get(hover.node);
   const search = useMemo(
     () => createSearchIndex(load.status === "ready" ? load.model.nodes : []),
@@ -214,6 +222,7 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
                 preview={preview}
               />
             )}
+            <AscendancySelect build={build} onFailure={ascendancyFailed} />
             <div className={styles.hud}>
               <TreeSearch search={search} store={store} />
               {failure !== undefined && (

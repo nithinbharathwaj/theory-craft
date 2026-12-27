@@ -122,4 +122,18 @@ test.describe("passive tree editing", () => {
     await search.press("Escape");
     await expect(search).toHaveValue("");
   });
+
+  test("the ascendancy select changes a new build's ascendancy and keeps it", async ({ page }) => {
+    await openWitchTree(page);
+    const select = page.getByRole("combobox", { name: "Ascendancy" });
+    await expect(select).toHaveValue("");
+
+    await select.selectOption({ label: "Infernalist" });
+
+    await expect(select).toBeEnabled();
+    await expect(select).toHaveValue("Witch1");
+    await expectAxeClean(page);
+    await page.goBack();
+    await expect(page.getByRole("list", { name: "Character" })).toContainText("Infernalist");
+  });
 });

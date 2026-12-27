@@ -557,3 +557,52 @@ describe("createBuildStore tree edits", () => {
     );
   });
 });
+
+describe("createBuildStore ascendancy", () => {
+  const WITCH_L1 = { classId: 1, ascendancy: "Witch1", level: 1, name: "Fire witch" };
+
+  async function openWitch() {
+    const calculated: string[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input.text);
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "n1" });
+    await store.getState().createBuild(WITCH_L1);
+    return { store, calculated };
+  }
+
+  it("specClass reads the open build's class and ascendancy", async () => {
+    const { store } = await openWitch();
+
+    await expect(store.getState().specClass("n1")).resolves.toEqual({
+      classId: 1,
+      ascendancy: "Witch1",
+    });
+  });
+
+  it("setAscendancy swaps the ascendancy start, recalculates and renames the character", async () => {
+    const { store, calculated } = await openWitch();
+
+    const changed = await store.getState().setAscendancy("n1", "Witch2");
+
+    expect(calculated[1]).toContain('ascendancyInternalId="Witch2"');
+    expect(calculated[1]).toContain(`nodes="${String(WITCH.startNode)},59822"`);
+    expect(changed).toMatchObject({ character: { ascendancyName: "Blood Mage" } });
+    await expect(store.getState().specClass("n1")).resolves.toEqual({
+      classId: 1,
+      ascendancy: "Witch2",
+    });
+  });
+
+  it("setAscendancy rejects an ascendancy of another class without recalculating", async () => {
+    const { store, calculated } = await openWitch();
+
+    await expect(store.getState().setAscendancy("n1", "Ranger1")).rejects.toThrow(
+      "Ranger1 is not one of the Witch's",
+    );
+    expect(calculated).toHaveLength(1);
+  });
+});

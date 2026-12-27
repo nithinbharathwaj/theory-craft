@@ -22,7 +22,13 @@ import {
 } from "../features/new-build/buildXml.ts";
 import type { TreeModel } from "../features/tree/render/model.ts";
 import { type KpiHistory, recordHistory } from "../features/stats/kpiHistory.ts";
-import { applyTreeOps } from "../features/tree/treeOps.ts";
+import {
+  type SpecClass,
+  TreeXmlError,
+  applyTreeOps,
+  readSpecClass,
+  setAscendancy,
+} from "../features/tree/treeOps.ts";
 import { buildXml } from "../lib/library/exportCode.ts";
 
 export type EngineStatus = "starting" | "ready" | "calculating" | "unavailable";
@@ -73,6 +79,11 @@ export interface BuildState {
   readonly editTree: (id: string, edit: TreeEdit) => Promise<LoadedBuild | undefined>;
   readonly previewTreeEdit: (id: string, edit: TreeEdit) => Promise<TreeOps>;
   readonly treePath: (id: string, node: number) => Promise<TreePath>;
+  readonly specClass: (id: string) => Promise<SpecClass>;
+  readonly setAscendancy: (
+    id: string,
+    ascendancy: string | null,
+  ) => Promise<LoadedBuild | undefined>;
   readonly classes: () => Promise<readonly ClassInfo[]>;
   /** The passive tree, loaded once per store; a failed load is not cached, so a later call retries. */
   readonly tree: () => Promise<TreeModel>;
@@ -183,12 +194,35 @@ export function createBuildStore({
       return current;
     }
 
-    async function edit(id: string, change: (xml: string) => string | Promise<string>) {
+    async function edit(
+      id: string,
+      change: (xml: string) => string | Promise<string>,
+      ascendancyName?: string | null,
+    ) {
       const current = openBuild(id);
       const input: BuildText = { format: "xml", text: await change(await buildXml(current.input)) };
+      const rename = (build: LoadedBuild): LoadedBuild =>
+        build.origin === "new" && ascendancyName !== undefined
+          ? { ...build, character: { ...build.character, ascendancyName } }
+          : build;
       return calculate(() =>
-        Promise.resolve({ input, build: (result) => ({ ...current, input, result }) }),
+        Promise.resolve({ input, build: (result) => rename({ ...current, input, result }) }),
       );
+    }
+
+    async function changeAscendancy(id: string, ascendancy: string | null) {
+      const xml = await buildXml(openBuild(id).input);
+      const { classId } = readSpecClass(xml);
+      const [classes, model] = await Promise.all([engine.classes(), loadTree()]);
+      const chosen = classes.find((c) => c.id === classId);
+      if (chosen === undefined)
+        throw new TreeXmlError(`class ${String(classId)} is not in the data`);
+      const next =
+        ascendancy === null ? null : chosen.ascendancies.find((a) => a.internalId === ascendancy);
+      if (next === undefined) {
+        throw new TreeXmlError(`${String(ascendancy)} is not one of the ${chosen.name}'s`);
+      }
+      return edit(id, (text) => setAscendancy(text, model, chosen, next), next?.name ?? null);
     }
 
     const loadTree = (): Promise<TreeModel> => {
@@ -242,6 +276,8 @@ export function createBuildStore({
       previewTreeEdit: async (id, change) =>
         engine.editTree(await buildXml(openBuild(id).input), change),
       treePath: async (id, node) => engine.treePath(await buildXml(openBuild(id).input), node),
+      specClass: async (id) => readSpecClass(await buildXml(openBuild(id).input)),
+      setAscendancy: (id, ascendancy) => enqueue(() => changeAscendancy(id, ascendancy)),
       createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }),
       updateBuild: (id, request) => {
         const current = get().build;

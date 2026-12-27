@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { TreeOp } from "../../engine/contract.ts";
 import { type NodeKind, type TreeNode, buildTreeModel } from "./render/model.ts";
-import { TreeXmlError, applyTreeOps } from "./treeOps.ts";
+import { WITCH } from "../../test/fakeEngine.ts";
+import { TreeXmlError, applyTreeOps, readSpecClass, setAscendancy } from "./treeOps.ts";
 
 function node(id: number, kind: NodeKind, variants: readonly number[] = []): TreeNode {
   return {
@@ -173,5 +174,77 @@ describe("applyTreeOps", () => {
     ],
   ])("rejects %s with TreeXmlError", (_, xml, ops) => {
     expect(() => applyTreeOps(xml, ops, MODEL)).toThrow(TreeXmlError);
+  });
+});
+
+describe("readSpecClass", () => {
+  it.each([
+    ['classInternalId="1" ascendancyInternalId="Witch2"', { classId: 1, ascendancy: "Witch2" }],
+    ['classInternalId="1" ascendancyInternalId=""', { classId: 1, ascendancy: null }],
+  ])("reads the active spec's %s", (attributes, want) => {
+    expect(readSpecClass(build(`<Spec ${attributes} nodes=""/>`))).toEqual(want);
+  });
+
+  it("rejects a spec without a class with TreeXmlError", () => {
+    expect(() => readSpecClass(build('<Spec nodes=""/>'))).toThrow(TreeXmlError);
+  });
+});
+
+describe("setAscendancy", () => {
+  const ascendancyNode = (id: number, kind: NodeKind, ascendancy: string): TreeNode => ({
+    ...node(id, kind),
+    ascendancy,
+  });
+  const model = buildTreeModel(
+    [
+      node(54447, "classStart"),
+      node(2, "small"),
+      ascendancyNode(32699, "ascendancyStart", "Infernalist"),
+      ascendancyNode(11, "ascendancyNotable", "Infernalist"),
+      ascendancyNode(59822, "ascendancyStart", "Blood Mage"),
+    ],
+    [],
+  );
+  const infernalist = [
+    '<Build ascendClassName="Infernalist"/>',
+    '<Tree activeSpec="1"><Spec classInternalId="1" ascendClassId="1" ascendancyInternalId="Witch1" nodes="54447,2,32699,11">',
+    '<WeaponSet1 nodes="11"/><Overrides><VariantOverride effectId="5" nodeId="11"/></Overrides>',
+    "</Spec></Tree>",
+  ].join("");
+  const xml = `<PathOfBuilding2>${infernalist}</PathOfBuilding2>`;
+
+  function read(out: string) {
+    const doc = new DOMParser().parseFromString(out, "application/xml");
+    const spec = doc.getElementsByTagName("Spec").item(0);
+    return {
+      name: doc.getElementsByTagName("Build").item(0)?.getAttribute("ascendClassName"),
+      id: spec?.getAttribute("ascendClassId"),
+      internalId: spec?.getAttribute("ascendancyInternalId"),
+      nodes: spec?.getAttribute("nodes"),
+      weaponSet: spec?.getElementsByTagName("WeaponSet1").item(0)?.getAttribute("nodes"),
+      overrides: spec?.getElementsByTagName("VariantOverride").length,
+    };
+  }
+
+  it("swaps the old ascendancy's nodes for the new one's start and names it", () => {
+    const bloodMage = WITCH.ascendancies[1] ?? null;
+
+    expect(read(setAscendancy(xml, model, WITCH, bloodMage))).toEqual({
+      name: "Blood Mage",
+      id: "2",
+      internalId: "Witch2",
+      nodes: "54447,2,59822",
+      weaponSet: "",
+      overrides: 0,
+    });
+  });
+
+  it("clears the ascendancy and its nodes for no ascendancy", () => {
+    expect(read(setAscendancy(xml, model, WITCH, null))).toMatchObject({
+      name: "None",
+      id: "0",
+      internalId: "",
+      nodes: "54447,2",
+    });
   });
 });

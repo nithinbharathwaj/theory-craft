@@ -394,3 +394,53 @@ describe("TreeScreen interaction", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("TreeScreen ascendancy", () => {
+  async function openWitch(engine: EngineClient) {
+    const store = createBuildStore({ engine, newId: () => "n1" });
+    await store
+      .getState()
+      .createBuild({ classId: 1, ascendancy: "Witch1", level: 50, name: "Fire witch" });
+    render(
+      <BuildStoreProvider store={store}>
+        <MemoryRouter initialEntries={["/b/n1/tree"]}>
+          <Routes>
+            <Route
+              path="/b/:buildId/tree"
+              element={<TreePage create={recordingFactory().create} />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </BuildStoreProvider>,
+    );
+    return store;
+  }
+
+  it("shows the class and changes the ascendancy through the build", async () => {
+    const store = await openWitch(fakeEngine());
+    const select = await screen.findByRole("combobox", { name: "Ascendancy" });
+    expect(screen.getByText("Witch")).toBeInTheDocument();
+    expect(select).toHaveDisplayValue("Infernalist");
+
+    fireEvent.change(select, { target: { value: "Witch2" } });
+
+    expect(await screen.findByDisplayValue("Blood Mage")).toBeInTheDocument();
+    expect(store.getState().build).toMatchObject({ character: { ascendancyName: "Blood Mage" } });
+  });
+
+  it("explains an ascendancy change that fails and keeps the old one", async () => {
+    let calls = 0;
+    const engine = fakeEngine({
+      calculate: () => (++calls === 1 ? Promise.resolve(CALC_RESULT) : Promise.reject(CRASHED)),
+    });
+    await openWitch(engine);
+    const select = await screen.findByRole("combobox", { name: "Ascendancy" });
+
+    fireEvent.change(select, { target: { value: "" } });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't change the ascendancy");
+    expect(alert).toHaveTextContent("The calculation engine crashed and was restarted.");
+    expect(select).toHaveDisplayValue("Infernalist");
+  });
+});
