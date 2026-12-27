@@ -3,11 +3,14 @@ import { z } from "zod";
 import { toCalcResult } from "../adapt.ts";
 import { parseClasses } from "../classes.ts";
 import {
+  type Breakdown,
+  BreakdownSchema,
   type BuildText,
   type CalcResult,
   type ClassInfo,
   type EngineImpl,
   type EngineInfo,
+  type NumericOutputKey,
   type Reply,
   type TreeEdit,
   type TreeOps,
@@ -41,6 +44,8 @@ export interface WasmCalculator {
   editXml(xml: string, edits: unknown[]): unknown;
   variant(xml: string, node: number): unknown;
   spec(xml: string): unknown;
+  explainXml(xml: string, stat: string): unknown;
+  explainCode(code: string, stat: string): unknown;
 }
 
 export type DataFiles = ReadonlyMap<string, Uint8Array>;
@@ -259,11 +264,9 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
     }
   };
 
-  const run = (engine: WasmCalculator, build: BuildText): Reply<unknown> => {
-    const text = build.text.trim();
+  const run = (invoke: () => unknown): Reply<unknown> => {
     try {
-      const raw = build.format === "code" ? engine.calculateCode(text) : engine.calculateXml(text);
-      return { ok: true, value: raw };
+      return { ok: true, value: invoke() };
     } catch (thrown: unknown) {
       return fromThrown(thrown, "calculation error");
     }
@@ -297,6 +300,13 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
     }
   };
 
+  const calculateBuild = (engine: WasmCalculator, build: BuildText): Reply<unknown> => {
+    const text = build.text.trim();
+    return run(() =>
+      build.format === "code" ? engine.calculateCode(text) : engine.calculateXml(text),
+    );
+  };
+
   return {
     async load(): Promise<Reply<EngineInfo>> {
       const reply = await loaded();
@@ -319,7 +329,7 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
       const reply = await loaded();
       if (!reply.ok) return reply;
       const started = deps.now();
-      const ran = run(reply.value.engine, build);
+      const ran = calculateBuild(reply.value.engine, build);
       if (!ran.ok) return ran;
       const raw = RawCalculationSchema.safeParse(ran.value);
       if (!raw.success) return violation("calculation", raw.error);
@@ -349,5 +359,19 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
       pathing((engine) => engine.variant(xml, node), TreeVariantSchema, "tree variant"),
     treeSpec: (xml): Promise<Reply<TreeSpec>> =>
       pathing((engine) => engine.spec(xml), TreeSpecSchema, "tree spec"),
+    async explain(build: BuildText, stat: NumericOutputKey): Promise<Reply<Breakdown>> {
+      const reply = await loaded();
+      if (!reply.ok) return reply;
+      const { engine } = reply.value;
+      const text = build.text.trim();
+      const ran = run(() =>
+        build.format === "code" ? engine.explainCode(text, stat) : engine.explainXml(text, stat),
+      );
+      if (!ran.ok) return ran;
+      const breakdown = BreakdownSchema.safeParse(ran.value);
+      return breakdown.success
+        ? { ok: true, value: breakdown.data }
+        : violation("breakdown", breakdown.error);
+    },
   };
 }

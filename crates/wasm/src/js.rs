@@ -10,8 +10,8 @@ use tc_data::{GameData, Manifest};
 use wasm_bindgen::prelude::*;
 
 use crate::{
-    BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, edit_xml, path_json,
-    spec_json, tree_geometry_json, tree_json, variant_json,
+    BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, edit_xml, explain,
+    explanation_json, path_json, spec_json, tree_geometry_json, tree_json, variant_json,
 };
 
 #[wasm_bindgen]
@@ -120,6 +120,27 @@ impl Engine {
     #[wasm_bindgen(js_name = calculateCode)]
     pub fn calculate_code(&self, code: &str) -> Result<JsValue, JsValue> {
         self.calculate(BuildInput::Code(code))
+    }
+
+    /// Calculates build XML and explains the player's output stat `stat`, as
+    /// [`explanation_json`] writes it: `null`, or an array of contributions.
+    ///
+    /// # Errors
+    ///
+    /// As [`calculate_xml`](Self::calculate_xml).
+    #[wasm_bindgen(js_name = explainXml)]
+    pub fn explain_xml(&self, xml: &str, stat: &str) -> Result<JsValue, JsValue> {
+        self.explain(BuildInput::Xml(xml), stat)
+    }
+
+    /// Explains a stat of a build code, as [`explain_xml`](Self::explain_xml) does of build XML.
+    ///
+    /// # Errors
+    ///
+    /// As [`calculate_xml`](Self::calculate_xml).
+    #[wasm_bindgen(js_name = explainCode)]
+    pub fn explain_code(&self, code: &str, stat: &str) -> Result<JsValue, JsValue> {
+        self.explain(BuildInput::Code(code), stat)
     }
 }
 
@@ -275,8 +296,18 @@ impl Engine {
 
     fn calculate(&self, input: BuildInput<'_>) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
-        match calculate(&self.data, input, budget) {
+        match calculate(&self.data, self.data.oracle(), input, budget) {
             Ok(calculation) => JSON::parse(&calculation_json(&calculation)),
+            Err(error) => Err(payload(&error)),
+        }
+    }
+
+    fn explain(&self, input: BuildInput<'_>, stat: &str) -> Result<JsValue, JsValue> {
+        let budget = &mut RequestBudget::default();
+        match explain(&self.data, self.data.oracle(), input, stat, budget) {
+            Ok(contributions) => {
+                JSON::parse(&explanation_json(contributions.as_deref(), &self.data))
+            }
             Err(error) => Err(payload(&error)),
         }
     }

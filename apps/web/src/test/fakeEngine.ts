@@ -52,6 +52,7 @@ export function fakeEngine(
       | "load"
       | "classes"
       | "calculate"
+      | "explain"
       | "tree"
       | "editTree"
       | "treePath"
@@ -72,6 +73,7 @@ export function fakeEngine(
     editXml: (xml) => Promise.resolve({ xml }),
     treeVariant: () => Promise.resolve({ variant: null }),
     treeSpec: () => Promise.resolve({ classId: 1, ascendancy: null }),
+    explain: () => Promise.resolve(null),
     dispose: () => undefined,
     ...overrides,
   };
