@@ -8,6 +8,7 @@ import {
   isEdgeAllocated,
   isEffectArtShownAt,
   isNodeShownAt,
+  nodeAlpha,
 } from "./sceneState.ts";
 
 const allocated = new Set([1, 2]);
@@ -65,6 +66,13 @@ describe("effectArtAlpha", () => {
     expect(effectArtAlpha(notable(1), allocated)).toBe(1);
     expect(effectArtAlpha(notable(9), allocated)).toBe(0.15);
   });
+
+  it("is full for a node on the path preview and faint for one being removed", () => {
+    expect(effectArtAlpha(notable(9), allocated, { kind: "path", nodes: new Set([9]) })).toBe(1);
+    expect(effectArtAlpha(notable(9), allocated, { kind: "removal", nodes: new Set([9]) })).toBe(
+      0.15,
+    );
+  });
 });
 
 describe("edgeStates", () => {
@@ -75,5 +83,46 @@ describe("edgeStates", () => {
     ] as const;
 
     expect(edgeStates(edges, allocated)).toEqual(["unallocated", "allocated"]);
+  });
+});
+
+describe("edgeStates with a preview", () => {
+  const edges = [
+    { shape: "line", from: 1, to: 2 },
+    { shape: "line", from: 2, to: 3 },
+    { shape: "line", from: 3, to: 4 },
+    { shape: "line", from: 4, to: 5 },
+  ] as const;
+
+  it("marks the path edges that join the path to itself or to the allocation", () => {
+    const preview = { kind: "path", nodes: new Set([3, 4]) } as const;
+
+    expect(edgeStates(edges, allocated, preview)).toEqual([
+      "allocated",
+      "preview",
+      "preview",
+      "unallocated",
+    ]);
+  });
+
+  it("marks the allocated edges that touch a node being removed", () => {
+    const withThree = new Set([1, 2, 3]);
+    const preview = { kind: "removal", nodes: new Set([3]) } as const;
+
+    expect(edgeStates(edges, withThree, preview)).toEqual([
+      "allocated",
+      "removal",
+      "unallocated",
+      "unallocated",
+    ]);
+  });
+});
+
+describe("nodeAlpha", () => {
+  it("halves a node being removed and leaves every other node opaque", () => {
+    const removal = { kind: "removal", nodes: new Set([3]) } as const;
+
+    expect([nodeAlpha(3, removal), nodeAlpha(4, removal)]).toEqual([0.5, 1]);
+    expect(nodeAlpha(3, { kind: "path", nodes: new Set([3]) })).toBe(1);
   });
 });

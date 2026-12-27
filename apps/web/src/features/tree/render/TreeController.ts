@@ -8,6 +8,8 @@ import {
   constrainPan,
   fit,
   panBy,
+  toScreen,
+  toTree,
   visibleBox,
   zoomAbout,
   zoomLimits,
@@ -16,11 +18,12 @@ import {
   type Size,
   type ZoomLimits,
 } from "./camera.ts";
-import type { TreeViewStore } from "../treeViewStore.ts";
+import type { TreePreview, TreeViewStore } from "../treeViewStore.ts";
 import { CULL_CELL_SIZE, buildCullGrid, queryBox, type CullGrid } from "./cullGrid.ts";
 import { EdgeLayer } from "./EdgeLayer.ts";
 import { buildEdgeBuffers } from "./edgeMesh.ts";
-import { drawEffectGlow, drawNodeGlyph } from "./glyphs.ts";
+import { drawEffectGlow, drawNodeGlyph, drawRing } from "./glyphs.ts";
+import { hitNode } from "./hit.ts";
 import { STILL, addSample, glideStep, releaseVelocity, type PointerSample } from "./inertia.ts";
 import { nextLod, type Lod } from "./lod.ts";
 import {
@@ -32,7 +35,18 @@ import {
   type Point,
   type TreeModel,
 } from "./model.ts";
-import { edgeStates, effectArtAlpha, isEffectArtShownAt, isNodeShownAt } from "./sceneState.ts";
+import {
+  edgeStates,
+  effectArtAlpha,
+  isEffectArtShownAt,
+  isNodeShownAt,
+  nodeAlpha,
+} from "./sceneState.ts";
+
+export interface TreeHover {
+  readonly node: number;
+  readonly at: Point;
+}
 
 export interface TreeControllerDeps {
   readonly host: HTMLElement;
@@ -41,6 +55,8 @@ export interface TreeControllerDeps {
   readonly reducedMotion: () => boolean;
   readonly onContextLost: () => void;
   readonly onContextRestored: () => void;
+  readonly onHover?: (hover: TreeHover | null) => void;
+  readonly onActivate?: (node: number) => void;
 }
 
 type Motion =
@@ -69,6 +85,7 @@ interface NodeSprites {
 const FIT_PADDING = 0.15;
 const PINCH_WHEEL_DIVISOR = 100;
 const DOUBLE_CLICK_ZOOM = 2;
+const CLICK_SLOP_PX = 4;
 function easeOut(t: number): number {
   return 1 - (1 - t) ** 3;
 }
@@ -92,6 +109,7 @@ export class TreeController {
   readonly #app: Application;
   readonly #deps: TreeControllerDeps;
   readonly #world = new Container();
+  readonly #rings = new Container();
   readonly #edges: EdgeLayer;
   readonly #textures = new Map<string, Texture>();
   readonly #sprites: readonly NodeSprites[];
@@ -102,6 +120,10 @@ export class TreeController {
   #unsubscribe: (() => void) | undefined;
   readonly #listeners = new AbortController();
   #allocated: ReadonlySet<number>;
+  #preview: TreePreview;
+  #press: { readonly start: Point; moved: boolean } | undefined;
+  #hovered: number | undefined;
+  #tapped: number | undefined;
   #viewport: Size;
   #limits: ZoomLimits;
   #camera: Camera;
@@ -137,6 +159,7 @@ export class TreeController {
     this.#app = app;
     this.#deps = deps;
     this.#allocated = deps.store.getState().allocated;
+    this.#preview = deps.store.getState().preview;
     this.#positions = new Map(deps.model.nodes.map((n) => [n.id, n.position]));
     this.#grid = buildCullGrid(deps.model.nodes.map(nodeBox), CULL_CELL_SIZE);
     this.#viewport = { width: app.screen.width, height: app.screen.height };
@@ -147,11 +170,11 @@ export class TreeController {
 
     const effects = new Container();
     const nodes = new Container();
-    for (const layer of [this.#world, effects, nodes]) layer.eventMode = "none";
+    for (const layer of [this.#world, effects, nodes, this.#rings]) layer.eventMode = "none";
     this.#edges = new EdgeLayer(
       buildEdgeBuffers(deps.model.edges, this.#positions, CLOSE_ARC_STEP_RADIANS),
     );
-    this.#world.addChild(effects, this.#edges.mesh, nodes);
+    this.#world.addChild(effects, this.#edges.mesh, nodes, this.#rings);
     app.stage.eventMode = "none";
     app.stage.addChild(this.#world);
 
@@ -180,7 +203,7 @@ export class TreeController {
         this.#tick();
       });
       this.#unsubscribe = deps.store.subscribe((state) => {
-        this.#setAllocated(state.allocated);
+        this.#setState(state.allocated, state.preview);
       });
       this.#frame();
     } catch (error) {
@@ -202,11 +225,37 @@ export class TreeController {
     this.#app.ticker.stop();
   }
 
-  #setAllocated(allocated: ReadonlySet<number>): void {
-    if (allocated === this.#allocated) return;
+  screenPoint(id: number): Point | undefined {
+    const position = this.#positions.get(id);
+    return position === undefined ? undefined : toScreen(this.#camera, this.#viewport, position);
+  }
+
+  centreOn(id: number, scale: number = this.#camera.scale): void {
+    const position = this.#positions.get(id);
+    if (position === undefined) return;
+    this.#motion = { kind: "still" };
+    const clamped = Math.min(this.#limits.max, Math.max(this.#limits.min, scale));
+    this.#setCamera({ centre: position, scale: clamped });
+    this.#applyCamera();
+  }
+
+  #setState(allocated: ReadonlySet<number>, preview: TreePreview): void {
+    if (allocated === this.#allocated && preview === this.#preview) return;
     this.#allocated = allocated;
+    this.#preview = preview;
     this.#applyAllocation();
     this.#frame();
+  }
+
+  #ringTexture(kind: NodeKind, color: number): Texture {
+    const key = `ring:${kind}:${String(color)}`;
+    const cached = this.#textures.get(key);
+    if (cached !== undefined) return cached;
+    const ring = drawRing(kind, color);
+    const texture = this.#app.renderer.generateTexture({ target: ring, resolution: 2 });
+    ring.destroy();
+    this.#textures.set(key, texture);
+    return texture;
   }
 
   #texture(kind: NodeKind, allocated: boolean): Texture {
@@ -252,9 +301,26 @@ export class TreeController {
       const sprites = this.#sprites[i];
       if (sprites === undefined || n.kind === "centreArt") return;
       sprites.node.texture = this.#texture(n.kind, this.#allocated.has(n.id));
-      if (sprites.effect !== undefined) sprites.effect.alpha = effectArtAlpha(n, this.#allocated);
+      sprites.node.alpha = nodeAlpha(n.id, this.#preview);
+      if (sprites.effect !== undefined) {
+        sprites.effect.alpha = effectArtAlpha(n, this.#allocated, this.#preview);
+      }
     });
-    this.#edges.setStates(edgeStates(this.#deps.model.edges, this.#allocated));
+    this.#edges.setStates(edgeStates(this.#deps.model.edges, this.#allocated, this.#preview));
+    this.#drawRings();
+  }
+
+  #drawRings(): void {
+    for (const ring of this.#rings.removeChildren()) ring.destroy();
+    const preview = this.#preview;
+    if (preview.kind === "none") return;
+    const color = preview.kind === "path" ? COLOR["tree.edgePath"] : COLOR["tree.edgeRemove"];
+    for (const n of this.#deps.model.nodes) {
+      if (!preview.nodes.has(n.id)) continue;
+      const ring = this.#placed(this.#ringTexture(n.kind, color), n.position);
+      ring.visible = true;
+      this.#rings.addChild(ring);
+    }
   }
 
   #listen(canvas: HTMLCanvasElement): void {
@@ -263,7 +329,9 @@ export class TreeController {
       "pointerdown",
       (event) => {
         canvas.setPointerCapture(event.pointerId);
-        this.#pointers.set(event.pointerId, this.#local(event));
+        const at = this.#local(event);
+        this.#press = this.#pointers.size === 0 ? { start: at, moved: false } : undefined;
+        this.#pointers.set(event.pointerId, at);
         this.#motion = { kind: "still" };
         this.#raw = this.#camera;
         this.#samples = [{ time: event.timeStamp, x: event.clientX, y: event.clientY }];
@@ -281,7 +349,21 @@ export class TreeController {
       this.#onPointerUp(event);
     };
     canvas.addEventListener("pointerup", release, options);
-    canvas.addEventListener("pointercancel", release, options);
+    canvas.addEventListener(
+      "pointercancel",
+      (event) => {
+        this.#press = undefined;
+        release(event);
+      },
+      options,
+    );
+    canvas.addEventListener(
+      "pointerleave",
+      () => {
+        this.#hover(undefined, { x: 0, y: 0 });
+      },
+      options,
+    );
     canvas.addEventListener(
       "wheel",
       (event) => {
@@ -289,6 +371,15 @@ export class TreeController {
         this.#onWheel(event);
       },
       { passive: false, signal: this.#listeners.signal },
+    );
+    canvas.addEventListener(
+      "click",
+      (event) => {
+        const node = this.#tapped;
+        this.#tapped = undefined;
+        if (node !== undefined && event.detail <= 1) this.#deps.onActivate?.(node);
+      },
+      options,
     );
     canvas.addEventListener(
       "dblclick",
@@ -321,10 +412,30 @@ export class TreeController {
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
+  #pick(at: Point): number | undefined {
+    const point = toTree(this.#camera, this.#viewport, at);
+    return hitNode(this.#deps.model.nodes, this.#grid, point, this.#camera.scale, this.#lod)?.id;
+  }
+
+  #hover(node: number | undefined, at: Point): void {
+    if (node === this.#hovered) return;
+    this.#hovered = node;
+    this.#deps.onHover?.(node === undefined ? null : { node, at });
+  }
+
   #onPointerMove(event: PointerEvent): void {
     const previous = this.#pointers.get(event.pointerId);
-    if (previous === undefined) return;
     const current = this.#local(event);
+    if (previous === undefined) {
+      if (this.#pointers.size === 0) this.#hover(this.#pick(current), current);
+      return;
+    }
+    if (
+      this.#press !== undefined &&
+      Math.hypot(current.x - this.#press.start.x, current.y - this.#press.start.y) > CLICK_SLOP_PX
+    ) {
+      this.#press.moved = true;
+    }
     const other = [...this.#pointers].find(([id]) => id !== event.pointerId)?.[1];
     this.#pointers.set(event.pointerId, current);
     if (other === undefined) {
@@ -349,6 +460,12 @@ export class TreeController {
 
   #onPointerUp(event: PointerEvent): void {
     if (!this.#pointers.delete(event.pointerId)) return;
+    const press = this.#press;
+    this.#press = undefined;
+    this.#tapped =
+      press !== undefined && !press.moved && this.#pointers.size === 0
+        ? this.#pick(press.start)
+        : undefined;
     if (this.#pointers.size > 0) {
       this.#raw = this.#camera;
       return;

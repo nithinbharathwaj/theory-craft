@@ -1,17 +1,31 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Banner } from "../../ui/Banner.tsx";
-import type { TreeModel } from "./render/model.ts";
+import type { Point, TreeModel } from "./render/model.ts";
 import {
   TreeController,
   TreeUnavailableError,
   type TreeControllerDeps,
+  type TreeHover,
 } from "./render/TreeController.ts";
 import styles from "./TreeCanvas.module.css";
 import type { TreeViewStore } from "./treeViewStore.ts";
 
 export interface TreeRenderer {
   destroy(): void;
+  screenPoint?(id: number): Point | undefined;
+  centreOn?(id: number, scale?: number): void;
+}
+
+export interface TreeTestHook {
+  screenPoint(id: number): Point | undefined;
+  centreOn(id: number, scale?: number): void;
+}
+
+declare global {
+  interface Window {
+    __theoryCraftTree?: TreeTestHook;
+  }
 }
 
 export type CreateTreeRenderer = (deps: TreeControllerDeps) => Promise<TreeRenderer>;
@@ -22,6 +36,8 @@ interface TreeCanvasProps {
   readonly create?: CreateTreeRenderer;
   /** Shown under the error banner when the tree can't be drawn. */
   readonly fallback?: ReactNode;
+  readonly onHover?: (hover: TreeHover | null) => void;
+  readonly onActivate?: (node: number) => void;
 }
 
 type Phase = "drawing" | "restoring" | "webgl" | "failed";
@@ -36,8 +52,28 @@ function prefersReducedMotion(): boolean {
   return document.documentElement.dataset.motion === "reduce";
 }
 
-export function TreeCanvas({ model, store, create = createController, fallback }: TreeCanvasProps) {
+function testHook(renderer: TreeRenderer): TreeTestHook {
+  return {
+    screenPoint: (id) => renderer.screenPoint?.(id),
+    centreOn: (id, scale) => {
+      renderer.centreOn?.(id, scale);
+    },
+  };
+}
+
+export function TreeCanvas({
+  model,
+  store,
+  create = createController,
+  fallback,
+  onHover,
+  onActivate,
+}: TreeCanvasProps) {
   const host = useRef<HTMLDivElement>(null);
+  const handlers = useRef({ onHover, onActivate });
+  useEffect(() => {
+    handlers.current = { onHover, onActivate };
+  });
   const failedRebuilds = useRef(0);
   const [generation, setGeneration] = useState(0);
   const [phase, setPhase] = useState<Phase>("drawing");
@@ -73,6 +109,12 @@ export function TreeCanvas({ model, store, create = createController, fallback }
         clearTimeout(restoreTimer);
         rebuild();
       },
+      onHover: (hover) => {
+        handlers.current.onHover?.(hover);
+      },
+      onActivate: (node) => {
+        handlers.current.onActivate?.(node);
+      },
     }).then(
       (created) => {
         if (disposed) {
@@ -80,6 +122,7 @@ export function TreeCanvas({ model, store, create = createController, fallback }
           return;
         }
         renderer = created;
+        window.__theoryCraftTree = testHook(created);
         failedRebuilds.current = 0;
         setPhase("drawing");
       },
@@ -93,7 +136,10 @@ export function TreeCanvas({ model, store, create = createController, fallback }
     return () => {
       disposed = true;
       clearTimeout(restoreTimer);
-      renderer?.destroy();
+      if (renderer !== undefined) {
+        delete window.__theoryCraftTree;
+        renderer.destroy();
+      }
     };
   }, [model, store, create, generation]);
 
