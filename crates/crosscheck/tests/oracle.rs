@@ -9,8 +9,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use tc_core::{ModSource, ParseResult, RequestBudget};
-use tc_crosscheck::data;
+use tc_crosscheck::{Error, data};
 use tc_data::{GameData, OracleOrigin, UnsupportedLine};
+use tc_modparser::RustModParser;
 
 /// Lua's `%s` class: the ASCII whitespace PoB trims custom-mod lines by.
 const LUA_SPACE: [char; 6] = [' ', '\t', '\n', '\x0b', '\x0c', '\r'];
@@ -24,10 +25,15 @@ fn toml(path: &str) -> toml::Table {
 }
 
 /// The committed data directory of the pin.
-fn committed() -> GameData {
+fn committed_dir() -> PathBuf {
     let lock = toml("harness/pob.lock.toml");
     let commit = lock["commit"].as_str().unwrap();
-    data::load_dir(&root().join("data").join(format!("pob-{}", &commit[..8]))).unwrap()
+    root().join("data").join(format!("pob-{}", &commit[..8]))
+}
+
+/// The committed data of the pin.
+fn committed() -> GameData {
+    data::load_dir(&committed_dir()).unwrap()
 }
 
 /// Resolves `line`, which must be in the table, and remembers it.
@@ -117,4 +123,15 @@ fn mod_source_line_not_in_the_table_is_unsupported() {
     let answer = data::mod_source(&data).parse(line, &mut RequestBudget::default());
     assert_eq!(answer.unwrap(), None);
     assert_eq!(data.oracle().lookup(line), Err(UnsupportedLine));
+}
+
+#[test]
+fn load_rules_gives_a_cold_parser_that_answers_a_tree_line_as_pob() {
+    let data = committed();
+    let rules = data::load_rules(&committed_dir(), &data).unwrap();
+    let line = "+.5 to Strength";
+    let got = RustModParser::new(&rules).parse(line, &mut RequestBudget::default());
+    assert_eq!(got.unwrap().as_ref(), data.oracle().lookup(line).ok());
+    let missing = data::load_rules(Path::new("/nonexistent"), &data);
+    assert!(matches!(missing, Err(Error::Io { .. })), "{missing:?}");
 }
