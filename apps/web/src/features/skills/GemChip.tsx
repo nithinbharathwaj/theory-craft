@@ -15,7 +15,7 @@ export function GemGlyph({ support }: { readonly support: boolean }) {
   return <Icon className={styles.glyph} size={16} strokeWidth={1.5} aria-hidden="true" />;
 }
 
-export function GemChipContent({ gem }: { readonly gem: SkillGem }) {
+function GemChipContent({ gem }: { readonly gem: SkillGem }) {
   return (
     <>
       <GemGlyph support={gem.support} />
