@@ -257,7 +257,6 @@ pub fn dealloc(
 /// The ops that give the variant node `node` the variant `effect` as PoB2's variant popup does:
 /// [`Op::Dealloc`]s of the nodes the new choice leaves without their requirement, and of those
 /// cut off with them, then [`Op::SetVariant`]. Charges `budget` as stage `build.pathing`.
-/// The ops end in [`Op::SetVariant`] even when nothing is deallocated (design note 0019 §2).
 ///
 /// # Errors
 ///
