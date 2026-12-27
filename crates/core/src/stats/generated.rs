@@ -28,6 +28,8 @@ pub enum OutFamily {
     OffenceSkill,
     /// The `CombinedDps` family of `outputs.toml`.
     CombinedDps,
+    /// The `OffenceDot` family of `outputs.toml`.
+    OffenceDot,
     /// The `OffenceCosts` family of `outputs.toml`.
     OffenceCosts,
     /// The `OffenceSpeed` family of `outputs.toml`.
@@ -50,7 +52,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Charms,
         Self::Attributes,
         Self::Pools,
@@ -61,6 +63,7 @@ impl OutFamily {
         Self::SpeedMods,
         Self::OffenceSkill,
         Self::CombinedDps,
+        Self::OffenceDot,
         Self::OffenceCosts,
         Self::OffenceSpeed,
         Self::OffenceHitDamage,
@@ -86,6 +89,7 @@ impl OutFamily {
             Self::SpeedMods => "SpeedMods",
             Self::OffenceSkill => "OffenceSkill",
             Self::CombinedDps => "CombinedDps",
+            Self::OffenceDot => "OffenceDot",
             Self::OffenceCosts => "OffenceCosts",
             Self::OffenceSpeed => "OffenceSpeed",
             Self::OffenceHitDamage => "OffenceHitDamage",
@@ -986,6 +990,52 @@ pub enum OutStat {
     DetonationTime,
     /// PoB's `CombinedDPS`, in family `CombinedDps`.
     CombinedDPS,
+    /// PoB's `CombinedAvg`, in family `CombinedDps`.
+    CombinedAvg,
+    /// PoB's `WithDotDPS`, in family `CombinedDps`.
+    WithDotDPS,
+    /// PoB's `WithBleedDPS`, in family `CombinedDps`.
+    WithBleedDPS,
+    /// PoB's `WithPoisonDPS`, in family `CombinedDps`.
+    WithPoisonDPS,
+    /// PoB's `WithIgniteDPS`, in family `CombinedDps`.
+    WithIgniteDPS,
+    /// PoB's `TotalDotDPS`, in family `CombinedDps`.
+    TotalDotDPS,
+    /// PoB's `CullingDPS`, in family `CombinedDps`.
+    CullingDPS,
+    /// PoB's `ReservationDPS`, in family `CombinedDps`.
+    ReservationDPS,
+    /// PoB's `showTotalDotDPS`, in family `CombinedDps`.
+    ShowTotalDotDPS,
+    /// PoB's `PhysicalDot`, in family `OffenceDot`.
+    PhysicalDot,
+    /// PoB's `LightningDot`, in family `OffenceDot`.
+    LightningDot,
+    /// PoB's `ColdDot`, in family `OffenceDot`.
+    ColdDot,
+    /// PoB's `FireDot`, in family `OffenceDot`.
+    FireDot,
+    /// PoB's `ChaosDot`, in family `OffenceDot`.
+    ChaosDot,
+    /// PoB's `PhysicalDotEffMult`, in family `OffenceDot`.
+    PhysicalDotEffMult,
+    /// PoB's `LightningDotEffMult`, in family `OffenceDot`.
+    LightningDotEffMult,
+    /// PoB's `ColdDotEffMult`, in family `OffenceDot`.
+    ColdDotEffMult,
+    /// PoB's `FireDotEffMult`, in family `OffenceDot`.
+    FireDotEffMult,
+    /// PoB's `ChaosDotEffMult`, in family `OffenceDot`.
+    ChaosDotEffMult,
+    /// PoB's `TotalDotInstance`, in family `OffenceDot`.
+    TotalDotInstance,
+    /// PoB's `TotalDot`, in family `OffenceDot`.
+    TotalDot,
+    /// PoB's `TotalDotCalcSection`, in family `OffenceDot`.
+    TotalDotCalcSection,
+    /// PoB's `CorruptingBloodDPS`, in family `OffenceDot`.
+    CorruptingBloodDPS,
     /// PoB's `ManaCost`, in family `OffenceCosts`.
     ManaCost,
     /// PoB's `LifeCost`, in family `OffenceCosts`.
@@ -1184,7 +1234,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 539] = [
+    pub const ALL: [Self; 562] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1627,6 +1677,29 @@ impl OutStat {
         Self::AuraDurationUptime,
         Self::DetonationTime,
         Self::CombinedDPS,
+        Self::CombinedAvg,
+        Self::WithDotDPS,
+        Self::WithBleedDPS,
+        Self::WithPoisonDPS,
+        Self::WithIgniteDPS,
+        Self::TotalDotDPS,
+        Self::CullingDPS,
+        Self::ReservationDPS,
+        Self::ShowTotalDotDPS,
+        Self::PhysicalDot,
+        Self::LightningDot,
+        Self::ColdDot,
+        Self::FireDot,
+        Self::ChaosDot,
+        Self::PhysicalDotEffMult,
+        Self::LightningDotEffMult,
+        Self::ColdDotEffMult,
+        Self::FireDotEffMult,
+        Self::ChaosDotEffMult,
+        Self::TotalDotInstance,
+        Self::TotalDot,
+        Self::TotalDotCalcSection,
+        Self::CorruptingBloodDPS,
         Self::ManaCost,
         Self::LifeCost,
         Self::ESCost,
@@ -2172,6 +2245,29 @@ impl OutStat {
             Self::AuraDurationUptime => "AuraDurationUptime",
             Self::DetonationTime => "DetonationTime",
             Self::CombinedDPS => "CombinedDPS",
+            Self::CombinedAvg => "CombinedAvg",
+            Self::WithDotDPS => "WithDotDPS",
+            Self::WithBleedDPS => "WithBleedDPS",
+            Self::WithPoisonDPS => "WithPoisonDPS",
+            Self::WithIgniteDPS => "WithIgniteDPS",
+            Self::TotalDotDPS => "TotalDotDPS",
+            Self::CullingDPS => "CullingDPS",
+            Self::ReservationDPS => "ReservationDPS",
+            Self::ShowTotalDotDPS => "showTotalDotDPS",
+            Self::PhysicalDot => "PhysicalDot",
+            Self::LightningDot => "LightningDot",
+            Self::ColdDot => "ColdDot",
+            Self::FireDot => "FireDot",
+            Self::ChaosDot => "ChaosDot",
+            Self::PhysicalDotEffMult => "PhysicalDotEffMult",
+            Self::LightningDotEffMult => "LightningDotEffMult",
+            Self::ColdDotEffMult => "ColdDotEffMult",
+            Self::FireDotEffMult => "FireDotEffMult",
+            Self::ChaosDotEffMult => "ChaosDotEffMult",
+            Self::TotalDotInstance => "TotalDotInstance",
+            Self::TotalDot => "TotalDot",
+            Self::TotalDotCalcSection => "TotalDotCalcSection",
+            Self::CorruptingBloodDPS => "CorruptingBloodDPS",
             Self::ManaCost => "ManaCost",
             Self::LifeCost => "LifeCost",
             Self::ESCost => "ESCost",
@@ -2718,6 +2814,29 @@ impl OutStat {
             Self::AuraDurationUptime => OutFamily::OffenceSkill,
             Self::DetonationTime => OutFamily::OffenceSkill,
             Self::CombinedDPS => OutFamily::CombinedDps,
+            Self::CombinedAvg => OutFamily::CombinedDps,
+            Self::WithDotDPS => OutFamily::CombinedDps,
+            Self::WithBleedDPS => OutFamily::CombinedDps,
+            Self::WithPoisonDPS => OutFamily::CombinedDps,
+            Self::WithIgniteDPS => OutFamily::CombinedDps,
+            Self::TotalDotDPS => OutFamily::CombinedDps,
+            Self::CullingDPS => OutFamily::CombinedDps,
+            Self::ReservationDPS => OutFamily::CombinedDps,
+            Self::ShowTotalDotDPS => OutFamily::CombinedDps,
+            Self::PhysicalDot => OutFamily::OffenceDot,
+            Self::LightningDot => OutFamily::OffenceDot,
+            Self::ColdDot => OutFamily::OffenceDot,
+            Self::FireDot => OutFamily::OffenceDot,
+            Self::ChaosDot => OutFamily::OffenceDot,
+            Self::PhysicalDotEffMult => OutFamily::OffenceDot,
+            Self::LightningDotEffMult => OutFamily::OffenceDot,
+            Self::ColdDotEffMult => OutFamily::OffenceDot,
+            Self::FireDotEffMult => OutFamily::OffenceDot,
+            Self::ChaosDotEffMult => OutFamily::OffenceDot,
+            Self::TotalDotInstance => OutFamily::OffenceDot,
+            Self::TotalDot => OutFamily::OffenceDot,
+            Self::TotalDotCalcSection => OutFamily::OffenceDot,
+            Self::CorruptingBloodDPS => OutFamily::OffenceDot,
             Self::ManaCost => OutFamily::OffenceCosts,
             Self::LifeCost => OutFamily::OffenceCosts,
             Self::ESCost => OutFamily::OffenceCosts,
@@ -3264,6 +3383,29 @@ impl OutStat {
             Self::AuraDurationUptime => ValueKind::Number,
             Self::DetonationTime => ValueKind::Number,
             Self::CombinedDPS => ValueKind::Number,
+            Self::CombinedAvg => ValueKind::Number,
+            Self::WithDotDPS => ValueKind::Number,
+            Self::WithBleedDPS => ValueKind::Number,
+            Self::WithPoisonDPS => ValueKind::Number,
+            Self::WithIgniteDPS => ValueKind::Number,
+            Self::TotalDotDPS => ValueKind::Number,
+            Self::CullingDPS => ValueKind::Number,
+            Self::ReservationDPS => ValueKind::Number,
+            Self::ShowTotalDotDPS => ValueKind::Bool,
+            Self::PhysicalDot => ValueKind::Number,
+            Self::LightningDot => ValueKind::Number,
+            Self::ColdDot => ValueKind::Number,
+            Self::FireDot => ValueKind::Number,
+            Self::ChaosDot => ValueKind::Number,
+            Self::PhysicalDotEffMult => ValueKind::Number,
+            Self::LightningDotEffMult => ValueKind::Number,
+            Self::ColdDotEffMult => ValueKind::Number,
+            Self::FireDotEffMult => ValueKind::Number,
+            Self::ChaosDotEffMult => ValueKind::Number,
+            Self::TotalDotInstance => ValueKind::Number,
+            Self::TotalDot => ValueKind::Number,
+            Self::TotalDotCalcSection => ValueKind::Number,
+            Self::CorruptingBloodDPS => ValueKind::Number,
             Self::ManaCost => ValueKind::Number,
             Self::LifeCost => ValueKind::Number,
             Self::ESCost => ValueKind::Number,
@@ -3375,7 +3517,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 539] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 562] = [
     ("Accuracy", OutStat::Accuracy),
     ("AccuracyHitChance", OutStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", OutStat::AccuracyHitChanceUncapped),
@@ -3438,6 +3580,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 539] = [
     ("ChaosCritAverage", OutStat::ChaosCritAverage),
     ("ChaosCritMax", OutStat::ChaosCritMax),
     ("ChaosCritMin", OutStat::ChaosCritMin),
+    ("ChaosDot", OutStat::ChaosDot),
+    ("ChaosDotEffMult", OutStat::ChaosDotEffMult),
     ("ChaosEffMult", OutStat::ChaosEffMult),
     ("ChaosHitAverage", OutStat::ChaosHitAverage),
     ("ChaosInoculation", OutStat::ChaosInoculation),
@@ -3465,6 +3609,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 539] = [
     ("ColdCritAverage", OutStat::ColdCritAverage),
     ("ColdCritMax", OutStat::ColdCritMax),
     ("ColdCritMin", OutStat::ColdCritMin),
+    ("ColdDot", OutStat::ColdDot),
+    ("ColdDotEffMult", OutStat::ColdDotEffMult),
     ("ColdEffMult", OutStat::ColdEffMult),
     ("ColdHitAverage", OutStat::ColdHitAverage),
     ("ColdMax", OutStat::ColdMax),
@@ -3485,14 +3631,17 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 539] = [
     ("ColdStoredHitMin", OutStat::ColdStoredHitMin),
     ("ColdSummedMaxBase", OutStat::ColdSummedMaxBase),
     ("ColdSummedMinBase", OutStat::ColdSummedMinBase),
+    ("CombinedAvg", OutStat::CombinedAvg),
     ("CombinedDPS", OutStat::CombinedDPS),
     ("Cooldown", OutStat::Cooldown),
+    ("CorruptingBloodDPS", OutStat::CorruptingBloodDPS),
     ("CritBifurcates", OutStat::CritBifurcates),
     ("CritChance", OutStat::CritChance),
     ("CritEffect", OutStat::CritEffect),
     ("CritMultiplier", OutStat::CritMultiplier),
     ("CullMultiplier", OutStat::CullMultiplier),
     ("CullPercent", OutStat::CullPercent),
+    ("CullingDPS", OutStat::CullingDPS),
     ("CurseDelay", OutStat::CurseDelay),
     ("CurseDelayBase", OutStat::CurseDelayBase),
     ("CurseEffectMod", OutStat::CurseEffectMod),
@@ -3561,6 +3710,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 539] = [
     ("FireCritAverage", OutStat::FireCritAverage),
     ("FireCritMax", OutStat::FireCritMax),
     ("FireCritMin", OutStat::FireCritMin),
+    ("FireDot", OutStat::FireDot),
+    ("FireDotEffMult", OutStat::FireDotEffMult),
     ("FireEffMult", OutStat::FireEffMult),
     ("FireHitAverage", OutStat::FireHitAverage),
     ("FireMax", OutStat::FireMax),
@@ -3682,6 +3833,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 539] = [
     ("LightningCritAverage", OutStat::LightningCritAverage),
     ("LightningCritMax", OutStat::LightningCritMax),
     ("LightningCritMin", OutStat::LightningCritMin),
+    ("LightningDot", OutStat::LightningDot),
+    ("LightningDotEffMult", OutStat::LightningDotEffMult),
     ("LightningEffMult", OutStat::LightningEffMult),
     ("LightningHitAverage", OutStat::LightningHitAverage),
     ("LightningMax", OutStat::LightningMax),
@@ -3771,6 +3924,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 539] = [
     ("PhysicalCritAverage", OutStat::PhysicalCritAverage),
     ("PhysicalCritMax", OutStat::PhysicalCritMax),
     ("PhysicalCritMin", OutStat::PhysicalCritMin),
+    ("PhysicalDot", OutStat::PhysicalDot),
+    ("PhysicalDotEffMult", OutStat::PhysicalDotEffMult),
     ("PhysicalEffMult", OutStat::PhysicalEffMult),
     ("PhysicalHitAverage", OutStat::PhysicalHitAverage),
     ("PhysicalMax", OutStat::PhysicalMax),
@@ -3826,6 +3981,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 539] = [
     ("ReloadTime", OutStat::ReloadTime),
     ("RepeatCount", OutStat::RepeatCount),
     ("Repeats", OutStat::Repeats),
+    ("ReservationDPS", OutStat::ReservationDPS),
     ("ReservationDpsMultiplier", OutStat::ReservationDpsMultiplier),
     ("ReserveDuration", OutStat::ReserveDuration),
     ("SappedChance", OutStat::SappedChance),
@@ -3872,6 +4028,10 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 539] = [
     ("TotalAttr", OutStat::TotalAttr),
     ("TotalBleedDPS", OutStat::TotalBleedDPS),
     ("TotalDPS", OutStat::TotalDPS),
+    ("TotalDot", OutStat::TotalDot),
+    ("TotalDotCalcSection", OutStat::TotalDotCalcSection),
+    ("TotalDotDPS", OutStat::TotalDotDPS),
+    ("TotalDotInstance", OutStat::TotalDotInstance),
     ("TotalFiringTime", OutStat::TotalFiringTime),
     ("TotalIgniteDPS", OutStat::TotalIgniteDPS),
     ("TotalMax", OutStat::TotalMax),
@@ -3911,14 +4071,19 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 539] = [
     ("WardPercentPerSecondHasCost", OutStat::WardPercentPerSecondHasCost),
     ("WeaponRange", OutStat::WeaponRange),
     ("WeaponRangeMetre", OutStat::WeaponRangeMetre),
+    ("WithBleedDPS", OutStat::WithBleedDPS),
+    ("WithDotDPS", OutStat::WithDotDPS),
+    ("WithIgniteDPS", OutStat::WithIgniteDPS),
+    ("WithPoisonDPS", OutStat::WithPoisonDPS),
     ("allMult", OutStat::AllMult),
     ("chillMinimumThreshold", OutStat::ChillMinimumThreshold),
     ("enemyBlockChance", OutStat::EnemyBlockChance),
     ("enemyHasSpellBlock", OutStat::EnemyHasSpellBlock),
+    ("showTotalDotDPS", OutStat::ShowTotalDotDPS),
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 539] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 562] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -4361,6 +4526,29 @@ pub(crate) static OUT_STAT_NAMES: [&str; 539] = [
     "AuraDurationUptime",
     "DetonationTime",
     "CombinedDPS",
+    "CombinedAvg",
+    "WithDotDPS",
+    "WithBleedDPS",
+    "WithPoisonDPS",
+    "WithIgniteDPS",
+    "TotalDotDPS",
+    "CullingDPS",
+    "ReservationDPS",
+    "showTotalDotDPS",
+    "PhysicalDot",
+    "LightningDot",
+    "ColdDot",
+    "FireDot",
+    "ChaosDot",
+    "PhysicalDotEffMult",
+    "LightningDotEffMult",
+    "ColdDotEffMult",
+    "FireDotEffMult",
+    "ChaosDotEffMult",
+    "TotalDotInstance",
+    "TotalDot",
+    "TotalDotCalcSection",
+    "CorruptingBloodDPS",
     "ManaCost",
     "LifeCost",
     "ESCost",

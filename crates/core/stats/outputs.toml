@@ -227,11 +227,26 @@ numbers = [
   "DetonationTime",
 ]
 
-# Behaviour reference: CalcOffence.lua calcs.offence § a disabled skill (lines 692-696) @ 868135ae
+# Behaviour reference: CalcOffence.lua calcs.offence § a disabled skill (lines 692-696), the
+# combined DPS (lines 6650-6675, 6802-6819) @ 868135ae
 [[family]]
 name = "CombinedDps"
 scope = "actor"
-numbers = ["CombinedDPS"]
+numbers = [
+  "CombinedDPS", "CombinedAvg", "WithDotDPS", "With{damaging}DPS", "TotalDotDPS", "CullingDPS",
+  "ReservationDPS",
+]
+flags = ["showTotalDotDPS"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § skill damage over time (lines 6408-6567)
+# @ 868135ae
+[[family]]
+name = "OffenceDot"
+scope = "actor"
+numbers = [
+  "{damage}Dot", "{damage}DotEffMult", "TotalDotInstance", "TotalDot", "TotalDotCalcSection",
+  "CorruptingBloodDPS",
+]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § costs (lines 2344-2582) @ 868135ae
 [[family]]
