@@ -311,8 +311,9 @@ export const ClassListSchema = z.array(ClassInfoSchema).readonly();
  * removed or redefined. */
 export const GEMS_VERSION = 1;
 
-/** A skill a gem grants: `icon` is its art path, or `null` when the data has none; `statSets` are
- * the labels of its stat sets, in PoB's order. */
+/** A skill a gem grants: `icon` is its art path, or `null` when the data has none; `legacy` and
+ * `lineage` (PoB `isLineage`) drive the gem selector's filters; `statSets` are the labels of its
+ * stat sets, in PoB's order. */
 export const GemSkillSchema = z
   .strictObject({
     id: z.string().min(1),
@@ -320,6 +321,8 @@ export const GemSkillSchema = z
     icon: z.string().min(1).nullable(),
     fromItem: z.boolean(),
     fromTree: z.boolean(),
+    legacy: z.boolean(),
+    lineage: z.boolean(),
     statSets: z.array(z.string()).readonly(),
   })
   .readonly();

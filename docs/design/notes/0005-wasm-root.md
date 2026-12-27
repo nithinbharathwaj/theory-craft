@@ -83,24 +83,28 @@ class Engine {
   skills}`: `gemType` is the data's (`Support`, `Spell`, …), `support` is the PoB `support` flag
   of the skill the gem grants first (it agrees with `gemType` on every gem at the pin), `tags`
   are ascending, and the requirements are PoB's attribute weights, from which the web takes the
-  gem's colour. Each granted skill is `{id, name, icon, fromItem, fromTree, statSets}`, in the
-  gem's order: `icon` is the data's art path or `null`, and `statSets` the labels of its stat
-  sets, the choices PoB's stat set selector lists. The data at the pin has no skill `parts` and
+  gem's colour. Each granted skill is `{id, name, icon, fromItem, fromTree, legacy, lineage,
+  statSets}`, in the gem's order: `icon` is the data's art path or `null`, `legacy` and `lineage`
+  are PoB's `legacy` and `isLineage`, and `statSets` the labels of its stat sets, the choices
+  PoB's stat set selector lists. The web applies the gem selector's filters to the first skill
+  of each gem: `PopulateGemList` leaves out gems whose skill is `fromItem` or `fromTree`, and
+  `FilterSupport` hides `legacy` gems unless "Show legacy gems" is on (off by default,
+  `SkillsTab.lua:78`) and shows a support by the support type setting: all (the default),
+  normal (not `lineage`) or lineage (`lineage` only). The data at the pin has no skill `parts` and
   no stat description lines, so neither is in the payload. The web keeps the list: it reads
   every granted skill's record, which takes about half a second natively.
 - **Support compatibility.** `supportsFor(skillId, linked)` gives the ids of the support gems
   whose first skill can support the skill `skillId` beside the linked supports, ascending, or
   `null` when the data has no such skill. `linked` holds the skill ids of the supports in the
   group, in its order; an id that is not a support skill is passed over. It is PoB's gem
-  selector's rule (`GemSelectControl` `canSupport`): the skill's types grow by the types the
-  linked supports add, in `createActiveSkill`'s passes (`tc_engine::setup::SupportTarget`),
-  and each support gem is then checked with `canGrantedEffectSupportActiveSkill`. The class
+  selector's rule (`GemSelectControl` `canSupport`), in `tc_engine::setup::SupportTarget`:
+  `addBestSupport` keeps the first of a repeated support and lets a later support of a gem
+  family replace the earlier one (the linked supports count as one level and quality), the
+  skill's types grow by the types the kept supports add, in `createActiveSkill`'s passes, and
+  each support gem is then checked with `canGrantedEffectSupportActiveSkill`. The class
   reads the support gems' skills once, on its first call; each call reserves the records it
   reads and charges the passes over `linked` to a default budget, and running out throws the
-  `calc` payload `BudgetExceeded` with stage `supports`. A one-off run of PoB at the pin gave
-  the same answer on every active skill the data's gems grant (586), alone, beside each of the
-  108 supports that add types, and beside pairs of them on four skills (64,306 cases);
-  `tests/gems.rs` keeps a few of those pairs and Fireball's count.
+  `calc` payload `BudgetExceeded` with stage `supports`.
 - **Errors** are thrown as plain objects `{source, error: {kind, …}}`, never strings: `source` is
   `data`, `build` or `calc`, `kind` is the variant name of `tc_data::Error`, `BuildError` or
   `CalcError`, and the variant's fields follow (`max` for each limit, `fault`, `element`,

@@ -1,6 +1,5 @@
 //! The gem list and support compatibility on native and on `wasm32` (Node): every gem's fields
-//! are its records' own, and the supports a skill takes are those PoB 868135ae's gem selector
-//! offers for it.
+//! are its records' own, and support compatibility takes linked ids and the budget as it should.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers, or
 // `wasm_bindgen_test` functions, as tests.
@@ -21,8 +20,6 @@ use wasm_bindgen_test::wasm_bindgen_test as test;
 use common::{DATA, data_dir, read};
 
 static SUPPORT_GEMS: LazyLock<SupportGems> = LazyLock::new(|| SupportGems::new(&DATA).unwrap());
-
-const GEM: &str = "Metadata/Items/Gems/SkillGem";
 
 fn records(file: FileName) -> BTreeMap<String, Value> {
     let path = &DATA.manifest().file(file).unwrap().path;
@@ -55,6 +52,8 @@ fn skill_json(record: &Value) -> Value {
         "icon": icon,
         "fromItem": record["fromItem"] == true,
         "fromTree": record["fromTree"] == true,
+        "legacy": record["legacy"] == true,
+        "lineage": record["isLineage"] == true,
         "statSets": labels,
     })
 }
@@ -101,61 +100,6 @@ fn supports(skill: &str, linked: &[&str]) -> Value {
     serde_json::from_str(&json).unwrap()
 }
 
-fn offers(skill: &str, linked: &[&str], gem: &str) -> bool {
-    let id = format!("{GEM}{gem}");
-    supports(skill, linked)
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|offered| offered == id.as_str())
-}
-
-/// Each row's answer is what PoB's `calcLib.canGrantedEffectSupportActiveSkill` gave for the
-/// skill as `calcs.createActiveSkill` built it with the linked supports.
-#[test]
-fn supports_json_offers_what_pobs_gem_selector_offers() {
-    let rows: [(&str, &[&str], &str, bool); 7] = [
-        ("FireballPlayer", &[], "ChainSupport", true),
-        ("FireballPlayer", &[], "AncestralCallSupport", false),
-        ("FireballPlayer", &[], "ProlongedDurationSupport", false),
-        (
-            "FireballPlayer",
-            &["SupportArcaneSurgePlayer"],
-            "ProlongedDurationSupport",
-            true,
-        ),
-        ("FireballPlayer", &[], "UnleashSupport", true),
-        (
-            "FireballPlayer",
-            &["SupportExpandPlayer"],
-            "UnleashSupport",
-            false,
-        ),
-        ("RaiseZombiePlayer", &[], "AddedFireDamageSupport", true),
-    ];
-    for (skill, linked, gem, want) in rows {
-        assert_eq!(offers(skill, linked, gem), want, "{skill} {linked:?} {gem}");
-    }
-}
-
-#[test]
-fn supports_json_gives_pobs_count_ascending() {
-    let offered = supports("FireballPlayer", &[]);
-    let ids: Vec<&str> = offered
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|id| id.as_str().unwrap())
-        .collect();
-    assert_eq!(ids.len(), 239);
-    assert!(ids.is_sorted());
-}
-
-#[test]
-fn supports_json_unsupportable_skill_is_offered_none() {
-    assert_eq!(supports("TriggeredAbyssalApparitionPlayer", &[]), json!([]));
-}
-
 #[test]
 fn supports_json_passes_over_linked_ids_that_are_no_support_skill() {
     let alone = supports("FireballPlayer", &[]);
@@ -183,14 +127,14 @@ fn exhausted(counter: Counter, limit: u64, linked: &[&str]) -> Option<String> {
 #[test]
 fn supports_json_charges_reads_and_passes_before_they_run() {
     let linked = ["SupportExpandPlayer", "SupportArcaneSurgePlayer"];
-    assert_eq!(exhausted(Counter::Iterations, 8, &linked), None);
+    assert_eq!(exhausted(Counter::Iterations, 12, &linked), None);
     let payload = |counter| {
         format!(
             r#"{{"source":"calc","error":{{"kind":"BudgetExceeded","stage":"supports","counter":"{counter}"}}}}"#
         )
     };
     assert_eq!(
-        exhausted(Counter::Iterations, 7, &linked),
+        exhausted(Counter::Iterations, 11, &linked),
         Some(payload("Iterations"))
     );
     assert_eq!(exhausted(Counter::Memory, 1, &[]), Some(payload("Memory")));

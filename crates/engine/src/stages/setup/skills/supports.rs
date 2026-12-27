@@ -227,13 +227,27 @@ pub struct SupportTarget<'a> {
 }
 
 impl<'a> SupportTarget<'a> {
-    /// The active skill `active` with the supports `linked`, in the group's order, as
-    /// `createActiveSkill` leaves its types.
+    /// The active skill `active` with the supports `linked`, in the group's order, all of one
+    /// level and quality: `addBestSupport` keeps the first of a skill and the last of a gem
+    /// family, and `createActiveSkill` leaves the skill's types as the kept supports add them.
     #[must_use]
     pub fn new(active: &'a Skill, linked: &[&Skill]) -> Self {
+        let candidates: Vec<Candidate<'_>> = linked
+            .iter()
+            .map(|&skill| Candidate {
+                skill,
+                level: 1.0,
+                quality: 0.0,
+            })
+            .collect();
+        let applied: Vec<&Skill> = best_supports(&candidates)
+            .applied
+            .iter()
+            .filter_map(|&at| linked.get(at).copied())
+            .collect();
         Self {
             active,
-            types: taken(active, linked).types,
+            types: taken(active, &applied).types,
         }
     }
 
@@ -523,6 +537,20 @@ mod tests {
         let rejected = support("Rejected", &[], &[3.0], &[], &[2.0]);
         let unlinked = SupportTarget::new(&skill, &[&rejected]);
         assert!(!unlinked.accepts(&needs_two));
+    }
+
+    #[test]
+    fn support_target_counts_only_the_last_linked_support_of_a_gem_family() {
+        let skill = active(&[1.0], &[]);
+        let needs_two = support("NeedsTwo", &[], &[2.0], &[], &[]);
+        let adds_two = support("AddsTwo", &["F"], &[1.0], &[], &[2.0]);
+        let adds_none = support("AddsNone", &["F"], &[1.0], &[], &[]);
+        let replaced = SupportTarget::new(&skill, &[&adds_two, &adds_none]);
+        assert!(!replaced.accepts(&needs_two));
+        let kept = SupportTarget::new(&skill, &[&adds_none, &adds_two]);
+        assert!(kept.accepts(&needs_two));
+        let twice = SupportTarget::new(&skill, &[&adds_two, &adds_two]);
+        assert!(twice.accepts(&needs_two));
     }
 
     #[test]

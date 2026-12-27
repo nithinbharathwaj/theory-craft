@@ -38,6 +38,10 @@ pub struct Skill {
     pub from_item: bool,
     /// Whether a passive grants the skill.
     pub from_tree: bool,
+    /// PoB's `legacy`: a skill the game no longer has, which the gem selector hides by default.
+    pub legacy: bool,
+    /// PoB's `isLineage`: a lineage support, which the gem selector lists apart.
+    pub lineage: bool,
     /// PoB's `isTrigger`: a support that triggers the skills it supports.
     pub is_trigger: bool,
     /// PoB's `cannotBeSupported`.
@@ -119,11 +123,9 @@ pub enum Colour {
 
 /// The fields of a skill record this crate does not read: gem selector and tooltip text, and
 /// minion data, which minion skills read.
-const SKILL_IGNORED: [&str; 6] = [
+const SKILL_IGNORED: [&str; 4] = [
     "description",
     "flavourText",
-    "isLineage",
-    "legacy",
     "minionHasItemSet",
     "minionUses",
 ];
@@ -140,6 +142,8 @@ impl Skill {
             hidden: flag(at, "hidden")?,
             from_item: flag(at, "fromItem")?,
             from_tree: flag(at, "fromTree")?,
+            legacy: flag(at, "legacy")?,
+            lineage: flag(at, "isLineage")?,
             is_trigger: flag(at, "isTrigger")?,
             cannot_be_supported: flag(at, "cannotBeSupported")?,
             support_context: at
@@ -208,7 +212,7 @@ impl Skill {
 }
 
 /// The fields [`Skill::read`] reads.
-const SKILL_READ: [&str; 33] = [
+const SKILL_READ: [&str; 35] = [
     "id",
     "name",
     "modSource",
@@ -216,6 +220,8 @@ const SKILL_READ: [&str; 33] = [
     "hidden",
     "fromItem",
     "fromTree",
+    "legacy",
+    "isLineage",
     "isTrigger",
     "cannotBeSupported",
     "supportContext",
@@ -538,7 +544,7 @@ mod tests {
     fn skill_read_gives_support_and_calculation_fields() {
         let json = ARC.replacen(
             r#""support":false"#,
-            r##""addFlags":{"totem":true},"baseTypeName":"Arc Staff","icon":"Art/Arc.dds","gemFamily":["Chain","Arc"],"grantsThornsDamage":true,"ignoreMinionTypes":true,"minionList":["RaisedZombie"],"minionSkillTypes":{"#3":true,"#1":true},"skillTotemId":5,"support":true,"supportContext":"spell""##,
+            r##""addFlags":{"totem":true},"baseTypeName":"Arc Staff","icon":"Art/Arc.dds","isLineage":true,"legacy":true,"gemFamily":["Chain","Arc"],"grantsThornsDamage":true,"ignoreMinionTypes":true,"minionList":["RaisedZombie"],"minionSkillTypes":{"#3":true,"#1":true},"skillTotemId":5,"support":true,"supportContext":"spell""##,
             1,
         );
         let arc = read(&json, skill).unwrap();
@@ -550,6 +556,7 @@ mod tests {
         assert_eq!(&*arc.add_flags, [Box::from("totem")]);
         assert_eq!(arc.base_type_name.as_deref(), Some("Arc Staff"));
         assert_eq!(arc.icon.as_deref(), Some("Art/Arc.dds"));
+        assert!(arc.legacy && arc.lineage);
         assert!(arc.grants_thorns_damage && arc.ignore_minion_types);
         let minion = arc.minion_skill_types.iter().map(|t| t.pob_value());
         assert_eq!(minion.collect::<Vec<_>>(), [1.0, 3.0]);
@@ -561,6 +568,7 @@ mod tests {
         assert!(bare.minion_skill_types.is_empty());
         assert_eq!(bare.minion_list, None);
         assert_eq!(bare.icon, None);
+        assert!(!bare.legacy && !bare.lineage);
         let empty_icon = ARC.replacen(r#""id""#, r#""icon":"","id""#, 1);
         assert_eq!(read(&empty_icon, skill).unwrap().icon, None);
         assert_eq!((bare.support_context, bare.skill_totem_id), (None, None));

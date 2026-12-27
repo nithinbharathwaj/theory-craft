@@ -23,9 +23,9 @@ const BYTES_PER_RECORD_BYTE: usize = 4;
 /// A gem is `{"id","name","gemType","support","tags","tagString","reqStr","reqDex","reqInt",
 /// "naturalMaxLevel","skills"}`: `support` is whether the skill the gem grants first is a
 /// support, `tags` ascending, the requirements PoB's attribute weights. Each skill the gem grants
-/// that the data has is `{"id","name","icon","fromItem","fromTree","statSets"}`, in the gem's
-/// order, with `icon` `null` when the data gives none and `statSets` the labels of its stat sets
-/// in PoB's order.
+/// that the data has is `{"id","name","icon","fromItem","fromTree","legacy","lineage",
+/// "statSets"}`, in the gem's order, with `icon` `null` when the data gives none, `lineage` PoB's
+/// `isLineage` and `statSets` the labels of its stat sets in PoB's order.
 ///
 /// # Errors
 ///
@@ -78,6 +78,8 @@ fn skill_json(skill: &Skill) -> String {
         )
         .flag("fromItem", skill.from_item)
         .flag("fromTree", skill.from_tree)
+        .flag("legacy", skill.legacy)
+        .flag("lineage", skill.lineage)
         .raw("statSets", &list(labels))
         .finish()
 }
@@ -111,8 +113,9 @@ impl SupportGems {
     ///
     /// `linked` are the skill ids of the supports linked to it, in the group's order; an id that
     /// is not a support skill of `data` is passed over. The types they add count, as PoB's gem
-    /// selector sees the skill. The skills read are reserved in `budget`, and the passes over
-    /// `linked` charged as iterations, before they run.
+    /// selector sees the skill, after a later support of a gem family replaces an earlier one
+    /// (see [`SupportTarget::new`]). The skills read are reserved in `budget`, and the passes
+    /// over `linked` charged as iterations, before they run.
     ///
     /// # Errors
     ///
@@ -145,7 +148,7 @@ impl SupportGems {
         for id in linked {
             supports.extend(read(data, id, budget)?.filter(|support| support.support));
         }
-        let passes = supports.len().saturating_add(2);
+        let passes = supports.len().saturating_mul(2).saturating_add(2);
         budget
             .charge_iter(Counter::Iterations, supports.len().saturating_mul(passes))
             .map_err(budget_exceeded)?;
