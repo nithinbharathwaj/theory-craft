@@ -513,6 +513,14 @@ fn from_xml_reads_active_spec_ascendancy_and_weapon_sets() {
 }
 
 #[test]
+fn weapon_set_number_is_the_sets_element_suffix() {
+    assert_eq!(
+        [WeaponSet::First, WeaponSet::Second].map(WeaponSet::number),
+        [1, 2]
+    );
+}
+
+#[test]
 fn from_xml_variant_override_beside_attribute_override_reads_both() {
     let children = r#"<Overrides><VariantOverride nodeId="42416" effectId="41875"/>
         <AttributeOverride strNodes="5" dexNodes="" intNodes=""/></Overrides>"#;

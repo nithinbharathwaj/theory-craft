@@ -6,7 +6,7 @@
 
 use std::fmt;
 
-use tc_build::{BuildError, WeaponSet};
+use tc_build::BuildError;
 use tc_core::budget::BudgetExceeded;
 use tc_core::canon::{self, CanonValue};
 use tc_engine::{
@@ -39,14 +39,12 @@ fn allocated_nodes(nodes: &[AllocatedPassive]) -> String {
     let nodes: Vec<String> = nodes
         .iter()
         .map(|allocated| {
-            let set = match allocated.weapon_set {
-                Some(WeaponSet::First) => "1",
-                Some(WeaponSet::Second) => "2",
-                _ => "null",
-            };
+            let set = allocated
+                .weapon_set
+                .map_or_else(|| "null".to_owned(), |set| set.number().to_string());
             Object::new()
                 .int("node", allocated.node.get())
-                .raw("weaponSet", set)
+                .raw("weaponSet", &set)
                 .finish()
         })
         .collect();

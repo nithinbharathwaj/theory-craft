@@ -484,7 +484,11 @@ describe("createWasmEngine", () => {
     ["an allocated node as a bare id", { ...RAW_CALCULATION, allocatedNodes: [44871] }],
     ["a negative node id", { ...RAW_CALCULATION, allocatedNodes: [{ node: -1, weaponSet: null }] }],
     ["a fractional node id", { ...RAW_CALCULATION, allocatedNodes: [{ node: 1.5, weaponSet: 1 }] }],
-    ["a third weapon set", { ...RAW_CALCULATION, allocatedNodes: [{ node: 1, weaponSet: 3 }] }],
+    ["a weapon set of zero", { ...RAW_CALCULATION, allocatedNodes: [{ node: 1, weaponSet: 0 }] }],
+    [
+      "a fractional weapon set",
+      { ...RAW_CALCULATION, allocatedNodes: [{ node: 1, weaponSet: 1.5 }] },
+    ],
     ["a node without its weapon set", { ...RAW_CALCULATION, allocatedNodes: [{ node: 1 }] }],
     [
       "an unknown field on a node",

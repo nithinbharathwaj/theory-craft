@@ -69,8 +69,9 @@ describe("toCalcResult", () => {
     expect(result.skillFlags).toEqual(["attack", "hit", "melee"]);
   });
 
-  it("keeps the allocated nodes and their weapon sets", () => {
+  it("keeps the allocated nodes and their weapon sets, a third set included", () => {
     const allocatedNodes: AllocatedNode[] = [
+      { node: 2254, weaponSet: 3 },
       { node: 9485, weaponSet: 2 },
       { node: 44871, weaponSet: 1 },
       { node: 54447, weaponSet: null },

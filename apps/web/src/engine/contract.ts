@@ -250,7 +250,7 @@ export type Diagnostic = z.infer<typeof DiagnosticSchema>;
 export const AllocatedNodeSchema = z
   .strictObject({
     node: z.number().int().nonnegative(),
-    weaponSet: z.union([z.literal(1), z.literal(2)]).nullable(),
+    weaponSet: z.number().int().positive().nullable(),
   })
   .readonly();
 
