@@ -175,6 +175,28 @@ describe("STAT_GROUPS row conditions", () => {
   });
 });
 
+describe("shownStat negative values", () => {
+  function negatives(output: Output): string[] {
+    return STAT_ROWS.flatMap((def) =>
+      shownStat(def, output)?.negative === true ? [def.label] : [],
+    );
+  }
+
+  it.each<[string, Output, string[]]>([
+    ["a value below zero", { NetLifeRegen: -3, NetManaRegen: 3 }, ["Net Life Recovery"]],
+    ["a value shown as zero but below it", { NetLifeRegen: -0.04 }, ["Net Life Recovery"]],
+    ["a modifier below 100% that is not below zero", { EffectiveMovementSpeedMod: 0.9 }, []],
+    [
+      "unreserved life at zero",
+      { Life: 100, LifeUnreserved: 0, LifeUnreservedPercent: 0 },
+      ["Unreserved Life", "Unreserved Life"],
+    ],
+    ["unreserved mana at zero", { Mana: 100, ManaUnreserved: 0 }, []],
+  ])("marks %s as PoB colours it", (_, output, expected) => {
+    expect(negatives(output)).toEqual(expected);
+  });
+});
+
 describe("collectWarnings", () => {
   it.each<[string, Output, string[]]>([
     [

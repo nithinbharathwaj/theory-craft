@@ -7,7 +7,10 @@ use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
 use tc_crosscheck::attribution::parse_trace_captures;
 use tc_crosscheck::injected::checkpoint_with;
-use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances, SpeedMods};
+use tc_engine::perform::{
+    Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MiscBuffs, PerformStages, Pools,
+    Resistances, SpeedMods,
+};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::testkit::Checkpoint;
 use tc_engine::{ActorRef, CalcEnv, Envs, PassEnv, PassKind, Progress, Schedule};
@@ -85,8 +88,15 @@ pub fn run_perform_xml(xml: &str) -> Envs {
     let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
     let (resistances, base_defences) = (Resistances::new(&DATA), BaseDefences::new());
     let speed = SpeedMods::new(&DATA);
+    let keystones = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::Start);
+    let after_buffs = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::AfterBuffs);
+    let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
     let perform = PerformStages {
+        keystones: &keystones,
         attributes: &attributes,
+        keystones_after_buffs: &after_buffs,
+        charges: &charges,
+        misc_buffs: &misc_buffs,
         pools: &pools,
         resistances: &resistances,
         base_defences: &base_defences,

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import type { StoreApi } from "zustand";
 import { describe, expect, it } from "vitest";
 
@@ -12,9 +12,12 @@ import {
   createBuildStore,
 } from "../../stores/build.tsx";
 import { ART_BASE, loadedArtStore } from "../../test/classArt.ts";
+import { createMemoryLibrary } from "../../lib/library/savedBuild.ts";
+import { EngineError } from "../../engine/EngineError.ts";
 import { fakeEngine } from "../../test/fakeEngine.ts";
+import { toastStore } from "../../ui/toast/toastStore.ts";
 import { type ArtState, ArtStoreProvider } from "../../ui/art/artStore.tsx";
-import { BuildOverview } from "./BuildPage.tsx";
+import { BuildOverview, BuildPage } from "./BuildPage.tsx";
 
 const OUTPUT: Output = {
   Str: 7,
@@ -238,5 +241,60 @@ describe("BuildOverview", () => {
     renderOverview({ build: IMPORTED, art: await loadedArtStore() });
 
     expect(tile("Imported build").querySelector("img")).toBeNull();
+  });
+});
+
+describe("BuildPage", () => {
+  async function renderRoute(engine = fakeEngine()) {
+    const library = createMemoryLibrary();
+    await library.put({
+      id: "n1",
+      origin: "new",
+      name: "Fire witch",
+      character: NEW_BUILD.character,
+      input: NEW_BUILD.input,
+      createdAt: NEW_BUILD.createdAt,
+      updatedAt: NEW_BUILD.createdAt,
+    });
+    return (path: string) =>
+      render(
+        <BuildStoreProvider store={createBuildStore({ engine, library })}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route path="/" element={<p>Start page</p>} />
+              <Route path="/b/:buildId" element={<BuildPage />} />
+            </Routes>
+          </MemoryRouter>
+        </BuildStoreProvider>,
+      );
+  }
+
+  function lastToast() {
+    return toastStore().getState().items.at(-1);
+  }
+
+  it("opens a build saved in this browser from its URL", async () => {
+    (await renderRoute())("/b/n1");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Opening the build…");
+    expect(await screen.findByRole("heading", { level: 1, name: "Fire witch" })).toBeVisible();
+  });
+
+  it("sends an id this browser has not saved to Start with a toast", async () => {
+    (await renderRoute())("/b/unknown");
+
+    expect(await screen.findByText("Start page")).toBeVisible();
+    expect(lastToast()).toMatchObject({
+      tone: "info",
+      title: "That build isn't saved in this browser.",
+    });
+  });
+
+  it("sends a saved build the engine cannot calculate to Start with an error toast", async () => {
+    const corrupt = new EngineError({ source: "build", error: { kind: "Corrupt" } });
+    (await renderRoute(fakeEngine({ calculate: () => Promise.reject(corrupt) })))("/b/n1");
+
+    expect(await screen.findByText("Start page")).toBeVisible();
+    expect(lastToast()).toMatchObject({ tone: "error", title: "That build couldn't be opened." });
   });
 });

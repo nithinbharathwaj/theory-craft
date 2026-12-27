@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 
-import type { CalcResult } from "../../engine/contract.ts";
+import type { CalcResult, Diagnostic } from "../../engine/contract.ts";
 import { Banner } from "../../ui/Banner.tsx";
 import { cx } from "../../ui/cx.ts";
 import glass from "../../ui/glass.module.css";
@@ -162,8 +162,17 @@ function HeaderTags({ result }: { readonly result: CalcResult }) {
   );
 }
 
+function untrustworthy(diagnostic: Diagnostic): boolean {
+  return diagnostic.code === "non-finite-stat" || diagnostic.severity === "error";
+}
+
+function issues(result: CalcResult): string[] {
+  const engine = result.diagnostics.filter(untrustworthy).map((d) => d.message);
+  return [...new Set([...engine, ...collectWarnings(STAT_GROUPS, result.output)])];
+}
+
 function Stats({ result, history }: { readonly result: CalcResult; readonly history: KpiHistory }) {
-  const warnings = collectWarnings(STAT_GROUPS, result.output);
+  const warnings = issues(result);
   return (
     <>
       <KpiGrid output={result.output} history={history} className={cx(styles.kpis)} />
