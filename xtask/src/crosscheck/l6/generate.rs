@@ -202,6 +202,7 @@ pub(crate) fn pob_refuses(fault: OpFault) -> bool {
     matches!(
         fault,
         OpFault::AlreadyAllocated
+            | OpFault::Locked
             | OpFault::NotAdjacent
             | OpFault::NotAllocated
             | OpFault::HasDependents

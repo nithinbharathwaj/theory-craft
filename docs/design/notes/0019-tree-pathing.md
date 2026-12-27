@@ -1,0 +1,108 @@
+# 0019 · Tree pathing (M4-04)
+
+- Status: proposed; implemented by M4-04.
+- Task: PLAN M4-04; consumed by M4-10 (tree interaction)
+- Requires: M3-20 (`tc_build::ops`, the L6 ops and their PoB side), M1-31 (variant nodes, design
+  note 0006), M2-33 (live mode)
+- Binding: ADR-0001 §1 and §4, design notes 0003 §3.3 and §4, 0006 §6,
+  `docs/design/crosscheck.md` §12.1, `docs/standards/{architecture,rust}.md`
+
+## 1. Behaviour reference (PoB @ 868135ae, `Classes/PassiveSpec.lua`)
+
+| What | Where |
+|---|---|
+| Paths: a 0-1 BFS from every allocated node at distance 0, unallocated nodes weighing 1, unreached distance 1000; a step never enters a start node, leaves an ascendancy only from an allocated node, never enters a node whose `unlockConstraint` or variant requirement is unmet, never leaves a node whose constraint is unmet; at equal distance a path from a normal root replaces one from a weapon-set root (`preferNormalRoot`); each node keeps a copy of its path, target first, root excluded | `BuildNodePathsToRootNodes` `:1526-1598`, `BuildAllDependsAndPaths` `:2214-2238` |
+| Allocation: the target's path is allocated in mode 0 (normal allocation), attribute nodes take Strength, variant nodes without an override their first option; a path whose root is in a weapon set also moves that root's branch out of its set | `AllocNode` `:1096-1148`, `GetEffectiveAllocationPath` `:1067-1094` |
+| Deallocation: the target, the nodes it unlocks and every allocated node its removal cuts off (`depends`); then every rebuild deallocates allocated nodes whose variant requirement is unmet, then prunes nodes with no path to a start | `DeallocNode` `:1165-1178`, `BuildAllDependsAndPaths` `:1610-1615`, `:1743-1751`, `:2000-2170`, `FindStartFromNode` `:1213-1244` |
+| Variant switch: `SwitchVariantNode`, then a rebuild | `:3038-3057`, `TreeTab.lua:854-895` |
+
+**Ties.** `node.linked` is filled from `pairs(tree.nodes)` (`PassiveTree.lua:309-326`), whose order
+varies with the per-process string seed, and the roots come in `pairs(self.allocNodes)` order.
+Which of two equally short paths PoB takes therefore differs between PoB processes; no
+deterministic model can match it. The distance, the set of reachable nodes, and everything
+deallocation does are order-free (§4).
+
+## 2. Model
+
+`tc_build::pathing` works on a `Build` and the ops `Tree` (which gains each node's ascendancy
+name, variant effects and requirement, and the two flags of §6) and charges the request budget
+like `Build::apply`. It produces `tc_build::ops` lists, so every edit, pathing or not, goes
+through one validated path (`Build::apply`).
+
+- `Paths::new(build, tree, budget)`: the BFS of §1 over the allocated set, with roots in ascending
+  id and links ascending by id (the data's order, as resolve's prune, note 0003 §4). Every
+  allocated node is a root, so only unallocated nodes are relaxed, all with weight 1: the 0-1 BFS
+  is a plain BFS, every relaxation of a node happens before it is dequeued, and a link to the
+  node it was reached from gives the same path as PoB's copy. `path(node)` is the path, target
+  first; `distance(node)` its length.
+- `Paths::alloc(node) -> Vec<Op>`: one `Op::Alloc` per path node, root side first, so each is
+  next to the tree when applied.
+- `dealloc(build, tree, node, budget) -> Vec<Op>`: simulates PoB's end state (the target and the
+  allocated nodes it unlocks removed; variant overrides of removed variant nodes cleared;
+  requirement nodes no longer met removed; then the prune, by `ops::connected`), then orders the
+  removed nodes so that each `Op::Dealloc` applies: farthest from the target first, retrying in
+  that order until one applies.
+- `set_variant(build, tree, node, effect, budget) -> Vec<Op>`: the same simulation with the new
+  choice, the removals ordered as above, then `Op::SetVariant`.
+
+A node's variant choice is its last valid `VariantOverride` (as `Save` writes it after a load,
+inferred choices included); pathing does not infer choices.
+
+## 3. Ops (owned by M3-20; extended here)
+
+- `Op::Alloc` and `Op::Dealloc` take every node but starts, `OnlyImage` nodes and the three
+  multiple-choice options (the tree's `isMultipleChoiceOption`, which `tc-data` gains), whose
+  allocation deallocates a sibling: ascendancy, variant, requirement, unlock-constrained, free and
+  socket nodes included. `Alloc` follows the BFS step rule (§1) from an allocated node outside
+  weapon sets; a node whose constraint or requirement is unmet is `OpFault::Locked`. `Alloc` of a
+  variant node without a valid override adds its first option. `Dealloc` clears the node's
+  variant overrides and is refused (`HasDependents`) while an allocated node's requirement names
+  it.
+- `Op::SetVariant { node, effect }`: `OpFault::UnknownVariant` unless the node has that effect;
+  refused (`HasDependents`) when an allocated node's requirement would no longer be met. It
+  replaces the node's overrides with one. `l6-ops.v1` gains `set_variant`, and `lib/l6_ops.lua`
+  applies it as the popup does (`SwitchVariantNode`, then `BuildAllDependsAndPaths`), refusing a
+  change to the allocation.
+
+## 4. Order-free results and the check
+
+A deallocation removes every node cut off; the cut-off set, the requirement pass and the prune
+depend on the allocation only. So `dealloc` and `set_variant` must give PoB's state exactly. For
+`alloc` the distance and the end state up to ties must agree: the live check (§7) accepts a
+different path when it is as long and PoB applies our op list to the same state.
+
+## 5. Not modelled (refused, never approximated)
+
+- `OpFault::WeaponSetBranch`: the target's nearest root is in a weapon set, so PoB would also move
+  that branch out of its set; weapon-set allocation modes (`allocMode` 1 and 2) are M4-10's.
+- `OpFault::Unmodelled`: an allocated node with `AllocateFromNodeRadius` (Entwined Realities,
+  `intuitiveLeapLikesAffecting`) or a chosen variant with `AlternateClassStart` (Path Seeker),
+  which change the roots (note 0006 §1, note 0003 §4).
+- The attribute PoB's UI last chose (`attributeIndex`): path attribute nodes take Strength.
+- PoB keeps the attribute override of a node the prune removes without it being in `depends`;
+  `Op::Dealloc` clears it. Only nodes past an unlock-constrained node can be in that position.
+
+## 6. WASM
+
+`Engine.allocPath(xml, node)`, `Engine.deallocPath(xml, node)`, `Engine.setVariant(xml, node,
+effect)` answer `{ops}` in `l6-ops.v1` form, and `Engine.paths(xml)` answers `{node: [path]}` for
+the hover preview; faults use the existing error payload. The UI applies the ops (M4-10).
+
+## 7. Tests and acceptance
+
+- Unit (synthetic trees in `pathing.rs`): BFS order and tie rules (`preferNormalRoot`, a copied
+  path that is not re-pointed), ascendancy exit, unlock constraints, variant requirements,
+  distance cap; dealloc of a cut vertex, a cycle, unlock dependents, a variant parent; each fault.
+- Real tree (`tests/pathing.rs`): for every L4 fixture and every reachable node, `alloc` applies
+  and adds exactly `distance` nodes; `dealloc` of every allocated node applies and leaves a tree
+  `Op::Dealloc` sees as connected.
+- Live (PLAN acceptance): `cargo xtask crosscheck pathing [--seed] [--steps 500]` walks seeded
+  allocations, deallocations and variant switches from the L4 bases; the oracle's new `path`
+  request applies the walk's earlier ops and then PoB's own `AllocNode`, `DeallocNode` or popup
+  switch, and answers the saved build. Every step must give the same state (§4 for ties).
+
+## 8. Branches
+
+1. `m4-04a-pathing`: this note, `tc-data`'s flag and the ops changes (Rust, Lua, schema).
+2. `m4-04b-pathing`: `tc_build::pathing` and its tests.
+3. `m4-04c-pathing-live`: the WASM exports and the live check.
