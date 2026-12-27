@@ -113,7 +113,7 @@ PoE2 mood, modern execution:
      - "Path of Exile 2" appears only descriptively ("a build planner for Path of Exile 2"), never
        in the product name, icon or title lockup.
      - GGG's UI frames are not used as our brand chrome.
-  3. **Assets stay outside the MIT code.**
+  3. **Assets stay outside the licensed code.**
      - Game images are never committed to the source tree.
      - `tc-datagen assets` builds them from the pinned PoB checkout (`TreeData/0_5`: 29 `.dds.zst`
        atlases (66 MB) plus 90 PNG (19 MB); `Data/Skills` gem icons: 26 MB `.dds.zst`; `src/Assets`:
@@ -139,8 +139,8 @@ PoE2 mood, modern execution:
      - **No ads, ever.** This is a firm user decision (2026-12-09), not a deferral. The only
        monetisation surface is the "Support the project" link.
      - Accounts and in-app payments are out of scope and are not designed.
-     - `NOTICE-ASSETS.md` states that the assets are GGG's and are used in a free fan tool. The MIT
-       code licence is unchanged.
+     - `NOTICE-ASSETS.md` states that the assets are GGG's and are used in a free fan tool. The code
+       licence is unchanged.
 
 - **Fallback rendering.** Without the asset package, the UI renders procedural glyphs by node kind
   (small, notable, keystone, mastery, socket, ascendancy) and generic item and gem placeholders. So:
@@ -190,8 +190,8 @@ be tested.
 ## Rejected alternatives
 
 - **git-lfs for game assets.** Public-fork LFS bandwidth quotas apply, and every pin bump adds about
-  100 MB of history. It would also blur the line between the MIT code and the game art.
-- **Committing transcoded assets to the main repo.** It mixes non-MIT content into the source tree.
+  100 MB of history. It would also blur the line between the licensed code and the game art.
+- **Committing transcoded assets to the main repo.** It mixes content outside the code licence into the source tree.
 - **Dedicated CDN now.** It needs an account, a cost and an owner. GitHub Release assets as the source,
   served from Pages with content-addressed names, are enough. A CDN can sit in front later without
   design changes.
