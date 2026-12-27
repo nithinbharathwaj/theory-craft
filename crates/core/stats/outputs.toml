@@ -53,6 +53,12 @@ numbers = [
   "SurroundedRadius", "SurroundedRadiusMetres", "SurroundedMod",
 ]
 
+# Behaviour reference: CalcPerform.lua calcs.perform § warcry power (lines 1458-1466) @ 868135ae
+[[family]]
+name = "Warcry"
+scope = "actor"
+numbers = ["WarcryPower"]
+
 # Behaviour reference: CalcPerform.lua doActorCharges @ 868135ae
 [[family]]
 name = "Charges"

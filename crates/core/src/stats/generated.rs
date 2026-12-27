@@ -12,6 +12,8 @@ pub enum OutFamily {
     Charms,
     /// The `Attributes` family of `outputs.toml`.
     Attributes,
+    /// The `Warcry` family of `outputs.toml`.
+    Warcry,
     /// The `Charges` family of `outputs.toml`.
     Charges,
     /// The `Pools` family of `outputs.toml`.
@@ -36,9 +38,10 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Charms,
         Self::Attributes,
+        Self::Warcry,
         Self::Charges,
         Self::Pools,
         Self::Resistances,
@@ -57,6 +60,7 @@ impl OutFamily {
         match self {
             Self::Charms => "Charms",
             Self::Attributes => "Attributes",
+            Self::Warcry => "Warcry",
             Self::Charges => "Charges",
             Self::Pools => "Pools",
             Self::Resistances => "Resistances",
@@ -102,6 +106,8 @@ pub enum OutStat {
     SurroundedRadiusMetres,
     /// PoB's `SurroundedMod`, in family `Attributes`.
     SurroundedMod,
+    /// PoB's `WarcryPower`, in family `Warcry`.
+    WarcryPower,
     /// PoB's `PowerChargesMin`, in family `Charges`.
     PowerChargesMin,
     /// PoB's `PowerChargesMax`, in family `Charges`.
@@ -868,7 +874,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 395] = [
+    pub const ALL: [Self; 396] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -883,6 +889,7 @@ impl OutStat {
         Self::SurroundedRadius,
         Self::SurroundedRadiusMetres,
         Self::SurroundedMod,
+        Self::WarcryPower,
         Self::PowerChargesMin,
         Self::PowerChargesMax,
         Self::PowerChargesDuration,
@@ -1284,6 +1291,7 @@ impl OutStat {
             Self::SurroundedRadius => "SurroundedRadius",
             Self::SurroundedRadiusMetres => "SurroundedRadiusMetres",
             Self::SurroundedMod => "SurroundedMod",
+            Self::WarcryPower => "WarcryPower",
             Self::PowerChargesMin => "PowerChargesMin",
             Self::PowerChargesMax => "PowerChargesMax",
             Self::PowerChargesDuration => "PowerChargesDuration",
@@ -1686,6 +1694,7 @@ impl OutStat {
             Self::SurroundedRadius => OutFamily::Attributes,
             Self::SurroundedRadiusMetres => OutFamily::Attributes,
             Self::SurroundedMod => OutFamily::Attributes,
+            Self::WarcryPower => OutFamily::Warcry,
             Self::PowerChargesMin => OutFamily::Charges,
             Self::PowerChargesMax => OutFamily::Charges,
             Self::PowerChargesDuration => OutFamily::Charges,
@@ -2088,6 +2097,7 @@ impl OutStat {
             Self::SurroundedRadius => ValueKind::Number,
             Self::SurroundedRadiusMetres => ValueKind::Number,
             Self::SurroundedMod => ValueKind::Number,
+            Self::WarcryPower => ValueKind::Number,
             Self::PowerChargesMin => ValueKind::Number,
             Self::PowerChargesMax => ValueKind::Number,
             Self::PowerChargesDuration => ValueKind::Number,
@@ -2483,7 +2493,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 395] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 396] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -2875,6 +2885,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 395] = [
     ("TripleDamageChance", OutStat::TripleDamageChance),
     ("TripleDamageChanceOnCrit", OutStat::TripleDamageChanceOnCrit),
     ("TripleDamageEffect", OutStat::TripleDamageEffect),
+    ("WarcryPower", OutStat::WarcryPower),
     ("Ward", OutStat::Ward),
     ("allMult", OutStat::AllMult),
     ("chillMinimumThreshold", OutStat::ChillMinimumThreshold),
@@ -2882,7 +2893,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 395] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 395] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 396] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -2897,6 +2908,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 395] = [
     "SurroundedRadius",
     "SurroundedRadiusMetres",
     "SurroundedMod",
+    "WarcryPower",
     "PowerChargesMin",
     "PowerChargesMax",
     "PowerChargesDuration",

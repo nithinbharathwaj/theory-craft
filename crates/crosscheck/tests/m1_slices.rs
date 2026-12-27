@@ -273,9 +273,9 @@ fn after_defence_instance_matches_pob_defence_exit_on_every_m1_perform_key() {
 }
 
 #[test]
-fn charge_keys_match_every_m1_golden_byte_for_byte() {
+fn charge_and_warcry_keys_match_every_m1_golden_byte_for_byte() {
     let keys: Vec<String> = (OutStat::ALL.iter())
-        .filter(|stat| stat.family() == OutFamily::Charges)
+        .filter(|stat| matches!(stat.family(), OutFamily::Charges | OutFamily::Warcry))
         .map(|stat| format!("/{}", stat.pob_name()))
         .collect();
     let applicable = Applicable::new(&[], &strs(&keys), &[]).unwrap();

@@ -337,9 +337,9 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
-            "multiplier set by doActorCharges",
+            "multiplier set by a buff",
             "ExtraLifeReserved",
-            r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##,
+            r##""#1":{"type":"Multiplier","var":"Herald"},"##,
             true,
         ),
         (
@@ -349,9 +349,9 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
-            "multiplier set by doActorCharges as a limit",
+            "multiplier set by a hex as a limit",
             "Life",
-            r##""#1":{"type":"Multiplier","var":"Level","limitVar":"PowerChargeMax"},"##,
+            r##""#1":{"type":"Multiplier","var":"Level","limitVar":"HexDoom"},"##,
             true,
         ),
         (
@@ -361,21 +361,21 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
-            "multiplier set by doActorCharges as a divisor",
+            "multiplier set by a buff as a divisor",
             "Life",
-            r##""#1":{"type":"Multiplier","var":"Level","divVar":"PowerCharge"},"##,
+            r##""#1":{"type":"Multiplier","var":"Level","divVar":"Herald"},"##,
             true,
         ),
         (
-            "multiplier set by doActorCharges as a threshold variable",
+            "multiplier set by a buff as a threshold variable",
             "Mana",
-            r##""#1":{"type":"MultiplierThreshold","var":"Level","thresholdVar":"PowerCharge"},"##,
+            r##""#1":{"type":"MultiplierThreshold","var":"Level","thresholdVar":"Herald"},"##,
             true,
         ),
         (
             "multiplier set before the attributes",
             "Mana",
-            r##""#1":{"type":"Multiplier","var":"WarcryPower"},"##,
+            r##""#1":{"type":"Multiplier","var":"BannerValour"},"##,
             true,
         ),
         (
@@ -400,12 +400,22 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
 }
 
 #[test]
+fn modelled_condition_or_multiplier_read_by_a_pool_mod_is_not_reported() {
+    assert_unmodelled_reads(&[(
+        "multiplier the charge stage sets",
+        "ExtraLifeReserved",
+        r##""#1":{"type":"Multiplier","var":"PowerCharge"},"##,
+        false,
+    )]);
+}
+
+#[test]
 fn unmodelled_multiplier_read_as_a_limit_tags_limit_is_reported_once() {
     assert_unmodelled_reads(&[
         (
-            "multiplier set by doActorCharges as a Limit tag's limit",
+            "multiplier set by a hex as a Limit tag's limit",
             "Life",
-            r##""#1":{"type":"Limit","limitVar":"PowerChargeMax"},"##,
+            r##""#1":{"type":"Limit","limitVar":"HexDoom"},"##,
             true,
         ),
         (
@@ -421,15 +431,21 @@ fn unmodelled_multiplier_read_as_a_limit_tags_limit_is_reported_once() {
 fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
     assert_unmodelled_reads(&[
         (
-            "output written by doActorCharges per stat",
+            "output written by the loot step per stat",
             "Mana",
-            r##""#1":{"type":"PerStat","stat":"PowerCharges","div":1},"##,
+            r##""#1":{"type":"PerStat","stat":"LootQuantityNormalEnemies","div":1},"##,
             true,
         ),
         (
-            "multiplier set by doActorCharges as a per stat divisor",
+            "output the charge stage writes per stat",
             "Mana",
-            r##""#1":{"type":"PerStat","stat":"Str","divVar":"FrenzyCharge"},"##,
+            r##""#1":{"type":"PerStat","stat":"PowerCharges","div":1},"##,
+            false,
+        ),
+        (
+            "multiplier set by a buff as a per stat divisor",
+            "Mana",
+            r##""#1":{"type":"PerStat","stat":"Str","divVar":"Herald"},"##,
             true,
         ),
         (
@@ -439,9 +455,9 @@ fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
-            "multiplier set by doActorCharges as a threshold percentage",
+            "multiplier set by a buff as a threshold percentage",
             "Spirit",
-            r##""#1":{"type":"StatThreshold","stat":"Str","threshold":1,"thresholdPercentVar":"PowerCharge"},"##,
+            r##""#1":{"type":"StatThreshold","stat":"Str","threshold":1,"thresholdPercentVar":"Herald"},"##,
             true,
         ),
         (
@@ -548,6 +564,12 @@ fn pool_mod_reading_the_stage_own_or_later_results_is_reported_as_feedback() {
                 "output of the attribute stage",
                 "Life",
                 r##""#1":{"type":"PerStat","stat":"Str"},"##,
+                false,
+            ),
+            (
+                "output of the charge stage",
+                "Life",
+                r##""#1":{"type":"PerStat","stat":"PowerChargesMax"},"##,
                 false,
             ),
             (

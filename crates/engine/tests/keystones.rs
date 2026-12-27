@@ -181,6 +181,14 @@ fn merge_after_buffs_reports_a_keystone_read_of_an_unmodelled_step() {
 }
 
 #[test]
+fn merge_after_buffs_reports_a_keystone_read_of_a_charge_multiplier() {
+    let charges = r##""#1":{"threshold":1,"type":"MultiplierThreshold","var":"PowerCharge"},"##;
+    let mods = vec![keystone(r#""Vaal Pact""#, "Custom:A", charges)];
+    let state = run(&[&start(), &after_buffs()], mods);
+    assert_eq!(unsupported(&state), ["perform.charges_misc_buffs"]);
+}
+
+#[test]
 fn merge_skips_an_empty_name_and_a_number_without_a_diagnostic() {
     let mods = vec![keystone(r#""""#, "Tree1", ""), keystone("5", "Tree1", "")];
     let state = run(&[&start()], mods);

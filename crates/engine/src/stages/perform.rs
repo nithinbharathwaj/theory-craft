@@ -15,6 +15,7 @@ mod keystones;
 mod pools;
 mod resistances;
 mod unmodelled;
+mod warcry;
 
 use std::fmt;
 

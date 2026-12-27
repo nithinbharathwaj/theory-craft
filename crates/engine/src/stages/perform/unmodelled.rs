@@ -16,7 +16,7 @@ use tc_core::model::{
 };
 
 use super::db::Db;
-use crate::{CalcError, DiagnosticKind, StageCtx};
+use crate::{CalcError, DiagnosticKind, OutFamily, OutStat, StageCtx};
 
 /// The `Unsupported` mechanic a read of an unmodelled variable reports.
 const MECHANIC: &str = "perform.charges_misc_buffs";
@@ -67,9 +67,8 @@ const CONDITIONS: [Rule; 21] = [
 ];
 
 /// The multipliers those steps set, on the actor or its enemy.
-const MULTIPLIERS: [Rule; 53] = [
+const MULTIPLIERS: [Rule; 32] = [
     Rule::Exact("BannerValour"),
-    Rule::Exact("WarcryPower"),
     Rule::Exact("ActiveBrand"),
     Rule::Exact("BrandsAttachedToEnemy"),
     Rule::Exact("BrandsAttached"),
@@ -89,6 +88,21 @@ const MULTIPLIERS: [Rule; 53] = [
     Rule::Exact("WeepingWoundsStacks"),
     Rule::Exact("EffectiveManaBurnStacks"),
     Rule::Exact("SoulEater"),
+    Rule::Exact("Herald"),
+    Rule::Exact("AuraAffectingSelf"),
+    Rule::Exact("EmpoweringWarcryCount"),
+    Rule::Exact("CurseOnSelf"),
+    Rule::Exact("CurseOnEnemy"),
+    Rule::Exact("ImpaleStacks"),
+    Rule::Exact("ChillEffect"),
+    Rule::Exact("ShockEffect"),
+    Rule::Exact("100msEarthquakeDuration"),
+    Rule::Suffix("Stack"),
+    Rule::Suffix("MaxStages"),
+    Rule::Suffix("StageAfterFirst"),
+];
+
+const CHARGE_MULTIPLIERS: [Rule; 20] = [
     Rule::Exact("PowerCharge"),
     Rule::Exact("PowerChargeMax"),
     Rule::Exact("RemovablePowerCharge"),
@@ -109,18 +123,6 @@ const MULTIPLIERS: [Rule; 53] = [
     Rule::Exact("AfflictionCharge"),
     Rule::Exact("BloodCharge"),
     Rule::Exact("SpiritCharge"),
-    Rule::Exact("Herald"),
-    Rule::Exact("AuraAffectingSelf"),
-    Rule::Exact("EmpoweringWarcryCount"),
-    Rule::Exact("CurseOnSelf"),
-    Rule::Exact("CurseOnEnemy"),
-    Rule::Exact("ImpaleStacks"),
-    Rule::Exact("ChillEffect"),
-    Rule::Exact("ShockEffect"),
-    Rule::Exact("100msEarthquakeDuration"),
-    Rule::Suffix("Stack"),
-    Rule::Suffix("MaxStages"),
-    Rule::Suffix("StageAfterFirst"),
 ];
 
 /// The outputs those steps write, which `PerStat`, `PercentStat` and `StatThreshold` tags read
@@ -129,8 +131,7 @@ const MULTIPLIERS: [Rule; 53] = [
 /// the chill and shock values, and the attribute requirements (`Req<attr>…`,
 /// `<attr>RequirementsOn<slot>`). `EmptyCharms` is modelled (`perform::charms`); the early
 /// `Spirit` is the pool stage's own output.
-const OUTPUTS: [Rule; 73] = [
-    Rule::Exact("WarcryPower"),
+const OUTPUTS: [Rule; 31] = [
     Rule::Exact("EffectiveLootRarityMod"),
     Rule::Exact("LootQuantityNormalEnemies"),
     Rule::Exact("LootRarityMagicEnemies"),
@@ -143,54 +144,13 @@ const OUTPUTS: [Rule; 73] = [
     Rule::Exact("UtilityFlaskChargeGen"),
     Rule::Exact("CharmEffect"),
     Rule::Suffix("Limit"),
-    Rule::Exact("AbsorptionCharges"),
-    Rule::Exact("AbsorptionChargesMax"),
-    Rule::Exact("AbsorptionChargesMin"),
-    Rule::Exact("AfflictionCharges"),
-    Rule::Exact("AfflictionChargesMax"),
-    Rule::Exact("AfflictionChargesMin"),
-    Rule::Exact("BlitzCharges"),
-    Rule::Exact("BlitzChargesMax"),
-    Rule::Exact("BloodCharges"),
-    Rule::Exact("BloodChargesMax"),
-    Rule::Exact("BrutalCharges"),
-    Rule::Exact("BrutalChargesMax"),
-    Rule::Exact("BrutalChargesMin"),
-    Rule::Exact("ChallengerCharges"),
-    Rule::Exact("ChallengerChargesMax"),
-    Rule::Exact("CrabBarriers"),
-    Rule::Exact("CrabBarriersMax"),
     Rule::Exact("ElusiveEffectMod"),
-    Rule::Exact("EnduranceCharges"),
-    Rule::Exact("EnduranceChargesDuration"),
-    Rule::Exact("EnduranceChargesMax"),
-    Rule::Exact("EnduranceChargesMin"),
     Rule::Exact("FortificationStacks"),
-    Rule::Exact("FrenzyCharges"),
-    Rule::Exact("FrenzyChargesDuration"),
-    Rule::Exact("FrenzyChargesMax"),
-    Rule::Exact("FrenzyChargesMin"),
-    Rule::Exact("GhostShrouds"),
     Rule::Exact("InherentRageLoss"),
     Rule::Exact("InherentRageLossDelay"),
-    Rule::Exact("InspirationCharges"),
-    Rule::Exact("InspirationChargesMax"),
     Rule::Exact("MaximumRage"),
-    Rule::Exact("PowerCharges"),
-    Rule::Exact("PowerChargesDuration"),
-    Rule::Exact("PowerChargesMax"),
-    Rule::Exact("PowerChargesMin"),
     Rule::Exact("Rage"),
     Rule::Exact("RageEffect"),
-    Rule::Exact("RemovableEnduranceCharges"),
-    Rule::Exact("RemovableFrenzyCharges"),
-    Rule::Exact("RemovablePowerCharges"),
-    Rule::Exact("RemovableTotalCharges"),
-    Rule::Exact("SiphoningCharges"),
-    Rule::Exact("SiphoningChargesMax"),
-    Rule::Exact("SpiritCharges"),
-    Rule::Exact("SpiritChargesMax"),
-    Rule::Exact("TotalCharges"),
     Rule::Exact("GlobalGemAttributeRequirements"),
     Rule::Exact("GlobalItemAttributeRequirements"),
     Rule::Exact("GlobalWeaponAttributeRequirements"),
@@ -327,9 +287,31 @@ pub(super) fn report_reads(
     db: Db,
     names: &[&str],
 ) -> Result<(), CalcError> {
+    report_reads_also(ctx, db, names, &|_| false, &|_| false)
+}
+
+pub(super) fn report_reads_before_charges(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    names: &[&str],
+) -> Result<(), CalcError> {
+    let multiplier = |name: &str| matches(name, &CHARGE_MULTIPLIERS);
+    let output = |name: &str| {
+        OutStat::from_pob(name).is_some_and(|stat| stat.family() == OutFamily::Charges)
+    };
+    report_reads_also(ctx, db, names, &multiplier, &output)
+}
+
+fn report_reads_also(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    names: &[&str],
+    multiplier: &dyn Fn(&str) -> bool,
+    output: &dyn Fn(&str) -> bool,
+) -> Result<(), CalcError> {
     let condition = |name: &str| matches(name, &CONDITIONS);
-    let multiplier = |name: &str| matches(name, &MULTIPLIERS);
-    let output = |name: &str| is_output(name);
+    let multiplier = |name: &str| matches(name, &MULTIPLIERS) || multiplier(name);
+    let output = |name: &str| is_output(name) || output(name);
     let unmodelled = |_| Reads {
         condition: &condition,
         multiplier: &multiplier,

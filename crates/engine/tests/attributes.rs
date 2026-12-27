@@ -780,3 +780,31 @@ fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
         assert_eq!(reported, times, "{name}");
     }
 }
+
+#[test]
+fn warcry_power_is_written_before_the_attributes_read_it() {
+    let per_power = r##""#1":{"type":"Multiplier","var":"WarcryPower"},"##;
+    let cases = [
+        (vec![base("WarcryPower", 20.0)], 20.0),
+        (
+            vec![
+                base("WarcryPower", 5.0),
+                modifier("CryWolfMinimumPower", "FLAG", "true", ""),
+            ],
+            10.0,
+        ),
+        (
+            vec![modifier("WarcryInfinitePower", "FLAG", "true", "")],
+            999_999.0,
+        ),
+    ];
+    for (mut player, power) in cases {
+        player.push(modifier("Str", "BASE", "1", per_power));
+        let state = run(Given {
+            player,
+            ..Given::default()
+        });
+        assert_eq!(stat(&state, OutStat::WarcryPower), Some(power));
+        assert_eq!(stat(&state, OutStat::Str), Some(power));
+    }
+}
