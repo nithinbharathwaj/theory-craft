@@ -8,6 +8,7 @@ pub(crate) mod inventory;
 pub mod l6;
 pub mod live;
 mod manifest;
+pub mod pathing;
 mod producers;
 mod regen;
 pub mod repro;
@@ -197,6 +198,10 @@ mod tests {
         (
             "crosscheck l6",
             "compares the states both engines leave after seeded ops, writes nothing",
+        ),
+        (
+            "crosscheck pathing",
+            "compares the states both engines leave after seeded tree edits, writes nothing",
         ),
         ("model-roundtrip", "reads the dump"),
         ("trace mods", "reads the committed goldens, writes nothing"),

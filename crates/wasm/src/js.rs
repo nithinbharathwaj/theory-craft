@@ -4,11 +4,15 @@
 use std::collections::BTreeMap;
 
 use js_sys::{JSON, Map, Uint8Array};
+use tc_build::Tree;
 use tc_core::RequestBudget;
 use tc_data::{GameData, Manifest};
 use wasm_bindgen::prelude::*;
 
-use crate::{BuildInput, Error, calculate, calculation_json, tree_geometry_json};
+use crate::{
+    BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, path_json,
+    tree_geometry_json,
+};
 
 #[wasm_bindgen]
 extern "C" {
@@ -29,6 +33,7 @@ fn start() {
 #[wasm_bindgen]
 pub struct Engine {
     data: GameData,
+    tree: Tree,
 }
 
 #[wasm_bindgen]
@@ -58,7 +63,10 @@ impl Engine {
             bytes.insert(entry.path, file.to_vec());
         }
         GameData::load(manifest, |path| bytes.get(path).map(Vec::as_slice))
-            .map(|data| Self { data })
+            .map(|data| Self {
+                tree: Tree::new(&data),
+                data,
+            })
             .map_err(|error| payload(&Error::Data(error)))
     }
 
@@ -105,7 +113,65 @@ impl Engine {
     }
 }
 
+#[wasm_bindgen]
 impl Engine {
+    /// The ops that allocate `node` on build XML along its path: `{ops}` in `l6-ops.v1` form.
+    ///
+    /// # Errors
+    ///
+    /// Throws `{source: "build", error: {kind, …}}`; a refused edit is `InvalidOp` with its
+    /// `fault`.
+    #[wasm_bindgen(js_name = allocPath)]
+    pub fn alloc_path(&self, xml: &str, node: u32) -> Result<JsValue, JsValue> {
+        self.edit(xml, TreeEdit::Alloc(node))
+    }
+
+    /// The ops that deallocate `node` on build XML with every node that goes with it, as
+    /// [`alloc_path`](Self::alloc_path) writes them.
+    ///
+    /// # Errors
+    ///
+    /// As [`alloc_path`](Self::alloc_path).
+    #[wasm_bindgen(js_name = deallocPath)]
+    pub fn dealloc_path(&self, xml: &str, node: u32) -> Result<JsValue, JsValue> {
+        self.edit(xml, TreeEdit::Dealloc(node))
+    }
+
+    /// The ops that give the variant node `node` the variant `effect` on build XML, as
+    /// [`alloc_path`](Self::alloc_path) writes them.
+    ///
+    /// # Errors
+    ///
+    /// As [`alloc_path`](Self::alloc_path).
+    #[wasm_bindgen(js_name = setVariant)]
+    pub fn set_variant(&self, xml: &str, node: u32, effect: u32) -> Result<JsValue, JsValue> {
+        self.edit(xml, TreeEdit::SetVariant { node, effect })
+    }
+
+    /// The nodes allocating `node` on build XML would allocate: `{path}`, `node` first, or
+    /// `{path: null}`.
+    ///
+    /// # Errors
+    ///
+    /// As [`alloc_path`](Self::alloc_path).
+    pub fn path(&self, xml: &str, node: u32) -> Result<JsValue, JsValue> {
+        let budget = &mut RequestBudget::default();
+        match path_json(&self.tree, BuildInput::Xml(xml), node, budget) {
+            Ok(json) => JSON::parse(&json),
+            Err(error) => Err(payload(&error)),
+        }
+    }
+}
+
+impl Engine {
+    fn edit(&self, xml: &str, edit: TreeEdit) -> Result<JsValue, JsValue> {
+        let budget = &mut RequestBudget::default();
+        match edit_json(&self.tree, BuildInput::Xml(xml), edit, budget) {
+            Ok(json) => JSON::parse(&json),
+            Err(error) => Err(payload(&error)),
+        }
+    }
+
     fn calculate(&self, input: BuildInput<'_>) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
         match calculate(&self.data, input, budget) {
