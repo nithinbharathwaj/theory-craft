@@ -10,7 +10,7 @@ mod prune;
 mod resolve;
 mod skills;
 pub(crate) mod tables;
-mod tree;
+pub(in crate::stages) mod tree;
 mod variants;
 mod walk;
 

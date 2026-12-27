@@ -566,7 +566,7 @@ fn tree_keystone_adds_only_its_keystone_mod() {
     let path = "44871,56216,9485,60685,1826,39037,57710,8616,46819,14543,49512,15885,42680";
     let envs = set_up(&witch(path, ""));
     let state = envs.get(PassEnv::Main);
-    assert_eq!(unsupported(state), ["tree.keystones"]);
+    assert_eq!(unsupported(state), [] as [&str; 0]);
     let want = r#"[{"flags":0,"keywordFlags":0,"name":"Keystone","source":"Tree42680","type":"LIST","value":"Blackflame Covenant"}]"#;
     assert_eq!(player_mods(state, "Keystone").as_deref(), Some(want));
     assert_eq!(player_mods(state, "FireDamageConvertToChaos"), None);
@@ -596,6 +596,21 @@ fn tree_node_mods_carry_its_source_its_connected_flags_and_its_weapon_set() {
         let name = format!("Condition:ConnectedTo{class}Start");
         assert_eq!(player_mods(state, &name), Some(flag(class)));
     }
+}
+
+#[test]
+fn tree_node_of_the_third_weapon_set_takes_its_condition() {
+    let build = Xml {
+        spec: &format!(r#"{WITCH} nodes="44871""#),
+        spec_children: r#"<WeaponSet3 nodes="44871"/>"#,
+        ..Xml::default()
+    }
+    .build();
+    let envs = set_up(&build);
+    let state = envs.get(PassEnv::Main);
+    let want = r##"[{"#1":{"type":"Condition","var":"WeaponSet3"},"flags":0,"keywordFlags":0,"name":"EnergyShield","source":"Tree:44871","type":"BASE","value":10}]"##;
+    assert_eq!(player_mods(state, "EnergyShield").as_deref(), Some(want));
+    assert_eq!(unsupported(state), [] as [&str; 0]);
 }
 
 #[test]
