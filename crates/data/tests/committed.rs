@@ -13,7 +13,7 @@ use bitflags::Flags;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{KeywordFlags, ModFlags, Modifier};
 use tc_data::{
-    Captured, Entry, FileName, GameData, MapPart, Node, NodeId, NodeKind, NodeOptions,
+    Captured, Entry, FileName, GameData, MapPart, Node, NodeFrame, NodeId, NodeKind, NodeOptions,
     ParserTables, PatternList, Skill,
 };
 
@@ -130,6 +130,29 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
         .map(|id| id.get())
         .collect();
     assert_eq!(constraint, [59657, 49356]);
+}
+
+#[test]
+fn committed_nodes_have_a_frame_wherever_pob_draws_one() {
+    let data = load(&files());
+    let mut by_type = 0;
+    for node in data.nodes() {
+        let frame = data.node_frame(node);
+        let names = match (node.kind, frame) {
+            (NodeKind::ClassStart | NodeKind::ImageOnly, None) => continue,
+            (NodeKind::AscendancyStart, Some(NodeFrame::Fixed(name))) => {
+                assert_eq!(name, "AscendancyMiddle", "node {}", node.id);
+                vec![name]
+            }
+            (_, Some(NodeFrame::ByState(overlay))) => {
+                by_type += usize::from(node.art.overlay.as_ref() != Some(overlay));
+                vec![&*overlay.allocated, &*overlay.path, &*overlay.unallocated]
+            }
+            (kind, frame) => panic!("node {} of kind {kind:?} has frame {frame:?}", node.id),
+        };
+        assert!(!names.contains(&""), "node {}", node.id);
+    }
+    assert_eq!(by_type, 4276);
 }
 
 #[test]

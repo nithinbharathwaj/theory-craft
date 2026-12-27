@@ -20,6 +20,7 @@
 mod class;
 mod config;
 mod error;
+mod frame;
 mod game_data;
 mod geometry;
 mod item;
@@ -36,6 +37,7 @@ mod weapon;
 pub use class::{Ascendancy, Attributes, Class};
 pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
+pub use frame::NodeFrame;
 pub use game_data::GameData;
 pub use geometry::{Edge, EdgeShape, Group, NodePosition, OrbitArc, Point, TreeGeometry};
 pub use item::{

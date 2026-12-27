@@ -292,15 +292,21 @@ impl NodeArt {
         };
         Ok(Self {
             icon: text("icon")?,
-            overlay: match tree.opt_field("nodeOverlay")? {
-                Some(overlay) => Some(NodeOverlay {
-                    allocated: overlay.field("alloc")?.text()?,
-                    path: overlay.field("path")?.text()?,
-                    unallocated: overlay.field("unalloc")?.text()?,
-                }),
-                None => None,
-            },
+            overlay: tree
+                .opt_field("nodeOverlay")?
+                .map(|overlay| NodeOverlay::read(&overlay))
+                .transpose()?,
             effect_image: text("activeEffectImage")?,
+        })
+    }
+}
+
+impl NodeOverlay {
+    pub(crate) fn read(overlay: &At<'_>) -> Result<Self, Problem> {
+        Ok(Self {
+            allocated: overlay.field("alloc")?.text()?,
+            path: overlay.field("path")?.text()?,
+            unallocated: overlay.field("unalloc")?.text()?,
         })
     }
 }

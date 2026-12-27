@@ -1,5 +1,5 @@
 //! The tree payload on native and on `wasm32` (Node): every node's render fields are the tree's
-//! own, as the committed node data holds them, the group centres are the tree's scaled, and the
+//! own, as the committed node data holds them, with the frame PoB draws, the group centres are the tree's scaled, and the
 //! geometry is the one `treeGeometry()` gives.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers, or
@@ -59,8 +59,29 @@ fn list(value: &Value) -> Value {
     }
 }
 
+/// The frame PoB draws around a node record: none for a class start or an image-only node, the
+/// ascendancy middle for an ascendancy start, else the node's own frames or its type's.
+fn frame(record: &Value, by_type: &Value) -> Value {
+    let kind = record["type"].as_str().unwrap();
+    match kind {
+        "ClassStart" | "OnlyImage" => Value::Null,
+        "AscendClassStart" => json!({
+            "alloc": "AscendancyMiddle",
+            "path": "AscendancyMiddle",
+            "unalloc": "AscendancyMiddle",
+        }),
+        _ => match &record["tree"]["nodeOverlay"] {
+            Value::Null => or_null(&by_type[kind]),
+            own => own.clone(),
+        },
+    }
+}
+
 #[test]
 fn tree_json_gives_every_node_its_trees_kind_names_and_art() {
+    let tree: Value = serde_json::from_str(&records(FileName::Tree)).unwrap();
+    assert!(tree["secondaryAscendNameMap"].is_null());
+    let by_type = &tree["nodeOverlay"];
     let pob: BTreeMap<u64, Value> = records(FileName::Nodes)
         .lines()
         .map(|line| {
@@ -85,7 +106,7 @@ fn tree_json_gives_every_node_its_trees_kind_names_and_art() {
             "name": tree["name"],
             "ascendancy": or_null(&tree["ascendancyName"]),
             "icon": or_null(&tree["icon"]),
-            "nodeOverlay": or_null(&tree["nodeOverlay"]),
+            "nodeOverlay": frame(record, by_type),
             "activeEffectImage": or_null(&tree["activeEffectImage"]),
             "unlockConstraint": list(&tree["unlockConstraint"]["nodes"]),
             "classesStart": list(&tree["classesStart"]),

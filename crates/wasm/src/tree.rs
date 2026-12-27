@@ -1,7 +1,7 @@
 //! The passive tree as the tree renderer draws it (design note 0016 §8): the geometry, each
 //! node's kind, names and art, and the group centres.
 
-use tc_data::{GameData, Group, Node, NodeKind, NodeOverlay, NodePosition};
+use tc_data::{GameData, Group, Node, NodeFrame, NodeKind, NodePosition};
 
 use crate::geometry::{number, push_edges, separator};
 use crate::json::{Object, text};
@@ -29,7 +29,7 @@ pub fn tree_json(data: &GameData) -> String {
         .filter_map(|position| Some((position, data.node(position.node)?)));
     for (i, (position, node)) in placed.enumerate() {
         out.push_str(separator(i));
-        out.push_str(&node_json(position, node));
+        out.push_str(&node_json(position, node, data.node_frame(node)));
     }
     out.push_str("],\"groups\":[");
     for (i, group) in geometry.groups().iter().enumerate() {
@@ -42,7 +42,7 @@ pub fn tree_json(data: &GameData) -> String {
     out
 }
 
-fn node_json(position: &NodePosition, node: &Node) -> String {
+fn node_json(position: &NodePosition, node: &Node, frame: Option<NodeFrame<'_>>) -> String {
     let ids: Vec<String> = node
         .unlock_constraint
         .iter()
@@ -59,10 +59,7 @@ fn node_json(position: &NodePosition, node: &Node) -> String {
         .text("name", &node.name)
         .raw("ascendancy", &nullable(node.ascendancy.as_deref()))
         .raw("icon", &nullable(node.art.icon.as_deref()))
-        .raw(
-            "nodeOverlay",
-            &node.art.overlay.as_ref().map_or("null".to_owned(), overlay),
-        )
+        .raw("nodeOverlay", &frame.map_or("null".to_owned(), overlay))
         .raw(
             "activeEffectImage",
             &nullable(node.art.effect_image.as_deref()),
@@ -96,11 +93,15 @@ fn kind(node: &Node) -> &'static str {
     }
 }
 
-fn overlay(overlay: &NodeOverlay) -> String {
+fn overlay(frame: NodeFrame<'_>) -> String {
+    let (allocated, path, unallocated) = match frame {
+        NodeFrame::ByState(overlay) => (&*overlay.allocated, &*overlay.path, &*overlay.unallocated),
+        NodeFrame::Fixed(name) => (name, name, name),
+    };
     Object::new()
-        .text("alloc", &overlay.allocated)
-        .text("path", &overlay.path)
-        .text("unalloc", &overlay.unallocated)
+        .text("alloc", allocated)
+        .text("path", path)
+        .text("unalloc", unallocated)
         .finish()
 }
 
