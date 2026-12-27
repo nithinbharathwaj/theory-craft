@@ -42,6 +42,9 @@ the tree, records the name and adds the node's mods:
   engine rewrites a copy.
 - A keystone with a line the mod source cannot answer is recorded, gets no mods and is reported
   as for any tree node.
+- **Effect scan.** Every merged mod goes through the same effect scan as tree node mods
+  (`tree.explode`, `tree.small_passive_effect`, `tree.node_effects`), and each mechanic is
+  reported once per calculation, whichever stage finds it first.
 
 Precise Technique's output (`CalcOffence.lua:2671`) reads the merged names, not the mods.
 
@@ -78,5 +81,9 @@ modelled.
 - **Minion keystones.** PoB adds the keystones in a minion's ModDb to that minion
   (`CalcPerform.lua:2085`, `:3632`). These stages merge for the player only (M5-15).
 - **Legacy keystones.** PoB's map also holds the keystones of its legion tree that the main tree
-  lacks (`PassiveTree.lua:442-448`); the engine looks up the main tree's only, and skips an
-  unknown name without a diagnostic.
+  lacks (`PassiveTree.lua:442-448`; 28 names at the pin, from
+  `Data/TimelessJewelData/LegionPassives.lua`). Our data has none of them, so a `Keystone` mod
+  with any non-empty name that no node carries is reported once as `perform.keystones_legacy`.
+  The parser only builds `Keystone` mods from real keystone names, so in practice an unknown
+  name is a legacy keystone. An empty name or a non-string value is skipped silently, as PoB's
+  map has neither.
