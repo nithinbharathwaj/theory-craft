@@ -10,6 +10,7 @@ import {
   toTree,
   visibleBox,
   zoomAbout,
+  zoomWithin,
   zoomLimits,
   type Camera,
 } from "./camera.ts";
@@ -124,5 +125,31 @@ describe("constrainPan", () => {
     const raw: Camera = { centre: { x: -400, y: 300 }, scale: 3 };
 
     expect(clampCentre(raw, bounds).centre).toEqual({ x: -100, y: 100 });
+  });
+});
+
+describe("zoomWithin", () => {
+  const bounds = { minX: -100, minY: -100, maxX: 100, maxY: 100 };
+
+  it("keeps the centre inside the bounds when zooming out about an off-centre anchor", () => {
+    const atEdge: Camera = { centre: { x: 100, y: -100 }, scale: 1 };
+
+    const zoomed = zoomWithin(atEdge, viewport, { x: 10, y: 590 }, 1 / 1.2, wide, bounds);
+
+    expect(zoomAbout(atEdge, viewport, { x: 10, y: 590 }, 1 / 1.2, wide).centre.x).toBeGreaterThan(
+      100,
+    );
+    expect(zoomed).toEqual({ centre: { x: 100, y: -100 }, scale: 1 / 1.2 });
+  });
+
+  it("keeps the anchor fixed when the result stays inside the bounds", () => {
+    const zoomed = zoomWithin(camera, viewport, { x: 410, y: 300 }, 1.2, wide, {
+      minX: -1000,
+      minY: -1000,
+      maxX: 1000,
+      maxY: 1000,
+    });
+
+    expect(zoomed).toEqual(zoomAbout(camera, viewport, { x: 410, y: 300 }, 1.2, wide));
   });
 });

@@ -1,4 +1,4 @@
-# 0014 · Tree renderer: scene, camera and culling (M4-03)
+# 0016 · Tree renderer: scene, camera and culling (M4-03)
 
 - Status: proposed; implemented by M4-03.
 - Task: PLAN M4-03; consumed by M4-10 (tree interaction) and M4-07 (hover deltas)
@@ -35,8 +35,9 @@ and tooltips are M4-10.
 
 ## 3. Modules
 
-All under `apps/web/src/features/tree/render/`. React owns state; the renderer receives immutable
-snapshots (typescript.md).
+All under `apps/web/src/features/tree/render/`. React owns the HUD only; the controller subscribes to
+the tree's Zustand store with `subscribe` and reads immutable snapshots from it, so an allocation
+change never re-renders React (typescript.md, tree-style.md §8 rule 1).
 
 | Module | Holds | Pixi |
 |---|---|---|
@@ -45,8 +46,10 @@ snapshots (typescript.md).
 | `inertia.ts` | Pointer velocity from recent samples; the exponential decay step | no |
 | `cullGrid.ts` | A uniform grid of 512-unit cells over axis-aligned boxes; rectangle and point queries | no |
 | `lod.ts` | The LOD from the on-screen diameter of a small node, with hysteresis | no |
-| `TreeController.ts` | The Pixi `Application`, the layers of tree-style.md §2, input, the render-on-demand ticker | yes |
-| `TreeCanvas.tsx` | Mounts a controller, passes it snapshots, owns the HUD | through the controller |
+| `edgeMesh.ts` | The edge vertex buffers: one quad per segment, a per-vertex state, each edge's vertex range | no |
+| `EdgeLayer.ts` | The edge `Mesh` and its shader | yes |
+| `TreeController.ts` | The Pixi `Application`, the layers of tree-style.md §2, input, the store subscription, the render-on-demand ticker, context loss | yes |
+| `TreeCanvas.tsx` | Mounts a controller on the store, shows the context-loss overlay and errors | through the controller |
 
 Everything without Pixi is a pure function of plain data and is unit tested; the controller only
 wires them to Pixi and the DOM. Tokens reach the renderer through the generated `tokens.ts`
@@ -65,6 +68,9 @@ wires them to Pixi and the DOM. Tokens reach the renderer through the generated 
 - **Pan limits.** The centre stays inside the tree bounds, so the tree's edge can reach the middle of
   the view and no further (half a viewport beyond the bounds). Past a limit, the drag moves the view
   by 0.3 of the pointer's movement (rubber band) and springs back over 200ms on release.
+- **Zoom and resize clamp.** Every zoom (wheel, pinch release, double-click) and every resize puts
+  the centre back inside the bounds, so zooming out about a point near an edge never leaves the view
+  outside the pan limits.
 - **Fit** centres a rectangle and scales it to fill the viewport less a padding fraction (15% for
   "Fit allocated"), clamped to the limits.
 
@@ -80,13 +86,13 @@ motion.
 ## 6. Culling and LOD
 
 - The cull grid indexes boxes, not points: a node's box is its drawn radius (190 units when it carries
-  effect art), an edge's box spans its two ends and, for an arc, its tessellated points. A box is in
-  every cell it overlaps, so a long edge whose middle is off screen is still found. Queries return
-  each id once, in ascending order.
+  effect art). A box is in every cell it overlaps, so a large node whose centre is off screen is still
+  found. Queries return each id once, in ascending order. tree-style.md §8 rule 4 indexes edge
+  midpoints too; edges are not culled here (below), so only nodes are indexed.
 - Each frame where the camera moved, the controller queries the visible rectangle grown by one cell,
   and sets `visible` on exactly those node sprites. The same grid answers hit-tests (M4-10).
-- Edges are not culled: each state's edges are one `Graphics`, one draw call however many are off
-  screen, which costs less than splitting them by cell.
+- Edges are not culled: they are one mesh and one draw call however many are off screen, which costs
+  less than splitting the mesh by cell.
 - LOD is chosen from `d = 37 × scale`: thresholds 4, 12 and 32px, switching up at 1.1× and down at
   0.9× the threshold, so inertia never makes it flicker.
 
@@ -97,14 +103,27 @@ motion.
   of pointer listeners on the canvas drives the camera.
 - Fallback glyphs are drawn once into a texture per node kind and state with `generateTexture`, then
   placed as sprites, so the node layer is a few batched draws.
-- Edges are built once per load into one `Graphics` per state (unallocated, allocated), arcs from the
-  tessellation of `model.ts` (8° segments). An allocation change rebuilds those two and swaps node
-  textures; it never rebuilds the node sprites. Stroke widths are the token width divided by the
-  scale, so lines keep their pixel width (tree-style.md §4); while the camera moves they scale with
-  it, and they are rebuilt at the new width when it comes to rest.
+- **Edges are one mesh** built once per load (tree-style.md §8 rule 2). Each segment of an edge's
+  polyline is a quad of four vertices with: the centreline point, the unit normal times the side
+  (±1), and a state (`unallocated`, `allocated`, `preview`, `removal`, `dimmed`). Arcs are tessellated
+  once at 2°, fine enough for LOD 3, so no LOD rebuilds them. Each edge keeps its vertex range; a
+  state change writes only the ranges of the edges whose state changed and uploads the state buffer.
+  Positions and normals are never rewritten.
+- **Pixel-constant width** comes from the vertex shader: it offsets each vertex along its normal by
+  half the state's width in screen pixels divided by the camera scale (a uniform), so zooming changes
+  one uniform and never re-tessellates. Colours and widths per state are uniforms from the tokens.
+  Segment quads overlap at joins; with 2° steps the gaps on the outside of a bend are under a tenth of
+  a pixel, so there are no miter spikes and no join geometry. Path-preview dashes (M4-10) are drawn
+  by the same shader from a per-vertex distance along the edge when that lands.
+- An allocation change writes the edge states and swaps the node textures; it never rebuilds sprites.
 - The ticker runs only while the camera moves or an animation plays. A snapshot or resize renders one
   frame.
-- Context loss shows "Restoring the tree…" and rebuilds from the cached model.
+- **Context loss.** The controller listens for `webglcontextlost` (and prevents its default, so the
+  browser may restore) and `webglcontextrestored` on its canvas. TreeCanvas shows "Restoring the
+  tree…" over the canvas on loss; on restore it destroys the controller and creates a new one from the
+  same cached model and store. After three failed rebuilds it shows the error state. The WebGL 2
+  probe releases its context with `WEBGL_lose_context`, so it never holds one of the browser's
+  limited contexts.
 
 ## 8. Data
 
@@ -117,7 +136,8 @@ exercised on a fixture model.
 ## 9. Testing
 
 - Vitest: camera transforms and their inverse, zoom about a point, limits, pan limits and the rubber
-  band, fit; inertia velocity and decay; the cull grid's cells and queries; LOD hysteresis; arc
-  tessellation.
+  band, fit, zoom clamped to the bounds; inertia velocity and decay; the cull grid's cells and
+  queries; LOD hysteresis; arc tessellation; the edge buffers and state ranges; TreeCanvas's
+  context-loss overlay and rebuild, through an injected controller factory.
 - Playwright (with the scene): screenshots in fallback and asset mode, and the frame-time trace of
   PLAN M4 exit criterion 3.
