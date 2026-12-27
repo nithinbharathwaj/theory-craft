@@ -8,7 +8,7 @@
 //! a node list, and skips config entries it cannot read. It fails closed, with a [`BuildError`]
 //! and never a guess, where PoB2 itself fails or its result is not modelled: an unknown or
 //! unsupported passive tree version, a missing field PoB2 cannot load without, a repeated
-//! section, or a feature not covered yet (jewel sockets, mastery effects, legacy tree URLs).
+//! section, or a feature not covered yet (jewel sockets, legacy tree URLs).
 
 use std::collections::BTreeMap;
 use std::mem::size_of;

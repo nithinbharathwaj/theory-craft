@@ -1,3 +1,6 @@
+//! The keystone merges of `perform`: each turns the `Keystone` mods in the player's ModDb into
+//! the named keystones' mods (docs/design/notes/0018-keystones-weapon-sets.md).
+
 // Behaviour reference: CalcPerform.lua mergeKeystones (lines 345-357), calcs.perform § merge
 // keystone modifiers (lines 1409-1411, 2068-2069, 3474-3475); PassiveTree.lua keystoneMap
 // (lines 251-254), ProcessStats § modList, keystoneMod (lines 532-544) @ 868135ae
@@ -73,6 +76,7 @@ impl Stage for Keystones<'_> {
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
         if self.merge == KeystoneMerge::AfterBuffs {
+            // Only here: PoB has set the unmodelled state by this merge, not by the first.
             unmodelled::report_reads(ctx, db, &["Keystone"])?;
         }
         for Listed { name, source } in listed(ctx, db)? {
