@@ -420,6 +420,10 @@ M2-08 ships the combinators PLAN names, on a small mod builder:
   `1 / interval * duration`, which `Quotient` would round differently) and `Title(x)` is
   `gsub(" " .. x, "%W%l", upper):sub(2)`, the capitalised curse name. `Stat::wrapper_flags`
   puts flags on an outer wrapper mod, as `mod("EnemyModifier", …, nil, ModFlag.Hit, …)` does.
+  `stat_between(a, infix, b)` names a mod `firstToUpper(a) .. infix .. firstToUpper(b)` (as
+  `convert` and the conversions build it). `Stat::gapped()` is `mod(name, type, value, nil, tags…)`:
+  tag slot 1 stays empty and the tags sit behind it; it is valid only with no source, flags or
+  keyword flags, since a numeric flags argument moves `tagStart` and removes the gap.
 - **Computed payloads:** `fields([(key, Option<ModValue>)])` (a table literal, `nil` left out),
   `sequence(items)` and `list_mod(name, table, tags, cx)` (a `LIST` mod, charged).
 - **Domain:** `convert(from, to, pct)`, `gain_as(from, to, pct)`, `extra_skill(name, level)` (PoB's

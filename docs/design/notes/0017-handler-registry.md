@@ -73,9 +73,9 @@ and each replacing a group-local helper:
 
 `while_` and `flag` landed earlier.
 
-**Deferred to its first user**, as 0007 §10 already did for `flag` and `per`: `gain_as`. No
-bound function builds a gain-as name. The unbound ones use fixed names (M2-17) or a computed
-value (`DamageGainAs..firstToUpper(t)` at `:3480`).
+`gain_as(from, to, pct)` (`from .. "DamageGainAs" .. to`, BASE) landed with M2-17, its first
+users; a computed name such as `DamageGainAs..firstToUpper(t)` at `:3480` still builds the name
+with `stat_between`.
 
 ## 4. Tests
 
