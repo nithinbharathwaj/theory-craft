@@ -9,6 +9,7 @@ import type {
   ClassInfo,
   ConfigSection,
   EngineInfo,
+  ItemRead,
 } from "../engine/contract.ts";
 import {
   type NewCharacter,
@@ -82,6 +83,7 @@ export interface BuildState {
   ) => Promise<LoadedBuild | undefined>;
   readonly classes: () => Promise<readonly ClassInfo[]>;
   readonly configOptions: () => Promise<readonly ConfigSection[]>;
+  readonly readItems: (texts: readonly string[]) => Promise<readonly ItemRead[]>;
 }
 
 interface Prepared<B extends LoadedBuild> {
@@ -241,6 +243,7 @@ export function createBuildStore({
         ).then(save),
       classes: () => engine.classes(),
       configOptions: () => engine.configOptions(),
+      readItems: (texts) => engine.readItems(texts),
       editBuild: (id, change) => enqueue(() => edit(id, change)),
       createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }).then(save),
       updateBuild: (id, request) =>
