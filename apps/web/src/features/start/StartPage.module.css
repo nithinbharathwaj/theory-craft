@@ -119,6 +119,41 @@ a:hover .slot {
   font-weight: var(--tc-font-weight-semibold);
 }
 
+.examplesLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--tc-space-2);
+}
+
+.examplesLine .examplesLabel::after {
+  content: ":";
+}
+
+.exampleInline {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exampleInline li + li::before {
+  content: "·";
+  padding: 0 var(--tc-space-2);
+  color: var(--tc-color-text-muted);
+}
+
+.inlineExample {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tc-color-text-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .exampleList {
   display: flex;
   flex-wrap: wrap;
