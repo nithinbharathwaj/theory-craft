@@ -11,6 +11,7 @@ mod base_defences;
 mod charges;
 mod charms;
 mod db;
+mod keystones;
 mod pools;
 mod resistances;
 mod unmodelled;
@@ -28,6 +29,7 @@ use crate::{ActorRef, CalcError, CheckpointId, Schedule, Scope, SkillRef, Stage}
 pub use self::attributes::Attributes;
 pub use self::base_defences::BaseDefences;
 pub use self::charges::Charges;
+pub use self::keystones::{KeystoneMerge, Keystones};
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
 
@@ -61,8 +63,12 @@ pub const DEFAULT_MAIN_SKILL: &str = "MeleeUnarmedPlayer";
 /// checkpoint; each stage fills its slot.
 #[derive(Clone, Copy)]
 pub struct PerformStages<'s> {
+    /// The first keystone merge (`perform.keystones`).
+    pub keystones: &'s dyn Stage,
     /// Attributes and the conditions derived from them (`perform.attributes`).
     pub attributes: &'s dyn Stage,
+    /// The keystone merge after buffs (`perform.keystones_after_buffs`).
+    pub keystones_after_buffs: &'s dyn Stage,
     /// Charges (`perform.charges`).
     pub charges: &'s dyn Stage,
     /// Life, mana and spirit (`defence.pools`).
@@ -94,9 +100,11 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE, scope, budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 5] {
+    fn in_order(&self) -> [&'s dyn Stage; 7] {
         [
+            self.keystones,
             self.attributes,
+            self.keystones_after_buffs,
             self.charges,
             self.pools,
             self.resistances,

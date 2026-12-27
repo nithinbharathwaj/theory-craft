@@ -16,7 +16,7 @@ use tc_core::model::{
 };
 
 use super::db::Db;
-use crate::{CalcError, DiagnosticKind, StageCtx};
+use crate::{CalcError, DiagnosticKind, OutFamily, OutStat, StageCtx};
 
 /// The `Unsupported` mechanic a read of an unmodelled variable reports.
 const MECHANIC: &str = "perform.charges_misc_buffs";
@@ -100,6 +100,29 @@ const MULTIPLIERS: [Rule; 32] = [
     Rule::Suffix("Stack"),
     Rule::Suffix("MaxStages"),
     Rule::Suffix("StageAfterFirst"),
+];
+
+const CHARGE_MULTIPLIERS: [Rule; 20] = [
+    Rule::Exact("PowerCharge"),
+    Rule::Exact("PowerChargeMax"),
+    Rule::Exact("RemovablePowerCharge"),
+    Rule::Exact("FrenzyCharge"),
+    Rule::Exact("RemovableFrenzyCharge"),
+    Rule::Exact("EnduranceCharge"),
+    Rule::Exact("RemovableEnduranceCharge"),
+    Rule::Exact("TotalCharges"),
+    Rule::Exact("RemovableTotalCharges"),
+    Rule::Exact("SiphoningCharge"),
+    Rule::Exact("ChallengerCharge"),
+    Rule::Exact("BlitzCharge"),
+    Rule::Exact("InspirationCharge"),
+    Rule::Exact("GhostShroud"),
+    Rule::Exact("CrabBarrier"),
+    Rule::Exact("BrutalCharge"),
+    Rule::Exact("AbsorptionCharge"),
+    Rule::Exact("AfflictionCharge"),
+    Rule::Exact("BloodCharge"),
+    Rule::Exact("SpiritCharge"),
 ];
 
 /// The outputs those steps write, which `PerStat`, `PercentStat` and `StatThreshold` tags read
@@ -264,9 +287,31 @@ pub(super) fn report_reads(
     db: Db,
     names: &[&str],
 ) -> Result<(), CalcError> {
+    report_reads_also(ctx, db, names, &|_| false, &|_| false)
+}
+
+pub(super) fn report_reads_before_charges(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    names: &[&str],
+) -> Result<(), CalcError> {
+    let multiplier = |name: &str| matches(name, &CHARGE_MULTIPLIERS);
+    let output = |name: &str| {
+        OutStat::from_pob(name).is_some_and(|stat| stat.family() == OutFamily::Charges)
+    };
+    report_reads_also(ctx, db, names, &multiplier, &output)
+}
+
+fn report_reads_also(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    names: &[&str],
+    multiplier: &dyn Fn(&str) -> bool,
+    output: &dyn Fn(&str) -> bool,
+) -> Result<(), CalcError> {
     let condition = |name: &str| matches(name, &CONDITIONS);
-    let multiplier = |name: &str| matches(name, &MULTIPLIERS);
-    let output = |name: &str| is_output(name);
+    let multiplier = |name: &str| matches(name, &MULTIPLIERS) || multiplier(name);
+    let output = |name: &str| is_output(name) || output(name);
     let unmodelled = |_| Reads {
         condition: &condition,
         multiplier: &multiplier,

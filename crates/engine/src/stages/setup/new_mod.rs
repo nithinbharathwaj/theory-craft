@@ -49,7 +49,7 @@ impl NewMod {
         self
     }
 
-    pub(super) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
+    pub(in crate::stages) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
         self.0.keyword_flags = flags;
         self
     }

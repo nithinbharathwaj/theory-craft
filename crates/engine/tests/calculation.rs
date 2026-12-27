@@ -57,18 +57,22 @@ fn field<'v>(table: &'v CanonValue, key: &str) -> Option<&'v CanonValue> {
 #[test]
 fn calculate_with_projects_the_player_output_after_the_perform_stages() {
     let stubs = [
+        Stub("perform.keystones", None),
         Stub("perform.attributes", None),
+        Stub("perform.keystones_after_buffs", None),
         Stub("perform.charges", None),
         Stub("defence.pools", None),
         Stub("defence.resists", None),
         Stub("defence.base_defences", Some(3.0)),
     ];
     let perform = PerformStages {
-        attributes: &stubs[0],
-        charges: &stubs[1],
-        pools: &stubs[2],
-        resistances: &stubs[3],
-        base_defences: &stubs[4],
+        keystones: &stubs[0],
+        attributes: &stubs[1],
+        keystones_after_buffs: &stubs[2],
+        charges: &stubs[3],
+        pools: &stubs[4],
+        resistances: &stubs[5],
+        base_defences: &stubs[6],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();
@@ -96,6 +100,28 @@ fn calculate_line_not_in_the_source_is_a_diagnostic_of_the_result() {
     };
     assert_eq!(kinds, [&expected]);
     assert!(field(result.output(), "Life").is_some());
+}
+
+#[test]
+fn calculate_merges_an_allocated_keystones_mods_before_the_pools() {
+    let path = "44871,56216,9485,60685,42736,4203,49046,8569,46034,41029,25557,4059,10382,48736,\
+        61403,56349";
+    let build = Xml {
+        spec: &format!(r#"{WITCH} nodes="{path}""#),
+        ..Xml::default()
+    }
+    .build();
+    let budget = &mut RequestBudget::default();
+    let result = calculate(&build, &DATA, DATA.oracle(), budget).unwrap();
+    assert_eq!(
+        field(result.output(), "Life"),
+        Some(&CanonValue::Number(1.0))
+    );
+    assert_eq!(
+        field(result.output(), "ChaosInoculation"),
+        Some(&CanonValue::Bool(true))
+    );
+    assert_eq!(result.diagnostics(), []);
 }
 
 #[test]
@@ -153,17 +179,21 @@ impl Stage for ReservationMore {
 #[test]
 fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits() {
     let stubs = [
+        Stub("perform.keystones", None),
+        Stub("perform.keystones_after_buffs", None),
         Stub("perform.charges", None),
         Stub("defence.pools", None),
         Stub("defence.resists", None),
         Stub("defence.base_defences", None),
     ];
     let perform = PerformStages {
+        keystones: &stubs[0],
         attributes: &ReservationMore,
-        charges: &stubs[0],
-        pools: &stubs[1],
-        resistances: &stubs[2],
-        base_defences: &stubs[3],
+        keystones_after_buffs: &stubs[1],
+        charges: &stubs[2],
+        pools: &stubs[3],
+        resistances: &stubs[4],
+        base_defences: &stubs[5],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();
