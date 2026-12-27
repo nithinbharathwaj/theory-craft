@@ -18,7 +18,7 @@ import { SkillDetail } from "./SkillDetail.tsx";
 import { SkillList } from "./SkillList.tsx";
 import styles from "./Skills.module.css";
 import { useBuildXml } from "./useBuildXml.ts";
-import { type EditSkills, useSkillEditor } from "./useSkillEditor.ts";
+import { type SkillEditor, useSkillEditor } from "./useSkillEditor.ts";
 
 const LOADING_ROWS = 6;
 
@@ -48,11 +48,11 @@ function Loading() {
 interface SkillsBodyProps {
   readonly skills: BuildSkills;
   readonly build: LoadedBuild;
-  readonly edit: EditSkills;
+  readonly editor: SkillEditor;
   readonly unavailableId: string;
 }
 
-function SkillsBody({ skills, build, edit, unavailableId }: SkillsBodyProps) {
+function SkillsBody({ skills, build, editor, unavailableId }: SkillsBodyProps) {
   const [chosen, setChosen] = useState(skills.main ?? 0);
   const heading = useRef<HTMLHeadingElement>(null);
   const { groups, main } = skills;
@@ -68,7 +68,7 @@ function SkillsBody({ skills, build, edit, unavailableId }: SkillsBodyProps) {
   }
   const mainCost = mainSkillCost(build.result.output);
   const setMain = (index: number) => {
-    edit({ kind: "setMain", group: index });
+    editor.edit({ kind: "setMain", group: index });
   };
   return (
     <>
@@ -97,7 +97,7 @@ function SkillsBody({ skills, build, edit, unavailableId }: SkillsBodyProps) {
           mainCost={mainCost}
           unavailableId={unavailableId}
           headingRef={heading}
-          edit={edit}
+          editor={editor}
         />
       </div>
     </>
@@ -111,7 +111,7 @@ function SkillsScreen({ build }: { readonly build: LoadedBuild }) {
   const state = useBuildXml(build.input);
   const xml = state.kind === "ready" ? state.xml : "";
   const skills = useMemo(() => (xml === "" ? undefined : readable(xml)), [xml]);
-  const edit = useSkillEditor(build.id, xml);
+  const editor = useSkillEditor(build.id);
 
   return (
     <section className={cx(styles.panel, glass.glass)} aria-labelledby={titleId}>
@@ -126,7 +126,7 @@ function SkillsScreen({ build }: { readonly build: LoadedBuild }) {
               id={setId}
               value={skills.activeSet}
               onChange={(event) => {
-                edit({ kind: "setActiveSet", id: event.target.value });
+                editor.edit({ kind: "setActiveSet", id: event.target.value });
               }}
             >
               {skills.sets.map((set) => (
@@ -158,7 +158,7 @@ function SkillsScreen({ build }: { readonly build: LoadedBuild }) {
           key={skills.activeSet}
           skills={skills}
           build={build}
-          edit={edit}
+          editor={editor}
           unavailableId={unavailableId}
         />
       )}

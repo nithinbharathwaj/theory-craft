@@ -4,7 +4,7 @@ import { type Ref, useId, useState } from "react";
 import { type SkillGroup, groupName } from "../../lib/build/skills.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GemChip } from "./GemChip.tsx";
-import type { EditSkills } from "./useSkillEditor.ts";
+import type { SkillEditor } from "./useSkillEditor.ts";
 import styles from "./Skills.module.css";
 import { useRovingFocus } from "./useRovingFocus.ts";
 
@@ -15,7 +15,7 @@ interface SkillDetailProps {
   readonly mainCost: string | undefined;
   readonly unavailableId: string;
   readonly headingRef: Ref<HTMLHeadingElement>;
-  readonly edit: EditSkills;
+  readonly editor: SkillEditor;
 }
 
 function CountInput({
@@ -61,7 +61,7 @@ export function SkillDetail({
   mainCost,
   unavailableId,
   headingRef,
-  edit,
+  editor,
 }: SkillDetailProps) {
   const headingId = useId();
   const hintId = useId();
@@ -89,7 +89,7 @@ export function SkillDetail({
             size="sm"
             icon={<Star size={16} strokeWidth={1.5} aria-hidden="true" />}
             onClick={() => {
-              edit({ kind: "setMain", group: index });
+              editor.edit({ kind: "setMain", group: index });
             }}
           >
             Set as main
@@ -115,7 +115,7 @@ export function SkillDetail({
                 roving.setActive(position);
               }}
               onToggle={() => {
-                edit(
+                editor.undoable(
                   { kind: "setGemEnabled", group: index, gem: gemIndex, enabled: !gem.enabled },
                   `${gem.name} turned ${gem.enabled ? "off" : "on"}`,
                 );
@@ -124,7 +124,10 @@ export function SkillDetail({
                 if (roving.move(event)) return;
                 if (event.key !== "Delete" || !gem.support) return;
                 event.preventDefault();
-                edit({ kind: "removeGem", group: index, gem: gemIndex }, `${gem.name} removed`);
+                editor.undoable(
+                  { kind: "removeGem", group: index, gem: gemIndex },
+                  `${gem.name} removed`,
+                );
               }}
             />
           ))}
@@ -150,7 +153,7 @@ export function SkillDetail({
             type="checkbox"
             checked={group.enabled}
             onChange={(event) => {
-              edit({ kind: "setGroupEnabled", group: index, enabled: event.target.checked });
+              editor.edit({ kind: "setGroupEnabled", group: index, enabled: event.target.checked });
             }}
           />
           Enabled
@@ -160,7 +163,7 @@ export function SkillDetail({
             type="checkbox"
             checked={group.includeInFullDps}
             onChange={(event) => {
-              edit({ kind: "setFullDps", group: index, include: event.target.checked });
+              editor.edit({ kind: "setFullDps", group: index, include: event.target.checked });
             }}
           />
           Include in Full DPS
@@ -170,7 +173,7 @@ export function SkillDetail({
             key={active.count}
             count={active.count}
             onCommit={(count) => {
-              edit({ kind: "setGemCount", group: index, gem: activeIndex, count });
+              editor.edit({ kind: "setGemCount", group: index, gem: activeIndex, count });
             }}
           />
         )}

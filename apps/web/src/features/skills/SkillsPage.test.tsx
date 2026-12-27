@@ -36,6 +36,7 @@ function loaded(input: BuildText): LoadedBuild {
 function renderSkills(input: BuildText = { format: "xml", text: XML }, engine?: EngineClient) {
   const calculated: BuildText[] = [];
   const store = createBuildStore({
+    newId: () => "b1",
     engine:
       engine ??
       fakeEngine({
@@ -165,6 +166,75 @@ describe("SkillsPage", () => {
     await lastXml(calculated).toMatch(/^(?!.*nameSpec="Fork")/s);
     expect(calculated).toHaveLength(1);
     await expect.poll(() => toastStore().getState().items.at(-1)?.title).toBe("Fork removed");
+  });
+
+  it("a second Delete while the first is calculating is ignored, so only the targeted gem goes", async () => {
+    const { calculated } = renderSkills();
+    const [, fork, pierce] = chips();
+
+    fireEvent.keyDown(fork ?? document.body, { key: "Delete" });
+    fireEvent.keyDown(pierce ?? document.body, { key: "Delete" });
+
+    await lastXml(calculated).toMatch(/^(?!.*nameSpec="Fork").*nameSpec="Pierce"/s);
+    await expect.poll(() => toastStore().getState().items.at(-1)?.title).toBe("Fork removed");
+    expect(calculated).toHaveLength(1);
+  });
+
+  it("Undo reverts only its own edit, keeping a later one", async () => {
+    const { calculated } = renderSkills();
+
+    fireEvent.click(chips()[1] ?? document.body);
+    await expect.poll(() => toastStore().getState().items.at(-1)?.title).toBe("Fork turned off");
+    const forkUndo = toastStore().getState().items.at(-1)?.action;
+    fireEvent.click(chips()[2] ?? document.body);
+    await expect.poll(() => toastStore().getState().items.at(-1)?.title).toBe("Pierce turned off");
+
+    forkUndo?.onAction();
+
+    await lastXml(calculated).toMatch(
+      /nameSpec="Fork"[^>]*enabled="true".*nameSpec="Pierce"[^>]*enabled="false"/s,
+    );
+    expect(calculated).toHaveLength(3);
+  });
+
+  it.each([
+    [
+      "succeeds",
+      (resolve: (r: CalcResult) => void) => {
+        resolve(RESULT);
+      },
+    ],
+    [
+      "is rejected",
+      (_: unknown, reject: (e: unknown) => void) => {
+        reject(new EngineError({ source: "build", error: { kind: "Corrupt" } }));
+      },
+    ],
+  ])("an edit overtaken by another calculation that %s offers no Undo", async (_, settle) => {
+    const pending: { resolve: (r: CalcResult) => void; reject: (e: unknown) => void }[] = [];
+    const engine = fakeEngine({
+      calculate: () =>
+        new Promise<CalcResult>((resolve, reject) => {
+          pending.push({ resolve, reject });
+        }),
+    });
+    const { store } = renderSkills(undefined, engine);
+
+    fireEvent.click(chips()[1] ?? document.body);
+    await expect.poll(() => pending.length).toBe(1);
+    const overtaking = store
+      .getState()
+      .importBuild({ format: "xml", text: XML })
+      .catch(() => undefined);
+    await expect.poll(() => pending.length).toBe(2);
+    const [edit, other] = pending;
+    settle(other?.resolve ?? (() => undefined), other?.reject ?? (() => undefined));
+    await overtaking;
+    edit?.resolve(RESULT);
+
+    await expect.poll(() => store.getState().engineStatus).toBe("ready");
+    expect(toastStore().getState().items).toEqual([]);
+    expect(store.getState().build?.input.text).not.toMatch(/nameSpec="Fork"[^>]*enabled="false"/);
   });
 
   it("arrow keys move focus along the gem chips", () => {
