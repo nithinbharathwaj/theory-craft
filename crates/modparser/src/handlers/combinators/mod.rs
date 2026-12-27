@@ -211,6 +211,7 @@ pub(crate) struct Per {
     div: Option<Field>,
     limit: Option<Field>,
     limit_total: bool,
+    global_limit: Option<(Field, &'static str)>,
 }
 
 /// `{ type = "Multiplier", var = var }`.
@@ -221,6 +222,7 @@ pub(crate) const fn per(var: &'static str) -> Per {
         div: None,
         limit: None,
         limit_total: false,
+        global_limit: None,
     }
 }
 
@@ -257,6 +259,14 @@ impl Per {
         }
     }
 
+    /// With `globalLimit = limit, globalLimitKey = key`.
+    pub(crate) const fn global_limit(self, limit: Field, key: &'static str) -> Self {
+        Self {
+            global_limit: Some((limit, key)),
+            ..self
+        }
+    }
+
     /// The tag.
     pub(crate) const fn tag(self) -> TagLit {
         TagLit::Per(self)
@@ -280,6 +290,12 @@ impl Per {
         }
         if self.limit_total {
             fields.push(("limitTotal", CanonValue::Bool(true)));
+        }
+        if let Some((limit, key)) = self.global_limit {
+            if let Some(limit) = limit.value(args, tables)? {
+                fields.push(("globalLimit", limit));
+            }
+            fields.push(("globalLimitKey", CanonValue::Str(key.into())));
         }
         lua_tag(fields).ok_or(HandlerError::Unrepresentable)
     }
@@ -393,6 +409,7 @@ impl StatName {
             tags: &[],
             wrapper_tags: &[],
             wrapper_fields: &[],
+            wrapper_flags: ModFlags::empty(),
             source: None,
         }
     }
@@ -466,6 +483,8 @@ pub(crate) struct Stat {
     wrapper_tags: &'static [TagLit],
     /// The wrapper table's fields beside `mod`.
     wrapper_fields: TagTable,
+    /// The wrapper's mod flags.
+    wrapper_flags: ModFlags,
     /// The source string PoB's `mod` takes before the flags.
     source: Option<&'static str>,
 }
@@ -537,6 +556,14 @@ impl Stat {
         }
     }
 
+    /// With the wrapper's mod flags `flags`: `mod(wrapper, "LIST", { mod = … }, nil, flags, …)`.
+    pub(crate) const fn wrapper_flags(self, flags: ModFlags) -> Self {
+        Self {
+            wrapper_flags: flags,
+            ..self
+        }
+    }
+
     fn build(self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<Modifier, HandlerError> {
         let tags = (self.tag.iter().chain(self.tags))
             .map(|tag| tag.tag(args, cx.tables))
@@ -591,7 +618,7 @@ impl Stat {
             name: ModName::from_pob(wrapper),
             kind: ModKind::List,
             value: ModValue::Table(table),
-            flags: ModFlags::empty(),
+            flags: self.wrapper_flags,
             keyword_flags: KeywordFlags::empty(),
             source: None,
             tags: (self.wrapper_tags.iter())
@@ -888,7 +915,8 @@ mod tests {
             stat("Speed")
                 .flag_value(num())
                 .tags(&[global()])
-                .inside_with("MinionModifier", &[while_("Readied"), global()]),
+                .inside_with("MinionModifier", &[while_("Readied"), global()])
+                .wrapper_flags(ModFlags::HIT),
         ]);
         let mods = apply(&HANDLER, "4", &mut RequestBudget::default())
             .unwrap()
@@ -903,8 +931,8 @@ mod tests {
             [readied.clone(), everywhere.clone(), empowered]
         );
         assert_eq!(
-            (mods[1].kind, mods[1].keyword_flags),
-            (ModKind::List, KeywordFlags::empty())
+            (mods[1].kind, mods[1].flags, mods[1].keyword_flags),
+            (ModKind::List, ModFlags::HIT, KeywordFlags::empty())
         );
         assert_eq!(mods[1].tags.to_vec(), [readied, everywhere.clone()]);
         let ModValue::Table(wrapped) = &mods[1].value else {
@@ -912,8 +940,18 @@ mod tests {
         };
         let inner = wrapped.nested_mod().unwrap();
         assert_eq!(
-            (inner.kind, inner.value.clone(), inner.tags.to_vec()),
-            (ModKind::Flag, ModValue::Number(4.0), vec![everywhere])
+            (
+                inner.kind,
+                inner.value.clone(),
+                inner.flags,
+                inner.tags.to_vec()
+            ),
+            (
+                ModKind::Flag,
+                ModValue::Number(4.0),
+                ModFlags::empty(),
+                vec![everywhere]
+            )
         );
     }
 
@@ -1172,6 +1210,16 @@ mod tests {
             stat("Life")
                 .base(num())
                 .tag(per("Rage").actor("enemy").limit_total().tag()),
+            (stat("Life").base(num())).tag(
+                per("Rage")
+                    .global_limit(Field::ToNumber(Source::Cap(2)), "Cap")
+                    .tag(),
+            ),
+            (stat("Life").base(num())).tag(
+                per("Rage")
+                    .global_limit(Field::ToNumber(Source::Cap(9)), "Cap")
+                    .tag(),
+            ),
         ]);
         let got = special(&handler, &["3", "10"]).unwrap();
         let want = pob(r##"[
@@ -1182,7 +1230,11 @@ mod tests {
             {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
              "#1":{"type":"Multiplier","var":"Rage"}},
             {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
-             "#1":{"type":"Multiplier","var":"Rage","actor":"enemy","limitTotal":true}}
+             "#1":{"type":"Multiplier","var":"Rage","actor":"enemy","limitTotal":true}},
+            {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
+             "#1":{"type":"Multiplier","var":"Rage","globalLimit":10,"globalLimitKey":"Cap"}},
+            {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
+             "#1":{"type":"Multiplier","var":"Rage","globalLimitKey":"Cap"}}
         ]"##);
         assert_eq!(got, want);
     }

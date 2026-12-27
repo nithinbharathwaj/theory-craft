@@ -56,6 +56,8 @@ pub(crate) enum Field {
     Over(f64, Source),
     /// `x / k`, coercing a string as Lua's arithmetic does.
     Div(Source, f64),
+    /// `k / x * y`, coercing strings as Lua's arithmetic does.
+    OverTimes(f64, Source, Source),
     /// The list `{ a, b, … }` of fields; the model cannot hold a `nil` element.
     List(&'static [Field]),
     /// `a .. b .. …` of string fields; the model does not format a number as Lua does.
@@ -64,6 +66,8 @@ pub(crate) enum Field {
     Camel(Source),
     /// `combineToUpper(x)`: each run of non-space characters, `firstToUpper`ed, joined.
     Combine(Source),
+    /// `string.gsub(" " .. x, "%W%l", string.upper):sub(2)`.
+    Title(Source),
     /// `gemIdLookup[x]`; a name the table lacks leaves the field out.
     GemId(Source),
     /// The table `{ key = field, … }`; a `nil` field is left out.
@@ -120,9 +124,13 @@ impl Field {
             }
             Self::Over(dividend, source) => finite(dividend / arithmetic(source.arg(args))?)?,
             Self::Div(source, divisor) => finite(arithmetic(source.arg(args))? / divisor)?,
+            Self::OverTimes(dividend, divisor, factor) => {
+                finite(dividend / arithmetic(divisor.arg(args))? * arithmetic(factor.arg(args))?)?
+            }
             Self::Concat(fields) => CanonValue::Str(concat(fields, args, tables)?),
             Self::Camel(source) => CanonValue::Str(camel(text(source.arg(args))?)),
             Self::Combine(source) => CanonValue::Str(combine(text(source.arg(args))?)),
+            Self::Title(source) => CanonValue::Str(title(text(source.arg(args))?)),
             Self::List(fields) => CanonValue::Array(
                 (fields.iter())
                     .map(|field| {
@@ -239,6 +247,23 @@ fn camel(text: &str) -> String {
     camel
 }
 
+/// Every lowercase letter at the start or after a character that is not a letter or digit
+/// upper-cased. Lua's `%W` and `%l` are ASCII here.
+fn title(text: &str) -> String {
+    let mut after_word = false;
+    (text.chars())
+        .map(|letter| {
+            let upper = if after_word {
+                letter
+            } else {
+                letter.to_ascii_uppercase()
+            };
+            after_word = letter.is_ascii_alphanumeric();
+            upper
+        })
+        .collect()
+}
+
 /// `combineToUpper(text)`: Lua's `%S+` runs, split on its six ASCII space characters.
 fn combine(text: &str) -> String {
     (text.split([' ', '\t', '\n', '\x0b', '\x0c', '\r']))
@@ -332,8 +357,8 @@ mod tests {
     use tc_data::ParserTables;
 
     use super::Field::{
-        Arg as Param, Bool, Camel, Combine, Concat, Div, List, Num, Over, SkillType,
-        SkillTypeUpper, Str, Strs, Times, ToNumber, Upper,
+        Arg as Param, Bool, Camel, Combine, Concat, Div, List, Num, Over, OverTimes, SkillType,
+        SkillTypeUpper, Str, Strs, Times, Title, ToNumber, Upper,
     };
     use super::Source::{Cap, First};
     use super::*;
@@ -434,6 +459,51 @@ mod tests {
         assert!(matches!(
             div(Arg::Number(f64::INFINITY)),
             Err(HandlerError::Unrepresentable)
+        ));
+    }
+
+    #[test]
+    fn over_times_divides_its_literal_by_one_parameter_then_multiplies_by_another_as_lua_does() {
+        let captures = [
+            Captured::Text(b"10".as_slice().into()),
+            Captured::Text(b"3".as_slice().into()),
+        ];
+        let over_times = |first, captures| {
+            OverTimes(1.0, First, Cap(2)).value(&Args { first, captures }, &ParserTables::default())
+        };
+        assert_eq!(
+            over_times(Arg::Number(10.0), &captures).unwrap(),
+            Some(CanonValue::Number(0.300_000_000_000_000_04))
+        );
+        let words = [
+            Captured::Text(b"x".as_slice().into()),
+            Captured::Text(b"y".as_slice().into()),
+        ];
+        assert!(matches!(
+            over_times(Arg::Number(10.0), &words),
+            Err(HandlerError::Lua)
+        ));
+        assert!(matches!(
+            over_times(Arg::Nil, &captures),
+            Err(HandlerError::Lua)
+        ));
+        assert!(matches!(
+            over_times(Arg::Number(0.0), &captures),
+            Err(HandlerError::Unrepresentable)
+        ));
+    }
+
+    #[test]
+    fn title_upper_cases_each_lowercase_letter_after_a_non_alphanumeric_one() {
+        assert_eq!(title("temporal chains"), "Temporal Chains");
+        assert_eq!(title("a-b c1d 2e éf"), "A-B C1d 2e éF");
+        assert_eq!(title("  x"), "  X");
+        assert_eq!(title(""), "");
+        let got = value(Title(First), Arg::Text(b"enfeeble"));
+        assert_eq!(got.unwrap(), text("Enfeeble"));
+        assert!(matches!(
+            value(Title(First), Arg::Nil),
+            Err(HandlerError::Lua)
         ));
     }
 

@@ -9,12 +9,13 @@ use tc_core::ParseResult;
 use tc_core::model::{HiddenTags, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 
 use super::combinators::Field::{
-    self, Arg as Param, Bool, Div, GemId, Num, Str, Strs, Table, ToNumber,
+    self, Arg as Param, Bool, Camel, Concat, Div, GemId, Num, OverTimes, SkillType, Str, Strs,
+    Table, Title, ToNumber,
 };
 use super::combinators::Source::{Cap, First};
 use super::combinators::{
-    Mods, TagTable, field, fields, flag, list_mod, lit, num, per, skill_type, stat, stat_upper,
-    table, while_,
+    Mods, TagLit, TagTable, cap, field, fields, flag, list_mod, lit, num, per, skill_type, stat,
+    stat_upper, table, while_,
 };
 use super::{Arg, Args, Binding, HandlerCx, HandlerError, SpecialHandler};
 
@@ -55,35 +56,12 @@ pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^your curses have (%d+)%% increased effect if (%d+)%% of curse duration expired$",
         "840d227bd63be7f7",
-        &Mods([stat("CurseEffect").inc(num()).tags(&[
-            table(&[
-                ("type", Str("MultiplierThreshold")),
-                ("actor", Str("enemy")),
-                ("var", Str("CurseExpired")),
-                ("threshold", ToNumber(Cap(2))),
-            ]),
-            skill_type("AppliesCurse"),
-        ])]),
+        &Mods([stat("CurseEffect").inc(num()).tags(CURSE_EXPIRED)]),
     ),
     Binding::special(
         "^hits break (%d+)%% increased armour on targets with ailments$",
         "62f772ef2691676d",
-        &Mods([stat("ArmourBreakPerHit").inc(num()).tag(table(&[
-            ("type", Str("ActorCondition")),
-            ("actor", Str("enemy")),
-            (
-                "varList",
-                Strs(&[
-                    "Frozen",
-                    "Chilled",
-                    "Shocked",
-                    "Electrocuted",
-                    "Ignited",
-                    "Poisoned",
-                    "Bleeding",
-                ]),
-            ),
-        ]))]),
+        &Mods([stat("ArmourBreakPerHit").inc(num()).tag(ENEMY_AILING)]),
     ),
     Binding::special(
         "^enemies ignited or chilled by you have (%-%d+)%% to elemental resistances$",
@@ -287,6 +265,361 @@ pub(super) const BINDINGS: &[Binding] = &[
         "7e26e80ca0fdfcff",
         &lucky_hits,
     ),
+    Binding::special(
+        "^%+(%d+)%% to off hand critical damage bonus per murderous eye jewel affecting you, up to a maximum of %+(%d+)%%$",
+        "f0bddefb2fc28fbc",
+        &Mods([stat("CritMultiplier").base(num()).tags(&[
+            per("MurderousEyeJewel")
+                .global_limit(ToNumber(Cap(2)), "TecrodGazeOffHand")
+                .tag(),
+            while_("OffHandAttack"),
+        ])]),
+    ),
+    Binding::special(
+        "^(%d+)%% chance to inflict cold exposure on hit with cold damage$",
+        "fa3d3bfeae96e20d",
+        &Mods([stat("ColdExposureChance").base(num())]),
+    ),
+    Binding::special(
+        "^(%d+)%% increased area of effect per power charge, up to a maximum of (%d+)%%$",
+        "8a3970e4c0600500",
+        &Mods([stat("AreaOfEffect").inc(num()).tag(
+            per("PowerCharge")
+                .global_limit(ToNumber(Cap(2)), "VastPower")
+                .tag(),
+        )]),
+    ),
+    Binding::special(
+        "^(%d+)%% increased chaos damage per (%d+) maximum mana, up to a maximum of (%d+)%%$",
+        "4b40326e3d540a69",
+        &Mods([stat("ChaosDamage").inc(num()).tag(table(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("Mana")),
+            ("div", ToNumber(Cap(2))),
+            ("globalLimit", ToNumber(Cap(3))),
+            ("globalLimitKey", Str("DarkIdeation")),
+        ]))]),
+    ),
+    Binding::special(
+        "^(%d+)%% increased effect of arcane surge on you per hypnotic eye jewel affecting you, up to a maximum of (%d+)%%$",
+        "b2544e446824b3f1",
+        &Mods([stat("ArcaneSurgeEffect").inc(num()).tag(
+            per("HypnoticEyeJewel")
+                .global_limit(ToNumber(Cap(2)), "KurgalGaze")
+                .tag(),
+        )]),
+    ),
+    Binding::special(
+        "^(%d+)%% increased main hand critical hit chance per murderous eye jewel affecting you, up to a maximum of (%d+)%%$",
+        "058e4f22851d2288",
+        &Mods([stat("CritChance").inc(num()).tags(&[
+            per("MurderousEyeJewel")
+                .global_limit(ToNumber(Cap(2)), "TecrodGazeMainHand")
+                .tag(),
+            while_("MainHandAttack"),
+        ])]),
+    ),
+    Binding::special(
+        "^([%a%s]+) has (%d+)%% increased effect$",
+        "246b84aac3a12033",
+        &Mods([stat("BuffEffect").inc(cap(2)).tag(table(&[
+            ("type", Str("SkillId")),
+            ("skillId", GemId(Cap(1))),
+        ]))]),
+    ),
+    Binding::special(
+        "^aura buffs from skills have (%d+)%% increased effect on you for each herald affecting you$",
+        "3e3afe696777cc1e",
+        &Mods([stat("SkillAuraEffectOnSelf")
+            .inc(num())
+            .tag(per("Herald").tag())]),
+    ),
+    Binding::special(
+        "^aura buffs from skills have (%d+)%% increased effect on you for each herald affecting you, up to (%d+)%%$",
+        "b032427d6155f846",
+        &Mods([stat("SkillAuraEffectOnSelf")
+            .inc(num())
+            .tag(PER_HERALD_UP_TO)]),
+    ),
+    Binding::special(
+        "^auras from your skills have (%d+)%% increased effect on you for each herald affecting you, up to (%d+)%%$",
+        "9a47b70af11d020c",
+        &Mods([stat("SkillAuraEffectOnSelf")
+            .inc(num())
+            .tag(PER_HERALD_UP_TO)]),
+    ),
+    Binding::special(
+        "^cold exposure you inflict applies an extra (%-?%d+)%% to cold resistance$",
+        "0fdcde6da61675cc",
+        &Mods([stat("ExtraColdExposure").base(num().neg())]),
+    ),
+    Binding::special(
+        "^cold skills have a (%d+)%% chance to apply cold exposure on hit$",
+        "b713a16a1656975a",
+        &Mods([stat("ColdExposureChance").base(num())]),
+    ),
+    Binding::special(
+        "^exposure you inflict applies at least (%-%d+)%% to the affected resistance$",
+        "fff348d2b56eb743",
+        &Mods([stat("ExposureMin").override_(num().neg())]),
+    ),
+    Binding::special(
+        "^fire exposure you inflict applies an extra (%-?%d+)%% to fire resistance$",
+        "9c56d6a464951605",
+        &Mods([stat("ExtraFireExposure").base(num().neg())]),
+    ),
+    Binding::special(
+        "^fire exposure you inflict lowers total fire resistance by an extra (%d+)%%$",
+        "e1c699527de2daaf",
+        &Mods([stat("ExtraFireExposure").base(num())]),
+    ),
+    Binding::special(
+        "^fire skills have a (%d+)%% chance to apply fire exposure on hit$",
+        "0b8e1a562eac92de",
+        &Mods([stat("FireExposureChance").base(num())]),
+    ),
+    Binding::special(
+        "^inflict (%w+) exposure on hit, applying %-(%d+)%% to (%w+) resistance$",
+        "53d7ca240a5e3e83",
+        &Mods([
+            (stat_upper("", Cap(1), "ExposureChance").base(lit(100.0))).tag(while_("Effective")),
+            (stat_upper("", Cap(3), "Exposure").base(cap(2)))
+                .inside_with("EnemyModifier", &[while_("Effective")]),
+        ]),
+    ),
+    Binding::special(
+        "^inflict withered for (%d+) seconds on hit if you've cast (.-) in the past (%d+) seconds$",
+        "01dc1bbc3b53fe72",
+        &Mods([flag("Condition:CanWither").tag(SELF_CAST)]),
+    ),
+    Binding::special(
+        "^lightning exposure you inflict applies an extra (%-?%d+)%% to lightning resistance$",
+        "318f0aa0d3a60b3f",
+        &Mods([stat("ExtraLightningExposure").base(num().neg())]),
+    ),
+    Binding::special(
+        "^lightning exposure you inflict lowers total lightning resistance by an extra (%d+)%%$",
+        "70b0a6065ecb122e",
+        &Mods([stat("ExtraLightningExposure").base(num())]),
+    ),
+    Binding::special(
+        "^lightning skills have a (%d+)%% chance to apply lightning exposure on hit$",
+        "40655dc2ab3b0f9e",
+        &Mods([stat("LightningExposureChance").base(num())]),
+    ),
+    Binding::special(
+        "^minions have %+(%d+)%% to damage over time multiplier per ghastly eye jewel affecting you, up to a maximum of %+(%d+)%%$",
+        "377a93c88a5abd28",
+        &Mods([(stat("DotMultiplier").base(num()).tag(
+            per("GhastlyEyeJewel")
+                .actor("parent")
+                .global_limit(ToNumber(Cap(2)), "AmanamuGaze")
+                .tag(),
+        ))
+        .inside("MinionModifier")]),
+    ),
+    Binding::special(
+        "^non%-aura hexes expire upon reaching (%d+)%% of base effect non%-aura hexes gain (%d+)%% increased effect per second$",
+        "9592b43df0578dcc",
+        &Mods([stat("CurseEffect").inc(field(ToNumber(Cap(2)))).tags(&[
+            per("CurseDurationExpired")
+                .actor("enemy")
+                .limit(ToNumber(First))
+                .limit_total()
+                .tag(),
+            table(&[
+                ("type", Str("SkillType")),
+                ("skillType", SkillType("Aura")),
+                ("neg", Bool(true)),
+            ]),
+            skill_type("Hex"),
+        ])]),
+    ),
+    Binding::special(
+        "^warcries grant arcane surge to you and allies, with (%d+)%% increased effect per (%d+) power, up to (%d+)%%$",
+        "5619f7daa587fa25",
+        &Mods([
+            flag("Condition:ArcaneSurge").inside_with("ExtraAura", &[while_("UsedWarcryRecently")]),
+            stat("ArcaneSurgeEffect").inc(num()).tags(&[
+                table(&[
+                    ("type", Str("PerStat")),
+                    ("stat", Str("WarcryPower")),
+                    ("div", ToNumber(Cap(2))),
+                    ("globalLimit", ToNumber(Cap(3))),
+                    ("globalLimitKey", Str("Brinerot Flag")),
+                ]),
+                while_("UsedWarcryRecently"),
+            ]),
+        ]),
+    ),
+    Binding::special(
+        "^while a pinnacle atlas boss is in your presence, inflict (%w+) exposure on hit, applying %-(%d+)%% to (%w+) resistance$",
+        "457505b289665895",
+        &Mods([
+            (stat_upper("", Cap(1), "ExposureChance").base(lit(100.0)))
+                .tags(&[PINNACLE_BOSS, while_("Effective")]),
+            (stat_upper("", Cap(3), "Exposure")
+                .base(cap(2))
+                .tag(while_("PinnacleBoss")))
+            .inside_with("EnemyModifier", &[while_("Effective")]),
+        ]),
+    ),
+    Binding::special(
+        "^while a unique enemy is in your presence, inflict (%w+) exposure on hit, applying %-(%d+)%% to (%w+) resistance$",
+        "01ac30861b0f6156",
+        &Mods([
+            (stat_upper("", Cap(1), "ExposureChance").base(lit(100.0)))
+                .tags(&[RARE_OR_UNIQUE, while_("Effective")]),
+            (stat_upper("", Cap(3), "Exposure")
+                .base(cap(2))
+                .tag(while_("RareOrUnique")))
+            .inside_with("EnemyModifier", &[while_("Effective")]),
+        ]),
+    ),
+    Binding::special(
+        "^you are cursed with level (%d+) (%D+)$",
+        "4b0ade262fee4b4b",
+        &Mods([stat("ExtraCurse").list(field(Table(&[
+            ("skillId", GemId(Cap(2))),
+            ("level", Param(First)),
+            ("applyToPlayer", Bool(true)),
+        ])))]),
+    ),
+    Binding::special(
+        "^your curses have (%d+)%% increased magnitudes if (%d+)%% of curse duration expired$",
+        "b70624a0551e12f4",
+        &Mods([stat("Magnitude").inc(num()).tags(CURSE_EXPIRED)]),
+    ),
+    Binding::special(
+        "^every (%d+) seconds, regenerate energy shield equal to (%d+)%% of evasion rating over (%d+) second$",
+        "e28a66c04c22290f",
+        &Mods([
+            stat("EnergyShieldRegen")
+                .base(lit(1.0))
+                .tags(&[BURST_FULL, OF_EVASION]),
+            stat("EnergyShieldRegen")
+                .base(field(OverTimes(1.0, First, Cap(3))))
+                .tags(&[BURST_AVG, OF_EVASION]),
+        ]),
+    ),
+    Binding::special(
+        "^every (%d+) seconds, regenerate life equal to (%d+)%% of armour and evasion rating over (%d+) second$",
+        "03445a30599f7e58",
+        &Mods([
+            stat("LifeRegen")
+                .base(lit(1.0))
+                .tags(&[BURST_FULL, OF_ARMOUR]),
+            stat("LifeRegen")
+                .base(field(OverTimes(1.0, First, Cap(3))))
+                .tags(&[BURST_AVG, OF_ARMOUR]),
+            stat("LifeRegen")
+                .base(lit(1.0))
+                .tags(&[BURST_FULL, OF_EVASION]),
+            stat("LifeRegen")
+                .base(field(OverTimes(1.0, First, Cap(3))))
+                .tags(&[BURST_AVG, OF_EVASION]),
+        ]),
+    ),
+    Binding::special(
+        "^i?n?f?l?i?c?t? ?(%a-) exposure on hit if you've cast (.-) in the past (%d+) seconds$",
+        "58c5c27f4a3b5b5f",
+        &Mods([(stat_upper("", Cap(1), "Exposure").base(lit(20.0)))
+            .inside_with("EnemyModifier", &[SELF_CAST, while_("Effective")])
+            .wrapper_flags(ModFlags::HIT)]),
+    ),
+    Binding::special(
+        "^you are cursed with (%D+), with (%d+)%% increased effect$",
+        "bace8dbf0b15be33",
+        &Mods([
+            stat("ExtraCurse").list(field(Table(&[
+                ("skillId", GemId(Cap(1))),
+                ("level", Num(1.0)),
+                ("applyToPlayer", Bool(true)),
+            ]))),
+            stat("CurseEffectOnSelf")
+                .inc(field(ToNumber(Cap(2))))
+                .tag(table(&[
+                    ("type", Str("SkillName")),
+                    ("skillName", Title(Cap(1))),
+                ])),
+        ]),
+    ),
+];
+
+/// `{ type = "ActorCondition", actor = "enemy", var = var }` for each `var`.
+const fn enemy(var: Field) -> [(&'static str, Field); 3] {
+    [
+        ("type", Str("ActorCondition")),
+        ("actor", Str("enemy")),
+        ("var", var),
+    ]
+}
+
+/// `{ type = "Condition", var = "LifeRegenBurstFull" }`.
+const BURST_FULL: TagLit = while_("LifeRegenBurstFull");
+
+/// `{ type = "Condition", var = "LifeRegenBurstAvg" }`.
+const BURST_AVG: TagLit = while_("LifeRegenBurstAvg");
+
+/// `{ type = "PercentStat", stat = "Armour", percent = percent }`.
+const OF_ARMOUR: TagLit = table(&[
+    ("type", Str("PercentStat")),
+    ("stat", Str("Armour")),
+    ("percent", Param(Cap(2))),
+]);
+
+/// `{ type = "PercentStat", stat = "Evasion", percent = percent }`.
+const OF_EVASION: TagLit = table(&[
+    ("type", Str("PercentStat")),
+    ("stat", Str("Evasion")),
+    ("percent", Param(Cap(2))),
+]);
+
+/// `{ type = "Condition", var = "SelfCast" .. curse:gsub(…) }`, the curse camel-cased.
+const SELF_CAST: TagLit = table(&[
+    ("type", Str("Condition")),
+    ("var", Concat(&[Str("SelfCast"), Camel(Cap(2))])),
+]);
+
+/// `{ type = "Multiplier", var = "Herald", globalLimit = tonumber(limit), globalLimitKey =
+/// "PurposefulHarbinger" }`.
+const PER_HERALD_UP_TO: TagLit = per("Herald")
+    .global_limit(ToNumber(Cap(2)), "PurposefulHarbinger")
+    .tag();
+
+/// The ailments of `break (%d+)%% increased armour on enemies affected by ailments`.
+const ENEMY_AILING: TagLit = table(&[
+    ("type", Str("ActorCondition")),
+    ("actor", Str("enemy")),
+    (
+        "varList",
+        Strs(&[
+            "Frozen",
+            "Chilled",
+            "Shocked",
+            "Electrocuted",
+            "Ignited",
+            "Poisoned",
+            "Bleeding",
+        ]),
+    ),
+]);
+
+/// The enemy is a pinnacle boss.
+const PINNACLE_BOSS: TagLit = table(&enemy(Str("PinnacleBoss")));
+
+/// The enemy is rare or unique.
+const RARE_OR_UNIQUE: TagLit = table(&enemy(Str("RareOrUnique")));
+
+/// The tags of the curse-duration specials.
+const CURSE_EXPIRED: &[TagLit] = &[
+    table(&[
+        ("type", Str("MultiplierThreshold")),
+        ("actor", Str("enemy")),
+        ("var", Str("CurseExpired")),
+        ("threshold", ToNumber(Cap(2))),
+    ]),
+    skill_type("AppliesCurse"),
 ];
 
 /// No mods: a function that returns `nil`.
@@ -441,11 +774,14 @@ mod tests {
 
     #[test]
     fn low_and_full_name_the_first_resource_and_scale_the_percentage() {
-        let full = call(bound_special(BINDINGS, "on full"), &["life", "90", "mana"]);
+        let full = call(
+            bound_special(BINDINGS, "on full ("),
+            &["life", "90", "mana"],
+        );
         let want = pob(r#"[{"flags":0,"keywordFlags":0,"name":"FullLifePercentage",
             "type":"BASE","value":0.9}]"#);
         assert_eq!(full, want);
-        let low = call(bound_special(BINDINGS, "on low"), &["mana", "35", "life"]);
+        let low = call(bound_special(BINDINGS, "on low ("), &["mana", "35", "life"]);
         let want = pob(r#"[{"flags":0,"keywordFlags":0,"name":"LowManaPercentage",
             "type":"BASE","value":0.35}]"#);
         assert_eq!(low, want);
