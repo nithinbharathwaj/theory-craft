@@ -12,7 +12,9 @@ import { type HoverPreview, NodeTooltip } from "./NodeTooltip.tsx";
 import type { TreeModel, TreeNode } from "./render/model.ts";
 import type { TreeHover } from "./render/TreeController.ts";
 import { type CreateTreeRenderer, TreeCanvas } from "./TreeCanvas.tsx";
+import { createSearchIndex } from "./search.ts";
 import { describeTreeEditFailure, isExpectedTreeEditFailure } from "./treeEditErrors.ts";
+import { TreeSearch } from "./TreeSearch.tsx";
 import styles from "./TreePage.module.css";
 import { NO_PREVIEW, type TreePreview, createTreeViewStore } from "./treeViewStore.ts";
 
@@ -167,6 +169,10 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
     });
   };
   const hoveredNode = hover === null ? undefined : nodes.get(hover.node);
+  const search = useMemo(
+    () => createSearchIndex(load.status === "ready" ? load.model.nodes : []),
+    [load],
+  );
   return (
     <div className={styles.layout}>
       <StatsSidebar result={build.result} history={history} />
@@ -208,8 +214,9 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
                 preview={preview}
               />
             )}
-            {failure !== undefined && (
-              <div className={styles.hud}>
+            <div className={styles.hud}>
+              <TreeSearch search={search} store={store} />
+              {failure !== undefined && (
                 <Banner
                   tone="error"
                   title={failure.title}
@@ -226,8 +233,8 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
                 >
                   {failure.message}
                 </Banner>
-              </div>
-            )}
+              )}
+            </div>
           </>
         )}
       </div>

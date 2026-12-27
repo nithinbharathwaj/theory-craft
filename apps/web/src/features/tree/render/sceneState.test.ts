@@ -60,6 +60,7 @@ describe("effectArtAlpha", () => {
     classes: [],
     variants: [],
     variantRequirement: null,
+    stats: [],
   });
 
   it("is full for an allocated node and faint otherwise", () => {
@@ -124,5 +125,34 @@ describe("nodeAlpha", () => {
 
     expect([nodeAlpha(3, removal), nodeAlpha(4, removal)]).toEqual([0.5, 1]);
     expect(nodeAlpha(3, { kind: "path", nodes: new Set([3]) })).toBe(1);
+  });
+});
+
+describe("search dimming", () => {
+  const matches = new Set([2, 3]);
+  const edges = [
+    { shape: "line", from: 1, to: 2 },
+    { shape: "line", from: 2, to: 3 },
+  ] as const;
+
+  it("dims the edges that leave the matches and keeps the rest in their state", () => {
+    expect(edgeStates(edges, allocated, { kind: "none" }, matches)).toEqual([
+      "dimmed",
+      "unallocated",
+    ]);
+  });
+
+  it("dims a node that does not match unless a preview shows it", () => {
+    const none = { kind: "none" } as const;
+
+    expect([nodeAlpha(2, none, matches), nodeAlpha(1, none, matches)]).toEqual([1, 0.35]);
+    expect(nodeAlpha(1, { kind: "path", nodes: new Set([1]) }, matches)).toBe(1);
+    expect(nodeAlpha(1, none, null)).toBe(1);
+  });
+
+  it("lets a path preview win over search dimming on its edges", () => {
+    const preview = { kind: "path", nodes: new Set([3]) } as const;
+
+    expect(edgeStates(edges, allocated, preview, new Set([9]))).toEqual(["dimmed", "preview"]);
   });
 });

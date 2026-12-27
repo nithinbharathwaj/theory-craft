@@ -26,6 +26,7 @@ const model = buildTreeModel(
       classes: [],
       variants: [],
       variantRequirement: null,
+      stats: [],
     },
   ],
   [],

@@ -18,6 +18,7 @@ function node(id: number, kind: NodeKind, x: number): TreeNode {
     classes: [],
     variants: [],
     variantRequirement: null,
+    stats: [],
   };
 }
 

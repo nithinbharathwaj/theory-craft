@@ -105,4 +105,21 @@ test.describe("passive tree editing", () => {
     );
     await expectAxeClean(page);
   });
+
+  test("search counts the matching passives, says when none match and Esc clears it", async ({
+    page,
+  }) => {
+    await openImportedTree(page, "tree-life-witch-l90");
+    const search = page.getByRole("searchbox", { name: "Search nodes" });
+    const count = page.getByRole("search").getByRole("status");
+
+    await search.fill("maximum life");
+    await expect(count).toHaveText(/^\d+ matches$/);
+    await expectAxeClean(page);
+
+    await search.fill("no such passive");
+    await expect(count).toHaveText("No matches");
+    await search.press("Escape");
+    await expect(search).toHaveValue("");
+  });
 });

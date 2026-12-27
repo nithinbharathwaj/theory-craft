@@ -18,7 +18,7 @@ import {
   type Size,
   type ZoomLimits,
 } from "./camera.ts";
-import type { TreePreview, TreeViewStore } from "../treeViewStore.ts";
+import type { TreeFocus, TreePreview, TreeViewState, TreeViewStore } from "../treeViewStore.ts";
 import { CULL_CELL_SIZE, buildCullGrid, queryBox, type CullGrid } from "./cullGrid.ts";
 import { EdgeLayer } from "./EdgeLayer.ts";
 import { buildEdgeBuffers } from "./edgeMesh.ts";
@@ -34,6 +34,7 @@ import {
   type NodeKind,
   type Point,
   type TreeModel,
+  type TreeNode,
 } from "./model.ts";
 import {
   edgeStates,
@@ -86,6 +87,7 @@ const FIT_PADDING = 0.15;
 const PINCH_WHEEL_DIVISOR = 100;
 const DOUBLE_CLICK_ZOOM = 2;
 const CLICK_SLOP_PX = 4;
+const SEARCH_RING_SCALE = 1.5;
 function easeOut(t: number): number {
   return 1 - (1 - t) ** 3;
 }
@@ -121,6 +123,8 @@ export class TreeController {
   readonly #listeners = new AbortController();
   #allocated: ReadonlySet<number>;
   #preview: TreePreview;
+  #matches: ReadonlySet<number> | null;
+  #focus: TreeFocus | null;
   #press: { readonly start: Point; moved: boolean } | undefined;
   #hovered: number | undefined;
   #tapped: number | undefined;
@@ -160,6 +164,8 @@ export class TreeController {
     this.#deps = deps;
     this.#allocated = deps.store.getState().allocated;
     this.#preview = deps.store.getState().preview;
+    this.#matches = deps.store.getState().matches;
+    this.#focus = deps.store.getState().focus;
     this.#positions = new Map(deps.model.nodes.map((n) => [n.id, n.position]));
     this.#grid = buildCullGrid(deps.model.nodes.map(nodeBox), CULL_CELL_SIZE);
     this.#viewport = { width: app.screen.width, height: app.screen.height };
@@ -203,7 +209,7 @@ export class TreeController {
         this.#tick();
       });
       this.#unsubscribe = deps.store.subscribe((state) => {
-        this.#setState(state.allocated, state.preview);
+        this.#setState(state);
       });
       this.#frame();
     } catch (error) {
@@ -239,19 +245,26 @@ export class TreeController {
     this.#applyCamera();
   }
 
-  #setState(allocated: ReadonlySet<number>, preview: TreePreview): void {
-    if (allocated === this.#allocated && preview === this.#preview) return;
+  #setState({ allocated, preview, matches, focus }: TreeViewState): void {
+    if (focus !== this.#focus) {
+      this.#focus = focus;
+      if (focus !== null) this.centreOn(focus.node);
+    }
+    if (allocated === this.#allocated && preview === this.#preview && matches === this.#matches) {
+      return;
+    }
     this.#allocated = allocated;
     this.#preview = preview;
+    this.#matches = matches;
     this.#applyAllocation();
     this.#frame();
   }
 
-  #ringTexture(kind: NodeKind, color: number): Texture {
-    const key = `ring:${kind}:${String(color)}`;
+  #ringTexture(kind: NodeKind, color: number, scale = 1): Texture {
+    const key = `ring:${kind}:${String(color)}:${String(scale)}`;
     const cached = this.#textures.get(key);
     if (cached !== undefined) return cached;
-    const ring = drawRing(kind, color);
+    const ring = drawRing(kind, color, scale);
     const texture = this.#app.renderer.generateTexture({ target: ring, resolution: 2 });
     ring.destroy();
     this.#textures.set(key, texture);
@@ -301,26 +314,36 @@ export class TreeController {
       const sprites = this.#sprites[i];
       if (sprites === undefined || n.kind === "centreArt") return;
       sprites.node.texture = this.#texture(n.kind, this.#allocated.has(n.id));
-      sprites.node.alpha = nodeAlpha(n.id, this.#preview);
+      sprites.node.alpha = nodeAlpha(n.id, this.#preview, this.#matches);
       if (sprites.effect !== undefined) {
         sprites.effect.alpha = effectArtAlpha(n, this.#allocated, this.#preview);
       }
     });
-    this.#edges.setStates(edgeStates(this.#deps.model.edges, this.#allocated, this.#preview));
+    this.#edges.setStates(
+      edgeStates(this.#deps.model.edges, this.#allocated, this.#preview, this.#matches),
+    );
     this.#drawRings();
   }
 
   #drawRings(): void {
     for (const ring of this.#rings.removeChildren()) ring.destroy();
     const preview = this.#preview;
-    if (preview.kind === "none") return;
-    const color = preview.kind === "path" ? COLOR["tree.edgePath"] : COLOR["tree.edgeRemove"];
+    const previewColor =
+      preview.kind === "path" ? COLOR["tree.edgePath"] : COLOR["tree.edgeRemove"];
     for (const n of this.#deps.model.nodes) {
-      if (!preview.nodes.has(n.id)) continue;
-      const ring = this.#placed(this.#ringTexture(n.kind, color), n.position);
-      ring.visible = true;
-      this.#rings.addChild(ring);
+      if (this.#matches?.has(n.id) === true) {
+        this.#ring(this.#ringTexture(n.kind, COLOR["tree.searchMatch"], SEARCH_RING_SCALE), n);
+      }
+      if (preview.kind !== "none" && preview.nodes.has(n.id)) {
+        this.#ring(this.#ringTexture(n.kind, previewColor), n);
+      }
     }
+  }
+
+  #ring(texture: Texture, node: TreeNode): void {
+    const ring = this.#placed(texture, node.position);
+    ring.visible = true;
+    this.#rings.addChild(ring);
   }
 
   #listen(canvas: HTMLCanvasElement): void {

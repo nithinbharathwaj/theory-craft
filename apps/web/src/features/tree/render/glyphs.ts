@@ -109,8 +109,8 @@ export function drawEffectGlow(): Graphics {
     .stroke({ width: r * 0.08, color: COLOR["tree.glow"], alpha });
 }
 
-export function drawRing(kind: NodeKind, color: number): Graphics {
+export function drawRing(kind: NodeKind, color: number, scale = 1): Graphics {
   return new Graphics()
-    .circle(0, 0, NODE_EXTENT[kind] / 2 + STROKE * 2)
+    .circle(0, 0, (NODE_EXTENT[kind] / 2) * scale + STROKE * 2)
     .stroke({ width: STROKE * 2, color });
 }

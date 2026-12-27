@@ -198,6 +198,16 @@ const SCREENS: readonly Screen[] = [
     },
   },
   {
+    name: "tree search",
+    open: async (page) => {
+      await openImportedTree(page, "tree-life-witch-l90");
+      await page.getByRole("searchbox", { name: "Search nodes" }).fill("life");
+      const count = page.getByRole("search").getByRole("status");
+      await expect(count).toHaveText(/ matches$/);
+      return count;
+    },
+  },
+  {
     name: "toast",
     open: async (page) => {
       await createWitch(page);

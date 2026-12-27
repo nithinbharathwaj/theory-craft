@@ -18,6 +18,7 @@ const rawNode = (id: number, fields: Record<string, unknown> = {}) => ({
   classesStart: [],
   variants: [],
   variantRequirement: null,
+  stats: [],
   ...fields,
 });
 
@@ -35,7 +36,14 @@ describe("TreeSchema", () => {
     const model = TreeSchema.parse(
       raw({
         nodes: [
-          rawNode(1, { x: -10, y: 20, angle: 1.5, group: 7, unlockConstraint: [2] }),
+          rawNode(1, {
+            x: -10,
+            y: 20,
+            angle: 1.5,
+            group: 7,
+            unlockConstraint: [2],
+            stats: ["+10 to maximum Life"],
+          }),
           rawNode(2, { x: 30, kind: "classStart", name: "SIX", classesStart: ["Shadow", "Monk"] }),
           rawNode(3, {
             ascendancy: "Lich",
@@ -77,6 +85,7 @@ describe("TreeSchema", () => {
       classes: [],
       variants: [],
       variantRequirement: null,
+      stats: ["+10 to maximum Life"],
     });
     expect(model.nodes[1]?.classes).toEqual(["Shadow", "Monk"]);
     expect(model.nodes[2]).toMatchObject({

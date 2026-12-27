@@ -39,6 +39,7 @@ export const TREE = buildTreeModel(
       classes: ["Witch", "Sorceress"],
       variants: [],
       variantRequirement: null,
+      stats: [],
     },
   ],
   [],

@@ -25,6 +25,19 @@
   left: 12px;
   right: 12px;
   z-index: var(--tc-zIndex-canvasHud);
+  display: grid;
+  gap: var(--tc-space-2);
+  justify-items: start;
+  pointer-events: none;
+}
+
+.hud > * {
+  pointer-events: auto;
+}
+
+.hud > [role="alert"],
+.hud > [role="status"] {
+  justify-self: stretch;
 }
 
 .nodeList {

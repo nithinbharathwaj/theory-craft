@@ -18,6 +18,7 @@ function node(id: number, kind: NodeKind, variants: readonly number[] = []): Tre
     classes: [],
     variants: variants.map((effectId) => ({ effectId, stats: [] })),
     variantRequirement: null,
+    stats: [],
   };
 }
 

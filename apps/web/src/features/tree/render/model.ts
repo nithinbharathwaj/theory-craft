@@ -57,6 +57,7 @@ export interface TreeNode {
   readonly classes: readonly string[];
   readonly variants: readonly TreeVariant[];
   readonly variantRequirement: VariantRequirement | null;
+  readonly stats: readonly string[];
 }
 
 export interface TreeGroup {

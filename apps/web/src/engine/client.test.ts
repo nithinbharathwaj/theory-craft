@@ -51,6 +51,7 @@ const RAW_TREE = {
       classesStart: ["Witch", "Sorceress"],
       variants: [],
       variantRequirement: null,
+      stats: [],
     },
   ],
   groups: [],

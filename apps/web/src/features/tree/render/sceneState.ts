@@ -18,6 +18,7 @@ function edgeState(
   edge: TreeEdge,
   allocated: ReadonlySet<number>,
   preview: TreePreview,
+  matches: ReadonlySet<number> | null,
 ): EdgeState {
   const both = isEdgeAllocated(edge, allocated);
   if (preview.kind === "path") {
@@ -29,6 +30,7 @@ function edgeState(
   if (preview.kind === "removal" && both) {
     if (preview.nodes.has(edge.from) || preview.nodes.has(edge.to)) return "removal";
   }
+  if (matches !== null && !(matches.has(edge.from) && matches.has(edge.to))) return "dimmed";
   return both ? "allocated" : "unallocated";
 }
 
@@ -36,8 +38,9 @@ export function edgeStates(
   edges: readonly TreeEdge[],
   allocated: ReadonlySet<number>,
   preview: TreePreview = NO_PREVIEW,
+  matches: ReadonlySet<number> | null = null,
 ): EdgeState[] {
-  return edges.map((edge) => edgeState(edge, allocated, preview));
+  return edges.map((edge) => edgeState(edge, allocated, preview, matches));
 }
 
 export function isNodeShownAt(kind: NodeKind, lod: Lod): boolean {
@@ -62,6 +65,12 @@ export function effectArtAlpha(
 
 export const REMOVAL_NODE_ALPHA = 0.5;
 
-export function nodeAlpha(id: number, preview: TreePreview): number {
-  return preview.kind === "removal" && preview.nodes.has(id) ? REMOVAL_NODE_ALPHA : 1;
+export function nodeAlpha(
+  id: number,
+  preview: TreePreview,
+  matches: ReadonlySet<number> | null = null,
+): number {
+  if (preview.kind === "removal" && preview.nodes.has(id)) return REMOVAL_NODE_ALPHA;
+  if (preview.kind === "path" && preview.nodes.has(id)) return 1;
+  return matches === null || matches.has(id) ? 1 : NUMBER["effect.tree.searchDimAlpha"];
 }

@@ -15,8 +15,8 @@ pub const TREE_VERSION: u32 = 1;
 /// The tree of `data` as `{"version","nodes":[…],"groups":[…],"edges":[…]}`.
 ///
 /// A node is `{"id","x","y","angle","group","kind","name","ascendancy","icon","nodeOverlay",
-/// "activeEffectImage","unlockConstraint","classesStart","variants","variantRequirement"}`,
-/// ascending by id. `kind` is `normal`,
+/// "activeEffectImage","unlockConstraint","classesStart","variants","variantRequirement",
+/// "stats"}`, ascending by id. `kind` is `normal`,
 /// `attribute`, `notable`, `keystone`, `jewelSocket`, `onlyImage`, `ascendancyStart` or
 /// `classStart`. `ascendancy`, `icon`, `activeEffectImage` and `nodeOverlay`
 /// (`{"alloc","path","unalloc"}`) are `null` when the tree gives none; an empty `icon` or
@@ -24,6 +24,7 @@ pub const TREE_VERSION: u32 = 1;
 /// `variants` are a multiple-choice variant node's options in the tree's order, each
 /// `{"effectId","stats"}`, and `[]` for any other node; `variantRequirement` is
 /// `{"node","effect"}`, with `effect` `null` for a requirement no choice meets, or `null`.
+/// `stats` are the node's own stat lines in order.
 /// A group is `{"id","x","y"}`, ascending by id, and edges are as
 /// [`tree_geometry_json`](crate::tree_geometry_json) writes them.
 #[must_use]
@@ -83,6 +84,7 @@ fn node_json(position: &NodePosition, node: &Node) -> String {
                 .variant_requirement
                 .map_or("null".to_owned(), requirement),
         )
+        .raw("stats", &texts(&node.stats))
         .finish()
 }
 
@@ -93,14 +95,18 @@ fn variants(options: &NodeOptions) -> String {
     let variants: Vec<String> = variants
         .iter()
         .map(|(effect, option)| {
-            let stats: Vec<String> = option.stats.iter().map(|s| text(s)).collect();
             Object::new()
                 .int("effectId", effect)
-                .raw("stats", &format!("[{}]", stats.join(",")))
+                .raw("stats", &texts(&option.stats))
                 .finish()
         })
         .collect();
     format!("[{}]", variants.join(","))
+}
+
+fn texts(lines: &[Box<str>]) -> String {
+    let lines: Vec<String> = lines.iter().map(|line| text(line)).collect();
+    format!("[{}]", lines.join(","))
 }
 
 fn requirement(requirement: VariantRequirement) -> String {

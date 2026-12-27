@@ -38,6 +38,7 @@ const RawNodeSchema = z.object({
   classesStart: z.array(text),
   variants: z.array(z.object({ effectId: id, stats: z.array(z.string()) })),
   variantRequirement: z.object({ node: id, effect: id.nullable() }).nullable(),
+  stats: z.array(z.string()),
 });
 
 type RawNode = z.infer<typeof RawNodeSchema>;
@@ -97,6 +98,7 @@ function toNode(raw: RawNode): TreeNode {
     classes: raw.classesStart,
     variants: raw.variants,
     variantRequirement: raw.variantRequirement,
+    stats: raw.stats,
   };
 }
 

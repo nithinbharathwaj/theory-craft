@@ -30,3 +30,19 @@ describe("createTreeViewStore preview", () => {
     expect(listener).toHaveBeenCalledOnce();
   });
 });
+
+describe("createTreeViewStore search", () => {
+  it("stores the matches and a fresh focus request each time, even for the same node", () => {
+    const store = createTreeViewStore();
+    const matches = new Set([4, 7]);
+
+    store.getState().setMatches(matches);
+    store.getState().focusOn(7);
+    const first = store.getState().focus;
+    store.getState().focusOn(7);
+
+    expect(store.getState().matches).toBe(matches);
+    expect(store.getState().focus).toEqual({ node: 7 });
+    expect(store.getState().focus).not.toBe(first);
+  });
+});

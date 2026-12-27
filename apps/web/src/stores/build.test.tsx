@@ -435,6 +435,7 @@ describe("createBuildStore tree edits", () => {
         classes: [],
         variants: [],
         variantRequirement: null,
+        stats: [],
       },
     ],
     [],

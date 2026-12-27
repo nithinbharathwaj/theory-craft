@@ -107,7 +107,9 @@ describe("TreeScreen", () => {
     expect(factory.calls.at(-1)?.store.getState().allocated).toEqual(
       new Set([WITCH.startNode, 44871]),
     );
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(
+      screen.queryByText("Allocated passives of imported builds show in a later version."),
+    ).toBeNull();
   });
 
   it("offers Reload when the tree model fails and draws the tree once a retry loads it", async () => {
@@ -210,6 +212,7 @@ describe("TreeScreen interaction", () => {
       classes: [],
       variants: [],
       variantRequirement: null,
+      stats: [],
     };
   }
 

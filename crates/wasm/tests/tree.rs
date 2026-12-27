@@ -117,6 +117,7 @@ fn tree_json_gives_every_node_its_trees_kind_names_and_art() {
             "classesStart": list(&tree["classesStart"]),
             "variants": variants(record),
             "variantRequirement": requirement(tree),
+            "stats": list(&record["sd"]),
         });
         assert_eq!(node, &want, "node {id}");
     }
@@ -183,6 +184,7 @@ fn tree_json_writes_its_version_then_nodes_groups_and_the_geometrys_edges_in_fie
         "classesStart",
         "variants",
         "variantRequirement",
+        "stats",
     ];
     let node: Vec<String> = fields
         .iter()
