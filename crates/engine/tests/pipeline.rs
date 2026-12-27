@@ -60,7 +60,11 @@ fn ids(stages: &[&str], skill: &str, hand: &str) -> Vec<String> {
 /// The perform steps for `skill`, then offence's four skill-level stages.
 fn perform_and_skill_level(skill: &str) -> Vec<String> {
     let perform = [
+        "perform.keystones",
         "perform.attributes",
+        "perform.keystones_after_buffs",
+        "perform.charges",
+        "perform.misc_buffs",
         "defence.pools",
         "defence.resists",
         "defence.base_defences",
@@ -158,7 +162,7 @@ fn disabled_boneshatter() -> Build {
 fn run_of_a_disabled_skill_pushes_only_skill_data_and_after_offence() {
     let skill = "BoneshatterPlayer";
     let want = [
-        perform_and_skill_level(skill)[..6].to_vec(),
+        perform_and_skill_level(skill)[..10].to_vec(),
         ids(&["offence.skill_data", "AfterOffence"], skill, "-"),
     ]
     .concat();
@@ -197,13 +201,17 @@ fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
     let env = CalcEnv::new(&build, &DATA, &resolved).unwrap();
     let pipeline = Pipeline::new(&build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
     let ids: Vec<&str> = pipeline.stages().map(|stage| stage.id().name()).collect();
-    assert_eq!(ids.len(), 29, "{ids:?}");
+    assert_eq!(ids.len(), 33, "{ids:?}");
     assert_eq!(ids[..2], ["setup.class_attributes", "setup.base_mods"]);
     assert_eq!(
-        ids[10..18],
+        ids[10..22],
         [
             "setup.skills",
+            "perform.keystones",
             "perform.attributes",
+            "perform.keystones_after_buffs",
+            "perform.charges",
+            "perform.misc_buffs",
             "defence.pools",
             "defence.resists",
             "defence.base_defences",
@@ -213,7 +221,7 @@ fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
         ]
     );
     assert_eq!(
-        ids[27..],
+        ids[31..],
         ["offence.combine_dps", "offence.per_second_costs"]
     );
 }

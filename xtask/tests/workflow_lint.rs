@@ -193,6 +193,7 @@ const COMMAND_PREFIXES: &[&str] = &[
     "rustup ",
     "target/debug/tc-gate ",
     ".github/scripts/fuzz-report.sh ",
+    ".github/scripts/assets-release.sh ",
 ];
 
 /// The one multi-line script a privileged job may run: the gate's job-summary append.

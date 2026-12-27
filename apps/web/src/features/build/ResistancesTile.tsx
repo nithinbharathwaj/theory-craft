@@ -36,7 +36,7 @@ function ResistanceItem({ row }: { readonly row: ShownResistance }) {
           {name}
         </span>
         <span className={cx(styles.resistanceValue, row.raw < 0 && !row.immune && styles.below)}>
-          {row.value}
+          {row.immune ? "Immune" : row.value}
         </span>
       </div>
       <ResistanceMeter row={row} label={name} className={cx(styles.meter)} />

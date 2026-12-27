@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
-import type { BuildText, CalcResult, ClassInfo, EngineInfo } from "../engine/contract.ts";
+import type {
+  Breakdown,
+  BuildText,
+  CalcResult,
+  ClassInfo,
+  EngineInfo,
+} from "../engine/contract.ts";
 import { NewCharacterError, newBuildXml } from "../features/new-build/buildXml.ts";
 import { buildTreeModel } from "../features/tree/render/model.ts";
 import { exportCode } from "../lib/library/exportCode.ts";
@@ -13,7 +19,12 @@ import {
   WITCH,
   fakeEngine,
 } from "../test/fakeEngine.ts";
-import { type EngineStatus, createBuildStore } from "./build.tsx";
+import {
+  type BuildLibrary,
+  type SavedBuild,
+  createMemoryLibrary,
+} from "../lib/library/savedBuild.ts";
+import { BuildNotSavedError, type EngineStatus, createBuildStore } from "./build.tsx";
 
 const BUILD: BuildText = { format: "code", text: "eJw" };
 const CORRUPT = new EngineError({ source: "build", error: { kind: "Corrupt" } });
@@ -484,6 +495,33 @@ describe("createBuildStore tree edits", () => {
     expect(store.getState().build).toBe(edited);
   });
 
+  it("editTree saves the edited build with a fresh edit time", async () => {
+    const library = createMemoryLibrary();
+    const times = [10, 11, 20];
+    const engine = fakeEngine({
+      tree: () => Promise.resolve(MODEL),
+      editTree: () => Promise.resolve({ ops: [{ op: "alloc", node_id: 2 }] }),
+    });
+    const store = createBuildStore({
+      engine,
+      library,
+      newId: () => "i1",
+      now: () => times.shift() ?? -1,
+    });
+    await store.getState().importBuild({ format: "xml", text: XML });
+
+    const edited = await store.getState().editTree("i1", { kind: "alloc", node: 2 });
+
+    expect(await library.get("i1")).toEqual({
+      id: "i1",
+      origin: "import",
+      input: edited?.input,
+      createdAt: 10,
+      updatedAt: 20,
+    });
+    expect(nodesOf(edited?.input.text ?? "")).toBe("54447,2");
+  });
+
   it("editTree rejects a refused edit and keeps the build without recalculating", async () => {
     let calculations = 0;
     const engine = fakeEngine({
@@ -555,5 +593,241 @@ describe("createBuildStore tree edits", () => {
     await expect(store.getState().editTree("gone", { kind: "alloc", node: 2 })).rejects.toThrow(
       "build gone is not open",
     );
+  });
+});
+
+describe("createBuildStore library", () => {
+  const WITCH_L1 = { classId: 1, ascendancy: null, level: 1, name: "Witch build" };
+  const SAVED_NEW: SavedBuild = {
+    id: "n9",
+    origin: "new",
+    name: "Saved witch",
+    character: { className: "Witch", ascendancyName: "Lich", level: 70 },
+    input: { format: "xml", text: "<PathOfBuilding2/>" },
+    createdAt: 5,
+    updatedAt: 6,
+  };
+
+  function clock(...times: number[]): () => number {
+    return () => times.shift() ?? -1;
+  }
+
+  it("importBuild saves the imported input with its creation and edit times", async () => {
+    const library = createMemoryLibrary();
+    const store = createBuildStore({
+      engine: fakeEngine(),
+      library,
+      newId: () => "b1",
+      now: clock(42, 43),
+    });
+
+    await store.getState().importBuild(BUILD);
+
+    expect(await library.get("b1")).toEqual({
+      id: "b1",
+      origin: "import",
+      input: BUILD,
+      createdAt: 42,
+      updatedAt: 43,
+    });
+  });
+
+  it("createBuild and updateBuild save the new build under one id with a fresh edit time", async () => {
+    const library = createMemoryLibrary();
+    const store = createBuildStore({
+      engine: fakeEngine(),
+      library,
+      newId: () => "n1",
+      now: clock(100, 101, 200),
+    });
+    await store.getState().createBuild(WITCH_L1);
+
+    await store.getState().updateBuild("n1", { ...WITCH_L1, level: 50, name: "Renamed" });
+
+    expect(await library.get("n1")).toEqual({
+      id: "n1",
+      origin: "new",
+      name: "Renamed",
+      character: { className: "Witch", ascendancyName: null, level: 50 },
+      input: {
+        format: "xml",
+        text: newBuildXml({ classId: 1, ascendancy: null, level: 50 }, [WITCH], "0_5"),
+      },
+      createdAt: 100,
+      updatedAt: 200,
+    });
+  });
+
+  it("does not save a failed import", async () => {
+    const library = createMemoryLibrary();
+    const engine = fakeEngine({ calculate: () => Promise.reject(CORRUPT) });
+    const store = createBuildStore({ engine, library, newId: () => "b1" });
+
+    await expect(store.getState().importBuild(BUILD)).rejects.toBe(CORRUPT);
+    expect(await library.get("b1")).toBeUndefined();
+  });
+
+  it("keeps the calculated build and reports the error when saving fails", async () => {
+    const full = new DOMException("quota", "QuotaExceededError");
+    const library: BuildLibrary = { ...createMemoryLibrary(), put: () => Promise.reject(full) };
+    const reported: unknown[] = [];
+    const store = createBuildStore({
+      engine: fakeEngine(),
+      library,
+      reportError: (error) => reported.push(error),
+      newId: () => "b1",
+    });
+
+    const build = await store.getState().importBuild(BUILD);
+
+    expect(build?.id).toBe("b1");
+    expect(store.getState().build).toBe(build);
+    expect(reported).toEqual([full]);
+  });
+
+  it("openBuild calculates a saved build's input and opens it without touching its record", async () => {
+    const library = createMemoryLibrary();
+    await library.put(SAVED_NEW);
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input);
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, library, now: clock(999) });
+
+    const build = await store.getState().openBuild("n9");
+
+    expect(calculated).toEqual([SAVED_NEW.input]);
+    expect(build).toEqual({
+      id: "n9",
+      origin: "new",
+      name: "Saved witch",
+      character: SAVED_NEW.character,
+      input: SAVED_NEW.input,
+      result: RESULT,
+      createdAt: 5,
+      allocated: new Set([54447, 23710]),
+    });
+    expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
+    expect(await library.get("n9")).toEqual(SAVED_NEW);
+  });
+
+  it("openBuild opens a saved new build of a class the engine lacks with no allocated nodes", async () => {
+    const library = createMemoryLibrary();
+    await library.put({ ...SAVED_NEW, character: { ...SAVED_NEW.character, className: "Gone" } });
+    const store = createBuildStore({ engine: fakeEngine(), library });
+
+    const build = await store.getState().openBuild("n9");
+
+    expect(build).toMatchObject({ origin: "new", allocated: new Set() });
+  });
+
+  it("openBuild opens a saved import as an imported build", async () => {
+    const library = createMemoryLibrary();
+    await library.put({ id: "i9", origin: "import", input: BUILD, createdAt: 1, updatedAt: 2 });
+    const store = createBuildStore({ engine: fakeEngine(), library });
+
+    const build = await store.getState().openBuild("i9");
+
+    expect(build).toEqual({
+      id: "i9",
+      origin: "import",
+      input: BUILD,
+      result: RESULT,
+      createdAt: 1,
+    });
+  });
+
+  it("openBuild returns the open build without recalculating it", async () => {
+    let calls = 0;
+    const engine = fakeEngine({
+      calculate: () => {
+        calls++;
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    const imported = await store.getState().importBuild(BUILD);
+
+    await expect(store.getState().openBuild("b1")).resolves.toBe(imported);
+    expect(calls).toBe(1);
+  });
+
+  it("openBuild rejects an id the library does not have and keeps the open build", async () => {
+    const store = createBuildStore({ engine: fakeEngine(), newId: () => "b1" });
+    const imported = await store.getState().importBuild(BUILD);
+
+    const opening = store.getState().openBuild("gone");
+
+    await expect(opening).rejects.toBeInstanceOf(BuildNotSavedError);
+    await expect(opening).rejects.toMatchObject({ buildId: "gone" });
+    expect(store.getState().build).toBe(imported);
+  });
+});
+
+describe("createBuildStore explain", () => {
+  const BREAKDOWN: Breakdown = [
+    { term: "Value", kind: "Base", value: 12, source: "Base", sourceName: null, tags: [] },
+  ];
+
+  async function imported(engine: EngineClient) {
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    const build = await store.getState().importBuild(BUILD);
+    if (build === undefined) throw new Error("import dropped");
+    return { store, build };
+  }
+
+  it("asks the engine once per build and stat and returns the cached breakdown", async () => {
+    const calls: string[] = [];
+    const { store, build } = await imported(
+      fakeEngine({
+        explain: (input, stat) => {
+          calls.push(`${input.text}:${stat}`);
+          return Promise.resolve(BREAKDOWN);
+        },
+      }),
+    );
+
+    await expect(store.getState().explain(build, "Life")).resolves.toBe(BREAKDOWN);
+    await store.getState().explain(build, "Life");
+    await store.getState().explain(build, "Mana");
+
+    expect(calls).toEqual(["eJw:Life", "eJw:Mana"]);
+  });
+
+  it("asks again for a recalculated build", async () => {
+    let calls = 0;
+    const { store, build } = await imported(
+      fakeEngine({
+        explain: () => {
+          calls += 1;
+          return Promise.resolve(BREAKDOWN);
+        },
+      }),
+    );
+    const next = await store.getState().importBuild(BUILD);
+    if (next === undefined) throw new Error("import dropped");
+
+    await store.getState().explain(build, "Life");
+    await store.getState().explain(next, "Life");
+
+    expect(calls).toBe(2);
+  });
+
+  it("forgets a failed breakdown so the next call retries", async () => {
+    let calls = 0;
+    const { store, build } = await imported(
+      fakeEngine({
+        explain: () => {
+          calls += 1;
+          return calls === 1 ? Promise.reject(CRASHED) : Promise.resolve(BREAKDOWN);
+        },
+      }),
+    );
+
+    await expect(store.getState().explain(build, "Life")).rejects.toBe(CRASHED);
+    await expect(store.getState().explain(build, "Life")).resolves.toBe(BREAKDOWN);
   });
 });
