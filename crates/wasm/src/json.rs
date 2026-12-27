@@ -9,9 +9,10 @@ use std::fmt;
 use tc_build::BuildError;
 use tc_core::budget::BudgetExceeded;
 use tc_core::canon::{self, CanonValue};
+use tc_data::{GameData, NodeId};
 use tc_engine::{
-    AllocatedPassive, CalcError, Calculation, Diagnostic, DiagnosticKind, InvalidBuild, LineOrigin,
-    SkillFlags, StageId,
+    AllocatedPassive, CalcError, Calculation, Contribution, ContributionKind, Diagnostic,
+    DiagnosticKind, InvalidBuild, LineOrigin, SkillFlags, StageId, Term,
 };
 
 use crate::Error;
@@ -54,6 +55,59 @@ fn allocated_nodes(nodes: &[AllocatedPassive]) -> String {
 fn skill_flags(flags: &SkillFlags) -> String {
     let names: Vec<String> = flags.iter().map(text).collect();
     format!("[{}]", names.join(","))
+}
+
+/// A stat's breakdown, as [`Calculation::explain`] gives it: `null` when the stat cannot be
+/// explained, otherwise `[{"term":…,"kind":…,"value":…,"source":…,"sourceName":…,"tags":[…]},…]`
+/// in the engine's order. `term` is one of `Value`, `Maximum`, `Extra`, `Total` and
+/// `Conversion`; `kind` one of `Base`, `Inc`, `More` and `Override`; `source` the mod's source
+/// string or `null`; and `sourceName` the passive's name in `data` for a `Tree:<id>` source, else
+/// `null`.
+#[must_use]
+pub fn explanation_json(contributions: Option<&[Contribution]>, data: &GameData) -> String {
+    let Some(contributions) = contributions else {
+        return "null".to_owned();
+    };
+    let rows: Vec<String> = contributions
+        .iter()
+        .map(|row| contribution(row, data))
+        .collect();
+    format!("[{}]", rows.join(","))
+}
+
+fn contribution(contribution: &Contribution, data: &GameData) -> String {
+    let term = match contribution.term {
+        Term::Value => "Value",
+        Term::Maximum => "Maximum",
+        Term::Extra => "Extra",
+        Term::Total => "Total",
+        Term::Conversion => "Conversion",
+    };
+    let kind = match contribution.kind {
+        ContributionKind::Base => "Base",
+        ContributionKind::Inc => "Inc",
+        ContributionKind::More => "More",
+        ContributionKind::Override => "Override",
+    };
+    let source = contribution.source.as_ref().map(|source| source.as_str());
+    let node = source
+        .and_then(|source| source.strip_prefix("Tree:"))
+        .and_then(|id| id.parse().ok())
+        .and_then(|id| data.node(NodeId::new(id)))
+        .map(|node| &*node.name);
+    let nullable = |value: Option<&str>| value.map_or_else(|| "null".to_owned(), text);
+    let tags: Vec<String> = contribution.tags.iter().map(|tag| text(tag)).collect();
+    Object::new()
+        .text("term", term)
+        .text("kind", kind)
+        .raw(
+            "value",
+            &canon::encode(&CanonValue::Number(contribution.value)),
+        )
+        .raw("source", &nullable(source))
+        .raw("sourceName", &nullable(node))
+        .raw("tags", &format!("[{}]", tags.join(",")))
+        .finish()
 }
 
 impl Error {
@@ -379,9 +433,9 @@ mod tests {
         let rows = [
             (
                 DiagnosticKind::Unsupported {
-                    mechanic: "tree.keystones",
+                    mechanic: "tree.explode",
                 },
-                r#"{"kind":"Unsupported","mechanic":"tree.keystones","invocation":"setup.tree|player|-|-|main|1"}"#,
+                r#"{"kind":"Unsupported","mechanic":"tree.explode","invocation":"setup.tree|player|-|-|main|1"}"#,
             ),
             (
                 DiagnosticKind::ModLine {

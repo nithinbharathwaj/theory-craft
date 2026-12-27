@@ -18,6 +18,7 @@ const PreferencesSchema = z.object({
   reduceTransparency: PreferenceSchema,
   tiltCards: PreferenceSchema,
   gameArt: PreferenceSchema,
+  singleKeyShortcuts: PreferenceSchema,
 });
 
 export type Preference = z.infer<typeof PreferenceSchema>;
@@ -51,11 +52,12 @@ export interface PreferencesDeps {
   readonly root: HTMLElement;
 }
 
-const SYSTEM: Preferences = {
+export const SYSTEM_PREFERENCES: Preferences = {
   reduceMotion: "system",
   reduceTransparency: "system",
   tiltCards: "system",
   gameArt: "system",
+  singleKeyShortcuts: "system",
 };
 
 export function resolvePreferences(
@@ -101,11 +103,11 @@ function guarded(storage: () => StorageLike): StorageLike {
 
 function readStored(storage: StorageLike): Preferences {
   const raw = storage.getItem(PREFERENCES_KEY);
-  if (raw === null) return SYSTEM;
+  if (raw === null) return SYSTEM_PREFERENCES;
   try {
-    return PreferencesSchema.catch(SYSTEM).parse(JSON.parse(raw));
+    return PreferencesSchema.catch(SYSTEM_PREFERENCES).parse(JSON.parse(raw));
   } catch (err: unknown) {
-    if (err instanceof SyntaxError) return SYSTEM;
+    if (err instanceof SyntaxError) return SYSTEM_PREFERENCES;
     throw err;
   }
 }
@@ -121,12 +123,13 @@ export function createPreferencesStore({
   const store = createStore<PreferencesState>()((set, get) => ({
     ...readStored(storage),
     setPreference: (key, value) => {
-      const { reduceMotion, reduceTransparency, tiltCards, gameArt } = get();
+      const { reduceMotion, reduceTransparency, tiltCards, gameArt, singleKeyShortcuts } = get();
       const next: Preferences = {
         reduceMotion,
         reduceTransparency,
         tiltCards,
         gameArt,
+        singleKeyShortcuts,
         [key]: value,
       };
       set(next);
