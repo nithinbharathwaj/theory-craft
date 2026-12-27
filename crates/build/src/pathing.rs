@@ -8,9 +8,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use tc_core::RequestBudget;
 use tc_core::budget::{Counter, reserve_btree_entry};
 
-use crate::model::reserve_items;
+use crate::model::{owned, reserve_items};
 use crate::ops::{Role, connected, inferred, modes, settle};
-use crate::{Build, BuildError, EffectId, NodeId, Op, OpFault, PassiveSpec, Tree};
+use crate::{AscendancyId, Build, BuildError, EffectId, NodeId, Op, OpFault, PassiveSpec, Tree};
 
 /// The stage pathing charges the request budget as.
 const STAGE: &str = "build.pathing";
@@ -298,6 +298,51 @@ pub fn set_variant(
     })
 }
 
+/// The ops that give the class the ascendancy `ascendancy`, or none, as PoB2's ascendancy
+/// selection does: [`Op::Dealloc`]s of the nodes that lose their path to a start or their variant
+/// requirement with the old ascendancy's start, farthest first, then [`Op::SetAscendancy`].
+/// Charges `budget` as stage `build.pathing`.
+///
+/// # Errors
+///
+/// [`BuildError::InvalidOp`] with [`OpFault::UnknownAscendancy`] or [`OpFault::Unmodelled`], or
+/// [`OpFault::NotAllocatable`] when a node that goes is one ops cannot deallocate;
+/// [`BuildError::BudgetExceeded`].
+// Behaviour reference: src/Classes/PassiveSpec.lua SelectAscendClass, ResetAscendClass,
+// BuildAllDependsAndPaths (lines 789-820, 1610-1615, 2000-2170) @ 868135ae
+pub fn set_ascendancy(
+    build: &Build,
+    tree: &Tree,
+    ascendancy: Option<&AscendancyId>,
+    jewel_sockets: &BTreeSet<NodeId>,
+    budget: &mut RequestBudget,
+) -> Result<Vec<Op>, BuildError> {
+    staged(budget, |budget| {
+        let spec = &build.passive_spec;
+        let Loaded {
+            mut modes,
+            choices,
+            mut ops,
+            mut scratch,
+        } = load(spec, tree, jewel_sockets, budget)?;
+        let old_start = tree.swap_ascendancy_start(spec, ascendancy, &mut modes, budget)?;
+        modelled(tree, &modes, &choices, jewel_sockets)?;
+        let (mut kept, _) = rebuild(spec, tree, modes, choices, &BTreeSet::new(), budget)?;
+        if let Some(old) = old_start {
+            reserve_btree_entry::<NodeId, u8>(budget)?;
+            kept.insert(old, 0);
+            ops.extend(deallocs(&mut scratch, tree, old, &kept, budget)?);
+        }
+        let ascendancy = match ascendancy {
+            Some(id) => Some(AscendancyId(owned(&id.0, budget)?)),
+            None => None,
+        };
+        reserve_items(&mut ops, 1, budget)?;
+        ops.push(Op::SetAscendancy(ascendancy));
+        Ok(ops)
+    })
+}
+
 fn staged<T>(
     budget: &mut RequestBudget,
     run: impl FnOnce(&mut RequestBudget) -> Result<T, BuildError>,
@@ -531,8 +576,8 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use super::*;
-    use crate::Limits;
     use crate::ops::tests::{node, requirement};
+    use crate::{ClassId, Limits};
 
     /// Main tree: start 1; 2 and 3 linked to it, both to 4; 5 past 4; 6 past 5, unlocked by 2; 7
     /// a fixed node past 3; 8 past 6. Ascendancy `A`: start 10, 11 past it, 12 past 11, 9 a main
@@ -557,14 +602,20 @@ mod tests {
             (21, Role::Allocatable, &[20, 22]),
             (22, Role::Allocatable, &[21]),
             (23, Role::Allocatable, &[20]),
+            (30, Role::Start, &[]),
         ] {
             tree.nodes.insert(NodeId(id), node(role, linked));
+        }
+        for (ascendancy, start) in [("A", 10), ("B", 30)] {
+            let key = (ClassId(1), AscendancyId(ascendancy.to_owned()));
+            tree.ascendancy_starts.insert(key, NodeId(start));
         }
         let nodes = &mut tree.nodes;
         nodes.get_mut(&NodeId(6)).unwrap().unlock_constraint = Box::new([NodeId(2)]);
         for id in [10, 11, 12] {
             nodes.get_mut(&NodeId(id)).unwrap().ascendancy = Some("A".into());
         }
+        nodes.get_mut(&NodeId(30)).unwrap().ascendancy = Some("B".into());
         nodes.get_mut(&NodeId(20)).unwrap().variants = Box::new([EffectId(100), EffectId(200)]);
         nodes.get_mut(&NodeId(21)).unwrap().requirement = requirement(20, Some(200));
         nodes.get_mut(&NodeId(23)).unwrap().requirement = requirement(20, None);
@@ -587,6 +638,23 @@ mod tests {
             &mut RequestBudget::default(),
         )
         .unwrap()
+    }
+
+    fn ascended(nodes: &str) -> Build {
+        let xml = format!(
+            r#"<PathOfBuilding2><Build level="50"/><Tree><Spec treeVersion="0_5" classInternalId="1"
+            ascendancyInternalId="A" nodes="{nodes}"/></Tree></PathOfBuilding2>"#
+        );
+        Build::from_xml(
+            xml.as_bytes(),
+            &Limits::default(),
+            &mut RequestBudget::default(),
+        )
+        .unwrap()
+    }
+
+    fn ascendancy(id: &str) -> AscendancyId {
+        AscendancyId(id.to_owned())
     }
 
     fn ids(list: &[u32]) -> Vec<NodeId> {
@@ -1011,5 +1079,42 @@ mod tests {
         };
         assert_eq!(stage, STAGE);
         assert_eq!(budget.stage(), RequestBudget::default().stage());
+    }
+
+    #[test]
+    fn set_ascendancy_prunes_the_old_ascendancy_and_its_path_into_the_main_tree() {
+        let tree = tree();
+        let b = ascended("1,2,10,11,9");
+        let budget = &mut RequestBudget::default();
+        let to_b = set_ascendancy(&b, &tree, Some(&ascendancy("B")), NO_JEWELS, budget).unwrap();
+        assert_eq!(
+            to_b,
+            [
+                Op::Dealloc(NodeId(9)),
+                Op::Dealloc(NodeId(11)),
+                Op::SetAscendancy(Some(ascendancy("B")))
+            ]
+        );
+        assert_eq!(applied(b.clone(), &to_b, &tree), [1, 2, 30]);
+        let none = set_ascendancy(&b, &tree, None, NO_JEWELS, budget).unwrap();
+        assert_eq!(applied(b.clone(), &none, &tree), [1, 2]);
+        let same = set_ascendancy(&b, &tree, Some(&ascendancy("A")), NO_JEWELS, budget).unwrap();
+        assert_eq!(same, [Op::SetAscendancy(Some(ascendancy("A")))]);
+        assert_eq!(applied(b.clone(), &same, &tree), [1, 2, 9, 10, 11]);
+        let unknown = set_ascendancy(&b, &tree, Some(&ascendancy("Z")), NO_JEWELS, budget);
+        assert_eq!(fault(unknown), OpFault::UnknownAscendancy);
+    }
+
+    #[test]
+    fn set_ascendancy_op_is_refused_while_a_node_would_lose_its_path() {
+        let tree = tree();
+        let mut b = ascended("1,2,10,11");
+        let op = Op::SetAscendancy(Some(ascendancy("B")));
+        let refused = b.apply(&op, &tree, &mut RequestBudget::default());
+        assert_eq!(fault(refused), OpFault::HasDependents);
+        assert_eq!(b.passive_spec.ascendancy, Some(ascendancy("A")));
+        let unknown = Op::SetAscendancy(Some(ascendancy("Z")));
+        let refused = b.apply(&unknown, &tree, &mut RequestBudget::default());
+        assert_eq!(fault(refused), OpFault::UnknownAscendancy);
     }
 }

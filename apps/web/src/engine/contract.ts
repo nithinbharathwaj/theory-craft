@@ -367,6 +367,7 @@ export const OP_FAULTS = [
   "NoPath",
   "WeaponSetBranch",
   "Unmodelled",
+  "UnknownAscendancy",
 ] as const;
 
 export type OpFault = (typeof OP_FAULTS)[number];

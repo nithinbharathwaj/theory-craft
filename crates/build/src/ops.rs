@@ -20,8 +20,8 @@ use tc_data::{GameData, NodeKind, NodeOptions, VariantRequirement};
 
 use crate::model::{is_lua_space, lua_number, owned, reserve_items};
 use crate::{
-    Attribute, Build, BuildError, ConfigValue, EffectId, Element, Level, Node, NodeId, PassiveSpec,
-    VariantOverride, WeaponSet,
+    AscendancyId, Attribute, Build, BuildError, ClassId, ConfigValue, EffectId, Element, Level,
+    Node, NodeId, PassiveSpec, VariantOverride, WeaponSet,
 };
 
 /// The stage [`Build::apply`] names when an op exhausts the request budget.
@@ -56,6 +56,10 @@ pub enum Op {
         /// The variant.
         effect: EffectId,
     },
+    /// Gives the class the ascendancy, or none, swapping the ascendancy start node. Refused while
+    /// an allocated node would lose its path or its variant requirement;
+    /// [`crate::pathing::set_ascendancy`] deallocates those first.
+    SetAscendancy(Option<AscendancyId>),
 }
 
 /// Why an op cannot be applied to a build.
@@ -120,12 +124,16 @@ pub enum OpFault {
     /// (design note 0019 §5).
     #[error("an allocated node changes pathing in a way that is not modelled")]
     Unmodelled,
+    /// The class has no ascendancy of that id.
+    #[error("the class has no such ascendancy")]
+    UnknownAscendancy,
 }
 
 /// What ops need to know about the passive tree: each node's links and how ops may treat it.
 #[derive(Clone, Debug, Default)]
 pub struct Tree {
     pub(crate) nodes: BTreeMap<NodeId, TreeNode>,
+    pub(crate) ascendancy_starts: BTreeMap<(ClassId, AscendancyId), NodeId>,
 }
 
 #[derive(Clone, Debug)]
@@ -206,7 +214,58 @@ impl Tree {
                 (NodeId(node.id.get()), tree_node)
             })
             .collect();
-        Self { nodes }
+        let ascendancy_starts = data
+            .classes()
+            .iter()
+            .flat_map(|class| {
+                class.ascendancies.iter().filter_map(|ascendancy| {
+                    let id = AscendancyId(ascendancy.internal_id.as_deref()?.to_owned());
+                    let start = NodeId(ascendancy.start_node?.get());
+                    Some(((ClassId(class.id), id), start))
+                })
+            })
+            .collect();
+        Self {
+            nodes,
+            ascendancy_starts,
+        }
+    }
+
+    /// The start node of the class's ascendancy `ascendancy`.
+    pub(crate) fn ascendancy_start(
+        &self,
+        class: ClassId,
+        ascendancy: &AscendancyId,
+    ) -> Result<NodeId, OpFault> {
+        self.ascendancy_starts
+            .get(&(class, ascendancy.clone()))
+            .copied()
+            .ok_or(OpFault::UnknownAscendancy)
+    }
+
+    /// Swaps, in `modes`, the start of `spec`'s ascendancy for the start of `ascendancy`, as
+    /// PoB2's `SelectAscendClass` does, returning the start it removed.
+    pub(crate) fn swap_ascendancy_start(
+        &self,
+        spec: &PassiveSpec,
+        ascendancy: Option<&AscendancyId>,
+        modes: &mut BTreeMap<NodeId, u8>,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<NodeId>, BuildError> {
+        let new_start = ascendancy
+            .map(|id| self.ascendancy_start(spec.class, id))
+            .transpose()?;
+        let old_start = (spec.ascendancy.as_ref())
+            .and_then(|id| self.ascendancy_start(spec.class, id).ok())
+            .filter(|start| Some(*start) != new_start);
+        if let Some(old) = old_start {
+            modes.remove(&old);
+        }
+        if let Some(new) = new_start {
+            reserve_btree_entry::<NodeId, u8>(budget)?;
+            modes.insert(new, 0);
+        }
+        Ok(old_start)
     }
 
     pub(crate) fn node(&self, id: NodeId) -> Result<&TreeNode, OpFault> {
@@ -325,6 +384,10 @@ impl Build {
             Op::RemoveItem(slot) => remove_item(self.items.as_mut(), slot),
             Op::SetVariant { node, effect } => {
                 self.passive_spec.set_variant(*node, *effect, tree, budget)
+            }
+            Op::SetAscendancy(ascendancy) => {
+                self.passive_spec
+                    .set_ascendancy(ascendancy.as_ref(), tree, budget)
             }
         }
     }
@@ -473,6 +536,39 @@ impl PassiveSpec {
         reserve_items(overrides, 1, budget)?;
         overrides.retain(|o| o.node != id);
         overrides.push(VariantOverride { node: id, effect });
+        Ok(())
+    }
+
+    // Behaviour reference: src/Classes/PassiveSpec.lua SelectAscendClass, ResetAscendClass,
+    // BuildAllDependsAndPaths (lines 789-820, 1610-1615, 2000-2170) @ 868135ae
+    fn set_ascendancy(
+        &mut self,
+        ascendancy: Option<&AscendancyId>,
+        tree: &Tree,
+        budget: &mut RequestBudget,
+    ) -> Result<(), BuildError> {
+        budget.charge_iter(Counter::Iterations, self.nodes.len())?;
+        for _ in 0..self.nodes.len() {
+            reserve_btree_entry::<NodeId, u8>(budget)?;
+        }
+        let mut modes = modes(self);
+        let old_start = tree.swap_ascendancy_start(self, ascendancy, &mut modes, budget)?;
+        let choices = tree.choices(&self.variant_overrides);
+        if !inferred(tree, &modes, &choices, budget)?.is_empty() {
+            return Err(OpFault::Unsettled.into());
+        }
+        if settle(tree, &modes, &choices, budget)?.len() != modes.len() {
+            return Err(OpFault::HasDependents.into());
+        }
+        let ascendancy = match ascendancy {
+            Some(id) => Some(AscendancyId(owned(&id.0, budget)?)),
+            None => None,
+        };
+        reserve_items(&mut self.nodes, 1, budget)?;
+        let added = modes.keys().find(|id| !self.nodes.contains(id)).copied();
+        self.nodes.retain(|&id| Some(id) != old_start);
+        self.nodes.extend(added);
+        self.ascendancy = ascendancy;
         Ok(())
     }
 

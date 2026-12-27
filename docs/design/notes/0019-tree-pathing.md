@@ -137,3 +137,31 @@ PoB changes on load, as committed.
 1. `m4-04a-pathing`: this note, `tc-data`'s flag and the ops changes (Rust, Lua, schema).
 2. `m4-04b-pathing`: `tc_build::pathing` and its tests.
 3. `m4-04c-pathing-live`: the WASM exports and the live check.
+
+## 9. Ascendancy selection (M4-10)
+
+PoB's `SelectAscendClass` (`PassiveSpec.lua:802-820`) deallocates the start of the current
+ascendancy (`ResetAscendClass`, `:789-800`), allocates the start of the new one, if it has one,
+and runs `BuildAllDependsAndPaths`. That rebuild deallocates every allocated node whose variant
+requirement is no longer met (`:1610-1615`) and prunes the nodes with no path to a start
+(`:2000-2170`). So the old ascendancy's nodes go, and so does anything they held: main-tree nodes
+reached only through them, and nodes that need a variant of one of them. On
+`tree-variant-inferred-duelist-l50`, changing from Master at Arms (`Duelist1`) to Knight (`Duelist2`) drops
+Lessons in War (635) and the Warband passives 9029 and 5252.
+
+- `Op::SetAscendancy(Option<AscendancyId>)` swaps the start nodes and sets the spec's
+  ascendancy. The ascendancy must belong to the spec's class (`OpFault::UnknownAscendancy`). Like
+  `Op::SetVariant`, it never approximates. It refuses with `OpFault::Unsettled` when the new
+  allocation would infer a variant, and with `OpFault::HasDependents` when a node would lose its
+  path or its requirement.
+- `pathing::set_ascendancy(build, tree, ascendancy, jewel_sockets, budget)` runs the load
+  prelude (§6). It simulates the swap and the rebuild, then emits an `Op::Dealloc` for each node
+  that goes, farthest from the old start first, and finally `Op::SetAscendancy`. Choosing the
+  current ascendancy again emits only the prelude and the op. The `Unmodelled` cases of §5 apply
+  as they do to `set_variant`.
+- The ops `Tree` gains each class's ascendancy start nodes, keyed by class and internal id. An
+  ascendancy and its alternative form share a start, so switching between them swaps nothing.
+- Live: `l6-ops.v1` and the oracle's `edit` gain `set_ascendancy`. `lib/l6_ops.lua` applies the
+  op through `SelectAscendClass` and refuses any change to the allocation other than the two
+  starts. The edit is PoB's own `SelectAscendClass`. `cargo xtask crosscheck pathing` draws an
+  ascendancy change on some walk steps and compares the states as for the other edits.

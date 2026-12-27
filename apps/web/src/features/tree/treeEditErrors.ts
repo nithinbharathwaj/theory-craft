@@ -26,6 +26,7 @@ export const FAULT_MESSAGES: Readonly<Record<OpFault, string>> = {
     "The path to this passive starts in a weapon set. Allocating through weapon sets isn't supported yet.",
   Unmodelled:
     "This build has a passive or jewel that changes how paths work, which isn't supported yet.",
+  UnknownAscendancy: "That ascendancy isn't one of this class's.",
 };
 
 export const EDIT_FAILED = "The passive tree couldn't be changed. Try again, or reload the build.";

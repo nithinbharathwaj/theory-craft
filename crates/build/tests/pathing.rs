@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use tc_build::pathing::{Paths, dealloc, set_variant};
-use tc_build::{Build, BuildError, EffectId, Limits, NodeId, Op, OpFault, Tree};
+use tc_build::pathing::{Paths, dealloc, set_ascendancy, set_variant};
+use tc_build::{AscendancyId, Build, BuildError, EffectId, Limits, NodeId, Op, OpFault, Tree};
 use tc_core::RequestBudget;
 use tc_data::{GameData, Manifest, NodeOptions};
 
@@ -190,6 +190,54 @@ fn variant_switch_on_master_at_arms_drops_the_old_variants_requirement_nodes() {
             .iter()
             .any(|n| [635, 9029, 5252].contains(&n.0))
     );
+}
+
+#[test]
+fn ascendancy_change_on_master_at_arms_prunes_its_warband_passives_in_the_main_tree() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let dir = repo().join("tests/crosscheck/golden/L4/tree-variant-inferred-duelist-l50");
+    let xml = fs::read_to_string(dir.join("build.xml")).unwrap();
+    let build = Build::from_xml(
+        xml.as_bytes(),
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )
+    .unwrap();
+    let duelist = data
+        .classes()
+        .iter()
+        .find(|c| &*c.name == "Duelist")
+        .unwrap();
+    let start = |id: &str| {
+        let found = (duelist.ascendancies.iter())
+            .find(|a| a.internal_id.as_deref() == Some(id))
+            .unwrap();
+        NodeId(found.start_node.unwrap().get())
+    };
+    let other = AscendancyId("Duelist2".to_owned());
+    let budget = &mut RequestBudget::default();
+    let ops = set_ascendancy(&build, &tree, Some(&other), NO_JEWELS, budget).unwrap();
+    assert_eq!(ops.last(), Some(&Op::SetAscendancy(Some(other.clone()))));
+    let changed = applied(&build, &ops, &tree);
+    let nodes = &changed.passive_spec.nodes;
+    for gone in [635, 9029, 5252] {
+        assert!(!nodes.contains(&NodeId(gone)), "{gone} is still allocated");
+    }
+    assert!(!nodes.contains(&start("Duelist1")));
+    assert!(nodes.contains(&start("Duelist2")));
+    assert_eq!(changed.passive_spec.ascendancy, Some(other));
+    let unknown = set_ascendancy(
+        &build,
+        &tree,
+        Some(&AscendancyId("Witch1".to_owned())),
+        NO_JEWELS,
+        budget,
+    );
+    assert!(matches!(
+        unknown,
+        Err(BuildError::InvalidOp(OpFault::UnknownAscendancy))
+    ));
 }
 
 #[test]
