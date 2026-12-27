@@ -1,0 +1,26 @@
+# The unarmed default attack (as port-attacks-life-added-chaos-warrior-l50) that knocks back,
+# with increased knockback distance, a reduced enemy stun threshold and physical damage that also
+# builds pin and electrocute, each increased: the knockback chance and distance, the stun
+# threshold modifier and the pin and electrocute buildups (CalcOffence.lua:5875-5881,
+# :5921-5963, :6170-6217). Not a port.
+schema = "fixture-l4.v1"
+id = "offence-knockback-pin-warrior-l50"
+description = "Level 50 Warrior whose unarmed attack knocks back and builds pin and electrocute"
+mechanics = []
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+items = []
+skills = []
+
+[config]
+custom_mods = """
+Knocks Enemies Back on Hit
+25% increased Knockback Distance
+30% reduced Enemy Stun Threshold
+Physical Damage is Pinning
+Physical Damage from Hits also Contributes to Electrocute Buildup
+20% increased Pin Buildup
+15% increased Electrocute Buildup
+"""
+input = {}

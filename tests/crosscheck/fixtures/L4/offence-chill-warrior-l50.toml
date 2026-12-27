@@ -1,0 +1,21 @@
+# The unarmed default attack (as port-attacks-life-added-chaos-warrior-l50) with added cold
+# damage above the enemy's chill threshold, increased chill magnitude and increased chill and
+# freeze duration: a certain chill with its duration and effect, and the freeze duration
+# modifier (CalcOffence.lua:5903-5919, :6033-6168). Not a port.
+schema = "fixture-l4.v1"
+id = "offence-chill-warrior-l50"
+description = "Level 50 Warrior whose unarmed attack chills with added cold damage"
+mechanics = []
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+items = []
+skills = []
+
+[config]
+custom_mods = """
+Adds 2000 to 2400 Cold Damage to Attacks
+20% increased Magnitude of Chill you inflict
+25% increased Chill and Freeze Duration
+"""
+input = {}

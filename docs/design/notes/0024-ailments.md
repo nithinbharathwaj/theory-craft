@@ -163,4 +163,7 @@ Combine C's `ImpaleModifier` uses `CHANCE`, which no hand writes, so it writes n
 
 Tests: unit tests of each block and stage (`non_damaging/tests.rs`); the production comparison
 `crates/engine/tests/offence_nondamaging.rs` compares every key the four stages write, omission
-sensitive, on the trace.v2 fixtures whose inputs match.
+sensitive, on the trace.v2 fixtures whose inputs match. Two L4 fixtures give the keys no port
+reaches a value other than 0 or 1: `offence-chill-warrior-l50` (a certain chill, its duration and
+effect, the freeze duration modifier) and `offence-knockback-pin-warrior-l50` (knockback, the stun
+threshold modifier, the pin and electrocute buildups).

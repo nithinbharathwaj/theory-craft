@@ -1243,6 +1243,7 @@
 {"extra":"  if you've Blocked a Hit with a Blocking Skill Recently ","line":"25% increased Chance to Block if you've Blocked a Hit with a Blocking Skill Recently","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChance","type":"INC","value":25}],"origin":"tree"}
 {"extra":"  if you've Blocked a Hit with a Blocking Skill Recently 50% increased Armour, Evasion and Energy Shield  ","line":"25% increased Chance to Block if you've Blocked a Hit with a Blocking Skill Recently 50% increased Armour, Evasion and Energy Shield from Equipped Shield","mods":[{"#1":{"slotName":"Weapon 2","type":"SlotName"},"#2":{"type":"Condition","var":"UsingShield"},"flags":0,"keywordFlags":0,"name":"BlockChance","type":"INC","value":25}],"origin":"tree"}
 {"line":"25% increased Chill Duration on Enemies","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyChillDuration","type":"INC","value":25}],"origin":"tree"}
+{"line":"25% increased Chill and Freeze Duration","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyFreezeDuration","type":"INC","value":25},{"flags":0,"keywordFlags":0,"name":"EnemyChillDuration","type":"INC","value":25}],"origin":"fixture"}
 {"line":"25% increased Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ColdDamage","type":"INC","value":25}],"origin":"tree"}
 {"line":"25% increased Cost Efficiency","mods":[{"flags":0,"keywordFlags":0,"name":"CostEfficiency","type":"INC","value":25}],"origin":"fixture"}
 {"line":"25% increased Critical Damage Bonus","mods":[{"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"INC","value":25}],"origin":"tree"}
@@ -1544,6 +1545,7 @@
 {"line":"30% reduced Accuracy Rating while Surrounded","mods":[{"#1":{"type":"Condition","var":"Surrounded"},"flags":0,"keywordFlags":0,"name":"Accuracy","type":"INC","value":-30}],"origin":"tree"}
 {"line":"30% reduced Damage","mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":-30}],"origin":"tree"}
 {"line":"30% reduced Effect of Chill on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfChillEffect","type":"INC","value":-30}],"origin":"tree"}
+{"line":"30% reduced Enemy Stun Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyStunThreshold","type":"INC","value":-30}],"origin":"fixture"}
 {"line":"30% reduced Evasion Rating if you have been Hit Recently","mods":[{"#1":{"type":"Condition","var":"BeenHitRecently"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"INC","value":-30}],"origin":"tree"}
 {"line":"30% reduced Evasion Rating if you haven't been Hit Recently","mods":[{"#1":{"neg":true,"type":"Condition","var":"BeenHitRecently"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"INC","value":-30}],"origin":"tree"}
 {"line":"30% reduced Magnitude of Ignite on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfIgniteEffect","type":"INC","value":-30}],"origin":"tree"}
@@ -2136,6 +2138,7 @@
 {"line":"Adds 2 to 22 Lightning Damage to Spells","mods":[{"flags":0,"keywordFlags":131072,"name":"LightningMin","type":"BASE","value":2},{"flags":0,"keywordFlags":131072,"name":"LightningMax","type":"BASE","value":22}],"origin":"forms"}
 {"line":"Adds 2 to 4 Physical Damage to Spells while Dual Wielding","mods":[{"#1":{"type":"Condition","var":"DualWielding"},"flags":0,"keywordFlags":131072,"name":"PhysicalMin","type":"BASE","value":2},{"#1":{"type":"Condition","var":"DualWielding"},"flags":0,"keywordFlags":131072,"name":"PhysicalMax","type":"BASE","value":4}],"origin":"forms"}
 {"line":"Adds 2 to 40 Lightning Damage to Hits","mods":[{"flags":0,"keywordFlags":196608,"name":"LightningMin","type":"BASE","value":2},{"flags":0,"keywordFlags":196608,"name":"LightningMax","type":"BASE","value":40}],"origin":"forms"}
+{"line":"Adds 2000 to 2400 Cold Damage to Attacks","mods":[{"flags":0,"keywordFlags":65536,"name":"ColdMin","type":"BASE","value":2000},{"flags":0,"keywordFlags":65536,"name":"ColdMax","type":"BASE","value":2400}],"origin":"fixture"}
 {"line":"Adds 3 to 5 Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":3},{"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":5}],"origin":"forms"}
 {"line":"Adds 3 to 5 Fire Damage if you've Killed Recently","mods":[{"#1":{"type":"Condition","var":"KilledRecently"},"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":3},{"#1":{"type":"Condition","var":"KilledRecently"},"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":5}],"origin":"forms"}
 {"line":"Adds 3 to 5 Fire Damage per Power Charge","mods":[{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE","value":3},{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE","value":5}],"origin":"forms"}
@@ -3102,6 +3105,7 @@
 {"line":"Iron Grip","mods":[{"#1":{"div":2,"stat":"Str","type":"PerStat"},"flags":2,"keywordFlags":0,"name":"Damage","type":"INC","value":1},{"flags":0,"keywordFlags":0,"name":"NoStrBonusToLife","type":"FLAG","value":true}],"origin":"bindings"}
 {"line":"Iron Will","mods":[{"#1":{"div":2,"stat":"Str","type":"PerStat"},"flags":1025,"keywordFlags":0,"name":"Damage","type":"INC","value":1},{"flags":0,"keywordFlags":0,"name":"NoStrBonusToLife","type":"FLAG","value":true}],"origin":"bindings"}
 {"line":"Knocks Back Enemies if you get a Critical Hit with a Quarterstaff","mods":[{"#1":{"type":"Condition","var":"CriticalStrike"},"flags":2097152,"keywordFlags":0,"name":"EnemyKnockbackChance","type":"BASE","value":100}],"origin":"tree"}
+{"line":"Knocks Enemies Back on Hit","mods":[{"flags":0,"keywordFlags":0,"name":"Knockback","type":"FLAG","value":true}],"origin":"fixture"}
 {"line":"Leech 30% faster","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechRate","type":"INC","value":30},{"flags":0,"keywordFlags":0,"name":"ManaLeechRate","type":"INC","value":30},{"flags":0,"keywordFlags":0,"name":"EnergyShieldLeechRate","type":"INC","value":30}],"origin":"bindings"}
 {"line":"Leech 5.45% of Physical Attack Damage as Mana","mods":[{"flags":1,"keywordFlags":0,"name":"PhysicalDamageManaLeech","type":"BASE","value":5.4500000000000002}],"origin":"bindings"}
 {"line":"Leech 8.45% of Physical Attack Damage as Life","mods":[{"flags":1,"keywordFlags":0,"name":"PhysicalDamageLifeLeech","type":"BASE","value":8.4499999999999993}],"origin":"bindings"}
@@ -3326,7 +3330,8 @@
 {"line":"Passives in radius of Oasis can be Allocated without being connected to your tree","mods":[{"flags":0,"keywordFlags":0,"name":"JewelData","type":"LIST","value":{"key":"fromNothingKeystone","value":"oasis"}},{"flags":0,"keywordFlags":0,"name":"FromNothingKeystones","type":"LIST","value":{"key":"oasis","value":true}}],"origin":"bindings"}
 {"line":"Persistent Buffs have 50% less Reservation","mods":[{"#1":{"skillType":140,"type":"SkillType"},"#2":{"skillType":5,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Reserved","type":"MORE","value":-50}],"origin":"tree"}
 {"line":"Physical Damage Reduction from Armour is based on your combined Armour and Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"EvasionAppliesToPhysicalDamageTaken","type":"BASE","value":100}],"origin":"tree"}
-{"line":"Physical Damage is Pinning","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalCanPin","type":"FLAG","value":true}],"origin":"bindings"}
+{"line":"Physical Damage from Hits also Contributes to Electrocute Buildup","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalCanElectrocute","type":"FLAG","value":true}],"origin":"fixture"}
+{"line":"Physical Damage is Pinning","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalCanPin","type":"FLAG","value":true}],"origin":"fixture"}
 {"line":"Physical Damage with Hits is Lucky","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalLuckyHitsChance","type":"BASE","value":100}],"origin":"tree"}
 {"line":"Physical Spell Critical Hits build Pin","mods":[{"#1":{"type":"Condition","var":"CriticalStrike"},"flags":2,"keywordFlags":16,"name":"CanPin","type":"FLAG","value":true}],"origin":"tree"}
 {"extra":"Pinned enemies cannot perform actions ","line":"Pinned enemies cannot perform actions","origin":"tree"}

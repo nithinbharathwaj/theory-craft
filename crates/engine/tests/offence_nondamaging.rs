@@ -34,7 +34,9 @@ const UPSTREAM: [(&str, &str); 2] = [
 ];
 
 /// The fixtures whose inputs to the stages match PoB's, so every stage output must too.
-const COMPARED: [&str; 25] = [
+const COMPARED: [&str; 27] = [
+    "offence-chill-warrior-l50",
+    "offence-knockback-pin-warrior-l50",
     "pass-fulldps-two-skills-sorceress-l50",
     "pass-minion-enemy-witch-l50",
     "pass-minion-fulldps-witch-l50",
@@ -63,11 +65,21 @@ const COMPARED: [&str; 25] = [
 ];
 
 /// The outputs PoB writes a value other than 0 and 1 for on a compared fixture.
-const POSITIVE: [&str; 21] = [
+const POSITIVE: [&str; 38] = [
+    "ChillChance",
+    "ChillChanceOnCrit",
+    "ChillChanceOnHit",
+    "ChillDuration",
+    "ChillEffectMod",
+    "ElectrocuteBuildupAvg",
+    "ElectrocutePhysicalMax",
+    "ElectrocutePhysicalMin",
     "EnemyStunDuration",
+    "EnemyStunThresholdMod",
     "FreezeBuildupAvg",
     "FreezeColdMax",
     "FreezeColdMin",
+    "FreezeDurationMod",
     "HeavyStunBuildupAvg",
     "HeavyStunChaosMax",
     "HeavyStunChaosMin",
@@ -77,6 +89,13 @@ const POSITIVE: [&str; 21] = [
     "HeavyStunLightningMin",
     "HeavyStunPhysicalMax",
     "HeavyStunPhysicalMin",
+    "KnockbackChance",
+    "KnockbackChanceOnCrit",
+    "KnockbackChanceOnHit",
+    "KnockbackDistance",
+    "PinBuildupAvg",
+    "PinPhysicalMax",
+    "PinPhysicalMin",
     "ShockChance",
     "ShockChanceOnCrit",
     "ShockChanceOnHit",
@@ -229,7 +248,7 @@ fn positive(value: Option<&serde_json::Value>) -> bool {
 #[test]
 fn nondamaging_outputs_match_every_golden_whose_inputs_match() {
     let ids = traced_fixtures();
-    assert_eq!(ids.len(), 48);
+    assert_eq!(ids.len(), 50);
     let (mut compared, mut diverging, mut upstream) = (Vec::new(), 0, Vec::new());
     let mut positives: BTreeMap<String, usize> = BTreeMap::new();
     for id in &ids {
