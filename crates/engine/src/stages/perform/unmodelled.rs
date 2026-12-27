@@ -2,9 +2,8 @@
 //! that the engine does not model yet, and the scan that reports a defence stage's mods reading
 //! them (design note 0004 §6).
 
-// Behaviour reference: CalcPerform.lua doActorMisc (lines 584-861), doActorCharges
-// (lines 862-1016), calcs.perform § banners, warcry power, brands, totems, minions, loot, flasks
-// and charms (lines 1193-1862), buffs, auras, curses and enemy ailments (lines 1863-3451)
+// Behaviour reference: CalcPerform.lua calcs.perform § banners, brands, totems, minions, loot,
+// flasks and charms (lines 1193-1862), buffs, auras, curses and enemy ailments (lines 1863-3451)
 // @ 0ed218c5
 
 use std::slice;
@@ -87,11 +86,10 @@ const MULTIPLIERS: [Rule; 25] = [
 ];
 
 /// The outputs those steps write, which `PerStat`, `PercentStat` and `StatThreshold` tags read
-/// through `GetStat`: warcry power, loot, flask and charm values, every `…Limit` (totems, hex
-/// doom, minions, charms, the enemy's curses and marks), `doActorCharges`' and `doActorMisc`'s,
-/// the chill and shock values, and the attribute requirements (`Req<attr>…`,
-/// `<attr>RequirementsOn<slot>`). `EmptyCharms` is modelled (`perform::charms`); the early
-/// `Spirit` is the pool stage's own output.
+/// through `GetStat`: loot, flask and charm values, every `…Limit` (totems, hex doom, minions,
+/// charms, the enemy's curses and marks), the chill and shock values, and the attribute
+/// requirements (`Req<attr>…`, `<attr>RequirementsOn<slot>`). `EmptyCharms` is modelled
+/// (`perform::charms`); the early `Spirit` is the pool stage's own output.
 const OUTPUTS: [Rule; 24] = [
     Rule::Exact("EffectiveLootRarityMod"),
     Rule::Exact("LootQuantityNormalEnemies"),
