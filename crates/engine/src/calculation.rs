@@ -8,10 +8,13 @@ use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 
 use crate::perform::{
-    Attributes, BaseDefences, DEFAULT_MAIN_SKILL, PerformStages, Pools, Resistances,
+    Attributes, BaseDefences, Charges, DEFAULT_MAIN_SKILL, KeystoneMerge, Keystones, MiscBuffs,
+    PerformStages, Pools, Resistances,
 };
 use crate::setup::{SetupStages, new_state, resolve};
-use crate::{ActorRef, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId};
+use crate::{
+    ActorRef, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId, State,
+};
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
 #[derive(Debug)]
@@ -41,6 +44,10 @@ impl Calculation {
     pub fn diagnostics(&self) -> &[Diagnostic] {
         self.envs.get(PassEnv::Main).diagnostics()
     }
+
+    pub(crate) fn state(&self) -> &State {
+        self.envs.get(PassEnv::Main)
+    }
 }
 
 /// Calculates `build` on `data`, with mod lines parsed by `source`: setup and the M1 perform
@@ -57,8 +64,15 @@ pub fn calculate(
 ) -> Result<Calculation, CalcError> {
     let (attributes, pools) = (Attributes::new(data), Pools::new(data));
     let (resistances, base_defences) = (Resistances::new(data), BaseDefences::new());
+    let keystones = Keystones::new(data, source, KeystoneMerge::Start);
+    let keystones_after_buffs = Keystones::new(data, source, KeystoneMerge::AfterBuffs);
+    let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
     let perform = PerformStages {
+        keystones: &keystones,
         attributes: &attributes,
+        keystones_after_buffs: &keystones_after_buffs,
+        charges: &charges,
+        misc_buffs: &misc_buffs,
         pools: &pools,
         resistances: &resistances,
         base_defences: &base_defences,

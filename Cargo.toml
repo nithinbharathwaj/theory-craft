@@ -5,7 +5,7 @@ members = ["crates/*", "xtask"]
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-license = "MIT"
+license = "Elastic-2.0"
 
 [workspace.dependencies]
 tc-build = { path = "crates/build" }

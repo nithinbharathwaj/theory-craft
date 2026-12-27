@@ -7,12 +7,15 @@
 // (lines 1425-1436) @ 868135ae
 
 mod active;
+mod buffs;
 mod build;
 mod construct;
 mod flags;
 mod gem_property;
 mod gems;
 mod granted;
+mod instance_mods;
+mod mod_list;
 mod records;
 mod stage;
 mod supports;
