@@ -46,8 +46,10 @@ class Engine {
   static load(manifest: Uint8Array, files: Map<string, Uint8Array>): Engine;
   readonly pobCommit: string;
   readonly treeVersion: string;
-  calculateXml(xml: string): { output: object; diagnostics: object[]; skillFlags: string[]; allocatedNodes: object[] };
-  calculateCode(code: string): { output: object; diagnostics: object[]; skillFlags: string[]; allocatedNodes: object[] };
+  calculateXml(xml: string): { output: object; diagnostics: object[];
+    skillFlags: string[]; allocatedNodes: object[] };
+  calculateCode(code: string): { output: object; diagnostics: object[];
+    skillFlags: string[]; allocatedNodes: object[] };
 }
 ```
 
@@ -62,12 +64,12 @@ class Engine {
   `invocation` is the reporting stage's instance key. The web carries an `Unsupported`
   diagnostic's `mechanic` id through to `Diagnostic.mechanic`. `skillFlags` is the player's main
   skill's PoB `skillFlags` as the calculation pass left them (offence's `showAverage`,
-  `notAverage` and the rest included): the names of the true flags, ascending, always an array. `allocatedNodes` lists the active
-  spec's allocated passive nodes as `{node, weaponSet}`, ascending
-  by `node`, the tree node id, class and ascendancy starts included. It omits ids the tree does
-  not have and nodes PoB deallocates on load (no path to a start node, or a required variant not
-  chosen). `weaponSet` is the set's number, a positive integer, or `null` for a node allocated for
-  both sets (PoB `allocMode` 0).
+  `notAverage` and the rest included): the names of the true flags, ascending, always an array.
+  `allocatedNodes` lists the active spec's allocated passive nodes as `{node, weaponSet}`,
+  ascending by `node`, the tree node id, class and ascendancy starts included. It omits ids the
+  tree does not have and nodes PoB deallocates on load (no path to a start node, or a required
+  variant not chosen). `weaponSet` is the set's number, a positive integer, or `null` for a node
+  allocated for both sets (PoB `allocMode` 0).
 - **Errors** are thrown as plain objects `{source, error: {kind, …}}`, never strings: `source` is
   `data`, `build` or `calc`, `kind` is the variant name of `tc_data::Error`, `BuildError` or
   `CalcError`, and the variant's fields follow (`max` for each limit, `fault`, `element`,
