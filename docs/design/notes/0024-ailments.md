@@ -96,8 +96,7 @@ ailment is one coupled block: its globals, then its pass stats, in PoB's write o
 
 | Mechanic | Reported when | Owner |
 |---|---|---|
-| `offence.bleed` | bleed would be calculated (it can deal its type and its chance is above 0) | M5-11 |
-| `offence.poison` | poison would be calculated | M5-12 |
+| `offence.poison` | poison would be calculated (it can deal its type and its chance is above 0) | M5-12 |
 
 Non-damaging ailments, knockback, stun and impale write only their own keys (M5-13); skipping
 them changes no key M5-10 writes, so they report nothing. `WithIgniteDPS`, `TotalDotDPS` and
@@ -124,3 +123,21 @@ them changes no key M5-10 writes, so they report nothing. `WithIgniteDPS`, `Tota
   over `DamagingAilment` keeps one implementation, and M5-11 and M5-12 only lift a diagnostic.
 - Copying the pass cfg for the flat chances: PoB's copy shares its conditions, and a deep copy
   would drop the `CriticalStrike` that later ignite queries read.
+
+## 8. Bleed (M5-11)
+
+Bleed runs the routine of §3 unchanged: PoB's `calcDamagingAilmentOutputs` has no bleed-only
+branch at the pin, so M5-11 lifts the `offence.bleed` diagnostic and adds the outputs the
+routine already computes but had nowhere to write, `Bleed<Type>Min` and `Max` on the pass and
+the actor (every type that can inflict bleed, by default physical, or another type a
+`<Type>CanBleed` mod lets when the skill deals no physical damage).
+
+- Stacking needs nothing new: `BleedCanStack`, `BleedStacks` (`BASE`, `MORE`, `OVERRIDE`) and
+  `Multiplier:BleedStacks` go through the shared stack count; with one active bleed the
+  over-applied stacks shift the average roll and the crit chance of the strongest, as for ignite.
+- Aggravation and a moving enemy are not offence code at the pin: setup's base mod (`100%` more
+  `AilmentMagnitude` for bleed while the enemy is `Moving` or `BleedAggravated`, unless
+  `NoExtraBleedDamageToMovingEnemy`) reaches the routine through `BleedMagnitudeEffect`. The
+  config conditions that set them arrive with M5-23; until then `config.options` is reported.
+- Effective mode meets the enemy's physical resistance and `PhysicalDamageTaken…` without
+  `ElementalDamageTaken`; `BleedToChaos` and `BleedToFire` take the shared branches.

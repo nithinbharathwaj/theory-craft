@@ -30,9 +30,6 @@ use crate::{
 
 const ID: StageId = StageId::new("offence.damaging_ailments");
 
-/// The mechanic reported when bleed would be calculated, until M5-11.
-pub const BLEED: &str = "offence.bleed";
-
 /// The mechanic reported when poison would be calculated, until M5-12.
 pub const POISON: &str = "offence.poison";
 
@@ -200,12 +197,14 @@ impl DamagingAilments {
         if chance.on_hit + chance.on_crit <= 0.0 {
             return Ok(());
         }
-        let mechanic = match names.ailment {
-            DamagingAilment::Bleed => BLEED,
-            DamagingAilment::Poison => POISON,
-            DamagingAilment::Ignite => return self.calculate(ctx, pass, names, kind, chance),
-        };
-        ctx.diagnose(DiagnosticKind::Unsupported { mechanic })
+        match names.ailment {
+            DamagingAilment::Poison => {
+                ctx.diagnose(DiagnosticKind::Unsupported { mechanic: POISON })
+            }
+            DamagingAilment::Bleed | DamagingAilment::Ignite => {
+                self.calculate(ctx, pass, names, kind, chance)
+            }
+        }
     }
 
     fn calculate(

@@ -55,18 +55,20 @@ fn is_ailment_output(key: &str) -> bool {
     if STATS[..3].contains(&name) || STATS[17..20].contains(&name) {
         return true;
     }
-    if let Some(rest) = name.strip_prefix("Ignite")
-        && ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
-            .iter()
-            .filter_map(|kind| rest.strip_prefix(kind))
-            .any(|end| STATS[20..].contains(&end))
-    {
-        return true;
-    }
-    ["Bleed", "Poison", "Ignite"]
+    let ranged = ["Bleed", "Ignite"]
         .iter()
         .filter_map(|ailment| name.strip_prefix(ailment))
-        .any(|rest| STATS[3..17].contains(&rest))
+        .flat_map(|rest| {
+            ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
+                .iter()
+                .filter_map(move |kind| rest.strip_prefix(kind))
+        })
+        .any(|end| STATS[20..].contains(&end));
+    ranged
+        || ["Bleed", "Poison", "Ignite"]
+            .iter()
+            .filter_map(|ailment| name.strip_prefix(ailment))
+            .any(|rest| STATS[3..17].contains(&rest))
 }
 
 /// Every leaf of `value` under `prefix`, keyed as the golden keys it.

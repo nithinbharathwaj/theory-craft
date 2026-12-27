@@ -91,6 +91,21 @@ pub(super) const fn stats(ailment: DamagingAilment) -> &'static AilmentStats {
 /// outputs declare them.
 pub(super) const fn range(ailment: DamagingAilment, kind: DamageType) -> Option<[HandStat; 2]> {
     let stats = match (ailment, kind) {
+        (DamagingAilment::Bleed, DamageType::Physical) => {
+            [HandStat::BleedPhysicalMin, HandStat::BleedPhysicalMax]
+        }
+        (DamagingAilment::Bleed, DamageType::Lightning) => {
+            [HandStat::BleedLightningMin, HandStat::BleedLightningMax]
+        }
+        (DamagingAilment::Bleed, DamageType::Cold) => {
+            [HandStat::BleedColdMin, HandStat::BleedColdMax]
+        }
+        (DamagingAilment::Bleed, DamageType::Fire) => {
+            [HandStat::BleedFireMin, HandStat::BleedFireMax]
+        }
+        (DamagingAilment::Bleed, DamageType::Chaos) => {
+            [HandStat::BleedChaosMin, HandStat::BleedChaosMax]
+        }
         (DamagingAilment::Ignite, DamageType::Physical) => {
             [HandStat::IgnitePhysicalMin, HandStat::IgnitePhysicalMax]
         }
@@ -106,7 +121,7 @@ pub(super) const fn range(ailment: DamagingAilment, kind: DamageType) -> Option<
         (DamagingAilment::Ignite, DamageType::Chaos) => {
             [HandStat::IgniteChaosMin, HandStat::IgniteChaosMax]
         }
-        (DamagingAilment::Bleed | DamagingAilment::Poison, _) => return None,
+        (DamagingAilment::Poison, _) => return None,
     };
     Some(stats)
 }
