@@ -1,15 +1,17 @@
 //! One request's calculation of a build: the schedule a composition root runs (design note 0002
 //! §9, design note 0005 §2).
 
-use tc_build::Build;
+use std::mem::size_of;
+
+use tc_build::{Build, WeaponSet};
 use tc_core::budget::BudgetedVec;
 use tc_core::canon::CanonValue;
 use tc_core::{ModSource, RequestBudget};
-use tc_data::GameData;
+use tc_data::{GameData, NodeId};
 
 use crate::perform::PerformStages;
 use crate::pipeline::{main_skill, run_main_pass};
-use crate::setup::{SetupStages, resolve};
+use crate::setup::{Setup, SetupStages, resolve};
 use crate::{
     ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, Pipeline, SkillFlags,
 };
@@ -21,10 +23,22 @@ pub struct Calculation {
     captures: BudgetedVec<Capture>,
     envs: Envs,
     main_skill_flags: SkillFlags,
+    allocated_nodes: Box<[AllocatedPassive]>,
+}
+
+/// A passive node the active spec has allocated after setup's load.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct AllocatedPassive {
+    /// The tree node.
+    pub node: NodeId,
+    /// The weapon set it is allocated for, if any.
+    pub weapon_set: Option<WeaponSet>,
 }
 
 impl Calculation {
     fn of(
+        setup: &Setup<'_>,
         envs: Envs,
         captures: BudgetedVec<Capture>,
         budget: &mut RequestBudget,
@@ -34,11 +48,26 @@ impl Calculation {
         let flags = &state.skill_calc(&main_skill(state)?)?.flags;
         budget.reserve_bytes(flags.heap_bytes())?;
         let main_skill_flags = flags.clone();
+        let allocated = setup.allocated();
+        budget.reserve_bytes(
+            allocated
+                .len()
+                .saturating_mul(size_of::<AllocatedPassive>()),
+        )?;
+        let mut allocated_nodes: Box<[AllocatedPassive]> = allocated
+            .iter()
+            .map(|allocated| AllocatedPassive {
+                node: allocated.node.id,
+                weapon_set: allocated.weapon_set,
+            })
+            .collect();
+        allocated_nodes.sort_unstable_by_key(|allocated| allocated.node.get());
         Ok(Self {
             output,
             captures,
             envs,
             main_skill_flags,
+            allocated_nodes,
         })
     }
 
@@ -68,6 +97,13 @@ impl Calculation {
     pub fn main_skill_flags(&self) -> &SkillFlags {
         &self.main_skill_flags
     }
+
+    /// The passive nodes the active spec has allocated after setup's load, the ones the tree
+    /// stage reads, by ascending node id.
+    #[must_use]
+    pub fn allocated_nodes(&self) -> &[AllocatedPassive] {
+        &self.allocated_nodes
+    }
 }
 
 /// Calculates `build` on `data`, with mod lines parsed by `source`: one main pass of setup, then,
@@ -88,7 +124,7 @@ pub fn calculate(
     let env = CalcEnv::new(build, data, &resolved)?;
     let pipeline = Pipeline::new(build, data, &resolved, &env, source)?;
     let run = pipeline.run(budget)?;
-    Calculation::of(run.envs, run.captures, budget)
+    Calculation::of(&resolved, run.envs, run.captures, budget)
 }
 
 /// Calculates `build` on `data` with `perform` in the perform slots: resolves the build, then runs
@@ -112,5 +148,5 @@ pub fn calculate_with(
     let run = run_main_pass(&setup, data, budget, |schedule, state, budget| {
         perform.push(schedule, &main_skill(state)?, budget)
     })?;
-    Calculation::of(run.envs, run.captures, budget)
+    Calculation::of(&resolved, run.envs, run.captures, budget)
 }

@@ -107,10 +107,24 @@ describe("engine contract samples", () => {
     ]);
   });
 
+  it("result-pruned-nodes allocates the start and its neighbour, not the pruned node", () => {
+    const raw = RawCalculationSchema.parse(sample("result-pruned-nodes.json"));
+    const pruned = raw.diagnostics.flatMap((d) => (d.kind === "PrunedNodes" ? d.nodes : []));
+    const result = toCalcResult(raw, 1);
+
+    expect(pruned).not.toEqual([]);
+    expect(result.allocatedNodes).toEqual([
+      { node: 44871, weaponSet: null },
+      { node: 54447, weaponSet: null },
+    ]);
+    expect(result.allocatedNodes.filter(({ node }) => pruned.includes(node))).toEqual([]);
+  });
+
   it.each<[string, string, readonly (string | number)[]]>([
     ["a calculation", "result-clean.json", []],
     ["a diagnostic", "result-mod-line.json", ["diagnostics", 0]],
     ["a line origin", "result-mod-line.json", ["diagnostics", 0, "origin"]],
+    ["an allocated node", "result-clean.json", ["allocatedNodes", 0]],
     ["an error", "error-build.json", ["error"]],
     ["a nested build error", "error-invalid-build.json", ["error", "build"]],
     ["a data error", "error-data.json", ["error"]],

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { EngineErrorPayloadSchema } from "./contract.ts";
+import { AllocatedNodeSchema, EngineErrorPayloadSchema } from "./contract.ts";
 
 export const FloatMarkerSchema = z.strictObject({ $f: z.enum(["-0", "inf", "-inf", "nan"]) });
 
@@ -65,6 +65,7 @@ export const RawCalculationSchema = z.strictObject({
   output: z.record(z.string(), CanonValueSchema),
   diagnostics: z.array(RawDiagnosticSchema),
   skillFlags: z.array(z.string()),
+  allocatedNodes: z.array(AllocatedNodeSchema),
 });
 
 export type RawCalculation = z.infer<typeof RawCalculationSchema>;

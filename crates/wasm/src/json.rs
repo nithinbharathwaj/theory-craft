@@ -6,20 +6,21 @@
 
 use std::fmt;
 
-use tc_build::BuildError;
+use tc_build::{BuildError, WeaponSet};
 use tc_core::budget::BudgetExceeded;
 use tc_core::canon::{self, CanonValue};
 use tc_engine::{
-    CalcError, Calculation, Diagnostic, DiagnosticKind, InvalidBuild, LineOrigin, SkillFlags,
-    StageId,
+    AllocatedPassive, CalcError, Calculation, Diagnostic, DiagnosticKind, InvalidBuild, LineOrigin,
+    SkillFlags, StageId,
 };
 
 use crate::Error;
 
-/// `calculation` as `{"output":…,"diagnostics":[…],"skillFlags":[…]}`: the player's output
-/// table in the nested canon form (`docs/design/crosscheck.md` §3.3), each diagnostic as a typed
-/// object, in the order the stages reported them, and the main skill's flags as
-/// [`Calculation::main_skill_flags`] gives them, ascending.
+/// `calculation` as `{"output":…,"diagnostics":[…],"skillFlags":[…],"allocatedNodes":[…]}`: the
+/// player's output table in the nested canon form (`docs/design/crosscheck.md` §3.3), each
+/// diagnostic as a typed object, in the order the stages reported them, the main skill's flags as
+/// [`Calculation::main_skill_flags`] gives them, ascending, and each node of
+/// [`Calculation::allocated_nodes`] as `{"node":…,"weaponSet":…}`, by ascending node id.
 #[must_use]
 pub fn calculation_json(calculation: &Calculation) -> String {
     let diagnostics: Vec<String> = calculation.diagnostics().iter().map(diagnostic).collect();
@@ -27,7 +28,29 @@ pub fn calculation_json(calculation: &Calculation) -> String {
         .raw("output", &canon::encode(calculation.output()))
         .raw("diagnostics", &format!("[{}]", diagnostics.join(",")))
         .raw("skillFlags", &skill_flags(calculation.main_skill_flags()))
+        .raw(
+            "allocatedNodes",
+            &allocated_nodes(calculation.allocated_nodes()),
+        )
         .finish()
+}
+
+fn allocated_nodes(nodes: &[AllocatedPassive]) -> String {
+    let nodes: Vec<String> = nodes
+        .iter()
+        .map(|allocated| {
+            let set = match allocated.weapon_set {
+                Some(WeaponSet::First) => "1",
+                Some(WeaponSet::Second) => "2",
+                _ => "null",
+            };
+            Object::new()
+                .int("node", allocated.node.get())
+                .raw("weaponSet", set)
+                .finish()
+        })
+        .collect();
+    format!("[{}]", nodes.join(","))
 }
 
 fn skill_flags(flags: &SkillFlags) -> String {

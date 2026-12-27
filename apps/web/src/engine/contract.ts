@@ -247,11 +247,21 @@ export const DiagnosticSchema = z.object({
 
 export type Diagnostic = z.infer<typeof DiagnosticSchema>;
 
+export const AllocatedNodeSchema = z
+  .strictObject({
+    node: z.number().int().nonnegative(),
+    weaponSet: z.union([z.literal(1), z.literal(2)]).nullable(),
+  })
+  .readonly();
+
+export type AllocatedNode = z.infer<typeof AllocatedNodeSchema>;
+
 export const CalcResultSchema = z.object({
   output: OutputSchema,
   diagnostics: z.array(DiagnosticSchema),
   /** The main skill's true PoB `skillFlags` after the calculation pass, ascending; may be empty. */
   skillFlags: z.array(z.string()).readonly(),
+  allocatedNodes: z.array(AllocatedNodeSchema).readonly(),
   timings: z.object({ totalMs: z.number().nonnegative() }),
 });
 

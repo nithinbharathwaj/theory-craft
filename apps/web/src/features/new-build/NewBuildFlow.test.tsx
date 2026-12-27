@@ -143,6 +143,7 @@ describe("NewBuildFlow", () => {
             output: {},
             diagnostics: [],
             skillFlags: [],
+            allocatedNodes: [],
             timings: { totalMs: 1 },
           });
         },

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { toCalcResult } from "./adapt.ts";
 import { statLabel } from "../features/stats/displayStats.ts";
-import { type Diagnostic, StatsSchema } from "./contract.ts";
+import { type AllocatedNode, type Diagnostic, StatsSchema } from "./contract.ts";
 import { type RawDiagnostic, RawCalculationSchema } from "./wasmPayload.ts";
 
 const INVOCATION = "setup.tree|player|-|-|main|1";
@@ -19,6 +19,7 @@ describe("toCalcResult", () => {
         },
         diagnostics: [],
         skillFlags: [],
+        allocatedNodes: [],
       },
       4,
     );
@@ -27,6 +28,7 @@ describe("toCalcResult", () => {
       output: { Life: 65, ChaosInoculation: false, Armour: -0 },
       diagnostics: [],
       skillFlags: [],
+      allocatedNodes: [],
       timings: { totalMs: 4 },
     });
     expect(Object.is(result.output.Armour, -0)).toBe(true);
@@ -42,6 +44,7 @@ describe("toCalcResult", () => {
         output: { Life: { $f: marker }, Mana: 67 },
         diagnostics: [],
         skillFlags: [],
+        allocatedNodes: [],
       },
       0,
     );
@@ -59,16 +62,32 @@ describe("toCalcResult", () => {
 
   it("keeps the main skill's flags", () => {
     const result = toCalcResult(
-      { output: {}, diagnostics: [], skillFlags: ["attack", "hit", "melee"] },
+      { output: {}, diagnostics: [], skillFlags: ["attack", "hit", "melee"], allocatedNodes: [] },
       0,
     );
 
     expect(result.skillFlags).toEqual(["attack", "hit", "melee"]);
   });
 
+  it("keeps the allocated nodes and their weapon sets", () => {
+    const allocatedNodes: AllocatedNode[] = [
+      { node: 9485, weaponSet: 2 },
+      { node: 44871, weaponSet: 1 },
+      { node: 54447, weaponSet: null },
+    ];
+    const result = toCalcResult({ output: {}, diagnostics: [], skillFlags: [], allocatedNodes }, 0);
+
+    expect(result.allocatedNodes).toEqual(allocatedNodes);
+  });
+
   it("names a resistance's missing amount by its resistance", () => {
     const result = toCalcResult(
-      { output: { MissingFireResist: { $f: "nan" } }, diagnostics: [], skillFlags: [] },
+      {
+        output: { MissingFireResist: { $f: "nan" } },
+        diagnostics: [],
+        skillFlags: [],
+        allocatedNodes: [],
+      },
       0,
     );
 
@@ -87,12 +106,14 @@ describe("toCalcResult", () => {
       },
       diagnostics: [],
       skillFlags: [],
+      allocatedNodes: [],
     });
 
     expect(toCalcResult(raw, 0)).toEqual({
       output: { Life: 1 },
       diagnostics: [],
       skillFlags: [],
+      allocatedNodes: [],
       timings: { totalMs: 0 },
     });
   });
@@ -103,6 +124,7 @@ describe("toCalcResult", () => {
         output: { MainHand: { Accuracy: 336 }, OffHand: { Accuracy: { $f: "nan" } } },
         diagnostics: [],
         skillFlags: [],
+        allocatedNodes: [],
       },
       0,
     );
@@ -118,7 +140,7 @@ describe("toCalcResult", () => {
     ["a condition input the sidebar does not show", "TriggerTime"],
   ])("drops a non-finite value of %s without a diagnostic", (_, key) => {
     const result = toCalcResult(
-      { output: { [key]: { $f: "inf" } }, diagnostics: [], skillFlags: [] },
+      { output: { [key]: { $f: "inf" } }, diagnostics: [], skillFlags: [], allocatedNodes: [] },
       0,
     );
 
@@ -126,6 +148,7 @@ describe("toCalcResult", () => {
       output: {},
       diagnostics: [],
       skillFlags: [],
+      allocatedNodes: [],
       timings: { totalMs: 0 },
     });
   });
@@ -228,9 +251,10 @@ describe("toCalcResult", () => {
       },
     ],
   ])("maps %s", (_, raw, expected) => {
-    expect(toCalcResult({ output: {}, diagnostics: [raw], skillFlags: [] }, 0).diagnostics).toEqual(
-      [expected],
-    );
+    expect(
+      toCalcResult({ output: {}, diagnostics: [raw], skillFlags: [], allocatedNodes: [] }, 0)
+        .diagnostics,
+    ).toEqual([expected]);
   });
 
   it("has a sidebar label for every numeric stat it can warn about", () => {

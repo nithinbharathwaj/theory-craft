@@ -178,6 +178,7 @@ describe("PaletteButton", () => {
       output: { Life: 1 },
       diagnostics: [],
       skillFlags: [],
+      allocatedNodes: [],
       timings: { totalMs: 1 },
     });
     renderPalette(fakeEngine({ calculate }));

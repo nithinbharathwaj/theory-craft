@@ -6,6 +6,7 @@ export const CALC_RESULT: CalcResult = {
   output: { Life: 100 },
   diagnostics: [],
   skillFlags: [],
+  allocatedNodes: [],
   timings: { totalMs: 1 },
 };
 

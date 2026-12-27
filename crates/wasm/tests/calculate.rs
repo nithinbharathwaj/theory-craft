@@ -89,6 +89,36 @@ fn calculate_writes_the_main_skills_flags_after_the_diagnostics() {
 }
 
 #[test]
+fn calculate_writes_each_allocated_node_with_its_weapon_set_last() {
+    let second_set = concat!(
+        r#"<PathOfBuilding2><Build level="1" targetVersion="0_1"/><Tree activeSpec="1">"#,
+        r#"<Spec treeVersion="1_0" classInternalId="1" ascendancyInternalId="" "#,
+        r#"nodes="9485,44871,56216"><WeaponSet2 nodes="9485,44871,56216"/></Spec></Tree>"#,
+        r#"</PathOfBuilding2>"#,
+    );
+    let rows = [
+        (
+            build_xml("tree-weapon-set-orphan-witch-l50"),
+            r#"[{"node":44871,"weaponSet":1},{"node":54447,"weaponSet":null}]}"#,
+        ),
+        (
+            second_set.to_owned(),
+            concat!(
+                r#"[{"node":9485,"weaponSet":2},{"node":44871,"weaponSet":2},"#,
+                r#"{"node":54447,"weaponSet":null},{"node":56216,"weaponSet":2}]}"#,
+            ),
+        ),
+    ];
+    for (xml, nodes) in rows {
+        let reply = json(BuildInput::Xml(&xml));
+        assert!(
+            reply.ends_with(&format!(r#","allocatedNodes":{nodes}"#)),
+            "{reply}"
+        );
+    }
+}
+
+#[test]
 fn calculate_input_over_a_limit_throws_its_typed_build_error() {
     let mib = 1024 * 1024;
     let bomb = tc_build::encode(&vec![b' '; 16 * mib + 1]);

@@ -6,6 +6,7 @@
 
 mod common;
 
+use tc_build::WeaponSet;
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{ModName, ModValue};
@@ -137,6 +138,31 @@ fn calculation_main_skill_flags_without_skills_are_the_default_attacks() {
     let result = calculate(&witch(""), &DATA, DATA.oracle(), budget).unwrap();
     let flags = flag_names(&result);
     assert!(flags.contains(&"weapon1Attack"), "{flags:?}");
+}
+
+#[test]
+fn calculation_allocated_nodes_are_the_loads_nodes_by_ascending_id_with_their_weapon_set() {
+    // As in `resolve_second_prune_drops_a_node_whose_path_the_first_pruned`, the load prunes
+    // 60685 and 2254; 9999999 is no tree node, and the Witch start 54447 is allocated for both
+    // sets.
+    let build = Xml {
+        spec: &format!(r#"{WITCH} nodes="2254,9485,9999999,44871,56216,60685""#),
+        spec_children: r#"<WeaponSet1 nodes="2254,9485,44871,56216"/>"#,
+        ..Xml::default()
+    }
+    .build();
+    let budget = &mut RequestBudget::default();
+    let result = calculate(&build, &DATA, DATA.oracle(), budget).unwrap();
+    let nodes: Vec<(u32, Option<WeaponSet>)> = result
+        .allocated_nodes()
+        .iter()
+        .map(|allocated| (allocated.node.get(), allocated.weapon_set))
+        .collect();
+    let first = Some(WeaponSet::First);
+    assert_eq!(
+        nodes,
+        [(9485, first), (44871, first), (54447, None), (56216, first)]
+    );
 }
 
 #[test]
