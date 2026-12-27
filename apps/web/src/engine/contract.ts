@@ -271,6 +271,23 @@ export const CalcResultSchema = z.object({
 
 export type CalcResult = z.infer<typeof CalcResultSchema>;
 
+export const ContributionSchema = z
+  .strictObject({
+    term: z.enum(["Value", "Maximum", "Extra", "Total", "Conversion"]),
+    kind: z.enum(["Base", "Inc", "More", "Override"]),
+    value: z.number(),
+    source: z.string().nullable(),
+    sourceName: z.string().nullable(),
+    tags: z.array(z.string()).readonly(),
+  })
+  .readonly();
+
+export type Contribution = z.infer<typeof ContributionSchema>;
+
+export const BreakdownSchema = z.array(ContributionSchema).readonly().nullable();
+
+export type Breakdown = z.infer<typeof BreakdownSchema>;
+
 export const EngineInfoSchema = z.object({
   kind: z.literal("wasm"),
   pobCommit: z.string(),
@@ -488,4 +505,5 @@ export interface EngineImpl {
   tree(): Promise<Reply<unknown>>;
   editTree(xml: string, edit: TreeEdit): Promise<Reply<TreeOps>>;
   treePath(xml: string, node: number): Promise<Reply<TreePath>>;
+  explain(build: BuildText, stat: NumericOutputKey): Promise<Reply<Breakdown>>;
 }

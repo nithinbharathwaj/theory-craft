@@ -1,9 +1,10 @@
 //! Composition root for the web build: wires data, a `ModSource` and the engine for WASM.
 //!
 //! Contains no domain logic. [`calculate`] reads a build code or build XML and runs
-//! [`tc_engine::calculate`] on it, with the data's oracle parse table as the mod source
-//! (ADR-0001 §8). Results and errors cross the boundary as JSON: [`calculation_json`] and
-//! [`Error::to_json`] write it, and on `wasm32` the exported `Engine` class hands it to
+//! [`tc_engine::calculate`] on it with the mod source it is given: the data's oracle parse table,
+//! which the exported `Engine` uses, or a [`RustModParser`] over [`Rules`] (ADR-0001 §8).
+//! Results and errors cross the boundary as JSON: [`calculation_json`] and [`Error::to_json`]
+//! write it, and on `wasm32` the exported `Engine` class hands it to
 //! JavaScript as plain objects (design note 0005). [`tree_geometry_json`] writes the passive
 //! tree's node positions and edges for the tree renderer, [`tree_json`] the whole tree it
 //! draws, and [`edit_json`] and [`path_json`] the tree screen's pathing.
@@ -32,18 +33,15 @@ pub use error::Error;
 pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;
-pub use json::calculation_json;
+pub use json::{calculation_json, explanation_json};
 pub use pathing::{TreeEdit, edit_json, path_json};
+pub use tc_modparser::{Rules, RustModParser};
 pub use tree::{TREE_VERSION, tree_json};
 
-// The parser edge ADR-0005 §1 allows; this crate wires `RustModParser` as a `ModSource` once
-// parser mode lands (PLAN M2-07).
-use tc_modparser as _;
-
 use tc_build::{Build, Limits, decode};
-use tc_core::RequestBudget;
+use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
-use tc_engine::Calculation;
+use tc_engine::{Calculation, Contribution};
 
 /// A build as the user gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,8 +52,8 @@ pub enum BuildInput<'a> {
     Code(&'a str),
 }
 
-/// Calculates the build `input` on `data` within `budget`, parsing mod lines with the data's
-/// oracle parse table. Decoding and parsing are bounded by [`Limits::default`], and the one
+/// Calculates the build `input` on `data` within `budget`, parsing mod lines with `mods`: the
+/// data's oracle parse table in oracle mode, a parser in parser mode. Decoding and parsing are bounded by [`Limits::default`], and the one
 /// `budget` meters the whole request: import, setup, the schedule and the projection.
 ///
 /// # Errors
@@ -64,11 +62,12 @@ pub enum BuildInput<'a> {
 /// when the calculation stops.
 pub fn calculate(
     data: &GameData,
+    mods: &dyn ModSource,
     input: BuildInput<'_>,
     budget: &mut RequestBudget,
 ) -> Result<Calculation, Error> {
     let build = read_build(input, budget)?;
-    tc_engine::calculate(&build, data, data.oracle(), budget).map_err(Error::Calc)
+    tc_engine::calculate(&build, data, mods, budget).map_err(Error::Calc)
 }
 
 fn read_build(input: BuildInput<'_>, budget: &mut RequestBudget) -> Result<Build, Error> {
@@ -80,4 +79,22 @@ fn read_build(input: BuildInput<'_>, budget: &mut RequestBudget) -> Result<Build
         }
     }
     .map_err(Error::Build)
+}
+
+/// Calculates the build `input` as [`calculate`] does, then explains the player's output stat
+/// `stat` with [`Calculation::explain`]: `None` when the stat cannot be explained yet.
+///
+/// # Errors
+///
+/// As [`calculate`]; [`Error::Calc`] when the breakdown's query stops.
+pub fn explain(
+    data: &GameData,
+    mods: &dyn ModSource,
+    input: BuildInput<'_>,
+    stat: &str,
+    budget: &mut RequestBudget,
+) -> Result<Option<Vec<Contribution>>, Error> {
+    calculate(data, mods, input, budget)?
+        .explain(stat, budget)
+        .map_err(Error::Calc)
 }

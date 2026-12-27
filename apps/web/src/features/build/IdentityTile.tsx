@@ -36,7 +36,7 @@ function editUrl(build: NewBuild): string {
   return `/new/details?${query.toString()}`;
 }
 
-function artSubject(character: BuildCharacter, classes: readonly ClassInfo[]): ArtSubject {
+export function artSubject(character: BuildCharacter, classes: readonly ClassInfo[]): ArtSubject {
   const ascendancy = classes
     .find((c) => c.name === character.className)
     ?.ascendancies.find((a) => a.name === character.ascendancyName);

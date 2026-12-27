@@ -125,10 +125,38 @@ describe("StatsSidebar", () => {
     expect(sidebar.querySelector("footer")).toHaveTextContent(/^Calculated in 4 ms$/);
   });
 
-  it("shows chaos resistance as immune under Chaos Inoculation", () => {
-    const sidebar = renderSidebar({ ChaosInoculation: true });
+  it("shows chaos resistance with an immune note under Chaos Inoculation", () => {
+    const sidebar = renderSidebar({ ChaosInoculation: true, ChaosResist: -12.5 });
 
-    expect(rowValue(sidebar, "Chaos Resistance")).toBe("Immune");
+    expect(rowValue(sidebar, "Chaos Resistance")).toBe("−12.5% (Immune)");
+  });
+
+  it("lists a stat the engine couldn't calculate with the requirement issues", () => {
+    const sidebar = renderSidebar({ ReqStr: 40 }, [
+      {
+        code: "non-finite-stat",
+        severity: "warning",
+        message: "Armour couldn't be calculated",
+        source: "Engine",
+      },
+      { code: "unparsed-mod", severity: "warning", message: "1 modifier isn't understood" },
+    ]);
+
+    expect(
+      within(within(sidebar).getByRole("status"))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Armour couldn't be calculated", "You do not meet the Strength requirement."]);
+  });
+
+  it("lists an engine error as an issue", () => {
+    const sidebar = renderSidebar({}, [
+      { code: "tree-version", severity: "error", message: "The tree version is unknown" },
+    ]);
+
+    expect(within(sidebar).getByRole("status")).toHaveTextContent(
+      "1 issueThe tree version is unknown",
+    );
   });
 
   it("shows a dash for a headline stat that is not a finite number", () => {

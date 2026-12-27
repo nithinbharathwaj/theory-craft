@@ -447,7 +447,7 @@ fn files(dir: &str, pin: &Pin, images: Vec<Image>) -> Result<BTreeMap<String, Ve
          comes from the files published by Path of Building and is used in a free fan tool. \
          theory-craft is not affiliated with or endorsed by Grinding Gear Games.\n\n\
          Source: https://github.com/{} at commit {}.\n\n\
-         These images are not covered by theory-craft's MIT licence.\n",
+         These images are not covered by theory-craft's licence.\n",
         pin.repo, pin.commit
     );
     let mut files = BTreeMap::from([
