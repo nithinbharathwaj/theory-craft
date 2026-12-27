@@ -1,13 +1,14 @@
 //! The buffs and auras the player's skills put on the player, `perform.buffs`: heralds and
 //! self-affecting auras counted, each skill's `Buff`, `Guard` and `Aura` effects scaled and
 //! merged by name, the guard slots, then every buff and extra aura added to the ModDB (design
-//! note 0022 §3).
+//! note 0022 §3); the debuffs and curses put on the enemy (design note 0026).
 
 // Behaviour reference: CalcPerform.lua calcs.perform § heralds and auras affecting self
 // (lines 2198-2212), § the skill buff loop: Buff, Guard and Aura (lines 2340-2640), § guard
 // buffs and buff application (lines 3340-3375), § extra auras (lines 3416-3437);
 // calcs.getSkillBuffs (lines 121-131) @ 868135ae
 
+mod curses;
 mod merge;
 
 use tc_core::calc::scaler::Scaler;
@@ -15,8 +16,9 @@ use tc_core::model::{
     EffectType, ModKind, ModName, ModValue, Modifier, SkillTypeId, TableKey, VarId,
 };
 use tc_data::GameData;
-use tc_moddb::{ModLookup, QueryCfg, StoreId};
+use tc_moddb::{ModLookup, QueryCfg, Rounding, StoreId};
 
+use self::curses::{Curse, CurseTypes};
 use self::merge::{BuffSet, GuardSlots};
 use super::unmodelled;
 use crate::offence::BuffMode;
@@ -85,6 +87,8 @@ struct Types {
     aura: Option<SkillTypeId>,
     aura_affects_enemies: Option<SkillTypeId>,
     generates_remnants: Option<SkillTypeId>,
+    mark: Option<SkillTypeId>,
+    triggered: Option<SkillTypeId>,
 }
 
 impl Types {
@@ -99,6 +103,8 @@ impl Types {
             aura: id("Aura")?,
             aura_affects_enemies: id("AuraAffectsEnemies")?,
             generates_remnants: id("GeneratesRemnants")?,
+            mark: id("Mark")?,
+            triggered: id("Triggered")?,
         })
     }
 }
@@ -209,6 +215,9 @@ struct LoopData {
     allow_totem_buff: bool,
     not_a_buff: bool,
     aura_cannot_affect_self: bool,
+    ignore_curse_limit: bool,
+    ignore_hexproof: bool,
+    stack_count: Option<f64>,
 }
 
 impl LoopSkill {
@@ -227,6 +236,9 @@ impl LoopSkill {
             allow_totem_buff: calc.data.truthy("allowTotemBuff"),
             not_a_buff: calc.data.truthy("thisIsNotABuff"),
             aura_cannot_affect_self: calc.data.truthy("auraCannotAffectSelf"),
+            ignore_curse_limit: calc.data.truthy("ignoreCurseLimit"),
+            ignore_hexproof: calc.data.truthy("ignoreHexproof"),
+            stack_count: calc.data.number("stackCount"),
         };
         let (totem, cfg) = (calc.flags.contains("totem"), calc.cfg().clone());
         ctx.reserve_bytes(heap)?;
@@ -250,6 +262,14 @@ impl LoopSkill {
             cfg: &self.cfg,
         }
     }
+
+    fn curse_types(&self, types: &Types) -> CurseTypes {
+        CurseTypes {
+            mark: self.has(types.mark),
+            aura: self.has(types.aura),
+            triggered: self.has(types.triggered),
+        }
+    }
 }
 
 /// What the loop gathers, and the mechanics it meets that it does not model, each once.
@@ -257,12 +277,16 @@ impl LoopSkill {
 struct Gathered {
     buffs: BuffSet,
     guards: BuffSet,
+    debuffs: BuffSet,
+    curses: Vec<Curse>,
+    aura_first_buffs: Vec<Box<str>>,
     unsupported: Vec<&'static str>,
     /// The skill stores a buff's scale was read from, and the `<Name>Effect` names read.
     scale_stores: Vec<StoreId>,
     own_effects: Vec<String>,
     /// Whether an extra aura was scaled by the player's effect on self.
     extra_aura_scaled: bool,
+    against_enemy: bool,
 }
 
 impl Gathered {
@@ -277,11 +301,18 @@ impl Gathered {
             self.scale_stores.push(skill.store);
         }
     }
+
+    fn read_name(&mut self, name: String) {
+        if !self.own_effects.contains(&name) {
+            self.own_effects.push(name);
+        }
+    }
 }
 
 /// The player's ModDB, queried with PoB's `nil` cfg, and what the loop reads of the env.
 struct Player {
     store: StoreId,
+    enemy: StoreId,
     nil: QueryCfg,
     main_totem: bool,
     mode: BuffMode,
@@ -292,6 +323,20 @@ impl Player {
         On {
             store: self.store,
             cfg: &self.nil,
+        }
+    }
+
+    fn enemy(&self) -> On<'_> {
+        On {
+            store: self.enemy,
+            cfg: &self.nil,
+        }
+    }
+
+    fn with<'s>(&self, skill: &'s LoopSkill) -> On<'s> {
+        On {
+            store: self.store,
+            cfg: &skill.cfg,
         }
     }
 }
@@ -317,16 +362,10 @@ impl Buffs<'_> {
             {
                 continue;
             }
-            if let Some(var) = &buff.tag.enemy_cond {
-                let enemy = ctx.state().mod_db(ActorRef::Enemy)?;
-                let nil = QueryCfg::default();
-                let on = On {
-                    store: enemy,
-                    cfg: &nil,
-                };
-                if !on.condition(ctx, var)? {
-                    continue;
-                }
+            if let Some(var) = &buff.tag.enemy_cond
+                && !player.enemy().condition(ctx, var)?
+            {
+                continue;
             }
             self.one_buff(ctx, player, skill, buff, gathered)?;
         }
@@ -360,20 +399,19 @@ impl Buffs<'_> {
                 gathered.unsupported("perform.warcry_buffs");
                 Ok(())
             }
-            EffectType::Debuff | EffectType::AuraDebuff if self.mode.is_effective() => {
-                gathered.unsupported("perform.curses_debuffs");
-                Ok(())
+            EffectType::Debuff | EffectType::AuraDebuff => {
+                gathered.against_enemy = true;
+                curses::debuff(ctx, player, skill, buff, gathered)
             }
             EffectType::Curse | EffectType::CurseBuff => {
-                gathered.unsupported("perform.curses_debuffs");
-                Ok(())
+                gathered.against_enemy = true;
+                let types = skill.curse_types(&self.types()?);
+                curses::curse(ctx, player, skill, buff, types, gathered)
             }
             EffectType::Buff
             | EffectType::Guard
             | EffectType::Aura
             | EffectType::Warcry
-            | EffectType::Debuff
-            | EffectType::AuraDebuff
             | EffectType::Link
             | EffectType::Global => Ok(()),
         }
@@ -433,9 +471,14 @@ fn affected_by(name: &str) -> VarId {
 }
 
 /// `mods` scaled by `scale`, as `ScaleAddList` adds them to a new list.
-fn scaled(ctx: &StageCtx<'_>, mods: &[Modifier], scale: f64) -> Result<Vec<Modifier>, CalcError> {
+fn scaled(
+    ctx: &StageCtx<'_>,
+    mods: &[Modifier],
+    scale: f64,
+    rounding: Rounding,
+) -> Result<Vec<Modifier>, CalcError> {
     mods.iter()
-        .map(|modifier| ctx.scaled(modifier.clone(), scale))
+        .map(|modifier| ctx.scaled(modifier.clone(), scale, rounding))
         .collect()
 }
 
@@ -464,7 +507,12 @@ fn buff_on_player(
     let own_effect = format!("{}Effect", compact(&buff.name));
     let inc = store.sum(ctx, &BUFF_EFFECT)? + own.sum(ctx, &[&own_effect])?;
     let more = store.more(ctx, &BUFF_MORE)? * store.magnitude(ctx)?;
-    let src = scaled(ctx, &buff.mods, Scaler::new(inc, more).factor())?;
+    let src = scaled(
+        ctx,
+        &buff.mods,
+        Scaler::new(inc, more).factor(),
+        Rounding::Truncate,
+    )?;
     gathered.read_scale_of(skill);
     if !gathered.own_effects.contains(&own_effect) {
         gathered.own_effects.push(own_effect);
@@ -490,7 +538,7 @@ fn guard_on_player(
     }
     let store = if active { skill.on() } else { player.on() };
     let scale = store.effect(ctx, &BUFF_EFFECT, &BUFF_MORE)?;
-    let src = scaled(ctx, &buff.mods, scale)?;
+    let src = scaled(ctx, &buff.mods, scale, Rounding::Truncate)?;
     gathered.read_scale_of(skill);
     gathered.guards.merge(&buff.name, src);
     Ok(())
@@ -505,11 +553,7 @@ fn aura_on_player(
     buff: &SkillBuff,
     gathered: &mut Gathered,
 ) -> Result<(), CalcError> {
-    let with_skill = On {
-        store: player.store,
-        cfg: &skill.cfg,
-    };
-    let extra = extra_aura_effect(ctx, with_skill)?;
+    let extra = extra_mods(ctx, player.with(skill), "ExtraAuraEffect")?;
     if !skill.data.aura_cannot_affect_self {
         let scale = skill.on().effect(ctx, &AURA_EFFECT, &AURA_EFFECT)?;
         gathered.read_scale_of(skill);
@@ -519,21 +563,14 @@ fn aura_on_player(
             ctx.set_condition(ActorRef::Player, affected_by(rest), true)?;
         }
         ctx.set_condition(ActorRef::Player, affected_by(&buff.name), true)?;
-        let mut src = scaled(ctx, &buff.mods, scale)?;
-        src.extend(scaled(ctx, &extra, scale)?);
+        let mut src = scaled(ctx, &buff.mods, scale, Rounding::Truncate)?;
+        src.extend(scaled(ctx, &extra, scale, Rounding::Truncate)?);
         gathered.buffs.merge(&buff.name, src);
     }
     if player.main_totem && !player.on().flag(ctx, &AURAS_SPARE_ALLIES)? {
         gathered.unsupported("perform.totem_auras");
     }
-    if player.mode.is_effective()
-        && !with_skill.list(ctx, "ExtraAuraDebuffEffect")?.is_empty()
-        && !player.on().flag(ctx, &["SelfAurasOnlyAffectYou"])?
-        && !(skill.buffs.iter()).any(|b| b.effect_type == EffectType::AuraDebuff)
-    {
-        gathered.unsupported("perform.curses_debuffs");
-    }
-    Ok(())
+    curses::aura_extra_debuff(ctx, player, skill, buff, gathered)
 }
 
 /// `name:gsub(" ", "")`.
@@ -541,11 +578,11 @@ fn compact(name: &str) -> String {
     name.chars().filter(|c| *c != ' ').collect()
 }
 
-/// `ExtraAuraEffect`: each listed mod, copied, with the value of a later mod of the same
-/// parameters added into the first.
-fn extra_aura_effect(ctx: &mut StageCtx<'_>, on: On<'_>) -> Result<Vec<Modifier>, CalcError> {
+/// `ExtraAuraEffect` or `ExtraAuraDebuffEffect`, as `name` says: each listed mod, copied,
+/// with the value of a later mod of the same parameters added into the first.
+fn extra_mods(ctx: &mut StageCtx<'_>, on: On<'_>, name: &str) -> Result<Vec<Modifier>, CalcError> {
     let mut extra: Vec<Modifier> = Vec::new();
-    for (modifier, _) in on.list(ctx, "ExtraAuraEffect")? {
+    for (modifier, _) in on.list(ctx, name)? {
         let Some(modifier) = modifier else { continue };
         ctx.charge_iter(extra.len())?;
         match extra.iter_mut().find(|held| same_params(held, &modifier)) {
@@ -562,8 +599,14 @@ fn extra_aura_effect(ctx: &mut StageCtx<'_>, on: On<'_>) -> Result<Vec<Modifier>
     Ok(extra)
 }
 
-/// The guard slots, then every buff added to the ModDB, counting `BuffOnSelf`.
-fn apply(ctx: &mut StageCtx<'_>, gathered: &mut Gathered) -> Result<(), CalcError> {
+/// The curse slots, the guard slots, then every buff added to the ModDB, counting
+/// `BuffOnSelf`, then the debuffs and curses added to the enemy.
+fn apply(
+    ctx: &mut StageCtx<'_>,
+    player: &Player,
+    gathered: &mut Gathered,
+) -> Result<(), CalcError> {
+    let curse_slots = curses::fill_slots(ctx, player, gathered)?;
     let mut buffs = std::mem::take(&mut gathered.buffs);
     let guards = GuardSlots::of(std::mem::take(&mut gathered.guards));
     if guards.ambiguous {
@@ -589,7 +632,8 @@ fn apply(ctx: &mut StageCtx<'_>, gathered: &mut Gathered) -> Result<(), CalcErro
             on_self += 1;
         }
     }
-    add_to_multiplier(ctx, "BuffOnSelf", on_self)
+    add_to_multiplier(ctx, "BuffOnSelf", on_self)?;
+    curses::apply(ctx, &curse_slots, gathered)
 }
 
 /// Notes a `Keystone` mod among `mods`, which PoB merges again after the buffs, and a read of a
@@ -653,11 +697,15 @@ fn check_scale_reads(
     player: &Player,
     gathered: &mut Gathered,
 ) -> Result<(), CalcError> {
-    if !gathered.scale_stores.is_empty() {
+    if !gathered.scale_stores.is_empty() || gathered.against_enemy {
         let mut stores = vec![player.store];
         stores.extend(&gathered.scale_stores);
         let own = gathered.own_effects.iter().map(String::as_str);
-        let names: Vec<&str> = LOOP_READS.into_iter().chain(own).collect();
+        let mut names: Vec<&str> = LOOP_READS.into_iter().chain(own).collect();
+        if gathered.against_enemy {
+            stores.push(player.enemy);
+            names.extend(curses::READS);
+        }
         if unmodelled::reads_before_buff_loop(ctx, &stores, &names)? {
             gathered.unsupported(unmodelled::MECHANIC);
         }
@@ -690,6 +738,7 @@ impl Stage for Buffs<'_> {
         };
         let player = Player {
             store: ctx.state().mod_db(ActorRef::Player)?,
+            enemy: ctx.state().mod_db(ActorRef::Enemy)?,
             nil: QueryCfg::default(),
             main_totem,
             mode: self.mode,
@@ -698,12 +747,18 @@ impl Stage for Buffs<'_> {
             self.count_heralds_and_auras(ctx)?;
         }
         let mut gathered = Gathered::default();
+        let aura = self.types()?.aura;
         let mut index = 0;
         while let Some(skill) = LoopSkill::of(ctx, index)? {
+            if skill.has(aura)
+                && let Some(first) = skill.buffs.first()
+            {
+                gathered.aura_first_buffs.push(first.name.clone());
+            }
             self.skill_buffs(ctx, &player, &skill, &mut gathered)?;
             index += 1;
         }
-        apply(ctx, &mut gathered)?;
+        apply(ctx, &player, &mut gathered)?;
         extra_auras(ctx, &player, &mut gathered)?;
         check_scale_reads(ctx, &player, &mut gathered)?;
         for mechanic in gathered.unsupported {

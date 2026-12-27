@@ -44,7 +44,7 @@ impl Rule {
 
 /// The conditions those steps set, on the actor or its enemy: `Using<flask or charm base>` among
 /// them.
-const CONDITIONS: [Rule; 21] = [
+const CONDITIONS: [Rule; 18] = [
     Rule::Exact("HaveCompanion"),
     Rule::Exact("OnlyMinion"),
     Rule::Prefix("Using"),
@@ -58,18 +58,15 @@ const CONDITIONS: [Rule; 21] = [
     Rule::Exact("LeechingEnergyShield"),
     Rule::Exact("HaveMaximumRage"),
     Rule::Exact("Slowed"),
-    Rule::Exact("Cursed"),
-    Rule::Exact("Marked"),
     Rule::Exact("Chilled"),
     Rule::Exact("Shocked"),
     Rule::Exact("AlreadyChilled"),
     Rule::Exact("AlreadyShocked"),
     Rule::Prefix("AffectedBy"),
-    Rule::Prefix("SelfCast"),
 ];
 
 /// The multipliers those steps set, on the actor or its enemy.
-const MULTIPLIERS: [Rule; 51] = [
+const MULTIPLIERS: [Rule; 50] = [
     Rule::Exact("BannerValour"),
     Rule::Exact("WarcryPower"),
     Rule::Exact("ActiveBrand"),
@@ -113,7 +110,6 @@ const MULTIPLIERS: [Rule; 51] = [
     Rule::Exact("SpiritCharge"),
     Rule::Exact("EmpoweringWarcryCount"),
     Rule::Exact("CurseOnSelf"),
-    Rule::Exact("CurseOnEnemy"),
     Rule::Exact("ImpaleStacks"),
     Rule::Exact("ChillEffect"),
     Rule::Exact("ShockEffect"),

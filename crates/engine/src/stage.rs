@@ -186,19 +186,20 @@ impl<'a> StageCtx<'a> {
         self.in_stage(added)
     }
 
-    /// `modifier` scaled by `scale` as PoB's `ScaleAddMod` scales it, without adding it.
+    /// `modifier` scaled by `scale` as PoB's `ScaleAddMod` scales it with `rounding`, without
+    /// adding it.
     ///
     /// # Errors
     ///
     /// [`CalcError::ModDb`] when a scaled value table holds no number at its scaled key.
-    pub(crate) fn scaled(&self, modifier: Modifier, scale: f64) -> Result<Modifier, CalcError> {
+    pub(crate) fn scaled(
+        &self,
+        modifier: Modifier,
+        scale: f64,
+        rounding: Rounding,
+    ) -> Result<Modifier, CalcError> {
         let precision = self.state.world().precision();
-        self.in_stage(tc_moddb::scaled(
-            modifier,
-            scale,
-            Rounding::Truncate,
-            precision,
-        ))
+        self.in_stage(tc_moddb::scaled(modifier, scale, rounding, precision))
     }
 
     /// Sets condition `var` of `actor`.

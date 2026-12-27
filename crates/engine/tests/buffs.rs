@@ -227,16 +227,8 @@ fn buffs_guard_takes_its_slot_and_two_other_guards_are_unsupported() {
 #[test]
 fn buffs_effects_the_stage_does_not_apply_are_unsupported_in_the_modes_they_apply() {
     for (fields, mode, want) in [
-        (
-            r#""effectType":"Curse""#,
-            BuffMode::Unbuffed,
-            &["perform.curses_debuffs"][..],
-        ),
-        (
-            r#""effectType":"Debuff""#,
-            BuffMode::Effective,
-            &["perform.curses_debuffs"],
-        ),
+        (r#""effectType":"Curse""#, BuffMode::Unbuffed, &[][..]),
+        (r#""effectType":"Debuff""#, BuffMode::Effective, &[]),
         (r#""effectType":"Debuff""#, BuffMode::Combat, &[]),
         (
             r#""effectType":"Warcry""#,

@@ -62,7 +62,6 @@ order each name first appears. Only float sums over buff mods of one stat could 
 
 | Mechanic | When |
 |---|---|
-| `perform.curses_debuffs` | a `Debuff`, `AuraDebuff`, `Curse` or `CurseBuff` buff, or an aura's `ExtraAuraDebuffEffect` (M5-03) |
 | `perform.warcry_buffs` | a `Warcry` buff (M5-19) |
 | `perform.totem_auras` | an aura or extra aura while the main skill is a totem's |
 | `perform.remnant_buffs` | a skill that generates remnants with Breach flame chaos gain, whose purple flame buff is built in the loop |
@@ -70,8 +69,9 @@ order each name first appears. Only float sums over buff mods of one stat could 
 | `perform.buff_keystones` | a buff adds a `Keystone` mod, which PoB merges again |
 | `perform.charges_misc_buffs` | an added buff mod reads a value a later perform step sets |
 
-`Link` buffs, minion buffs, party exports and allies' auras do not change the player's output; the party is
-`party` (design note 0003 §2) and minions are M5-15's.
+Debuffs and curses are design note 0026's (M5-03). `Link` buffs, minion buffs, party exports
+and allies' auras do not change the player's output; the party is `party` (design note 0003
+§2) and minions are M5-15's.
 
 ## 5. Shared blocks
 

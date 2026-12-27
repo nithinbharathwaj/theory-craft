@@ -45,7 +45,9 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "offence.warcries": "Warcry and exert effects on your attacks aren't calculated yet.",
     "perform.buff_keystones": "Keystones granted by buffs aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
-    "perform.curses_debuffs": "Curses and debuffs aren't calculated yet.",
+    "perform.curse_priority":
+      "Curses beyond the curse limit, or the same curse from two sources, aren't calculated yet.",
+    "perform.extra_curses": "Curses applied by items and passives aren't calculated yet.",
     "perform.guard_order":
       "Two guard skills at once give results that change between Path of Building runs, so they aren't calculated yet.",
     "perform.main_skill_conditions":
