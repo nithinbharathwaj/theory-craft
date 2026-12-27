@@ -75,7 +75,13 @@
           "$ref": "#/$defs/point"
         },
         "exit": {
-          "$ref": "#/$defs/point"
+          "description": "the points the run may leave at: an entry instance's exit is the next capture of its actor, skill and pass at the entry point or one of these",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/point"
+          }
         },
         "pass": {
           "$ref": "#/$defs/name"
