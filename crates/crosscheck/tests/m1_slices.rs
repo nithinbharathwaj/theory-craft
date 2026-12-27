@@ -17,10 +17,10 @@ use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
-    AFTER_DEFENCE, Attributes, BaseDefences, PerformStages, Pools, Resistances,
+    AFTER_DEFENCE, Attributes, BaseDefences, Charges, PerformStages, Pools, Resistances,
 };
 use tc_engine::{
-    ActorRef, CalcError, Calculation, InvocationId, OutFamily, Stage, StageCtx, StageId,
+    ActorRef, CalcError, Calculation, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
     calculate_with,
 };
 
@@ -68,8 +68,10 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 4]) 
     let budget = &mut RequestBudget::default();
     let build = Build::from_xml(&xml, &Limits::default(), budget).unwrap();
     let [attributes, pools, resistances, base_defences] = stages(&DATA);
+    let charges = Charges::new();
     let perform = PerformStages {
         attributes: attributes.as_ref(),
+        charges: &charges,
         pools: pools.as_ref(),
         resistances: resistances.as_ref(),
         base_defences: base_defences.as_ref(),
@@ -159,6 +161,14 @@ fn failures_against(
 ) -> Vec<String> {
     let slice = slice(name);
     assert!(!slice.fixtures.is_empty(), "{name} has no fixtures");
+    failures_on(&slice, stages, expected)
+}
+
+fn failures_on(
+    slice: &Slice,
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 4],
+    expected: impl Fn(&str) -> CanonValue,
+) -> Vec<String> {
     let tolerance =
         Tolerance::from_toml("schema = \"tolerance.v1\"\n[default]\nulps = 0\n").unwrap();
     let closed = ClosedPrefixes::new(&[]).unwrap();
@@ -255,4 +265,25 @@ fn after_defence_instance_matches_pob_defence_exit_on_every_m1_perform_key() {
         let failures = failures_against(name, m1_20, pob_defence_exit);
         assert!(failures.is_empty(), "{name}: {failures:#?}");
     }
+}
+
+#[test]
+fn charge_keys_match_every_m1_golden_byte_for_byte() {
+    let keys: Vec<String> = (OutStat::ALL.iter())
+        .filter(|stat| stat.family() == OutFamily::Charges)
+        .map(|stat| format!("/{}", stat.pob_name()))
+        .collect();
+    let applicable = Applicable::new(&[], &strs(&keys), &[]).unwrap();
+    let mut fixtures: Vec<String> = ["M1-18", "M1-19", "M1-20"]
+        .into_iter()
+        .flat_map(|name| slice(name).fixtures)
+        .collect();
+    fixtures.sort();
+    fixtures.dedup();
+    let charges = Slice {
+        fixtures,
+        applicable,
+    };
+    let failures = failures_on(&charges, m1_20, golden_output);
+    assert!(failures.is_empty(), "{failures:#?}");
 }

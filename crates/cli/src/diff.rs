@@ -21,7 +21,7 @@ use tc_crosscheck::l4::{self, Applicability, Golden, Policy, Slice};
 use tc_crosscheck::records::{Actor, Assertion, ItemId, RecordKey, Status};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
-use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances};
+use tc_engine::perform::{Attributes, BaseDefences, Charges, PerformStages, Pools, Resistances};
 use tc_engine::{Stage, calculate_with, instances_json};
 
 use crate::calc::BuildInput;
@@ -297,9 +297,18 @@ fn tolerance(workspace: &Workspace) -> Result<Tolerance, CliError> {
 }
 
 /// The M1 perform stages, in schedule order.
-fn perform_stages(data: &GameData) -> (Attributes<'_>, Pools<'_>, Resistances<'_>, BaseDefences) {
+fn perform_stages(
+    data: &GameData,
+) -> (
+    Attributes<'_>,
+    Charges,
+    Pools<'_>,
+    Resistances<'_>,
+    BaseDefences,
+) {
     (
         Attributes::new(data),
+        Charges::new(),
         Pools::new(data),
         Resistances::new(data),
         BaseDefences::new(),
@@ -307,8 +316,8 @@ fn perform_stages(data: &GameData) -> (Attributes<'_>, Pools<'_>, Resistances<'_
 }
 
 fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
-    let (attributes, pools, resistances, base_defences) = perform_stages(data);
-    let stages: [&dyn Stage; 4] = [&attributes, &pools, &resistances, &base_defences];
+    let (attributes, charges, pools, resistances, base_defences) = perform_stages(data);
+    let stages: [&dyn Stage; 5] = [&attributes, &charges, &pools, &resistances, &base_defences];
     stages
         .iter()
         .map(|stage| {
@@ -330,9 +339,10 @@ fn our_instances(
         &workspace.path(&format!("{dir}/build.xml")),
         crate::l4::BUILD_CAP,
     )?;
-    let (attributes, pools, resistances, base_defences) = perform_stages(data);
+    let (attributes, charges, pools, resistances, base_defences) = perform_stages(data);
     let perform = PerformStages {
         attributes: &attributes,
+        charges: &charges,
         pools: &pools,
         resistances: &resistances,
         base_defences: &base_defences,

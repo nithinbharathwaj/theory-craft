@@ -8,6 +8,7 @@
 
 mod attributes;
 mod base_defences;
+mod charges;
 mod charms;
 mod db;
 mod pools;
@@ -25,6 +26,7 @@ use crate::{ActorRef, CalcError, CheckpointId, Schedule, Scope, SkillRef, Stage}
 
 pub use self::attributes::Attributes;
 pub use self::base_defences::BaseDefences;
+pub use self::charges::Charges;
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
 
@@ -60,6 +62,8 @@ pub const DEFAULT_MAIN_SKILL: &str = "MeleeUnarmedPlayer";
 pub struct PerformStages<'s> {
     /// Attributes and the conditions derived from them (`perform.attributes`).
     pub attributes: &'s dyn Stage,
+    /// Charges (`perform.charges`).
+    pub charges: &'s dyn Stage,
     /// Life, mana and spirit (`defence.pools`).
     pub pools: &'s dyn Stage,
     /// Resistances (`defence.resists`).
@@ -89,9 +93,10 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE, scope, budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 4] {
+    fn in_order(&self) -> [&'s dyn Stage; 5] {
         [
             self.attributes,
+            self.charges,
             self.pools,
             self.resistances,
             self.base_defences,
