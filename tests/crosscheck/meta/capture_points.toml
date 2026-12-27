@@ -4,6 +4,12 @@
 # yield no instance; initEnv.exit is listed for the state captures of trace v2 (§7.4).
 # offence.entry is an injection point (§7.4, design note 0011): a fixture the inventory opts in
 # with `trace_state = true` captures its state; every other fixture's trace captures output only.
+# The `line` points inside calcs.offence open the offence stages of design note 0010 §3, each
+# named after its stage (plus M5-09's leech stages, which close hit damage and combine B): each
+# sits on the first line of its stage that can hold a point, before the stage's first output
+# write. The per-pass points take their hand from the offence pass; the two loop entries list
+# the pass's source and weapon config. offence.hit_damage sits before :4270, the reservation DPS
+# multiplier, because no line between it and the base damage loop can hold a point.
 schema = "capture-points.v1"
 
 [[point]]
@@ -68,6 +74,128 @@ kind = "call"
 fn = "calcs.offence"
 when = "entry"
 state = ["output", "modDB", "conditions", "multipliers", "stats", "skill"]
+
+[[point]]
+id = "offence.costs"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 2366
+fingerprint = "92277fba91b327d998d7069a6c5238854a0ac1f3616c22e8e69a43a2579a802c"
+when = "entry"
+state = ["output"]
+
+[[point]]
+id = "offence.pass_list"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 2667
+fingerprint = "99b56651b30cabb8c55eb73b0d4defe9b610a9c35d3863142dfab4e7fbd26c5a"
+when = "entry"
+state = ["output"]
+
+[[point]]
+id = "offence.hit_chance_speed"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 2853
+fingerprint = "9ad59bbcd3fc32bdd45470eb859f2d3961cf526d297818e77f847c1f4edfdd21"
+when = "entry"
+locals = ["pass", "source", "cfg"]
+hand = "pass"
+state = ["output"]
+
+[[point]]
+id = "offence.combine_speed"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 3314
+fingerprint = "5ac641542d901a09c53480408dea24dd1dd52e2aa5de82acfb6c9bfead15a391"
+when = "entry"
+state = ["output"]
+
+[[point]]
+id = "offence.hand_buffs"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 3591
+fingerprint = "f3771e7a94d806c320a88ed6875efc3376a74b97cd211a0fd88b7510960619da"
+when = "entry"
+locals = ["pass", "source", "cfg"]
+hand = "pass"
+state = ["output"]
+
+[[point]]
+id = "offence.crit"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 3963
+fingerprint = "e1db0fd76e496cffebf7dc0cfe95792f2a8687640e1acc08a0ccb635a3667646"
+when = "entry"
+locals = ["pass"]
+hand = "pass"
+state = ["output"]
+
+[[point]]
+id = "offence.damage_effects"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 4200
+fingerprint = "ce87ca1368310e24ccb8bafbf165b050eaba56fa609bf8e15a00dec65059805e"
+when = "entry"
+locals = ["pass"]
+hand = "pass"
+state = ["output"]
+
+[[point]]
+id = "offence.hit_damage"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 4270
+fingerprint = "8ad375875e23c3f5c77d2190baf20c21c897eed65b100986b1ec9d55c9dfc1c2"
+when = "entry"
+locals = ["pass"]
+hand = "pass"
+state = ["output"]
+
+[[point]]
+id = "offence.leech"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 4621
+fingerprint = "cf505b69239be6812ee2f70b2265f8df71170a41968ffadae8e0a250d4f8da63"
+when = "entry"
+locals = ["pass"]
+hand = "pass"
+state = ["output"]
+
+[[point]]
+id = "offence.average_dps"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 4801
+fingerprint = "cba525bd8230e1790d5410d648e0c56db38a11d1f4b61d51d838d5b6369bcedc"
+when = "entry"
+locals = ["pass"]
+hand = "pass"
+state = ["output"]
+
+[[point]]
+id = "offence.combine_dps"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 4962
+fingerprint = "39f6529894957f40866de1bfefe2ce8888490071221903de07fd5e81755e40fa"
+when = "entry"
+state = ["output"]
+
+[[point]]
+id = "offence.combine_leech"
+kind = "line"
+file = "Modules/CalcOffence.lua"
+line = 5135
+fingerprint = "230c3f09ad2fcb0c0289df59a1f8d4b940d991b5506a808cd5c8f24d34f53e07"
+when = "entry"
+state = ["output"]
 
 [[point]]
 id = "offence.exit"
