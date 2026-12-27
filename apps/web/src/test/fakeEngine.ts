@@ -22,13 +22,14 @@ export const WITCH: ClassInfo = {
 };
 
 export function fakeEngine(
-  overrides: Partial<Pick<EngineClient, "load" | "classes" | "calculate">> = {},
+  overrides: Partial<Pick<EngineClient, "load" | "classes" | "calculate" | "explain">> = {},
 ): EngineClient {
   return {
     restarts: 0,
     load: () => Promise.resolve(ENGINE_INFO),
     classes: () => Promise.resolve([WITCH]),
     calculate: () => Promise.resolve(CALC_RESULT),
+    explain: () => Promise.resolve(null),
     dispose: () => undefined,
     ...overrides,
   };
