@@ -98,8 +98,8 @@ export class TreeController {
   readonly #grid: CullGrid;
   readonly #positions: ReadonlyMap<number, Point>;
   readonly #pointers = new Map<number, Point>();
-  readonly #resize: ResizeObserver;
-  readonly #unsubscribe: () => void;
+  #resize: ResizeObserver | undefined;
+  #unsubscribe: (() => void) | undefined;
   readonly #listeners = new AbortController();
   #allocated: ReadonlySet<number>;
   #viewport: Size;
@@ -125,7 +125,12 @@ export class TreeController {
       autoStart: false,
       sharedTicker: false,
     });
-    return new TreeController(app, deps);
+    try {
+      return new TreeController(app, deps);
+    } catch (error) {
+      app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true });
+      throw error;
+    }
   }
 
   private constructor(app: Application, deps: TreeControllerDeps) {
@@ -153,7 +158,7 @@ export class TreeController {
     const glow = app.renderer.generateTexture({ target: drawEffectGlow(), resolution: 1 });
     this.#textures.set("glow", glow);
     this.#sprites = deps.model.nodes.map((n) => {
-      const node = this.#nodeSprite(n.kind, n.position);
+      const node = this.#placed(this.#texture(n.kind, false), n.position);
       (n.kind === "centreArt" ? effects : nodes).addChild(node);
       if (n.kind === "centreArt") node.alpha = NUMBER["effect.tree.centreArtAlpha"];
       const effect = n.hasEffectArt ? this.#placed(glow, n.position) : undefined;
@@ -163,28 +168,38 @@ export class TreeController {
 
     app.canvas.style.touchAction = "none";
     app.canvas.style.display = "block";
-    deps.host.appendChild(app.canvas);
-    this.#listen(app.canvas);
-    this.#resize = new ResizeObserver(() => {
-      this.#onResize();
-    });
-    this.#resize.observe(deps.host);
-    app.ticker.add(() => {
-      this.#tick();
-    });
-    this.#unsubscribe = deps.store.subscribe((state) => {
-      this.#setAllocated(state.allocated);
-    });
     this.#applyAllocation();
-    this.#frame();
+    deps.host.appendChild(app.canvas);
+    try {
+      this.#listen(app.canvas);
+      this.#resize = new ResizeObserver(() => {
+        this.#onResize();
+      });
+      this.#resize.observe(deps.host);
+      app.ticker.add(() => {
+        this.#tick();
+      });
+      this.#unsubscribe = deps.store.subscribe((state) => {
+        this.#setAllocated(state.allocated);
+      });
+      this.#frame();
+    } catch (error) {
+      this.#detach();
+      throw error;
+    }
   }
 
   destroy(): void {
-    this.#listeners.abort();
-    this.#unsubscribe();
-    this.#resize.disconnect();
+    this.#detach();
     this.#app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true });
     this.#textures.clear();
+  }
+
+  #detach(): void {
+    this.#listeners.abort();
+    this.#unsubscribe?.();
+    this.#resize?.disconnect();
+    this.#app.ticker.stop();
   }
 
   #setAllocated(allocated: ReadonlySet<number>): void {
@@ -212,10 +227,6 @@ export class TreeController {
     sprite.eventMode = "none";
     sprite.visible = false;
     return sprite;
-  }
-
-  #nodeSprite(kind: NodeKind, position: Point): Sprite {
-    return this.#placed(this.#texture(kind, false), position);
   }
 
   #zoomLimits(): ZoomLimits {
@@ -464,6 +475,7 @@ export class TreeController {
   #tick(): void {
     this.#advance(performance.now(), this.#app.ticker.deltaMS);
     this.#applyCamera();
+    this.#edges.flush();
     if (this.#motion.kind === "still" && this.#pointers.size === 0) {
       this.#app.ticker.stop();
       this.#app.render();

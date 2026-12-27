@@ -102,3 +102,14 @@ export function writeEdgeStates(
   });
   return low > high ? undefined : { first: low, count: high - low };
 }
+
+export function mergeRanges(
+  pending: VertexRange | undefined,
+  span: VertexRange | undefined,
+): VertexRange | undefined {
+  if (pending === undefined) return span;
+  if (span === undefined) return pending;
+  const first = Math.min(pending.first, span.first);
+  const end = Math.max(pending.first + pending.count, span.first + span.count);
+  return { first, count: end - first };
+}

@@ -132,8 +132,9 @@ describe("TreeSchema", () => {
   it.each([
     ["another payload version", raw({ version: 2 })],
     ["no nodes", raw({ nodes: [] })],
-    ["a kind newer than the web", raw({ nodes: [rawNode(1, { kind: "other" })] })],
+    ["a kind outside the contract", raw({ nodes: [rawNode(1, { kind: "mastery" })] })],
     ["a coordinate that is not finite", raw({ nodes: [rawNode(1, { x: null })] })],
+    ["an empty icon, which the engine writes as null", raw({ nodes: [rawNode(1, { icon: "" })] })],
     [
       "an arc without a centre",
       raw({ edges: [{ from: 1, to: 1, shape: "arc", radius: 1, start: 0, sweep: 1 }] }),

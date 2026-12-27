@@ -14,10 +14,10 @@ pub const TREE_VERSION: u32 = 1;
 ///
 /// A node is `{"id","x","y","angle","group","kind","name","ascendancy","icon","nodeOverlay",
 /// "activeEffectImage","unlockConstraint","classesStart"}`, ascending by id. `kind` is `normal`,
-/// `attribute`, `notable`, `keystone`, `jewelSocket`, `onlyImage`, `ascendancyStart`,
-/// `classStart`, or `other` for a kind newer than this crate. `ascendancy`, `icon`,
-/// `activeEffectImage` and `nodeOverlay` (`{"alloc","path","unalloc"}`) are `null` when the
-/// tree gives none. A group is `{"id","x","y"}`, ascending by id, and edges are as
+/// `attribute`, `notable`, `keystone`, `jewelSocket`, `onlyImage`, `ascendancyStart` or
+/// `classStart`. `ascendancy`, `icon`, `activeEffectImage` and `nodeOverlay`
+/// (`{"alloc","path","unalloc"}`) are `null` when the tree gives none; an empty `icon` or
+/// `activeEffectImage` in the tree is `null` too, so a text that is present is never empty. A group is `{"id","x","y"}`, ascending by id, and edges are as
 /// [`tree_geometry_json`](crate::tree_geometry_json) writes them.
 #[must_use]
 pub fn tree_json(data: &GameData) -> String {
@@ -55,7 +55,7 @@ fn node_json(position: &NodePosition, node: &Node, frame: Option<NodeFrame<'_>>)
         .raw("y", &number(position.point.y))
         .raw("angle", &number(position.angle))
         .int("group", position.group)
-        .text("kind", kind(node))
+        .text("kind", kind(node.kind, node.is_attribute))
         .text("name", &node.name)
         .raw("ascendancy", &nullable(node.ascendancy.as_deref()))
         .raw("icon", &nullable(node.art.icon.as_deref()))
@@ -77,11 +77,11 @@ fn group_json(group: &Group) -> String {
         .finish()
 }
 
-/// The renderer's kind of `node`: PoB's node type, with an attribute node apart from the other
+/// The renderer's kind of a node of PoB type `kind`, with an attribute node apart from the other
 /// small passives.
-fn kind(node: &Node) -> &'static str {
-    match node.kind {
-        NodeKind::Normal if node.is_attribute => "attribute",
+fn kind(kind: NodeKind, is_attribute: bool) -> &'static str {
+    match kind {
+        NodeKind::Normal if is_attribute => "attribute",
         NodeKind::Normal => "normal",
         NodeKind::Notable => "notable",
         NodeKind::Keystone => "keystone",
@@ -89,7 +89,6 @@ fn kind(node: &Node) -> &'static str {
         NodeKind::ImageOnly => "onlyImage",
         NodeKind::AscendancyStart => "ascendancyStart",
         NodeKind::ClassStart => "classStart",
-        _ => "other",
     }
 }
 
@@ -107,4 +106,40 @@ fn overlay(frame: NodeFrame<'_>) -> String {
 
 fn nullable(value: Option<&str>) -> String {
     value.map_or("null".to_owned(), text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kind_names_every_pob_node_type_apart() {
+        let types = [
+            "Normal",
+            "Notable",
+            "Keystone",
+            "Socket",
+            "ClassStart",
+            "AscendClassStart",
+            "OnlyImage",
+        ];
+        let mut names: Vec<&str> = types
+            .iter()
+            .map(|name| kind(NodeKind::from_pob(name).unwrap(), false))
+            .collect();
+        names.push(kind(NodeKind::Normal, true));
+        assert_eq!(
+            names,
+            [
+                "normal",
+                "notable",
+                "keystone",
+                "jewelSocket",
+                "classStart",
+                "ascendancyStart",
+                "onlyImage",
+                "attribute"
+            ]
+        );
+    }
 }
