@@ -132,7 +132,7 @@ pub(super) fn actor_condition(actor: ActorLink, names: &[&str]) -> TagKind {
 }
 
 /// `{ type = "Multiplier", var = name }`; its builder methods add the optional fields.
-pub(super) fn multiplier(name: &str) -> Multiplier {
+pub(in crate::stages) fn multiplier(name: &str) -> Multiplier {
     Multiplier(MultiplierTag {
         actor: None,
         limit_actor: None,
@@ -147,15 +147,15 @@ pub(super) fn multiplier(name: &str) -> Multiplier {
 }
 
 /// A `Multiplier` tag under construction.
-pub(super) struct Multiplier(MultiplierTag);
+pub(in crate::stages) struct Multiplier(MultiplierTag);
 
 impl Multiplier {
-    pub(super) fn base(mut self, base: f64) -> Self {
+    pub(in crate::stages) fn base(mut self, base: f64) -> Self {
         self.0.base = Some(Number::Value(base));
         self
     }
 
-    pub(super) fn limit(mut self, limit: f64) -> Self {
+    pub(in crate::stages) fn limit(mut self, limit: f64) -> Self {
         self.0.limit = Some(Limit {
             amount: Amount::Value(Number::Value(limit)),
             mode: LimitMode::Cap,

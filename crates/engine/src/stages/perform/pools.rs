@@ -2,16 +2,20 @@
 //! leave of them (design note 0004 §6).
 
 // Behaviour reference: CalcDefence.lua calcs.doActorLifeManaSpirit (lines 74-125),
-// calcs.doActorLifeManaSpiritReservation (lines 177-345) without skills @ 0ed218c5
+// calcs.doActorLifeManaSpiritReservation (lines 177-345) without skills @ 0ed218c5;
+// CalcPerform.lua calcs.perform § the enemy's doActorMisc after the player's pools (line 3611)
+// @ 868135ae
 
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::pool::{PoolMods, Reservation, positive_or};
-use tc_core::model::{ModKind, ModName, VarId};
+use tc_core::model::{ActorLink, ModKind, ModName, VarId};
 use tc_data::GameData;
 
 use super::DEFAULT_MAIN_SKILL;
 use super::db::Db;
+use super::enemy_modifiers;
 use super::unmodelled::{self, Reads};
+use crate::explain::{Term, TermNames};
 use crate::stages::setup::tables::Tables;
 use crate::{
     CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
@@ -79,7 +83,10 @@ impl Stage for Pools<'_> {
             };
             reserve(ctx, db, pool, maximum, reservation, threshold)?;
         }
-        Ok(())
+        match ctx.state().resolve(db.actor, ActorLink::Enemy) {
+            Some(enemy) => enemy_modifiers::apply_again(ctx, enemy),
+            None => Ok(()),
+        }
     }
 }
 
@@ -219,6 +226,23 @@ const POOLS: [Pool; 3] = [
     },
 ];
 
+/// The mod names behind pool maximum `stat`, as [`maxima`] reads them.
+pub(super) fn explained(stat: &str) -> Option<Vec<TermNames>> {
+    let pool = POOLS.iter().find(|pool| pool.name == stat)?;
+    let term = |term, names: &[&str]| {
+        TermNames::new(
+            term,
+            names.iter().map(|name| ModName::from_pob(name)).collect(),
+        )
+    };
+    Some(vec![
+        term(Term::Value, &[pool.name]),
+        term(Term::Conversion, &pool.converted),
+        term(Term::Extra, &[pool.extra]),
+        term(Term::Total, &[pool.total]),
+    ])
+}
+
 /// `doActorLifeManaSpirit`: each pool's maximum, its override replacing the arithmetic, written
 /// before the next pool is read, so a `PerStat` tag of a later pool reads it; then Chaos
 /// Inoculation's life of 1 and full life, and the lower of life and mana. Returns the maxima, in
@@ -320,7 +344,14 @@ fn report_feedback(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
                 .take(earlier)
                 .any(|pool| pool.maximum.pob_name() == name);
             let before = OutStat::from_pob(name).is_some_and(|stat| {
-                matches!(stat.family(), OutFamily::Attributes | OutFamily::Charms)
+                matches!(
+                    stat.family(),
+                    OutFamily::Attributes
+                        | OutFamily::Charms
+                        | OutFamily::Charges
+                        | OutFamily::Warcry
+                        | OutFamily::MiscBuffs
+                )
             });
             !earlier_pool && !before && !unmodelled::is_output(name)
         }
