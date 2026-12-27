@@ -1,5 +1,6 @@
 //! The ModDb queries the perform stages make on one actor's main ModDb, with PoB's `nil` cfg.
 
+use tc_core::budget::Counter;
 use tc_core::calc::scaler::Scaler;
 use tc_core::model::{ModKind, ModName, ModValue, Numeral, Source, VarId};
 use tc_moddb::calc::calc_val;
@@ -102,6 +103,23 @@ impl Db {
         })
     }
 
+    pub(super) fn first_mod_source(
+        self,
+        ctx: &mut StageCtx<'_>,
+        name: &str,
+    ) -> Result<Option<Source>, CalcError> {
+        let wanted = ModName::from_pob(name);
+        ctx.query(|world, budget| {
+            for (name, mut bucket) in world.buckets(self.store)? {
+                budget.charge_iter(Counter::ModEvals, 1)?;
+                if *name == wanted {
+                    return Ok(bucket.next().and_then(|modifier| modifier.source.clone()));
+                }
+            }
+            Ok(None)
+        })
+    }
+
     /// `modDB:Sum("INC", nil, name)` and `modDB:More(nil, name)`, in that order.
     pub(super) fn scaler(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<Scaler, CalcError> {
         let increased = self.sum(ctx, ModKind::Inc, name)?;
@@ -132,9 +150,18 @@ impl Db {
         kind: ModKind,
         name: &str,
     ) -> Result<bool, CalcError> {
+        self.has_mod_cfg(ctx, kind, &QueryCfg::default(), name)
+    }
+
+    pub(super) fn has_mod_cfg(
+        self,
+        ctx: &mut StageCtx<'_>,
+        kind: ModKind,
+        cfg: &QueryCfg,
+        name: &str,
+    ) -> Result<bool, CalcError> {
         let names = [ModName::from_pob(name)];
-        let cfg = QueryCfg::default();
-        ctx.query(|world, budget| world.has_mod(self.store, kind, &cfg, &names, budget))
+        ctx.query(|world, budget| world.has_mod(self.store, kind, cfg, &names, budget))
     }
 
     /// `modDB.conditions[var]`, without the `Condition:<var>` mods.

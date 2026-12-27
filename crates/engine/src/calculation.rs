@@ -8,8 +8,8 @@ use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 
 use crate::perform::{
-    Attributes, BaseDefences, DEFAULT_MAIN_SKILL, KeystoneMerge, Keystones, PerformStages, Pools,
-    Resistances,
+    Attributes, BaseDefences, Charges, DEFAULT_MAIN_SKILL, KeystoneMerge, Keystones, PerformStages,
+    Pools, Resistances,
 };
 use crate::setup::{SetupStages, new_state, resolve};
 use crate::{
@@ -66,10 +66,12 @@ pub fn calculate(
     let (resistances, base_defences) = (Resistances::new(data), BaseDefences::new());
     let keystones = Keystones::new(data, source, KeystoneMerge::Start);
     let keystones_after_buffs = Keystones::new(data, source, KeystoneMerge::AfterBuffs);
+    let charges = Charges::new();
     let perform = PerformStages {
         keystones: &keystones,
         attributes: &attributes,
         keystones_after_buffs: &keystones_after_buffs,
+        charges: &charges,
         pools: &pools,
         resistances: &resistances,
         base_defences: &base_defences,

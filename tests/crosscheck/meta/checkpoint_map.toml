@@ -11,6 +11,7 @@ stages = [
   "perform.keystones",
   "perform.attributes",
   "perform.keystones_after_buffs",
+  "perform.charges",
   "defence.pools",
   "defence.resists",
   "defence.base_defences",
