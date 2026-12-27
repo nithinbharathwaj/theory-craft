@@ -23,9 +23,14 @@ rule types, and `options.rs` holds the data.
   and `Uber` overwrite the placeholders of the four enemy resists, `enemyLevel`, the five enemy
   damages, the penetrations, `enemyArmour` and `enemyEvasion`, saved ones included. Saved inputs
   still win. The level placeholder is 82 for Pinnacle and Uber, else the character level; the
-  damages and defences are read at the enemy level, at least 82 for Pinnacle and Uber. Only the
-  resists, armour and evasion have an `apply`; the others are direct reads, and the config state
-  reports them (design note 0005 §3).
+  damages and defences are read at the enemy level, at least 82 for Pinnacle and Uber, so a
+  fractional enemy level leaves them unknown only for `None` and `Boss`. Only the resists, armour
+  and evasion have an `apply`; the others are direct reads, and the config state reports them
+  (design note 0005 §3).
+- **`presetBossSkills`.** A boss skill other than `None` sets the enemy's damages, penetrations,
+  speed and critical chance from `data.bossSkills`, and the `enemyDamageType` input, which the
+  data lacks: the config state reports them as unknown, and the calculation reports
+  `config.options`.
 - **Enemy level.** A positive input, else a positive placeholder (after the preset), else the
   character level; capped at `misc.MaxEnemyLevel`. A result that is not a whole number is
   reported, and the engine uses 82.

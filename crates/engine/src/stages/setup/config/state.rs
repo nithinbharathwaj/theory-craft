@@ -3,12 +3,17 @@
 
 use std::collections::BTreeMap;
 
+use tc_core::{ModSource, RequestBudget};
+
 use tc_build::ConfigSet;
 use tc_core::model::SkillTypeId;
 use tc_data::{ConfigDefaults, ConfigEntry, ConfigInput, ConfigOption, Control};
 
+use super::quest_lines;
 use super::rules::{Choice, DirectRead, Effect, Reacts, Rule, Values};
-use super::tab::{BOSS_OPTION, BOSS_PRESETS, ConfigTab, input};
+use crate::{CalcError, StageId};
+
+use super::tab::{BOSS_OPTION, BOSS_PRESETS, ConfigTab, LEVEL_OPTION, input};
 
 /// A build's config tab after `BuildModList`, and the skill types its active skills have.
 #[derive(Clone, Debug, PartialEq)]
@@ -21,6 +26,9 @@ pub struct ConfigState {
     pub placeholders: BTreeMap<Box<str>, ConfigInput>,
     /// The variables whose placeholder PoB sets from data the engine lacks, ascending.
     pub unknown_placeholders: Box<[Box<str>]>,
+    /// The inputs PoB sets from data the engine lacks, ascending; they are not in
+    /// [`inputs`](Self::inputs).
+    pub unknown_inputs: Box<[Box<str>]>,
     /// How much of each option variable the engine applies.
     pub modelled: BTreeMap<Box<str>, Coverage>,
     /// The skill types of the player's active skills, ascending.
@@ -55,8 +63,20 @@ impl ConfigTab<'_> {
         entries: &[ConfigEntry],
         saved: &ConfigSet,
         snapshot: &ConfigDefaults,
+        source: &dyn ModSource,
+        budget: &mut RequestBudget,
         skill_types: impl IntoIterator<Item = SkillTypeId>,
-    ) -> ConfigState {
+    ) -> Result<ConfigState, CalcError> {
+        let mut known = |line: &str| match source.parse(line, budget) {
+            Ok(answer) => Ok(answer.is_some()),
+            Err(tc_core::Error::BudgetExceeded(exceeded)) => {
+                Err(CalcError::BudgetExceeded(exceeded))
+            }
+            Err(source) => Err(CalcError::ModSource {
+                stage: StageId::new("setup.config"),
+                source,
+            }),
+        };
         let options: Vec<&ConfigOption> = entries
             .iter()
             .filter_map(|entry| match entry {
@@ -75,12 +95,14 @@ impl ConfigTab<'_> {
                 .iter()
                 .map(|(name, value)| (name.as_str().into(), input(value))),
         );
+        let unknown_inputs = self.unknown_inputs();
+        inputs.retain(|name, _| !unknown_inputs.contains(&**name));
         let mut defaults: BTreeMap<&str, Option<ConfigInput>> = BTreeMap::new();
         let mut covered: BTreeMap<&str, Coverage> = BTreeMap::new();
         for option in &options {
             defaults.insert(&option.var, default_state(option));
             let coverage = covered.remove(&*option.var).unwrap_or(Coverage::Full);
-            let applies = option_coverage(option, snapshot);
+            let applies = option_coverage(option, snapshot, &mut known)?;
             covered.insert(&option.var, coverage.and(applies));
         }
         let unknown = self.unknown_placeholders();
@@ -102,10 +124,10 @@ impl ConfigTab<'_> {
             .into_iter()
             .map(|(var, coverage)| {
                 let coverage = coverage.and(read_coverage(var, applied(var)));
-                let coverage = if var == BOSS_OPTION {
-                    coverage.and(Coverage::Partial(Some(presets.clone().into())))
-                } else {
-                    coverage
+                let coverage = match var {
+                    BOSS_OPTION => coverage.and(Coverage::Partial(Some(presets.clone().into()))),
+                    LEVEL_OPTION => coverage.and(Coverage::Partial(None)),
+                    _ => coverage,
                 };
                 (var.into(), coverage)
             })
@@ -113,13 +135,14 @@ impl ConfigTab<'_> {
         let mut skill_types: Vec<SkillTypeId> = skill_types.into_iter().collect();
         skill_types.sort_unstable();
         skill_types.dedup();
-        ConfigState {
+        Ok(ConfigState {
             inputs,
             placeholders,
             unknown_placeholders: unknown.iter().map(|&var| var.into()).collect(),
+            unknown_inputs: unknown_inputs.iter().map(|&var| var.into()).collect(),
             modelled,
             skill_types: skill_types.into(),
-        }
+        })
     }
 }
 
@@ -149,11 +172,15 @@ fn type_default(input: &ConfigInput) -> Option<ConfigInput> {
     })
 }
 
-fn option_coverage(option: &ConfigOption, snapshot: &ConfigDefaults) -> Coverage {
+fn option_coverage(
+    option: &ConfigOption,
+    snapshot: &ConfigDefaults,
+    known: &mut dyn FnMut(&str) -> Result<bool, CalcError>,
+) -> Result<Coverage, CalcError> {
     if option.apply.is_none() {
-        return Coverage::Full;
+        return Ok(Coverage::Full);
     }
-    match Effect::of(option) {
+    Ok(match Effect::of(option) {
         Some(Effect::Mods(rule)) => rule_coverage(option, rule),
         Some(Effect::QuestStat) => {
             let source = format!("Quest:{}", option.label.as_deref().unwrap_or_default());
@@ -169,8 +196,36 @@ fn option_coverage(option: &ConfigOption, snapshot: &ConfigDefaults) -> Coverage
                 Coverage::Missing
             }
         }
-        Some(Effect::QuestChoice) => Coverage::Full,
+        Some(Effect::QuestChoice) => {
+            let Control::List { items, .. } = &option.control else {
+                return Ok(Coverage::Missing);
+            };
+            let mut covered = Vec::new();
+            for item in items.iter() {
+                let ConfigInput::Text(text) = &item.value else {
+                    continue;
+                };
+                let mut all = true;
+                for line in quest_lines(text) {
+                    all &= &**text == "None" || known(&line)?;
+                }
+                if all {
+                    covered.push(item.value.clone());
+                }
+            }
+            covered_items(items.len(), covered)
+        }
         None => Coverage::Missing,
+    })
+}
+
+fn covered_items(items: usize, covered: Vec<ConfigInput>) -> Coverage {
+    if covered.len() == items {
+        Coverage::Full
+    } else if covered.is_empty() {
+        Coverage::Missing
+    } else {
+        Coverage::Partial(Some(covered.into()))
     }
 }
 
@@ -189,11 +244,7 @@ fn rule_coverage(option: &ConfigOption, rule: &Rule) -> Coverage {
                 .map(|item| item.value.clone())
                 .filter(|value| rule.covers(value))
                 .collect();
-            if values.len() == items.len() {
-                Coverage::Full
-            } else {
-                some(values)
-            }
+            covered_items(items.len(), values)
         }
         (Control::Check, _) if rule.covers(&ConfigInput::Boolean(true)) => Coverage::Full,
         (Control::Check, _) => Coverage::Missing,
