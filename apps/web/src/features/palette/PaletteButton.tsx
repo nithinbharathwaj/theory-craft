@@ -5,9 +5,11 @@ import { useNavigate } from "react-router";
 
 import { EngineError } from "../../engine/EngineError.ts";
 import { useBuildStore } from "../../stores/build.tsx";
+import { useSingleKeyShortcuts } from "../../stores/preferencesContext.tsx";
 import { Kbd, isApplePlatform } from "../../ui/Kbd.tsx";
 import { toast } from "../../ui/toast/toastStore.ts";
 import { describeImportFailure } from "../import/importErrors.ts";
+import { isTextField } from "../start/pastedBuild.ts";
 import { CommandPalette } from "./CommandPalette.tsx";
 import styles from "./PaletteButton.module.css";
 import type { PaletteItem } from "./search.ts";
@@ -19,23 +21,39 @@ function isToggle(event: KeyboardEvent): boolean {
   return (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k";
 }
 
+function isSlash(event: KeyboardEvent): boolean {
+  return (
+    event.key === "/" &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !isTextField(event.target) &&
+    document.querySelector("dialog[open]") === null
+  );
+}
+
 export function PaletteButton() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const importBuild = useBuildStore((s) => s.importBuild);
   const treeVersion = useBuildStore((s) => s.engineInfo?.treeVersion);
+  const slashOpens = useSingleKeyShortcuts();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isToggle(event)) return;
-      event.preventDefault();
-      setOpen((wasOpen) => !wasOpen);
+      if (isToggle(event)) {
+        event.preventDefault();
+        setOpen((wasOpen) => !wasOpen);
+      } else if (slashOpens && isSlash(event)) {
+        event.preventDefault();
+        setOpen(true);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [slashOpens]);
 
   const openExample = async (code: string) => {
     try {

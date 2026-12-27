@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link, useMatch } from "react-router";
 
 import { ExportButton } from "../features/library/ExportButton.tsx";
@@ -10,7 +10,10 @@ import { Backdrop } from "../ui/fx/Backdrop.tsx";
 import { installBrowserPointerFx } from "../ui/fx/pointerFx.ts";
 import glass from "../ui/glass.module.css";
 import { ToastRegion } from "../ui/toast/ToastRegion.tsx";
+import { RouteTabs } from "./RouteTabs.tsx";
 import styles from "./Shell.module.css";
+import { ShortcutsDialog } from "./ShortcutsDialog.tsx";
+import { useGlobalShortcuts } from "./useGlobalShortcuts.ts";
 
 interface ShellProps {
   readonly status?: ReactNode;
@@ -20,7 +23,12 @@ interface ShellProps {
 export function Shell({ status, children }: ShellProps) {
   const onTree = useMatch("/b/:buildId/tree") !== null;
   const inFlow = useMatch("/new/*") !== null;
-  const onBuild = useMatch("/b/:buildId/*") !== null;
+  const buildId = useMatch("/b/:buildId/*")?.params.buildId;
+  const onBuild = buildId !== undefined;
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  useGlobalShortcuts({ buildId, inFlow }, () => {
+    setShortcutsOpen(true);
+  });
   useEffect(installBrowserPointerFx, []);
   return (
     <div className={cx(styles.shell, inFlow && styles.flow)}>
@@ -35,6 +43,7 @@ export function Shell({ status, children }: ShellProps) {
           </span>
           <span className={styles.wordmark}>theory-craft</span>
         </Link>
+        {onBuild && <RouteTabs buildId={buildId} />}
         <PaletteButton />
         {onBuild && <ExportButton />}
         {inFlow && (
@@ -55,6 +64,12 @@ export function Shell({ status, children }: ShellProps) {
           )}
         </nav>
       </footer>
+      <ShortcutsDialog
+        open={shortcutsOpen}
+        onClose={() => {
+          setShortcutsOpen(false);
+        }}
+      />
       <ToastRegion />
     </div>
   );

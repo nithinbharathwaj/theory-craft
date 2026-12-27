@@ -65,6 +65,25 @@ describe("PaletteButton", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("opens the palette on / outside a text field", () => {
+    renderPalette();
+
+    fireEvent.keyDown(document.body, { key: "/" });
+
+    expect(screen.getByRole("combobox", { name: "Search" })).toHaveFocus();
+  });
+
+  it("leaves / to a text field that has focus", () => {
+    renderPalette();
+    const field = document.createElement("textarea");
+    document.body.append(field);
+
+    fireEvent.keyDown(field, { key: "/" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    field.remove();
+  });
+
   it("moves the active option with the arrow keys, wrapping at the ends", async () => {
     renderPalette();
     const combobox = openWithShortcut();

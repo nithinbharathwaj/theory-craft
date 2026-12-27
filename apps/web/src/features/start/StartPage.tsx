@@ -166,16 +166,9 @@ export function StartPage({ loadSamples = fetchSamples }: StartPageProps) {
       event.preventDefault();
       navigate("/import", { state: { text } });
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || isTextField(event.target)) return;
-      if (event.key === "n") navigate("/new/class");
-      if (event.key === "i") navigate("/import");
-    };
     document.addEventListener("paste", onPaste);
-    document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("paste", onPaste);
-      document.removeEventListener("keydown", onKey);
     };
   }, [navigate]);
 
