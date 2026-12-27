@@ -5,7 +5,8 @@
 //! (ADR-0001 §8). Results and errors cross the boundary as JSON: [`calculation_json`] and
 //! [`Error::to_json`] write it, and on `wasm32` the exported `Engine` class hands it to
 //! JavaScript as plain objects (design note 0005). [`tree_geometry_json`] writes the passive
-//! tree's node positions and edges for the tree renderer.
+//! tree's node positions and edges for the tree renderer, and [`tree_json`] the whole tree it
+//! draws.
 //!
 //! ```
 //! use tc_build::BuildError;
@@ -24,12 +25,14 @@ mod geometry;
 #[cfg(target_arch = "wasm32")]
 mod js;
 mod json;
+mod tree;
 
 pub use error::Error;
 pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;
 pub use json::calculation_json;
+pub use tree::{TREE_VERSION, tree_json};
 
 // The parser edge ADR-0005 §1 allows; this crate wires `RustModParser` as a `ModSource` once
 // parser mode lands (PLAN M2-07).

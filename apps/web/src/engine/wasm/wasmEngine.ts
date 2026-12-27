@@ -22,6 +22,7 @@ export interface WasmCalculator {
   readonly treeVersion: string;
   calculateXml(xml: string): unknown;
   calculateCode(code: string): unknown;
+  tree(): unknown;
 }
 
 export type DataFiles = ReadonlyMap<string, Uint8Array>;
@@ -281,6 +282,15 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
       } catch (err: unknown) {
         if (err instanceof z.ZodError) return violation("calculation output", err);
         throw err;
+      }
+    },
+    async tree(): Promise<Reply<unknown>> {
+      const reply = await loaded();
+      if (!reply.ok) return reply;
+      try {
+        return { ok: true, value: reply.value.engine.tree() };
+      } catch (thrown: unknown) {
+        return fromThrown(thrown, "tree error");
       }
     },
   };

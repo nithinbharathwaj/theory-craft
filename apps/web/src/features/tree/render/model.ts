@@ -22,11 +22,34 @@ export type NodeKind =
   | "classStart"
   | "centreArt";
 
+export interface NodeOverlay {
+  readonly alloc: string;
+  readonly path: string;
+  readonly unalloc: string;
+}
+
+export interface NodeArt {
+  readonly icon: string | null;
+  readonly overlay: NodeOverlay | null;
+  readonly effect: string | null;
+}
+
 export interface TreeNode {
   readonly id: number;
   readonly position: Point;
   readonly kind: NodeKind;
   readonly hasEffectArt: boolean;
+  readonly group: number;
+  readonly name: string;
+  readonly ascendancy: string | null;
+  readonly art: NodeArt;
+  readonly unlockConstraint: readonly number[];
+  readonly classes: readonly string[];
+}
+
+export interface TreeGroup {
+  readonly id: number;
+  readonly centre: Point;
 }
 
 export interface Arc {
@@ -43,6 +66,7 @@ export type TreeEdge =
 export interface TreeModel {
   readonly nodes: readonly TreeNode[];
   readonly edges: readonly TreeEdge[];
+  readonly groups: readonly TreeGroup[];
   readonly bounds: Box;
 }
 
@@ -122,7 +146,11 @@ export function edgePoints(
   return [from, to];
 }
 
-export function buildTreeModel(nodes: readonly TreeNode[], edges: readonly TreeEdge[]): TreeModel {
+export function buildTreeModel(
+  nodes: readonly TreeNode[],
+  edges: readonly TreeEdge[],
+  groups: readonly TreeGroup[] = [],
+): TreeModel {
   if (nodes.length === 0) throw new Error("a tree model needs at least one node");
-  return { nodes, edges, bounds: unionBox(nodes.map(nodeBox)) };
+  return { nodes, edges, groups, bounds: unionBox(nodes.map(nodeBox)) };
 }

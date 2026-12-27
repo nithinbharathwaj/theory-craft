@@ -1,4 +1,5 @@
 import type { EngineClient } from "../engine/Engine.ts";
+import { buildTreeModel } from "../features/tree/render/model.ts";
 import type { CalcResult, ClassInfo, EngineInfo } from "../engine/contract.ts";
 
 export const ENGINE_INFO: EngineInfo = { kind: "wasm", pobCommit: "0ed218c5", treeVersion: "0_5" };
@@ -21,14 +22,33 @@ export const WITCH: ClassInfo = {
   ],
 };
 
+export const TREE = buildTreeModel(
+  [
+    {
+      id: 54447,
+      position: { x: 0, y: 0 },
+      kind: "classStart",
+      hasEffectArt: false,
+      group: 1,
+      name: "WITCH",
+      ascendancy: null,
+      art: { icon: null, overlay: null, effect: null },
+      unlockConstraint: [],
+      classes: ["Witch", "Sorceress"],
+    },
+  ],
+  [],
+);
+
 export function fakeEngine(
-  overrides: Partial<Pick<EngineClient, "load" | "classes" | "calculate">> = {},
+  overrides: Partial<Pick<EngineClient, "load" | "classes" | "calculate" | "tree">> = {},
 ): EngineClient {
   return {
     restarts: 0,
     load: () => Promise.resolve(ENGINE_INFO),
     classes: () => Promise.resolve([WITCH]),
     calculate: () => Promise.resolve(CALC_RESULT),
+    tree: () => Promise.resolve(TREE),
     dispose: () => undefined,
     ...overrides,
   };

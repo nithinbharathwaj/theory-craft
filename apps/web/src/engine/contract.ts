@@ -242,4 +242,5 @@ export interface EngineImpl {
   load(): Promise<Reply<EngineInfo>>;
   classes(): Promise<Reply<readonly ClassInfo[]>>;
   calculate(build: BuildText): Promise<Reply<CalcResult>>;
+  tree(): Promise<Reply<unknown>>;
 }

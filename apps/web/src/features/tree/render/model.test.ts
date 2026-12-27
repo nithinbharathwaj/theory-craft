@@ -14,6 +14,12 @@ const node = (id: number, x: number, y: number, kind: TreeNode["kind"] = "small"
   position: { x, y },
   kind,
   hasEffectArt: false,
+  group: 1,
+  name: "Node",
+  ascendancy: null,
+  art: { icon: null, overlay: null, effect: null },
+  unlockConstraint: [],
+  classes: [],
 });
 
 describe("tessellateArc", () => {

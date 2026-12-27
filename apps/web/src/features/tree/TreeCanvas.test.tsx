@@ -5,7 +5,20 @@ import { buildTreeModel } from "./render/model.ts";
 import { TreeCanvas } from "./TreeCanvas.tsx";
 
 const model = buildTreeModel(
-  [{ id: 1, position: { x: 0, y: 0 }, kind: "small", hasEffectArt: false }],
+  [
+    {
+      id: 1,
+      position: { x: 0, y: 0 },
+      kind: "small",
+      hasEffectArt: false,
+      group: 1,
+      name: "Node",
+      ascendancy: null,
+      art: { icon: null, overlay: null, effect: null },
+      unlockConstraint: [],
+      classes: [],
+    },
+  ],
   [],
 );
 

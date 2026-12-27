@@ -33,6 +33,7 @@ const CLASSES = {
     },
   },
 };
+const RAW_TREE = { version: 1, nodes: [], groups: [], edges: [] };
 const RAW_CALCULATION = {
   output: { Life: 65, Str: 7, ChaosInoculation: false, Unlisted: 3, EmptyTable: { $t: "empty" } },
   diagnostics: [
@@ -76,6 +77,7 @@ class FakeCalculator implements WasmCalculator {
   readonly treeVersion = "0_5";
   readonly calls: string[] = [];
   answer: () => unknown = () => RAW_CALCULATION;
+  treeAnswer: () => unknown = () => RAW_TREE;
 
   calculateXml(xml: string): unknown {
     this.calls.push(`xml:${xml}`);
@@ -85,6 +87,10 @@ class FakeCalculator implements WasmCalculator {
   calculateCode(code: string): unknown {
     this.calls.push(`code:${code}`);
     return this.answer();
+  }
+
+  tree(): unknown {
+    return this.treeAnswer();
   }
 }
 
@@ -417,6 +423,22 @@ describe("createWasmEngine", () => {
     });
 
     expect(violation(await impl.classes())).toMatch(/^classes: /);
+  });
+
+  it("tree hands on the engine's tree payload as it is", async () => {
+    const { impl } = setup();
+
+    await expect(impl.tree()).resolves.toEqual({ ok: true, value: RAW_TREE });
+  });
+
+  it("tree reports what the engine throws", async () => {
+    const { impl, calculator } = setup();
+    calculator.treeAnswer = () => throwPayload({ source: "calc", error: { kind: "Projection" } });
+
+    await expect(impl.tree()).resolves.toEqual({
+      ok: false,
+      error: { source: "calc", error: { kind: "Projection" } },
+    });
   });
 
   it.each<[BuildText, string]>([

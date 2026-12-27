@@ -5,7 +5,7 @@ import { ENGINE_DATA_FAILED, describeImportFailure } from "../features/import/im
 import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import { type WorkerHandle, createEngineClient } from "./client.ts";
-import { WITCH } from "../test/fakeEngine.ts";
+import { TREE, WITCH } from "../test/fakeEngine.ts";
 import type { BuildText, CalcResult, EngineImpl, EngineInfo, Reply } from "./contract.ts";
 
 const INFO: EngineInfo = { kind: "wasm", pobCommit: "0ed218c5", treeVersion: "0_5" };
@@ -30,7 +30,34 @@ interface FakeWorker {
 
 const loadsInfo: Load = () => Promise.resolve({ ok: true, value: INFO });
 
-function harness(behaviours: readonly Calculate[], loadBehaviours: readonly Load[] = [loadsInfo]) {
+const RAW_TREE = {
+  version: 1,
+  nodes: [
+    {
+      id: 54447,
+      x: 0,
+      y: 0,
+      angle: 0,
+      group: 1,
+      kind: "classStart",
+      name: "WITCH",
+      ascendancy: null,
+      icon: null,
+      nodeOverlay: null,
+      activeEffectImage: null,
+      unlockConstraint: [],
+      classesStart: ["Witch", "Sorceress"],
+    },
+  ],
+  groups: [],
+  edges: [],
+};
+
+function harness(
+  behaviours: readonly Calculate[],
+  loadBehaviours: readonly Load[] = [loadsInfo],
+  treeReply: Record<string, unknown> = { ok: true, value: RAW_TREE },
+) {
   const workers: FakeWorker[] = [];
   const spawn = (): WorkerHandle => {
     const behaviour = behaviours[Math.min(workers.length, behaviours.length - 1)];
@@ -57,6 +84,7 @@ function harness(behaviours: readonly Calculate[], loadBehaviours: readonly Load
       },
       calculate: (build: BuildText) => worker.calculate(build),
       classes: () => Promise.resolve({ ok: true, value: [WITCH] }),
+      tree: () => Promise.resolve(treeReply),
     };
     expose(impl, port1);
     workers.push(worker);
@@ -124,6 +152,24 @@ describe("createEngineClient", () => {
 
     await expect(client.classes()).resolves.toEqual([WITCH]);
     expect(workers.map((w) => w.loads)).toEqual([1]);
+  });
+
+  it("tree loads the engine once and returns the payload as the renderer's model", async () => {
+    const { workers, spawn } = harness([answers({ ok: true, value: RESULT })]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.tree()).resolves.toEqual(TREE);
+    expect(workers.map((w) => w.loads)).toEqual([1]);
+  });
+
+  it("tree rejects a payload outside the contract as an invalid response", async () => {
+    const reply = { ok: true, value: { ...RAW_TREE, version: 2 } };
+    const { spawn } = harness([answers({ ok: true, value: RESULT })], [loadsInfo], reply);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    const err = await failure(client.tree());
+
+    expect(err.failure).toEqual({ source: "worker", kind: "invalid-response" });
   });
 
   it("calculate drops output keys outside the contract", async () => {
