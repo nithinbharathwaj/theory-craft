@@ -211,6 +211,7 @@ pub(crate) struct Per {
     div: Option<Field>,
     limit: Option<Field>,
     limit_total: bool,
+    global_limit: Option<(Field, &'static str)>,
 }
 
 /// `{ type = "Multiplier", var = var }`.
@@ -221,6 +222,7 @@ pub(crate) const fn per(var: &'static str) -> Per {
         div: None,
         limit: None,
         limit_total: false,
+        global_limit: None,
     }
 }
 
@@ -257,6 +259,14 @@ impl Per {
         }
     }
 
+    /// With `globalLimit = limit, globalLimitKey = key`.
+    pub(crate) const fn global_limit(self, limit: Field, key: &'static str) -> Self {
+        Self {
+            global_limit: Some((limit, key)),
+            ..self
+        }
+    }
+
     /// The tag.
     pub(crate) const fn tag(self) -> TagLit {
         TagLit::Per(self)
@@ -280,6 +290,12 @@ impl Per {
         }
         if self.limit_total {
             fields.push(("limitTotal", CanonValue::Bool(true)));
+        }
+        if let Some((limit, key)) = self.global_limit {
+            if let Some(value) = limit.value(args, tables)? {
+                fields.push(("globalLimit", value));
+            }
+            fields.push(("globalLimitKey", CanonValue::Str(key.into())));
         }
         lua_tag(fields).ok_or(HandlerError::Unrepresentable)
     }
@@ -1183,6 +1199,31 @@ mod tests {
              "#1":{"type":"Multiplier","var":"Rage"}},
             {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
              "#1":{"type":"Multiplier","var":"Rage","actor":"enemy","limitTotal":true}}
+        ]"##);
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn per_global_limit_tags_the_limit_and_its_key_leaving_a_nil_limit_out() {
+        let handler = Mods([
+            stat("Armour").base(num()).tag(
+                per("WarcryPower")
+                    .global_limit(Field::ToNumber(Source::Cap(2)), "WarningCall")
+                    .tag(),
+            ),
+            stat("Armour").base(num()).tag(
+                per("WarcryPower")
+                    .global_limit(Field::ToNumber(Source::Cap(9)), "WarningCall")
+                    .tag(),
+            ),
+        ]);
+        let got = special(&handler, &["25", "100"]).unwrap();
+        let want = pob(r##"[
+            {"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":25,
+             "#1":{"type":"Multiplier","var":"WarcryPower","globalLimit":100,
+                   "globalLimitKey":"WarningCall"}},
+            {"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":25,
+             "#1":{"type":"Multiplier","var":"WarcryPower","globalLimitKey":"WarningCall"}}
         ]"##);
         assert_eq!(got, want);
     }
