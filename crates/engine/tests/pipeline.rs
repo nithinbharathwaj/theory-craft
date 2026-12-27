@@ -80,10 +80,11 @@ const AFTER_LOOP_B: [&str; 2] = ["offence.combine_dps", "offence.ailment_thresho
 
 const LOOP_C: [&str; 2] = ["offence.ailment_chances", "offence.damaging_ailments"];
 
-const AFTER_LOOP_C: [&str; 4] = [
+const AFTER_LOOP_C: [&str; 5] = [
     "offence.combine_ailments",
     "offence.skill_dot",
     "offence.per_second_costs",
+    "offence.combined_dps",
     "AfterOffence",
 ];
 
@@ -209,7 +210,7 @@ fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
     let env = CalcEnv::new(&build, &DATA, &resolved).unwrap();
     let pipeline = Pipeline::new(&build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
     let ids: Vec<&str> = pipeline.stages().map(|stage| stage.id().name()).collect();
-    assert_eq!(ids.len(), 34, "{ids:?}");
+    assert_eq!(ids.len(), 35, "{ids:?}");
     assert_eq!(ids[..2], ["setup.class_attributes", "setup.base_mods"]);
     assert_eq!(
         ids[10..18],
@@ -234,6 +235,7 @@ fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
             "offence.combine_ailments",
             "offence.skill_dot",
             "offence.per_second_costs",
+            "offence.combined_dps",
         ]
     );
 }

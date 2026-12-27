@@ -97,6 +97,12 @@ impl Rig {
         self
     }
 
+    fn out(&mut self, stat: OutStat, value: f64) -> &mut Self {
+        let budget = &mut self.budget;
+        self.state.set_stat(PLAYER, stat, value, budget).unwrap();
+        self
+    }
+
     fn run(&mut self, stage: &dyn Stage) -> Result<(), CalcError> {
         let invocation = InvocationId {
             stage: stage.id(),
@@ -114,6 +120,10 @@ impl Rig {
         let stage = SkillDot::new(&DATA, mode, DamageTypeMap::from_fn(|_| None)).unwrap();
         self.run(&stage).unwrap();
         self
+    }
+
+    fn combined(&mut self) -> Result<(), CalcError> {
+        self.run(&CombinedDps::new(&DATA).unwrap())
     }
 
     fn stat(&self, stat: OutStat) -> Option<f64> {
@@ -300,4 +310,129 @@ fn skill_dot_reports_decay_burning_ground_and_the_variants_it_does_not_calculate
         .skill_mod(flag("DealNoDamageOverTime"))
         .skill_dot(BuffMode::Buffed);
     assert!(rig.mechanics().is_empty());
+}
+
+fn hits(flags: &[&str], data: &[(&str, ModValue)]) -> Rig {
+    let mut rig = Rig::new(flags, data, QueryCfg::table());
+    rig.out(OutStat::TotalDPS, 100.0)
+        .out(OutStat::AverageDamage, 50.0)
+        .out(OutStat::CullMultiplier, 1.0)
+        .out(OutStat::ReservationDpsMultiplier, 1.0)
+        .out(OutStat::TotalDot, 0.0);
+    rig
+}
+
+#[test]
+fn combined_dps_of_hits_alone_is_the_hit_dps_with_culling_and_reservation() {
+    let mut rig = hits(&[], &[]);
+    rig.out(OutStat::CullMultiplier, 1.25)
+        .out(OutStat::ReservationDpsMultiplier, 1.5);
+    rig.combined().unwrap();
+    assert_eq!(rig.stat(OutStat::CullingDPS), Some(25.0));
+    assert_eq!(rig.stat(OutStat::ReservationDPS), Some(50.0));
+    assert_eq!(rig.stat(OutStat::CombinedDPS), Some(100.0 * 1.25 * 1.5));
+    assert_eq!(rig.stat(OutStat::CombinedAvg), Some(100.0));
+    assert_eq!(rig.stat(OutStat::TotalDotDPS), Some(0.0));
+    assert_eq!(rig.stat(OutStat::WithDotDPS), None);
+    for stat in [
+        OutStat::WithBleedDPS,
+        OutStat::WithPoisonDPS,
+        OutStat::WithIgniteDPS,
+    ] {
+        assert_eq!(rig.stat(stat), Some(100.0), "{stat:?}");
+    }
+    assert_eq!(
+        rig.state
+            .stats(PLAYER)
+            .unwrap()
+            .flag(OutStat::ShowTotalDotDPS),
+        None
+    );
+}
+
+#[test]
+fn combined_dps_culling_below_one_counts_as_none() {
+    let mut rig = hits(&[], &[]);
+    rig.out(OutStat::CullMultiplier, 0.5);
+    rig.combined().unwrap();
+    assert_eq!(rig.stat(OutStat::CullingDPS), Some(0.0));
+    assert_eq!(rig.stat(OutStat::CombinedDPS), Some(100.0));
+}
+
+#[test]
+fn combined_dps_adds_the_skill_dot_and_each_ailment() {
+    let mut rig = hits(&["dot", "ignite", "poison", "poisonCanStack"], &[]);
+    rig.out(OutStat::TotalDot, 20.0)
+        .out(OutStat::IgniteDPS, 5.0)
+        .out(OutStat::PoisonDPS, 2.0)
+        .out(OutStat::TotalPoisonDPS, 3.0)
+        .out(OutStat::BleedDPS, 7.0)
+        .out(OutStat::BurningGroundDPS, 11.0)
+        .out(OutStat::CorruptingBloodDPS, 13.0);
+    rig.combined().unwrap();
+    assert_eq!(rig.stat(OutStat::WithDotDPS), Some(120.0));
+    assert_eq!(rig.stat(OutStat::WithIgniteDPS), Some(105.0));
+    assert_eq!(rig.stat(OutStat::WithPoisonDPS), Some(103.0));
+    assert_eq!(rig.stat(OutStat::WithBleedDPS), Some(100.0));
+    let total = 20.0 + 3.0 + 5.0 + 11.0 + 7.0 + 13.0;
+    assert_eq!(rig.stat(OutStat::TotalDotDPS), Some(total));
+    assert_eq!(rig.stat(OutStat::CombinedDPS), Some(100.0 + total));
+    assert_eq!(rig.stat(OutStat::CombinedAvg), Some(100.0));
+}
+
+#[test]
+fn combined_dps_caps_the_total_dot_and_flags_it() {
+    let mut rig = hits(&["dot"], &[]);
+    rig.out(OutStat::TotalDot, cap())
+        .out(OutStat::IgniteDPS, 1.0);
+    rig.combined().unwrap();
+    assert_eq!(rig.stat(OutStat::TotalDotDPS), Some(cap()));
+    let stats = rig.state.stats(PLAYER).unwrap();
+    assert_eq!(stats.flag(OutStat::ShowTotalDotDPS), Some(true));
+}
+
+#[test]
+fn combined_dps_of_a_skill_showing_average_adds_ailment_damage_to_the_average_only() {
+    let average = [("showAverage", ModValue::Bool(true))];
+    let flags = ["bleed", "poison", "poisonCanStack", "ignite"];
+    let mut rig = hits(&flags, &average);
+    rig.out(OutStat::BleedDamage, 3.0)
+        .out(OutStat::PoisonDamage, 4.0)
+        .out(OutStat::IgniteDPS, 5.0)
+        .out(OutStat::IgniteDamage, 8.0);
+    rig.combined().unwrap();
+    assert_eq!(rig.stat(OutStat::WithBleedDPS), Some(53.0));
+    assert_eq!(rig.stat(OutStat::WithPoisonDPS), None);
+    assert_eq!(rig.stat(OutStat::WithIgniteDPS), Some(58.0));
+    assert_eq!(rig.stat(OutStat::CombinedAvg), Some(50.0 + 4.0 + 8.0));
+    assert_eq!(rig.stat(OutStat::TotalDotDPS), Some(5.0));
+    assert_eq!(rig.stat(OutStat::CombinedDPS), Some(50.0));
+}
+
+#[test]
+fn combined_dps_without_the_stats_it_adds_is_pobs_lua_error() {
+    let mut rig = Rig::new(&[], &[], QueryCfg::table());
+    let error = rig.combined().unwrap_err();
+    assert!(
+        matches!(
+            error,
+            CalcError::NotANumber {
+                stat: "TotalDPS",
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+    let mut rig = hits(&["ignite"], &[]);
+    let error = rig.combined().unwrap_err();
+    assert!(
+        matches!(
+            error,
+            CalcError::NotANumber {
+                stat: "IgniteDPS",
+                ..
+            }
+        ),
+        "{error:?}"
+    );
 }

@@ -202,6 +202,8 @@ pub struct OffenceStages<'s> {
     pub skill_dot: &'s dyn Stage,
     /// The cost per second of each upfront cost (`offence.per_second_costs`).
     pub per_second_costs: &'s dyn Stage,
+    /// The combined DPS of hits, ailments and damage over time (`offence.combined_dps`).
+    pub combined_dps: &'s dyn Stage,
 }
 
 impl<'s> OffenceStages<'s> {
@@ -249,7 +251,12 @@ impl<'s> OffenceStages<'s> {
                 schedule.invoke(stage, in_pass(pass), budget)?;
             }
         }
-        for stage in [self.combine_ailments, self.skill_dot, self.per_second_costs] {
+        for stage in [
+            self.combine_ailments,
+            self.skill_dot,
+            self.per_second_costs,
+            self.combined_dps,
+        ] {
             schedule.invoke(stage, scope.clone(), budget)?;
         }
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
@@ -271,7 +278,7 @@ impl<'s> OffenceStages<'s> {
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
 
-    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 18] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 19] {
         [
             self.skill_data,
             self.costs,
@@ -291,6 +298,7 @@ impl<'s> OffenceStages<'s> {
             self.combine_ailments,
             self.skill_dot,
             self.per_second_costs,
+            self.combined_dps,
         ]
     }
 }
@@ -316,6 +324,7 @@ pub struct Offence<'d> {
     combine_ailments: ailments::CombineAilments,
     skill_dot: dot::SkillDot,
     per_second_costs: per_second_costs::PerSecondCosts,
+    combined_dps: dot::CombinedDps,
 }
 
 impl<'d> Offence<'d> {
@@ -349,6 +358,7 @@ impl<'d> Offence<'d> {
             combine_ailments: ailments::CombineAilments,
             skill_dot: dot::SkillDot::new(data, mode, config.hit_damage.enemy_resists)?,
             per_second_costs: per_second_costs::PerSecondCosts,
+            combined_dps: dot::CombinedDps::new(data)?,
         })
     }
 
@@ -374,6 +384,7 @@ impl<'d> Offence<'d> {
             combine_ailments: &self.combine_ailments,
             skill_dot: &self.skill_dot,
             per_second_costs: &self.per_second_costs,
+            combined_dps: &self.combined_dps,
         }
     }
 }
@@ -392,7 +403,7 @@ mod tests {
     use crate::test_data::DATA;
 
     #[test]
-    fn offence_lends_the_eighteen_stages_in_schedule_order() {
+    fn offence_lends_the_nineteen_stages_in_schedule_order() {
         let env = CalcEnv {
             buffs: BuffMode::Effective,
             class_id: 1,
@@ -420,6 +431,7 @@ mod tests {
             "offence.combine_ailments",
             "offence.skill_dot",
             "offence.per_second_costs",
+            "offence.combined_dps",
         ];
         assert_eq!(ids, want);
     }
