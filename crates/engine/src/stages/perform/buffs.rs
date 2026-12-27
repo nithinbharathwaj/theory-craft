@@ -1,14 +1,18 @@
-//! The buffs and auras the player's skills put on the player, `perform.buffs`: each skill's
-//! `Buff`, `Guard` and `Aura` effects scaled and merged by name, the guard slots, then every
-//! buff added to the ModDB (design note 0022 §3).
+//! The buffs and auras the player's skills put on the player, `perform.buffs`: heralds and
+//! self-affecting auras counted, each skill's `Buff`, `Guard` and `Aura` effects scaled and
+//! merged by name, the guard slots, then every buff and extra aura added to the ModDB (design
+//! note 0022 §3).
 
-// Behaviour reference: CalcPerform.lua calcs.perform § the skill buff loop: Buff, Guard and
-// Aura (lines 2340-2640), § guard buffs and buff application (lines 3340-3375);
+// Behaviour reference: CalcPerform.lua calcs.perform § heralds and auras affecting self
+// (lines 2198-2212), § the skill buff loop: Buff, Guard and Aura (lines 2340-2640), § guard
+// buffs and buff application (lines 3340-3375), § extra auras (lines 3416-3437);
 // calcs.getSkillBuffs (lines 121-131) @ 868135ae
 
 mod merge;
 
-use tc_core::model::{EffectType, ModKind, ModName, ModValue, Modifier, SkillTypeId, VarId};
+use tc_core::model::{
+    EffectType, ModKind, ModName, ModValue, Modifier, SkillTypeId, TableKey, VarId,
+};
 use tc_data::GameData;
 use tc_moddb::{ModLookup, QueryCfg, StoreId};
 
@@ -35,10 +39,13 @@ const AURA_EFFECT: [&str; 6] = [
     "AuraBuffEffect",
     "SkillAuraEffectOnSelf",
 ];
+const SELF_AURA_EFFECT: [&str; 2] = ["BuffEffectOnSelf", "AuraEffectOnSelf"];
 const AURAS_SPARE_ALLIES: [&str; 2] = [
     "SelfAurasCannotAffectAllies",
     "SelfAuraSkillsCannotAffectAllies",
 ];
+/// The mods of an extra aura a totem never gets.
+const NOT_FOR_TOTEMS: [&str; 3] = ["Speed", "CritMultiplier", "CritChance"];
 
 /// The buffs and auras stage of one calculation.
 #[derive(Clone, Copy, Debug)]
@@ -60,6 +67,9 @@ impl<'d> Buffs<'d> {
 
 /// The skill types the loop reads; a type the data lacks matches no skill.
 struct Types {
+    herald: Option<SkillTypeId>,
+    aura: Option<SkillTypeId>,
+    aura_affects_enemies: Option<SkillTypeId>,
     generates_remnants: Option<SkillTypeId>,
 }
 
@@ -71,6 +81,9 @@ impl Types {
                 .and_then(SkillTypeId::from_pob))
         };
         Ok(Self {
+            herald: id("Herald")?,
+            aura: id("Aura")?,
+            aura_affects_enemies: id("AuraAffectsEnemies")?,
             generates_remnants: id("GeneratesRemnants")?,
         })
     }
@@ -344,6 +357,38 @@ impl Buffs<'_> {
     fn types(&self) -> Result<Types, CalcError> {
         Types::new(self.tables)
     }
+
+    /// Multipliers `Herald` and `AuraAffectingSelf`, condition `AffectedByHerald`: one per
+    /// skill name.
+    fn count_heralds_and_auras(&self, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
+        let types = self.types()?;
+        let mut heralds: Vec<Box<str>> = Vec::new();
+        let mut auras: Vec<Box<str>> = Vec::new();
+        for effect in ctx.state().effects() {
+            let calc = ctx.state().skill_calc(&effect.skill.mod_list)?;
+            let name = calc.cfg().skill.name.clone().unwrap_or_default();
+            let has = |kind: Option<SkillTypeId>| {
+                kind.is_some_and(|kind| effect.skill.types.contains(&kind))
+            };
+            if has(types.herald) {
+                if !heralds.contains(&name) {
+                    heralds.push(name);
+                }
+            } else if has(types.aura)
+                && !has(types.aura_affects_enemies)
+                && !calc.data.truthy("auraCannotAffectSelf")
+                && !auras.contains(&name)
+            {
+                auras.push(name);
+            }
+        }
+        ctx.charge_iter(heralds.len() + auras.len())?;
+        add_to_multiplier(ctx, "Herald", heralds.len())?;
+        if !heralds.is_empty() {
+            ctx.set_condition(ActorRef::Player, VarId::from_pob("AffectedByHerald"), true)?;
+        }
+        add_to_multiplier(ctx, "AuraAffectingSelf", auras.len())
+    }
 }
 
 /// `modDB.multipliers[name] = (modDB.multipliers[name] or 0) + count`, for a count over 0.
@@ -530,6 +575,41 @@ fn check_added(
     unmodelled::report_added(ctx, mods)
 }
 
+/// Each `ExtraAura` mod that is not `onlyAllies`, scaled by the player's buff and aura effect
+/// on self and added one at a time, each counting `BuffOnSelf` unless it is `notBuff`.
+fn extra_auras(
+    ctx: &mut StageCtx<'_>,
+    player: &Player,
+    gathered: &mut Gathered,
+) -> Result<(), CalcError> {
+    for (modifier, value) in player.on().list(ctx, "ExtraAura")? {
+        let switch = |name: &str| match &value {
+            ModValue::Table(table) => table
+                .get(&TableKey::Str(name.into()))
+                .is_some_and(|v| !matches!(v, ModValue::Bool(false))),
+            _ => false,
+        };
+        let (only_allies, not_buff) = (switch("onlyAllies"), switch("notBuff"));
+        let Some(modifier) = modifier else { continue };
+        let name = modifier.name.to_pob();
+        if !only_allies {
+            let scale = player.on().plain(ctx, &SELF_AURA_EFFECT)?;
+            check_added(ctx, std::slice::from_ref(&modifier), gathered)?;
+            ctx.scale_add_mod(ActorRef::Player, modifier, scale)?;
+            if !not_buff {
+                add_to_multiplier(ctx, "BuffOnSelf", 1)?;
+            }
+        }
+        if player.main_totem
+            && !NOT_FOR_TOTEMS.contains(&name.as_str())
+            && !player.on().flag(ctx, &["SelfAurasCannotAffectAllies"])?
+        {
+            gathered.unsupported("perform.totem_auras");
+        }
+    }
+    Ok(())
+}
+
 impl Stage for Buffs<'_> {
     fn id(&self) -> StageId {
         ID
@@ -551,6 +631,9 @@ impl Stage for Buffs<'_> {
             main_totem,
             mode: self.mode,
         };
+        if self.mode.has_buffs() {
+            self.count_heralds_and_auras(ctx)?;
+        }
         let mut gathered = Gathered::default();
         let mut index = 0;
         while let Some(skill) = LoopSkill::of(ctx, index)? {
@@ -558,6 +641,7 @@ impl Stage for Buffs<'_> {
             index += 1;
         }
         apply(ctx, &mut gathered)?;
+        extra_auras(ctx, &player, &mut gathered)?;
         for mechanic in gathered.unsupported {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }

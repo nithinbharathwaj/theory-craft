@@ -67,7 +67,7 @@ const CONDITIONS: [Rule; 21] = [
 ];
 
 /// The multipliers those steps set, on the actor or its enemy.
-const MULTIPLIERS: [Rule; 53] = [
+const MULTIPLIERS: [Rule; 51] = [
     Rule::Exact("BannerValour"),
     Rule::Exact("WarcryPower"),
     Rule::Exact("ActiveBrand"),
@@ -109,8 +109,6 @@ const MULTIPLIERS: [Rule; 53] = [
     Rule::Exact("AfflictionCharge"),
     Rule::Exact("BloodCharge"),
     Rule::Exact("SpiritCharge"),
-    Rule::Exact("Herald"),
-    Rule::Exact("AuraAffectingSelf"),
     Rule::Exact("EmpoweringWarcryCount"),
     Rule::Exact("CurseOnSelf"),
     Rule::Exact("CurseOnEnemy"),
