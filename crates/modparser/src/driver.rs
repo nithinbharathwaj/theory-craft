@@ -1,9 +1,78 @@
 // Behaviour reference: Modules/ModParser.lua, the parser it returns (lines 7477-7496) @ 868135ae
 
-use tc_core::{ParseResult, RequestBudget};
+use tc_core::budget::Counter;
+use tc_core::{ModSource, ParseResult, RequestBudget};
 
 use crate::pipeline::{Order, parse_mod};
-use crate::{Error, Rules};
+use crate::{Error, ParseCache, Rules};
+
+/// The stage a budget error names when it runs out while a line is parsed.
+const STAGE: &str = "parse";
+
+/// The parser: answers each line from the compiled `rules`, as PoB's `parseMod` does with its
+/// ModCache set aside, cold or through a [`ParseCache`].
+#[derive(Clone, Copy, Debug)]
+pub struct RustModParser<'a> {
+    rules: &'a Rules,
+    cache: Option<&'a ParseCache>,
+}
+
+impl<'a> RustModParser<'a> {
+    /// A cold parser over `rules`.
+    #[must_use]
+    pub fn new(rules: &'a Rules) -> Self {
+        Self { rules, cache: None }
+    }
+
+    /// A parser over `rules` that answers the lines `cache` holds from it and adds the others.
+    #[must_use]
+    pub fn with_cache(rules: &'a Rules, cache: &'a ParseCache) -> Self {
+        Self {
+            rules,
+            cache: Some(cache),
+        }
+    }
+}
+
+impl ModSource for RustModParser<'_> {
+    fn parse(
+        &self,
+        line: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let outer = budget.enter_stage(STAGE);
+        let answer = answer(self.rules, self.cache, line, budget);
+        budget.enter_stage(outer);
+        answer
+    }
+}
+
+/// [`parse_line`], through `cache` when given, after charging the line, with every failure but
+/// the request's own an unanswered line.
+fn answer(
+    rules: &Rules,
+    cache: Option<&ParseCache>,
+    line: &str,
+    budget: &mut RequestBudget,
+) -> Result<Option<ParseResult>, tc_core::Error> {
+    budget.charge_iter(Counter::ParsedLines, 1)?;
+    let parsed = match cache {
+        Some(cache) => cache.parse(rules, line, budget),
+        None => parse_line(rules, line, budget),
+    };
+    match parsed {
+        Ok(answer) => Ok(answer),
+        Err(Error::Budget(exceeded)) => Err(exceeded.into()),
+        Err(Error::Intern(error)) => Err(error),
+        Err(
+            Error::Pattern { .. }
+            | Error::Prefilter(_)
+            | Error::PrefilterSearch(_)
+            | Error::DuplicateBinding { .. }
+            | Error::Data(_),
+        ) => Ok(None),
+    }
+}
 
 /// PoB's answer for `line`: the first pass, or the second when the first gives a list and any
 /// `extra`, whitespace-only included. `None` when the pass that decides has no answer.
@@ -11,13 +80,6 @@ use crate::{Error, Rules};
 /// # Errors
 ///
 /// [`Error::Budget`] when the budget runs out.
-#[cfg_attr(
-    not(any(test, feature = "fuzzing")),
-    expect(
-        dead_code,
-        reason = "RustModParser (design note 0007 §4.1) is the first caller"
-    )
-)]
 pub(crate) fn parse_line(
     rules: &Rules,
     line: &str,
@@ -154,6 +216,51 @@ mod tests {
         }
     }
 
+    #[test]
+    fn rust_mod_parser_answers_as_parse_line_and_charges_one_parsed_line() {
+        let rules = crate::testing::rules();
+        let line = "10% increased Fire Damage";
+        let budget = &mut RequestBudget::default();
+        budget.enter_stage("setup.tree");
+        let got = RustModParser::new(&rules).parse(line, budget).unwrap();
+        assert_eq!(got, parse(&rules, line));
+        assert!(got.unwrap().mods.is_some());
+        assert_eq!(budget.used(Counter::ParsedLines), 1);
+        assert_eq!(budget.stage(), "setup.tree");
+    }
+
+    #[test]
+    fn rust_mod_parser_with_a_cache_answers_and_charges_as_the_cold_parser() {
+        let rules = crate::testing::rules();
+        let cache = ParseCache::new();
+        let line = "10% increased Fire Damage";
+        let cold = &mut RequestBudget::default();
+        let want = RustModParser::new(&rules).parse(line, cold).unwrap();
+        for _ in 0..2 {
+            let budget = &mut RequestBudget::default();
+            let got = RustModParser::with_cache(&rules, &cache).parse(line, budget);
+            assert_eq!(got.unwrap(), want);
+            for counter in [Counter::ParsedLines, Counter::Iterations, Counter::Memory] {
+                assert_eq!(budget.used(counter), cold.used(counter), "{counter:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn rust_mod_parser_out_of_budget_names_the_parse_stage_and_restores_the_outer_one() {
+        let rules = crate::testing::rules();
+        for counter in [Counter::ParsedLines, Counter::Memory, Counter::Iterations] {
+            let limits = tc_core::budget::BudgetLimits::default().with(counter, 0);
+            let budget = &mut RequestBudget::new(limits);
+            let got = RustModParser::new(&rules).parse("10% increased Fire Damage", budget);
+            let Err(tc_core::Error::BudgetExceeded(exceeded)) = got else {
+                panic!("{counter:?}: {got:?}");
+            };
+            assert_eq!((exceeded.stage, exceeded.counter), (STAGE, counter));
+            assert_eq!(budget.stage(), tc_core::budget::REQUEST_STAGE);
+        }
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     mod committed {
         use std::collections::BTreeSet;
@@ -275,6 +382,21 @@ mod tests {
         /// rounds it.
         fn agrees(want: &ParseResult, got: &ParseResult) -> bool {
             same_answer(want, got) || same_answer(want, &through_modcache(got))
+        }
+
+        #[test]
+        fn load_compiles_the_committed_tables_for_a_parser_answering_as_pob() {
+            let files = committed_files();
+            let (data, _) = load(&files);
+            let rules = Rules::load(&data, |path| files.get(path).map(Vec::as_slice)).unwrap();
+            let line = "+.5 to Strength";
+            let got = RustModParser::new(&rules).parse(line, &mut RequestBudget::default());
+            assert_eq!(got.unwrap().as_ref(), data.oracle().lookup(line).ok());
+            let missing = Rules::load(&data, |path| {
+                (!path.starts_with("parser/patterns"))
+                    .then(|| files.get(path).map(Vec::as_slice))?
+            });
+            assert!(matches!(missing, Err(Error::Data(_))), "{missing:?}");
         }
 
         #[test]

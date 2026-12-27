@@ -14,7 +14,6 @@ use crate::ops::Tree;
 use crate::xml::{ElementSpan, RawAttributes, element_spans, raw_attribute};
 use crate::{
     Attribute, Build, BuildError, EffectId, Limits, NodeId, OpFault, PassiveSpec, VariantOverride,
-    WeaponSet,
 };
 
 /// One replacement of a byte range of the input.
@@ -254,10 +253,8 @@ fn weapon_sets(
 ) -> Result<BTreeMap<u8, Vec<NodeId>>, BudgetExceeded> {
     let mut sets: BTreeMap<u8, Vec<NodeId>> = BTreeMap::new();
     for node in allocated(spec, budget)? {
-        let set = match spec.weapon_sets.get(&node) {
-            Some(WeaponSet::First) => 1,
-            Some(WeaponSet::Second) => 2,
-            None => continue,
+        let Some(set) = spec.weapon_sets.get(&node).map(|set| set.number()) else {
+            continue;
         };
         if !sets.contains_key(&set) {
             reserve_btree_entry::<u8, Vec<NodeId>>(budget)?;
@@ -385,7 +382,7 @@ mod tests {
     use super::*;
     use crate::ops::tests::node;
     use crate::ops::{AscendancyNode, Role};
-    use crate::{AscendancyId, ClassId};
+    use crate::{AscendancyId, ClassId, WeaponSet};
     use tc_core::budget::{BudgetLimits, Counter};
 
     /// Start 1 and nodes 2 to 4 of class 1, node 4 a variant node with variants 40 and 41, node 3
@@ -482,12 +479,15 @@ mod tests {
         let xml = r#"<PathOfBuilding2><Build level="1"/><Tree><Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="1"/></Tree></PathOfBuilding2>"#;
         let mut edited = read(xml);
         edited.nodes.push(NodeId(2));
+        edited.nodes.push(NodeId(3));
         edited.weapon_sets.insert(NodeId(2), WeaponSet::Second);
+        edited.weapon_sets.insert(NodeId(3), WeaponSet::Third);
         let want = concat!(
             r#"<PathOfBuilding2><Build level="1" ascendClassName="None"/><Tree>"#,
-            r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="1,2" "#,
+            r#"<Spec treeVersion="0_5" classInternalId="1" ascendancyInternalId="" nodes="1,2,3" "#,
             r#"ascendClassId="0">"#,
-            r#"<WeaponSet2 nodes="2"/><Overrides><AttributeOverride strNodes="" dexNodes="" "#,
+            r#"<WeaponSet2 nodes="2"/><WeaponSet3 nodes="3"/>"#,
+            r#"<Overrides><AttributeOverride strNodes="" dexNodes="" "#,
             r#"intNodes=""/></Overrides></Spec></Tree></PathOfBuilding2>"#,
         );
         assert_eq!(write(xml, &edited).unwrap(), want);
