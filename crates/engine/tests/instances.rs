@@ -55,8 +55,8 @@ const fn stub(id: &'static str) -> Stub {
 /// Stubs under the stage ids the checkpoint map names.
 const STUBS: [Stub; 6] = [
     stub("perform.attributes"),
-    stub("defence.pools"),
     stub("defence.armour_items"),
+    stub("defence.pools"),
     stub("defence.resists"),
     stub("defence.block"),
     stub("defence.base_defences"),
@@ -65,8 +65,8 @@ const STUBS: [Stub; 6] = [
 fn stages(stubs: &[Stub; 6]) -> PerformStages<'_> {
     PerformStages {
         attributes: &stubs[0],
-        pools: &stubs[1],
-        armour_items: &stubs[2],
+        pools: &stubs[2],
+        armour_items: &stubs[1],
         resistances: &stubs[3],
         block: &stubs[4],
         base_defences: &stubs[5],

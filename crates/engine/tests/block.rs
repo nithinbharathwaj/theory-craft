@@ -321,3 +321,31 @@ fn armour_items_sum_each_defence_above_zero_and_write_each_slots_with_body_doubl
         "the body armour's armour is doubled twice; its evasion, not above 0, stays raw"
     );
 }
+
+#[test]
+fn armour_items_lowest_of_a_body_armours_armour_and_evasion_takes_the_doubled_values() {
+    let body = ArmourPiece {
+        armour: 100.0,
+        evasion: 150.0,
+        ..ArmourPiece::default()
+    };
+    let mods = vec![flag("DoubleBodyArmourDefence")];
+    let (state, result) = run_armoured_in(
+        &[&ArmourItems],
+        mods,
+        &[(ArmourSlot::BodyArmour, body)],
+        &mut RequestBudget::default(),
+    );
+    result.unwrap();
+    assert_eq!(
+        stats(
+            &state,
+            [
+                OutStat::ArmourOnBodyArmour,
+                OutStat::EvasionOnBodyArmour,
+                OutStat::LowestOfArmourAndEvasionOnBodyArmour,
+            ]
+        ),
+        [Some(200.0), Some(300.0), Some(200.0)]
+    );
+}

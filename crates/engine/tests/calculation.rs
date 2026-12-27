@@ -58,16 +58,16 @@ fn field<'v>(table: &'v CanonValue, key: &str) -> Option<&'v CanonValue> {
 fn calculate_with_projects_the_player_output_after_the_perform_stages() {
     let stubs = [
         Stub("perform.attributes", None),
-        Stub("defence.pools", None),
         Stub("defence.armour_items", None),
+        Stub("defence.pools", None),
         Stub("defence.resists", None),
         Stub("defence.block", None),
         Stub("defence.base_defences", Some(3.0)),
     ];
     let perform = PerformStages {
         attributes: &stubs[0],
-        pools: &stubs[1],
-        armour_items: &stubs[2],
+        pools: &stubs[2],
+        armour_items: &stubs[1],
         resistances: &stubs[3],
         block: &stubs[4],
         base_defences: &stubs[5],
@@ -155,16 +155,16 @@ impl Stage for ReservationMore {
 #[test]
 fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits() {
     let stubs = [
-        Stub("defence.pools", None),
         Stub("defence.armour_items", None),
+        Stub("defence.pools", None),
         Stub("defence.resists", None),
         Stub("defence.block", None),
         Stub("defence.base_defences", None),
     ];
     let perform = PerformStages {
         attributes: &ReservationMore,
-        pools: &stubs[0],
-        armour_items: &stubs[1],
+        pools: &stubs[1],
+        armour_items: &stubs[0],
         resistances: &stubs[2],
         block: &stubs[3],
         base_defences: &stubs[4],

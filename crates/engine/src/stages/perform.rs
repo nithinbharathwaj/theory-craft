@@ -44,10 +44,10 @@ pub const DEFAULT_MAIN_SKILL: &str = "MeleeUnarmedPlayer";
 pub struct PerformStages<'s> {
     /// Attributes and the conditions derived from them (`perform.attributes`).
     pub attributes: &'s dyn Stage,
-    /// Life, mana and spirit (`defence.pools`).
-    pub pools: &'s dyn Stage,
     /// How much of each defence the armour items have (`defence.armour_items`).
     pub armour_items: &'s dyn Stage,
+    /// Life, mana and spirit (`defence.pools`).
+    pub pools: &'s dyn Stage,
     /// Resistances (`defence.resists`).
     pub resistances: &'s dyn Stage,
     /// Block chances (`defence.block`).
@@ -80,8 +80,8 @@ impl<'s> PerformStages<'s> {
     fn in_order(&self) -> [&'s dyn Stage; 6] {
         [
             self.attributes,
-            self.pools,
             self.armour_items,
+            self.pools,
             self.resistances,
             self.block,
             self.base_defences,

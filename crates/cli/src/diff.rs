@@ -302,8 +302,8 @@ fn tolerance(workspace: &Workspace) -> Result<Tolerance, CliError> {
 fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
     PerformStageSet {
         attributes: Attributes::new(data),
-        pools: Pools::new(data),
         armour_items: ArmourItems,
+        pools: Pools::new(data),
         resistances: Resistances::new(data),
         block: Block::new(data),
         base_defences: BaseDefences::new(),
@@ -313,8 +313,8 @@ fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
 /// The M1 perform stages of one calculation, which [`PerformStages`] borrows.
 struct PerformStageSet<'d> {
     attributes: Attributes<'d>,
-    pools: Pools<'d>,
     armour_items: ArmourItems,
+    pools: Pools<'d>,
     resistances: Resistances<'d>,
     block: Block<'d>,
     base_defences: BaseDefences,
@@ -324,8 +324,8 @@ impl PerformStageSet<'_> {
     fn slots(&self) -> PerformStages<'_> {
         PerformStages {
             attributes: &self.attributes,
-            pools: &self.pools,
             armour_items: &self.armour_items,
+            pools: &self.pools,
             resistances: &self.resistances,
             block: &self.block,
             base_defences: &self.base_defences,
@@ -338,8 +338,8 @@ fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
     let perform = set.slots();
     let stages: [&dyn Stage; 6] = [
         perform.attributes,
-        perform.pools,
         perform.armour_items,
+        perform.pools,
         perform.resistances,
         perform.block,
         perform.base_defences,
