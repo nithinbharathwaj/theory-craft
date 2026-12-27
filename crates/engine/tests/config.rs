@@ -92,13 +92,23 @@ fn config_enemy_level_follows_the_input_the_boss_preset_and_the_character() {
         (r##"<Input name="enemyLevel" number="90"/>"##.to_owned(), 85),
         (r##"<Input name="enemyLevel" number="-5"/>"##.to_owned(), 82),
         (none.to_owned(), 1),
-        (format!(r##"{none}<Input name="enemyLevel" number="60"/>"##), 60),
-        (format!(r##"{none}<Placeholder name="enemyLevel" number="70"/>"##), 1),
+        (
+            format!(r##"{none}<Input name="enemyLevel" number="60"/>"##),
+            60,
+        ),
+        (
+            format!(r##"{none}<Placeholder name="enemyLevel" number="70"/>"##),
+            1,
+        ),
     ] {
         let envs = set_up(&input);
         let state = envs.get(PassEnv::Main);
         let want = accuracy(monster_table("monsterAccuracyTable", level));
-        assert_eq!(mods(state, ActorRef::Enemy, "Accuracy"), Some(want), "{input}");
+        assert_eq!(
+            mods(state, ActorRef::Enemy, "Accuracy"),
+            Some(want),
+            "{input}"
+        );
     }
 }
 
