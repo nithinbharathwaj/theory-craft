@@ -3,6 +3,7 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 import { z } from "zod";
 
 import { expectAxeClean } from "./axe.ts";
+import { hoverNode, openImportedTree } from "./treeHook.ts";
 
 const VISUAL = process.env.TC_VISUAL === "1";
 
@@ -176,6 +177,24 @@ const SCREENS: readonly Screen[] = [
       await expect(heading(page, "Plan your build")).toBeVisible();
       await page.getByRole("banner").getByRole("button", { name: "Search" }).click();
       return page.getByRole("dialog", { name: "Command palette" });
+    },
+  },
+  {
+    name: "tree hover path",
+    open: async (page) => {
+      const canvas = await openImportedTree(page, "tree-life-witch-l90");
+      const { tooltip } = await hoverNode(page, canvas, 4);
+      await expect(tooltip).toContainText("Click to allocate");
+      return tooltip;
+    },
+  },
+  {
+    name: "tree hover remove",
+    open: async (page) => {
+      const canvas = await openImportedTree(page, "tree-life-witch-l90");
+      const { tooltip } = await hoverNode(page, canvas, 4203);
+      await expect(tooltip).toContainText("Click to remove");
+      return tooltip;
     },
   },
   {

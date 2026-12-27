@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Navigate, useParams } from "react-router";
 
 import { type LoadedBuild, useBuildStore } from "../../stores/build.tsx";
@@ -8,17 +8,18 @@ import { PageTitle } from "../../ui/PageTitle.tsx";
 import type { KpiHistory } from "../stats/kpiHistory.ts";
 import { StatsSidebar } from "../stats/StatsSidebar.tsx";
 import { AllocatedNodeList } from "./AllocatedNodeList.tsx";
-import type { TreeModel } from "./render/model.ts";
+import { type HoverPreview, NodeTooltip } from "./NodeTooltip.tsx";
+import type { TreeModel, TreeNode } from "./render/model.ts";
+import type { TreeHover } from "./render/TreeController.ts";
 import { type CreateTreeRenderer, TreeCanvas } from "./TreeCanvas.tsx";
+import { describeTreeEditFailure, isExpectedTreeEditFailure } from "./treeEditErrors.ts";
 import styles from "./TreePage.module.css";
-import { createTreeViewStore } from "./treeViewStore.ts";
+import { NO_PREVIEW, type TreePreview, createTreeViewStore } from "./treeViewStore.ts";
 
 type TreeLoad =
   | { readonly status: "loading" }
   | { readonly status: "ready"; readonly model: TreeModel }
   | { readonly status: "failed" };
-
-const NONE: ReadonlySet<number> = new Set();
 
 function useTreeModel(): { readonly load: TreeLoad; readonly retry: () => void } {
   const loadTree = useBuildStore((s) => s.tree);
@@ -47,20 +48,125 @@ function useTreeModel(): { readonly load: TreeLoad; readonly retry: () => void }
   };
 }
 
+interface LoadedPreview {
+  readonly node: number;
+  readonly build: LoadedBuild;
+  readonly preview: HoverPreview;
+}
+
+interface EditFailure {
+  readonly title: string;
+  readonly message: string;
+}
+
+const PENDING: HoverPreview = { status: "pending" };
+
+function reportUnexpected(error: unknown): void {
+  if (!isExpectedTreeEditFailure(error)) globalThis.reportError(error);
+}
+
+function useHoverPreview(
+  build: LoadedBuild,
+  allocated: ReadonlySet<number>,
+  hovered: number | undefined,
+): HoverPreview | undefined {
+  const treePath = useBuildStore((s) => s.treePath);
+  const previewTreeEdit = useBuildStore((s) => s.previewTreeEdit);
+  const [loaded, setLoaded] = useState<LoadedPreview | undefined>(undefined);
+  useEffect(() => {
+    if (hovered === undefined) return;
+    let current = true;
+    const request: Promise<HoverPreview> = allocated.has(hovered)
+      ? previewTreeEdit(build.id, { kind: "dealloc", node: hovered }).then(({ ops }) => ({
+          status: "removal",
+          nodes: ops.flatMap((op) => (op.op === "dealloc" ? [op.node_id] : [])),
+        }))
+      : treePath(build.id, hovered).then(({ path }) =>
+          path === null ? { status: "unreachable" } : { status: "path", nodes: path },
+        );
+    request.then(
+      (preview) => {
+        if (current) setLoaded({ node: hovered, build, preview });
+      },
+      (error: unknown) => {
+        reportUnexpected(error);
+        const preview: HoverPreview = {
+          status: "failed",
+          message: describeTreeEditFailure(error),
+        };
+        if (current) setLoaded({ node: hovered, build, preview });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [build, allocated, hovered, treePath, previewTreeEdit]);
+  if (hovered === undefined) return undefined;
+  return loaded?.node === hovered && loaded.build === build ? loaded.preview : PENDING;
+}
+
+function viewPreview(preview: HoverPreview | undefined): TreePreview {
+  if (preview?.status === "path") return { kind: "path", nodes: new Set(preview.nodes) };
+  if (preview?.status === "removal") return { kind: "removal", nodes: new Set(preview.nodes) };
+  return NO_PREVIEW;
+}
+
 interface TreeScreenProps {
   readonly build: LoadedBuild;
   readonly history: KpiHistory;
   readonly create?: CreateTreeRenderer;
 }
 
-/** The stats sidebar and passive tree of `build`; imported builds draw nothing allocated yet. */
+/** The stats sidebar and passive tree of `build`, with the nodes the engine reports allocated. */
 export function TreeScreen({ build, history, create }: TreeScreenProps) {
-  const allocated = build.origin === "new" ? build.allocated : NONE;
+  const allocatedNodes = build.result.allocatedNodes;
+  const allocated = useMemo(
+    () => new Set(allocatedNodes.map((entry) => entry.node)),
+    [allocatedNodes],
+  );
+  const weaponSets = useMemo(
+    () =>
+      new Map(
+        allocatedNodes.flatMap((entry) =>
+          entry.weaponSet === null ? [] : [[entry.node, entry.weaponSet] as const],
+        ),
+      ),
+    [allocatedNodes],
+  );
   const [store] = useState(() => createTreeViewStore(allocated));
   const { load, retry } = useTreeModel();
+  const editTree = useBuildStore((s) => s.editTree);
+  const [hover, setHover] = useState<TreeHover | null>(null);
+  const [failure, setFailure] = useState<EditFailure | undefined>(undefined);
+  const preview = useHoverPreview(build, allocated, hover?.node);
+  const nodes = useMemo(
+    () =>
+      new Map<number, TreeNode>(
+        load.status === "ready" ? load.model.nodes.map((node) => [node.id, node]) : [],
+      ),
+    [load],
+  );
   useEffect(() => {
     store.getState().setAllocated(allocated);
   }, [store, allocated]);
+  const shown = useMemo(() => viewPreview(preview), [preview]);
+  useEffect(() => {
+    store.getState().setPreview(shown);
+  }, [store, shown]);
+
+  const activate = (node: number) => {
+    const removing = allocated.has(node);
+    const name = nodes.get(node)?.name ?? "this passive";
+    setFailure(undefined);
+    editTree(build.id, { kind: removing ? "dealloc" : "alloc", node }).catch((error: unknown) => {
+      reportUnexpected(error);
+      setFailure({
+        title: removing ? `Couldn't remove ${name}` : `Couldn't allocate ${name}`,
+        message: describeTreeEditFailure(error),
+      });
+    });
+  };
+  const hoveredNode = hover === null ? undefined : nodes.get(hover.node);
   return (
     <div className={styles.layout}>
       <StatsSidebar result={build.result} history={history} />
@@ -90,13 +196,36 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
               store={store}
               {...(create === undefined ? {} : { create })}
               fallback={<AllocatedNodeList model={load.model} allocated={allocated} />}
+              onHover={setHover}
+              onActivate={activate}
             />
-            {build.origin === "import" && (
+            {hover !== null && hoveredNode !== undefined && preview !== undefined && (
+              <NodeTooltip
+                node={hoveredNode}
+                at={hover.at}
+                allocated={allocated.has(hover.node)}
+                weaponSet={weaponSets.get(hover.node)}
+                preview={preview}
+              />
+            )}
+            {failure !== undefined && (
               <div className={styles.hud}>
                 <Banner
-                  tone="info"
-                  title="Allocated passives of imported builds show in a later version."
-                />
+                  tone="error"
+                  title={failure.title}
+                  alert
+                  actions={
+                    <Button
+                      onClick={() => {
+                        setFailure(undefined);
+                      }}
+                    >
+                      Dismiss
+                    </Button>
+                  }
+                >
+                  {failure.message}
+                </Banner>
               </div>
             )}
           </>
@@ -107,12 +236,19 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
 }
 
 /** Route element of `/b/:buildId/tree`; redirects to `/` unless that build is the open one. */
-export function TreePage() {
+export function TreePage({ create }: { readonly create?: CreateTreeRenderer } = {}) {
   const { buildId } = useParams();
   const build = useBuildStore((s) => s.build);
   const history = useBuildStore((s) =>
     buildId === undefined ? undefined : s.kpiHistory.get(buildId),
   );
   if (build === undefined || build.id !== buildId) return <Navigate to="/" replace />;
-  return <TreeScreen key={build.id} build={build} history={history ?? {}} />;
+  return (
+    <TreeScreen
+      key={build.id}
+      build={build}
+      history={history ?? {}}
+      {...(create === undefined ? {} : { create })}
+    />
+  );
 }

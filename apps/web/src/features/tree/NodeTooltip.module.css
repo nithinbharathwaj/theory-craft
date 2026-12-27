@@ -1,0 +1,34 @@
+.tooltip {
+  position: absolute;
+  z-index: var(--tc-zIndex-canvasHud);
+  max-width: 320px;
+  padding: var(--tc-space-3) var(--tc-space-4);
+  border: 1px solid var(--tc-color-border-default);
+  border-radius: var(--tc-radius-sm);
+  background: var(--tc-color-surface-overlay);
+  color: var(--tc-color-text-primary);
+  pointer-events: none;
+}
+
+.tooltip p {
+  margin: 0;
+}
+
+.kind {
+  color: var(--tc-color-text-secondary);
+  font-size: var(--tc-font-size-xs);
+  text-transform: uppercase;
+}
+
+.name {
+  font-size: var(--tc-font-size-md);
+}
+
+.line {
+  margin-top: var(--tc-space-2);
+}
+
+.hint {
+  color: var(--tc-color-text-secondary);
+  font-size: var(--tc-font-size-sm);
+}

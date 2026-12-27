@@ -3,7 +3,7 @@ import { useId } from "react";
 import type { NodeKind, TreeModel } from "./render/model.ts";
 import styles from "./TreePage.module.css";
 
-const KIND_LABELS: Readonly<Record<NodeKind, string>> = {
+export const KIND_LABELS: Readonly<Record<NodeKind, string>> = {
   classStart: "Class start",
   ascendancyStart: "Ascendancy start",
   keystone: "Keystone",

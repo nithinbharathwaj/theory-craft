@@ -1,5 +1,10 @@
+import { readFileSync } from "node:fs";
+
 import { type Page, expect, test } from "@playwright/test";
+
+import { TreeOpsSchema } from "../src/engine/contract.ts";
 import { expectAxeClean } from "./axe.ts";
+import { hoverNode, openImportedTree } from "./treeHook.ts";
 
 const NO_WEBGL2 = `(() => {
   const getContext = HTMLCanvasElement.prototype.getContext;
@@ -10,6 +15,7 @@ const NO_WEBGL2 = `(() => {
 
 async function openWitchTree(page: Page): Promise<void> {
   await page.goto("./new/details?class=witch&ascendancy=later&level=1");
+  await expect(page.getByRole("textbox", { name: "Build name" })).toHaveValue("Witch build");
   await page.getByRole("button", { name: "Create build" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Witch build" })).toBeFocused();
 
@@ -40,6 +46,63 @@ test.describe("passive tree", () => {
     await expect(
       list.getByRole("region", { name: "Class start" }).getByRole("listitem"),
     ).toHaveCount(1);
+    await expectAxeClean(page);
+  });
+});
+
+const SAMPLE_OPS = TreeOpsSchema.parse(
+  JSON.parse(
+    readFileSync(
+      new URL("../../../crates/wasm/tests/samples/pathing/ops.json", import.meta.url),
+      "utf8",
+    ),
+  ),
+).ops;
+
+test.describe("passive tree editing", () => {
+  test("allocating and removing a path follows the committed pathing sample", async ({ page }) => {
+    const canvas = await openImportedTree(page, "tree-life-witch-l90");
+    const path = SAMPLE_OPS.map((op) => op.node_id);
+    const [root] = path;
+    const target = path.at(-1);
+    if (root === undefined || target === undefined) throw new Error("the sample has no path");
+
+    const before = await hoverNode(page, canvas, target);
+    await expect(before.tooltip).toContainText(`Takes ${String(path.length)} points`);
+    await expect(before.tooltip).toContainText("Click to allocate");
+    await expectAxeClean(page);
+
+    await before.click();
+    await expect(before.tooltip).toContainText("Allocated");
+    await expect(before.tooltip).toContainText("Frees 1 point");
+    for (const node of path) {
+      const { tooltip } = await hoverNode(page, canvas, node);
+      await expect(tooltip, `node ${String(node)}`).toContainText("Allocated");
+    }
+
+    const removal = await hoverNode(page, canvas, root);
+    await expect(removal.tooltip).toContainText(`Frees ${String(path.length)} points`);
+    await removal.click();
+    await expect(removal.tooltip).toContainText("Click to allocate");
+    const after = await hoverNode(page, canvas, target);
+    await expect(after.tooltip).toContainText(`Takes ${String(path.length)} points`);
+  });
+
+  test("a weapon-set build shows its set and explains why a path from it is refused", async ({
+    page,
+  }) => {
+    const canvas = await openImportedTree(page, "tree-weapon-set-orphan-witch-l50");
+
+    const weaponSet = await hoverNode(page, canvas, 44871);
+    await expect(weaponSet.tooltip).toContainText("Allocated in weapon set 1");
+
+    const refused = await hoverNode(page, canvas, 56216);
+    await expect(refused.tooltip).toContainText("Takes 1 point");
+    await refused.click();
+    const alert = page.getByRole("alert").filter({ hasText: "Couldn't allocate" });
+    await expect(alert).toContainText(
+      "The path to this passive starts in a weapon set. Allocating through weapon sets isn't supported yet.",
+    );
     await expectAxeClean(page);
   });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { StoreApi } from "zustand";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,17 +14,25 @@ import {
   createBuildStore,
 } from "../../stores/build.tsx";
 import { CALC_RESULT, TREE, WITCH, fakeEngine } from "../../test/fakeEngine.ts";
-import type { TreeModel } from "./render/model.ts";
+import type { CalcResult } from "../../engine/contract.ts";
+import { type TreeModel, type TreeNode, buildTreeModel } from "./render/model.ts";
 import type { TreeControllerDeps } from "./render/TreeController.ts";
 import type { CreateTreeRenderer } from "./TreeCanvas.tsx";
 import { TreePage, TreeScreen } from "./TreePage.tsx";
+
+function allocating(...nodes: readonly (readonly [number, number | null])[]): CalcResult {
+  return {
+    ...CALC_RESULT,
+    allocatedNodes: nodes.map(([node, weaponSet]) => ({ node, weaponSet })),
+  };
+}
 
 const NEW_BUILD: NewBuild = {
   id: "n1",
   origin: "new",
   name: "Fire witch",
   input: { format: "xml", text: "<PathOfBuilding2/>" },
-  result: CALC_RESULT,
+  result: allocating([WITCH.startNode, null], [32699, null]),
   createdAt: 0,
   character: { className: "Witch", ascendancyName: "Infernalist", level: 50 },
   allocated: new Set([WITCH.startNode, 32699]),
@@ -34,7 +42,7 @@ const IMPORTED: ImportedBuild = {
   id: "i1",
   origin: "import",
   input: { format: "code", text: "eJw" },
-  result: CALC_RESULT,
+  result: allocating([WITCH.startNode, null], [44871, 1]),
   createdAt: 0,
 };
 
@@ -91,15 +99,15 @@ describe("TreeScreen", () => {
     expect(deps?.store.getState().allocated).toEqual(new Set([WITCH.startNode, 32699]));
   });
 
-  it("draws an imported build with nothing allocated and says why", async () => {
+  it("draws an imported build's allocated nodes, weapon-set nodes included", async () => {
     const factory = recordingFactory();
     renderScreen(IMPORTED, fakeEngine(), factory.create);
 
     expect(await screen.findByRole("application", { name: "Passive tree" })).toBeInTheDocument();
-    expect(factory.calls.at(-1)?.store.getState().allocated.size).toBe(0);
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Allocated passives of imported builds show in a later version.",
+    expect(factory.calls.at(-1)?.store.getState().allocated).toEqual(
+      new Set([WITCH.startNode, 44871]),
     );
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("offers Reload when the tree model fails and draws the tree once a retry loads it", async () => {
@@ -184,5 +192,202 @@ describe("TreePage", () => {
 
     expect(await screen.findByRole("region", { name: "Allocated passives" })).toBeInTheDocument();
     expect(loads).toBe(1);
+  });
+});
+
+describe("TreeScreen interaction", () => {
+  function small(id: number, name: string): TreeNode {
+    return {
+      id,
+      position: { x: id, y: 0 },
+      kind: "small",
+      hasEffectArt: false,
+      group: 1,
+      name,
+      ascendancy: null,
+      art: { icon: null, overlay: null, effect: null },
+      unlockConstraint: [],
+      classes: [],
+      variants: [],
+      variantRequirement: null,
+    };
+  }
+
+  const MODEL = buildTreeModel([...TREE.nodes, small(2, "Life"), small(3, "Mana")], []);
+  const START = String(WITCH.startNode);
+  const XML = `<PathOfBuilding2><Tree activeSpec="1"><Spec nodes="${START},2"><Overrides/></Spec></Tree></PathOfBuilding2>`;
+  const BEFORE = allocating([2, 1], [WITCH.startNode, null]);
+  const AFTER = allocating([2, 1], [3, null], [WITCH.startNode, null]);
+  const AT = { x: 40, y: 50 };
+
+  async function openTree(overrides: Parameters<typeof fakeEngine>[0] = {}) {
+    const results = [BEFORE, AFTER];
+    const calculated: string[] = [];
+    const engine = fakeEngine({
+      tree: () => Promise.resolve(MODEL),
+      calculate: (input) => {
+        calculated.push(input.text);
+        return Promise.resolve(results.shift() ?? AFTER);
+      },
+      ...overrides,
+    });
+    const store = createBuildStore({ engine, newId: () => "i1" });
+    await store.getState().importBuild({ format: "xml", text: XML });
+    const factory = recordingFactory();
+    render(
+      <BuildStoreProvider store={store}>
+        <MemoryRouter initialEntries={["/b/i1/tree"]}>
+          <Routes>
+            <Route path="/b/:buildId/tree" element={<TreePage create={factory.create} />} />
+          </Routes>
+        </MemoryRouter>
+      </BuildStoreProvider>,
+    );
+    await screen.findByRole("application", { name: "Passive tree" });
+    const deps = factory.calls.at(-1);
+    if (deps === undefined) throw new Error("the renderer was never created");
+    return { deps, calculated };
+  }
+
+  it("hovering an unallocated node previews its path and says what it takes", async () => {
+    const { deps } = await openTree({ treePath: () => Promise.resolve({ path: [3] }) });
+
+    act(() => {
+      deps.onHover?.({ node: 3, at: AT });
+    });
+
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Passive");
+    expect(tooltip).toHaveTextContent("Mana");
+    expect(await within(tooltip).findByText("Takes 1 point")).toBeInTheDocument();
+    expect(within(tooltip).getByText("Click to allocate")).toBeInTheDocument();
+    expect(deps.store.getState().preview).toEqual({ kind: "path", nodes: new Set([3]) });
+  });
+
+  it("hovering an allocated weapon-set node previews what its removal frees", async () => {
+    const { deps } = await openTree({
+      editTree: (_, edit) => {
+        expect(edit).toEqual({ kind: "dealloc", node: 2 });
+        return Promise.resolve({ ops: [{ op: "dealloc", node_id: 2 }] });
+      },
+    });
+
+    act(() => {
+      deps.onHover?.({ node: 2, at: AT });
+    });
+
+    const tooltip = await screen.findByRole("tooltip");
+    expect(await within(tooltip).findByText("Frees 1 point")).toBeInTheDocument();
+    expect(within(tooltip).getByText("Allocated in weapon set 1")).toBeInTheDocument();
+    expect(within(tooltip).getByText("Click to remove")).toBeInTheDocument();
+    expect(deps.store.getState().preview).toEqual({ kind: "removal", nodes: new Set([2]) });
+  });
+
+  it("a node no path reaches says so and previews nothing", async () => {
+    const { deps } = await openTree({ treePath: () => Promise.resolve({ path: null }) });
+
+    act(() => {
+      deps.onHover?.({ node: 3, at: AT });
+    });
+
+    expect(
+      await within(await screen.findByRole("tooltip")).findByText(
+        "No path from your allocated passives",
+      ),
+    ).toBeInTheDocument();
+    expect(deps.store.getState().preview).toEqual({ kind: "none" });
+  });
+
+  it("a hover the engine refuses shows the fault in the tooltip", async () => {
+    const refused = new EngineError({
+      source: "build",
+      error: { kind: "InvalidOp", fault: "Unmodelled" },
+    });
+    const { deps } = await openTree({ treePath: () => Promise.reject(refused) });
+
+    act(() => {
+      deps.onHover?.({ node: 3, at: AT });
+    });
+
+    expect(
+      await within(await screen.findByRole("tooltip")).findByText(
+        "This build has a passive or jewel that changes how paths work, which isn't supported yet.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("leaving the nodes clears the tooltip and the preview", async () => {
+    const { deps } = await openTree({ treePath: () => Promise.resolve({ path: [3] }) });
+    act(() => {
+      deps.onHover?.({ node: 3, at: AT });
+    });
+    await within(await screen.findByRole("tooltip")).findByText("Takes 1 point");
+
+    act(() => {
+      deps.onHover?.(null);
+    });
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(deps.store.getState().preview).toEqual({ kind: "none" });
+  });
+
+  it("clicking an unallocated node allocates its path and draws the recalculated allocation", async () => {
+    const { deps, calculated } = await openTree({
+      editTree: (_, edit) => {
+        expect(edit).toEqual({ kind: "alloc", node: 3 });
+        return Promise.resolve({ ops: [{ op: "alloc", node_id: 3 }] });
+      },
+    });
+
+    act(() => {
+      deps.onActivate?.(3);
+    });
+
+    await vi.waitFor(() => {
+      expect(deps.store.getState().allocated).toEqual(new Set([2, 3, WITCH.startNode]));
+    });
+    expect(calculated[1]).toContain(`nodes="${START},2,3"`);
+  });
+
+  it("clicking an allocated node asks the engine to remove it", async () => {
+    const edits: unknown[] = [];
+    const { deps } = await openTree({
+      editTree: (_, edit) => {
+        edits.push(edit);
+        return Promise.resolve({ ops: [{ op: "dealloc", node_id: 2 }] });
+      },
+    });
+
+    act(() => {
+      deps.onActivate?.(2);
+    });
+
+    await vi.waitFor(() => {
+      expect(edits).toEqual([{ kind: "dealloc", node: 2 }]);
+    });
+  });
+
+  it("a refused click explains the fault in an alert that Dismiss clears", async () => {
+    const refused = new EngineError({
+      source: "build",
+      error: { kind: "InvalidOp", fault: "Locked" },
+    });
+    const { deps, calculated } = await openTree({ editTree: () => Promise.reject(refused) });
+
+    act(() => {
+      deps.onActivate?.(3);
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't allocate Mana");
+    expect(alert).toHaveTextContent(
+      "This passive is locked. Allocate the passives it needs, or choose the variant it needs, first.",
+    );
+    expect(calculated).toHaveLength(1);
+    expect(deps.store.getState().allocated).toEqual(new Set([2, WITCH.startNode]));
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
+
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
