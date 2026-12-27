@@ -45,6 +45,17 @@ const RAW_CALCULATION = {
     },
   ],
 };
+const RAW_BREAKDOWN = [
+  { term: "Value", kind: "Base", value: 200, source: "Custom:A", sourceName: null, tags: [] },
+  {
+    term: "Maximum",
+    kind: "More",
+    value: 100,
+    source: "Tree:7",
+    sourceName: "Heart of the Warrior",
+    tags: ["Multiplier"],
+  },
+];
 const BUILD_ERROR = { source: "build", error: { kind: "Corrupt" } } as const;
 
 function throwPayload(payload: object): never {
@@ -76,6 +87,7 @@ class FakeCalculator implements WasmCalculator {
   readonly treeVersion = "0_5";
   readonly calls: string[] = [];
   answer: () => unknown = () => RAW_CALCULATION;
+  explanation: () => unknown = () => RAW_BREAKDOWN;
 
   calculateXml(xml: string): unknown {
     this.calls.push(`xml:${xml}`);
@@ -85,6 +97,16 @@ class FakeCalculator implements WasmCalculator {
   calculateCode(code: string): unknown {
     this.calls.push(`code:${code}`);
     return this.answer();
+  }
+
+  explainXml(xml: string, stat: string): unknown {
+    this.calls.push(`explain xml:${xml}:${stat}`);
+    return this.explanation();
+  }
+
+  explainCode(code: string, stat: string): unknown {
+    this.calls.push(`explain code:${code}:${stat}`);
+    return this.explanation();
   }
 }
 
@@ -472,5 +494,46 @@ describe("createWasmEngine", () => {
     calculator.answer = () => answer;
 
     expect(violation(await impl.calculate({ format: "code", text: "x" }))).toMatch(/^calculation/);
+  });
+
+  it.each<[BuildText, string]>([
+    [{ format: "code", text: " eJyzCQ==\n" }, "explain code:eJyzCQ==:Life"],
+    [{ format: "xml", text: "\n<PathOfBuilding2/>  " }, "explain xml:<PathOfBuilding2/>:Life"],
+  ])("explain sends trimmed %o and the stat to its entry point", async (build, call) => {
+    const { impl, calculator } = setup();
+
+    await expect(impl.explain(build, "Life")).resolves.toEqual({ ok: true, value: RAW_BREAKDOWN });
+    expect(calculator.calls).toEqual([call]);
+  });
+
+  it("explain passes on a stat the engine cannot explain as null", async () => {
+    const { impl, calculator } = setup();
+    calculator.explanation = () => null;
+
+    await expect(impl.explain({ format: "code", text: "x" }, "Armour")).resolves.toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  it("explain returns the engine's thrown build error", async () => {
+    const { impl, calculator } = setup();
+    calculator.explanation = () => throwPayload(BUILD_ERROR);
+
+    await expect(impl.explain({ format: "code", text: "x" }, "Life")).resolves.toEqual({
+      ok: false,
+      error: BUILD_ERROR,
+    });
+  });
+
+  it("explain reports a contribution of an unknown kind as a violation", async () => {
+    const { impl, calculator } = setup();
+    calculator.explanation = () => [
+      { term: "Value", kind: "Flag", value: 1, source: null, sourceName: null, tags: [] },
+    ];
+
+    expect(violation(await impl.explain({ format: "code", text: "x" }, "Life"))).toMatch(
+      /^breakdown: /,
+    );
   });
 });
