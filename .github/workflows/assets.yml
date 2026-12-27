@@ -3,15 +3,12 @@
 # match the sha256 that apps/web/assets.lock.json pins: the package is reproducible, and the lock
 # names exactly what the pipeline makes.
 #
-# Run by hand on main, it also publishes the archive as the GitHub Release
-# `assets-pob-<sha8>-<sha12>` (the pin's commit and the archive's sha256), the URL the lock points
-# to. Tags never move, so a package with other bytes always gets a new tag; a release that already
-# exists must hold the same bytes.
+# assets-release.yml publishes the archive; it is a separate workflow because no workflow with a
+# pull_request trigger may hold a job that can write contents.
 
 name: assets
 
 on:
-  workflow_dispatch:
   pull_request:
     paths: &paths
       - .github/workflows/assets.yml
@@ -71,41 +68,3 @@ jobs:
           path: target/assets/theory-craft-assets-*.tar.zst
           if-no-files-found: error
           retention-days: 7
-
-  release:
-    name: release
-    needs: build
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: asset-package
-          path: package
-      - name: Publish the release, or check the one that exists
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          name=$(jq -r '.files[0].path' apps/web/assets.lock.json)
-          want=$(jq -r '.files[0].sha256' apps/web/assets.lock.json)
-          tag="assets-${name#theory-craft-assets-}"
-          tag="${tag%.tar.zst}"
-          if gh release view "$tag" > /dev/null 2>&1; then
-            gh release download "$tag" --pattern "$name" --dir published
-            got=$(sha256sum "published/$name" | cut -d' ' -f1)
-            if [ "$got" != "$want" ]; then
-              echo "::error::release $tag holds $name with sha256 $got, not $want"
-              exit 1
-            fi
-            echo "release $tag already holds $name"
-          else
-            gh release create "$tag" "package/$name" --target "$GITHUB_SHA" \
-              --title "Asset package $tag" \
-              --notes "Game art built by \`cargo xtask assets\` from Path of Building. Art © Grinding Gear Games; see NOTICE-ASSETS.md inside the archive. theory-craft is a fan-made tool, not affiliated with or endorsed by Grinding Gear Games. These images are not covered by theory-craft's MIT licence. sha256: $want"
-          fi
