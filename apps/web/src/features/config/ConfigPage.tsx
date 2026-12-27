@@ -2,6 +2,9 @@ import { startTransition, useId, useMemo, useOptimistic } from "react";
 import { Navigate, useParams } from "react-router";
 
 import type { ConfigSection, ConfigValue } from "../../engine/contract.ts";
+import { EngineError } from "../../engine/EngineError.ts";
+import { mechanicMessage } from "../../engine/mechanics.ts";
+import { BuildCodeError } from "../../lib/library/exportCode.ts";
 import { type LoadedBuild, useBuildStore } from "../../stores/build.tsx";
 import { Banner } from "../../ui/Banner.tsx";
 import { Button } from "../../ui/Button.tsx";
@@ -21,7 +24,7 @@ import {
   viewSections,
   withInputs,
 } from "./configModel.ts";
-import { type SavedConfig, writeConfigInputs } from "./configXml.ts";
+import { ConfigXmlError, type SavedConfig, writeConfigInputs } from "./configXml.ts";
 import styles from "./ConfigPage.module.css";
 import { ConfigSectionPanel } from "./ConfigSectionPanel.tsx";
 import { useConfigData } from "./useConfigData.ts";
@@ -53,7 +56,11 @@ function ConfigOptions({ buildId, sections, saved }: ConfigOptionsProps) {
       addOptimistic(changes);
       try {
         await editBuild(buildId, (xml) => writeConfigInputs(xml, changes));
-      } catch {
+      } catch (err: unknown) {
+        if (!isExpected(err)) {
+          globalThis.reportError(err);
+          return;
+        }
         toast({
           tone: "error",
           title: "Couldn't apply the change",
@@ -94,9 +101,20 @@ function Loading() {
   );
 }
 
+function isExpected(err: unknown): boolean {
+  return (
+    err instanceof EngineError || err instanceof ConfigXmlError || err instanceof BuildCodeError
+  );
+}
+
+const UNMODELLED = mechanicMessage("config.options");
+
 function ConfigScreen({ build }: { readonly build: LoadedBuild }) {
   const { data, retry } = useConfigData(build.input);
   const titleId = useId();
+  const unmodelled = build.result.diagnostics.some(
+    (d) => d.code === "unsupported-mechanic" && d.message === UNMODELLED,
+  );
   return (
     <section className={styles.screen} aria-labelledby={titleId}>
       <PageTitle
@@ -106,6 +124,11 @@ function ConfigScreen({ build }: { readonly build: LoadedBuild }) {
       >
         Configuration
       </PageTitle>
+      {unmodelled && (
+        <Banner tone="warning" title="Some options don't affect the numbers yet">
+          {UNMODELLED}
+        </Banner>
+      )}
       {data.status === "loading" && <Loading />}
       {data.status === "failed" && (
         <Banner
