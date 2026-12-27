@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from "react";
 import { Link, useMatch } from "react-router";
 
+import { ExportButton } from "../features/library/ExportButton.tsx";
 import { PaletteButton } from "../features/palette/PaletteButton.tsx";
 import { SUPPORT_URL } from "../lib/supportUrl.ts";
 import { cx } from "../ui/cx.ts";
@@ -19,6 +20,7 @@ interface ShellProps {
 export function Shell({ status, children }: ShellProps) {
   const onTree = useMatch("/b/:buildId/tree") !== null;
   const inFlow = useMatch("/new/*") !== null;
+  const onBuild = useMatch("/b/:buildId/*") !== null;
   useEffect(installBrowserPointerFx, []);
   return (
     <div className={cx(styles.shell, inFlow && styles.flow)}>
@@ -34,6 +36,7 @@ export function Shell({ status, children }: ShellProps) {
           <span className={styles.wordmark}>theory-craft</span>
         </Link>
         <PaletteButton />
+        {onBuild && <ExportButton />}
         {inFlow && (
           <Link to="/" className={styles.cancel}>
             Cancel
