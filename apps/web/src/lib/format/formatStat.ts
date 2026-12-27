@@ -51,6 +51,57 @@ export function printf(fmt: string, value: number): string {
   return `${signed}${literal.replaceAll("%%", "%")}`;
 }
 
+const LUA_NUMBER_DIGITS = 14;
+const MIN_FIXED_EXPONENT = -4;
+const EXACT_LIMIT = 1e21;
+
+interface Significant {
+  readonly digits: string;
+  readonly exponent: number;
+}
+
+function roundHalfEven(significant: string, exponent: number): Significant {
+  const head = significant.slice(0, LUA_NUMBER_DIGITS).padEnd(LUA_NUMBER_DIGITS, "0");
+  const rest = significant.slice(LUA_NUMBER_DIGITS);
+  const odd = Number(head.at(-1)) % 2 === 1;
+  const first = rest.charAt(0);
+  const up = first > "5" || (first === "5" && (/[1-9]/.test(rest.slice(1)) || odd));
+  if (!up) return { digits: head, exponent };
+  const carried = String(BigInt(head) + 1n);
+  return carried.length > LUA_NUMBER_DIGITS
+    ? { digits: carried.slice(0, LUA_NUMBER_DIGITS), exponent: exponent + 1 }
+    : { digits: carried, exponent };
+}
+
+function significantDigits(magnitude: number): Significant {
+  if (magnitude >= EXACT_LIMIT) {
+    const [mantissa = "", power = "0"] = magnitude.toExponential(LUA_NUMBER_DIGITS - 1).split("e");
+    return { digits: mantissa.replace(".", ""), exponent: Number(power) };
+  }
+  const [integer = "", fraction = ""] = magnitude.toFixed(EXACT_DIGITS).split(".");
+  if (integer !== "0") return roundHalfEven(integer + fraction, integer.length - 1);
+  const leading = fraction.search(/[1-9]/);
+  return roundHalfEven(fraction.slice(leading), -leading - 1);
+}
+
+function trimZeros(integer: string, fraction: string): string {
+  const kept = fraction.replace(/0+$/, "");
+  return kept === "" ? integer : `${integer}.${kept}`;
+}
+
+export function luaToString(value: number): string {
+  const sign = value < 0 || Object.is(value, -0) ? "-" : "";
+  const magnitude = Math.abs(value);
+  if (magnitude === 0) return `${sign}0`;
+  const { digits, exponent } = significantDigits(magnitude);
+  if (exponent < MIN_FIXED_EXPONENT || exponent >= LUA_NUMBER_DIGITS) {
+    const power = String(Math.abs(exponent)).padStart(2, "0");
+    return `${sign}${trimZeros(digits.slice(0, 1), digits.slice(1))}e${exponent < 0 ? "-" : "+"}${power}`;
+  }
+  if (exponent < 0) return `${sign}${trimZeros("0", "0".repeat(-exponent - 1) + digits)}`;
+  return `${sign}${trimZeros(digits.slice(0, exponent + 1), digits.slice(exponent + 1))}`;
+}
+
 export function formatStat(
   format: StatFormat,
   value: number,
