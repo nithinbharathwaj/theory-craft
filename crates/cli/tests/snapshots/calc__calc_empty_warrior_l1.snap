@@ -159,6 +159,7 @@ expression: stdout(&out)
 /MainHand/BleedChanceOnCrit = 0
 /MainHand/BleedChanceOnHit = 0
 /MainHand/BonusCritDotMultiplier = 0
+/MainHand/BrittleChance = 0
 /MainHand/CastRate = 1.6499999999999999
 /MainHand/ChaosCritAverage = 0
 /MainHand/ChaosCritMax = 0
@@ -251,6 +252,10 @@ expression: stdout(&out)
 /MainHand/IgniteChanceOnHit = 0
 /MainHand/IgniteFireMax = 0
 /MainHand/IgniteFireMin = 0
+/MainHand/ImpaleChance = 0
+/MainHand/ImpaleChanceOnCrit = 0
+/MainHand/KnockbackChanceOnCrit = 0
+/MainHand/KnockbackChanceOnHit = 0
 /MainHand/LifeLeechActiveInstances = 0
 /MainHand/LifeLeechAmountAvg = 0
 /MainHand/LifeLeechAmountCritAvg = 0
@@ -338,7 +343,9 @@ expression: stdout(&out)
 /MainHand/PreEffectiveCritChance = 5
 /MainHand/PreEffectiveCritMultiplier = 2
 /MainHand/Repeats = 1
+/MainHand/SappedChance = 0
 /MainHand/ScaledDamageEffect = 1
+/MainHand/ScorchChance = 0
 /MainHand/Speed = 1.6499999999999999
 /MainHand/Time = 0.60606060606060608
 /MainHand/TotalDPS = 0.26986781250000008
