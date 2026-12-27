@@ -10,6 +10,7 @@ export interface ShownStat {
   readonly def: StatRowDef;
   readonly value: string;
   readonly overCap: string | undefined;
+  readonly negative: boolean;
   readonly warning: string | undefined;
 }
 
@@ -28,6 +29,7 @@ export function shownStat(def: StatRowDef, output: Output): ShownStat | undefine
     def,
     value: formatted === undefined ? NOT_CALCULATED : typeset(formatted.value),
     overCap: formatted?.overCap,
+    negative: raw < 0 || (def.zeroIsNegative === true && raw === 0),
     warning: rowWarning(def, output),
   };
 }

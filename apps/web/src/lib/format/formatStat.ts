@@ -51,6 +51,12 @@ export function printf(fmt: string, value: number): string {
   return `${signed}${literal.replaceAll("%%", "%")}`;
 }
 
+const LUA_NUMBER_DIGITS = 14;
+
+export function luaToString(value: number): string {
+  return String(Number(value.toPrecision(LUA_NUMBER_DIGITS)));
+}
+
 export function formatStat(
   format: StatFormat,
   value: number,
