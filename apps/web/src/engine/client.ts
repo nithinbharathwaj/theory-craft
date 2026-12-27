@@ -6,6 +6,8 @@ import type { TreeModel } from "../features/tree/render/model.ts";
 import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import {
+  type Breakdown,
+  BreakdownSchema,
   type BuildText,
   type CalcResult,
   CalcResultSchema,
@@ -15,6 +17,7 @@ import {
   type EngineInfo,
   EngineInfoSchema,
   ErrorPayloadSchema,
+  type NumericOutputKey,
 } from "./contract.ts";
 import { TreeSchema } from "./tree.ts";
 
@@ -153,6 +156,11 @@ export function createEngineClient({
       const gen = generation();
       await loaded(gen);
       return call(gen, (api) => api.tree(), TreeSchema);
+    },
+    async explain(build: BuildText, stat: NumericOutputKey): Promise<Breakdown> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.explain(build, stat), BreakdownSchema);
     },
     dispose() {
       if (current === undefined) return;

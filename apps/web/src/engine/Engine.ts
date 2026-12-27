@@ -1,11 +1,19 @@
 import type { TreeModel } from "../features/tree/render/model.ts";
-import type { BuildText, CalcResult, ClassInfo, EngineInfo } from "./contract.ts";
+import type {
+  Breakdown,
+  BuildText,
+  CalcResult,
+  ClassInfo,
+  EngineInfo,
+  NumericOutputKey,
+} from "./contract.ts";
 
 export interface Engine {
   load(): Promise<EngineInfo>;
   classes(): Promise<readonly ClassInfo[]>;
   calculate(build: BuildText): Promise<CalcResult>;
   tree(): Promise<TreeModel>;
+  explain(build: BuildText, stat: NumericOutputKey): Promise<Breakdown>;
 }
 
 export interface EngineClient extends Engine {
