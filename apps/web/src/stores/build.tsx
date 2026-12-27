@@ -68,6 +68,7 @@ export interface BuildState {
   readonly createBuild: (request: NewBuildRequest) => Promise<NewBuild | undefined>;
   readonly updateBuild: (id: string, request: NewBuildRequest) => Promise<NewBuild | undefined>;
   readonly openBuild: (id: string) => Promise<LoadedBuild | undefined>;
+  readonly editBuild: (id: string, input: BuildText) => Promise<LoadedBuild | undefined>;
   readonly classes: () => Promise<readonly ClassInfo[]>;
 }
 
@@ -216,6 +217,16 @@ export function createBuildStore({
           return Promise.reject(new Error(`build ${id} is not an open new build`));
         }
         return calculateNew(request, { id, createdAt: current.createdAt }).then(save);
+      },
+      editBuild: (id, input) => {
+        const current = get().build;
+        if (current?.id !== id) return Promise.reject(new Error(`build ${id} is not open`));
+        return calculate(() =>
+          Promise.resolve({
+            input,
+            build: (result): LoadedBuild => ({ ...current, input, result }),
+          }),
+        ).then(save);
       },
       openBuild: async (id) => {
         const current = get().build;

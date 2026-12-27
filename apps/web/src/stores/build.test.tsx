@@ -381,6 +381,63 @@ describe("createBuildStore updateBuild", () => {
   });
 });
 
+describe("createBuildStore editBuild", () => {
+  const EDITED: BuildText = { format: "xml", text: "<PathOfBuilding2/>" };
+
+  it("recalculates the open build with the new input and saves it", async () => {
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input);
+        return Promise.resolve({ ...RESULT, output: { Life: calculated.length } });
+      },
+    });
+    const library = createMemoryLibrary();
+    const times = [42, 43, 50];
+    const store = createBuildStore({
+      engine,
+      library,
+      newId: () => "b1",
+      now: () => times.shift() ?? -1,
+    });
+    await store.getState().importBuild(BUILD);
+
+    const edited = await store.getState().editBuild("b1", EDITED);
+
+    expect(calculated).toEqual([BUILD, EDITED]);
+    expect(edited).toEqual({
+      id: "b1",
+      origin: "import",
+      input: EDITED,
+      result: { ...RESULT, output: { Life: 2 } },
+      createdAt: 42,
+    });
+    expect(store.getState().build).toBe(edited);
+    expect(await library.get("b1")).toMatchObject({ input: EDITED, updatedAt: 50 });
+  });
+
+  it("rejects an id that is not the open build", async () => {
+    const store = createBuildStore({ engine: fakeEngine(), newId: () => "b1" });
+    await store.getState().importBuild(BUILD);
+
+    await expect(store.getState().editBuild("other", EDITED)).rejects.toThrow(
+      "build other is not open",
+    );
+  });
+
+  it("keeps the previous build when the engine rejects the edit", async () => {
+    let calls = 0;
+    const engine = fakeEngine({
+      calculate: () => (++calls === 1 ? Promise.resolve(RESULT) : Promise.reject(CORRUPT)),
+    });
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    const opened = await store.getState().importBuild(BUILD);
+
+    await expect(store.getState().editBuild("b1", EDITED)).rejects.toBe(CORRUPT);
+    expect(store.getState()).toMatchObject({ build: opened, engineStatus: "ready" });
+  });
+});
+
 describe("createBuildStore library", () => {
   const WITCH_L1 = { classId: 1, ascendancy: null, level: 1, name: "Witch build" };
   const SAVED_NEW: SavedBuild = {
