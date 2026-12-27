@@ -8,15 +8,19 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use serde_json::Value;
 use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
+use tc_core::model::ModValue;
 use tc_core::model::{OutputName, VarId};
 use tc_crosscheck::Error;
 use tc_crosscheck::attribution::{InstanceKey, parse_trace_captures};
-use tc_crosscheck::injected::{InjectedPoints, checkpoint, instance_pairs};
-use tc_engine::ActorRef;
+use tc_crosscheck::data::load_dir;
+use tc_crosscheck::injected::{InjectedPoints, checkpoint, checkpoint_with, instance_pairs};
+use tc_data::GameData;
 use tc_engine::testkit::{Checkpoint, Layer, ctx_from_checkpoint};
+use tc_engine::{ActorRef, Hand};
 use tc_moddb::Precision;
 
 const FIXTURES: [&str; 3] = [
@@ -586,4 +590,138 @@ fn an_empty_output_gives_an_actor_no_stats_and_a_non_flat_one_is_refused() {
         |capture| capture["state"]["stats"]["enemy"] = serde_json::json!({ "/Life": null }),
     );
     assert_eq!(invalid_field(null_leaf), "output");
+}
+
+static DATA: LazyLock<GameData> = LazyLock::new(|| {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let dir = fs::read_dir(&data)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("pob-")
+        })
+        .unwrap();
+    load_dir(&dir).unwrap()
+});
+
+/// The checkpoint with skill state of the first `offence.entry` capture of `id`.
+fn with_skill_state(id: &str) -> Checkpoint {
+    let bytes = trace(id);
+    let key = entry_keys(&bytes).remove(0);
+    checkpoint_with(&bytes, &key, &DATA).unwrap_or_else(|err| panic!("{key}: {err}"))
+}
+
+fn own(conditions: &[(VarId, bool)]) -> Vec<(&'static str, bool)> {
+    conditions
+        .iter()
+        .map(|(var, held)| (var.pob_name(), *held))
+        .collect()
+}
+
+#[test]
+fn the_dual_wield_skill_state_decodes_both_hands_cfgs_and_weapons() {
+    let got = with_skill_state(FIXTURES[0]);
+    let calc = got.skill.as_ref().unwrap().calc.as_ref().unwrap();
+    assert!(calc.flags.contains("bothWeaponAttack"));
+    assert_eq!(calc.data.number("doubleHitsWhenDualWielding"), Some(-30.0));
+    assert!(calc.cfg.conditions.is_empty());
+    assert_eq!(calc.cfg.skill.name.as_deref(), Some("Boneshatter"));
+    assert_eq!(calc.cfg.skill.id.as_deref(), Some("BoneshatterPlayer"));
+    assert!(calc.cfg.skill.gem.is_some());
+    assert_eq!(calc.cfg.skill.distance, Some(20.0));
+    assert_eq!(calc.cfg.skill.types.len(), 7);
+    let [main, off] = &calc.hands;
+    assert_eq!(
+        own(&main.as_ref().unwrap().conditions),
+        [("MainHandAttack", true)]
+    );
+    assert_eq!(
+        own(&off.as_ref().unwrap().conditions),
+        [("OffHandAttack", true)]
+    );
+    assert_eq!(main.as_ref().unwrap().flags, calc.cfg.flags);
+    let player = got
+        .actors
+        .iter()
+        .find(|a| a.actor == ActorRef::Player)
+        .unwrap();
+    let [main, off] = &player.weapons;
+    let (main, off) = (main.as_ref().unwrap(), off.as_ref().unwrap());
+    assert_eq!(main.weapon_type.as_deref(), Some("One Hand Mace"));
+    assert_eq!(main.attack_rate, Some(1.45));
+    assert_eq!(main.crit_chance, Some(ModValue::Number(5.0)));
+    assert_eq!(main.range, Some(13.0));
+    assert_eq!(
+        main.extra.get("name"),
+        Some(&ModValue::Str("Wooden Club".into()))
+    );
+    let physical = tc_core::calc::damage::DamageType::Physical;
+    assert_eq!(
+        (off.damage[physical].min, off.damage[physical].max),
+        (Some(34.0), Some(56.0))
+    );
+    let enemy = got
+        .actors
+        .iter()
+        .find(|a| a.actor == ActorRef::Enemy)
+        .unwrap();
+    assert_eq!(enemy.weapons, [None, None]);
+}
+
+#[test]
+fn a_spell_skill_state_has_no_hands() {
+    let got = with_skill_state(FIXTURES[1]);
+    let calc = got.skill.as_ref().unwrap().calc.as_ref().unwrap();
+    assert!(!calc.flags.contains("attack"));
+    assert_eq!(calc.hands, [None, None]);
+    assert!(got.actors.iter().all(|actor| actor.weapons == [None, None]));
+}
+
+#[test]
+fn an_injected_skill_state_reads_back_as_its_canonical_form() {
+    for id in FIXTURES {
+        let wanted = with_skill_state(id);
+        let injected = ctx_from_checkpoint(&wanted, Precision::new(2).unwrap()).unwrap();
+        assert_eq!(injected.checkpoint().unwrap(), wanted, "{id}");
+        let state = injected.state();
+        let calc = state.skill_calc(injected.skill().unwrap()).unwrap();
+        let attack = calc.flags.contains("weapon1Attack");
+        assert_eq!(calc.hand_cfg(Hand::MainHand).is_some(), attack, "{id}");
+    }
+}
+
+#[test]
+fn checkpoint_with_refuses_an_unknown_cfg_field_and_a_broken_inheritance() {
+    let bytes = trace(FIXTURES[0]);
+    let key = entry_keys(&bytes).remove(0);
+    let decode = |edit: &dyn Fn(&mut Value)| {
+        let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
+        edit(&mut doc);
+        checkpoint_with(serde_json::to_vec(&doc).unwrap().as_slice(), &key, &DATA)
+    };
+    let at = |doc: &Value| {
+        let captures = doc["captures"].as_array().unwrap();
+        captures
+            .iter()
+            .position(|c| c.get("state").is_some())
+            .unwrap()
+    };
+    let unknown = decode(&|doc| {
+        let index = at(doc);
+        doc["captures"][index]["state"]["data"]["skill"]["cfg"]["skillPart"] = Value::from(1);
+    });
+    assert_eq!(invalid_field(unknown), "cfg field");
+    let broken = decode(&|doc| {
+        let refs = &doc["captures"][at(doc)]["state"]["refs"];
+        let cond = refs["/skill/weapons/MainHand/cfg/skillCond"]
+            .as_str()
+            .unwrap();
+        let index = object(doc, cond)["index"].as_str().unwrap().to_owned();
+        object_mut(doc, &index)["data"] = serde_json::json!({ "Extra": true });
+    });
+    assert_eq!(invalid_field(broken), "hand skillCond index");
 }

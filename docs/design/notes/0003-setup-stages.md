@@ -188,13 +188,14 @@ Node handling, in PoB's order:
   `Multiplier:AllocatedConnectedNotable` counts those with `applyToArmour`, which `Node` gains (12
   records at the pin).
 - `Multiplier:AllocatedMastery*` is absent: the pinned tree has no mastery nodes.
-- A keystone, `ExtraSkill`, `CanExplode` or `SmallPassiveSkillEffect` in an allocated node
-  records an `Unsupported` diagnostic (`tree.keystones`, `tree.granted_skills`, `tree.explode`,
+- `ExtraSkill`, `CanExplode` or `SmallPassiveSkillEffect` in an allocated node records an
+  `Unsupported` diagnostic (`tree.granted_skills`, `tree.explode`,
   `tree.small_passive_effect`): their effects are applied in `perform` or by scaling that M1 does
   not implement. `PassiveSkillHasNoEffect`, `AllocatedPassiveSkillHasNoEffect`,
   `PassiveSkillEffect` and `PassiveSkillHasOtherEffect` (`CalcSetup.lua:244-322`) record
-  `tree.node_effects`. Each mechanic is recorded once. The `keystoneMod` and the mods themselves
-  are added.
+  `tree.node_effects`. Each mechanic is recorded once. The mods themselves are added.
+- A keystone node adds only its `keystoneMod`; `perform` merges the keystone's mods (design note
+  0018).
 
 ## 5. Mod lines and diagnostics
 
