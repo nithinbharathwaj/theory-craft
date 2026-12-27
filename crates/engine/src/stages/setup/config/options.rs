@@ -836,7 +836,7 @@ pub(super) static RULES: &[Rule] = &[
     ),
     Rule {
         var: "conditionStationary",
-        values: Values::Any,
+        values: Values::OrBoolean,
         always: Always::Mods(&[player_base("Multiplier:StationarySeconds").value(floored(0.0))]),
         groups: &[Group {
             when: When::Above(0.0),

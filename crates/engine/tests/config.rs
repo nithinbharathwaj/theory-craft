@@ -19,15 +19,21 @@ use common::{DATA, WITCH, Xml};
 
 /// The main state after setup of a level-1 Witch whose config set holds `inputs`.
 fn set_up_with(inputs: &str, source: &dyn ModSource) -> Envs {
-    let rest =
-        format!(r##"<Config activeConfigSet="1"><ConfigSet id="1">{inputs}</ConfigSet></Config>"##);
+    set_up_skills("", inputs, source)
+}
+
+fn set_up_skills(skills: &str, inputs: &str, source: &dyn ModSource) -> Envs {
+    let rest = format!(
+        r##"{skills}<Config activeConfigSet="1"><ConfigSet id="1">{inputs}</ConfigSet></Config>"##
+    );
     let spec = format!(r##"{WITCH} nodes="""##);
-    let build = Xml {
+    let mut build = Xml {
         spec: &spec,
         rest: &rest,
         ..Xml::default()
     }
     .build();
+    build.main_socket_group = "1".parse().unwrap();
     let mut budget = RequestBudget::new(BudgetLimits::default());
     let setup = resolve(&build, &DATA, &mut budget).unwrap();
     let stages = SetupStages::new(&build, &DATA, &setup, source);
@@ -348,6 +354,24 @@ fn config_options_scale_and_clamp_their_value() {
         "EnemyRadius",
         &format!("{size},{radius}"),
     );
+}
+
+#[test]
+fn config_stationary_reads_a_saved_boolean_as_one_or_zero() {
+    let player = ActorRef::Player;
+    let saved = |flag: &str| format!(r##"<Input name="conditionStationary" boolean="{flag}"/>"##);
+    let envs = set_up(&saved("true"));
+    let state = envs.get(PassEnv::Main);
+    let seconds = "Multiplier:StationarySeconds";
+    let want = config_mod(seconds, "BASE", "1", None);
+    assert_eq!(mods(state, player, seconds), Some(format!("[{want}]")));
+    let flag = config_mod("Condition:Stationary", "FLAG", "true", None);
+    assert_eq!(
+        mods(state, player, "Condition:Stationary"),
+        Some(format!("[{flag}]"))
+    );
+    let envs = set_up(&saved("false"));
+    assert_eq!(mods(envs.get(PassEnv::Main), player, seconds), None);
 }
 
 #[test]
@@ -696,6 +720,8 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="conditionLowLife" boolean="true"/>"##,
         r##"<Input name="enemyFireResist" number="76"/>"##,
         r##"<Input name="enemyDistance" string="far"/>"##,
+        r##"<Input name="enemyDistance" boolean="true"/>"##,
+        r##"<Input name="detonateDeadCorpseLife" boolean="true"/>"##,
         r##"<Input name="enemyCritChance" number="10"/>"##,
     ];
     for input in reported {
@@ -713,6 +739,9 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="enemyIsBoss" string="None"/>"##,
         r##"<Input name="resistancePenalty" number="-30"/>"##,
         r##"<Input name="enemyDistance" number="1005"/>"##,
+        r##"<Input name="enemyDistance" boolean="false"/>"##,
+        r##"<Input name="conditionStationary" boolean="true"/>"##,
+        r##"<Input name="conditionStationary" boolean="false"/>"##,
         r##"<Placeholder name="enemyLevel" number="1"/>"##,
         r##"<Input name="enemyIsBoss" string="Pinnacle"/><Input name="enemyLevel" number="82"/>"##,
     ];
@@ -764,4 +793,71 @@ fn config_quest_rewards_add_their_mods_with_the_quest_as_source() {
     assert_eq!(unsupported(state), Vec::<&str>::new());
     let envs = set_up_with(&choice("unknown"), &Life);
     assert_eq!(unsupported(envs.get(PassEnv::Main)), ["config.options"]);
+}
+
+/// A mod source that knows one line: one maximum stage of Punch and of Fireball, each ramping
+/// from 1 at distance 0 to 0 at 64.
+struct Ramp;
+
+impl ModSource for Ramp {
+    fn parse(
+        &self,
+        line: &str,
+        _: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let ramp = |skill: &str| {
+            let json = format!(
+                r##"{{"#1":{{"ramp":[[0,1],[64,0]],"type":"DistanceRamp"}},"flags":0,"keywordFlags":0,"name":"Multiplier:{skill}MaxStages","type":"BASE","value":1}}"##
+            );
+            Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap()
+        };
+        Ok((line == "ramp").then(|| ParseResult {
+            mods: Some(vec![ramp("Punch"), ramp("Fireball")]),
+            extra: None,
+        }))
+    }
+}
+
+#[test]
+fn config_distance_reaches_the_skill_cfg_of_the_main_and_default_skills() {
+    let skills = r##"<Skills><SkillSet id="1"><Skill><Gem skillId="FireballPlayer" level="1"/></Skill></SkillSet></Skills>"##;
+    let quest = r##"<Input name="questAct 4Halls Of The DeadTawhoa's Test" string="ramp"/>"##;
+    let stage = |state: &State, skill: &tc_engine::ActiveSkill, name: &str| {
+        let list = state.skill_mods(&skill.mod_list).unwrap();
+        let name = format!("Multiplier:{name}Stage");
+        let mut found = list.iter().map(|m| canon::encode(&CanonValue::from(m)));
+        found.find(|text| text.contains(&format!(r##""name":"{name}""##)))
+    };
+    let want = |value: &str, name: &str| {
+        format!(
+            r##"{{"flags":0,"keywordFlags":0,"name":"Multiplier:{name}Stage","source":"Base","type":"BASE","value":{value}}}"##
+        )
+    };
+    for (distance, value) in [
+        ("", Some("0.6875")),
+        (
+            r##"<Placeholder name="enemyDistance" number="32"/>"##,
+            Some("0.5"),
+        ),
+        (
+            r##"<Input name="enemyDistance" number="48"/>"##,
+            Some("0.25"),
+        ),
+        (r##"<Input name="enemyDistance" string="far"/>"##, None),
+    ] {
+        let inputs = format!("{quest}{distance}");
+        let envs = set_up_skills(skills, &inputs, &Ramp);
+        let state = envs.get(PassEnv::Main);
+        let want = |name| value.map(|value| want(value, name));
+        let fireball = &state.effects()[0].skill;
+        assert_eq!(
+            stage(state, fireball, "Fireball"),
+            want("Fireball"),
+            "{distance}"
+        );
+        let envs = set_up_with(&inputs, &Ramp);
+        let state = envs.get(PassEnv::Main);
+        let punch = state.default_skill().unwrap();
+        assert_eq!(stage(state, punch, "Punch"), want("Punch"), "{distance}");
+    }
 }

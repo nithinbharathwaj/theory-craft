@@ -141,12 +141,12 @@ impl<'d> ConfigTab<'d> {
     }
 
     pub(in crate::stages) fn enemy_distance(&self) -> Option<f64> {
+        let placeholder = || self.set.placeholders.get(DISTANCE_OPTION).copied();
         match self.set.inputs.get(DISTANCE_OPTION) {
             Some(ConfigInput::Number(distance)) => Some(*distance),
-            Some(ConfigInput::Boolean(false)) | None => {
-                self.set.placeholders.get(DISTANCE_OPTION).copied()
-            }
-            Some(ConfigInput::Boolean(true) | ConfigInput::Text(_)) => None,
+            Some(value) if Reacts::reads_number(value) => placeholder(),
+            None => placeholder(),
+            Some(_) => None,
         }
     }
 
@@ -242,7 +242,7 @@ impl<'d> Set<'d> {
             let set = |value: Option<&ConfigInput>| value.is_some_and(truthy);
             let unread = match DirectRead::of(name).map(DirectRead::reacts) {
                 Some(Reacts::Engine | Reacts::Breakdown) => false,
-                Some(Reacts::Number) => truthy(&value) && !matches!(value, ConfigInput::Number(_)),
+                Some(Reacts::Number) => !Reacts::reads_number(&value),
                 Some(Reacts::Set) => set(Some(&value)) != set(default),
                 Some(Reacts::Above(limit)) => match value {
                     ConfigInput::Number(number) => number > tables.constant("misc", limit)?,
@@ -548,6 +548,10 @@ mod tests {
             ),
             (
                 r#"<Input name="enemyDistance" string="far"/>"#.to_owned(),
+                None,
+            ),
+            (
+                format!(r#"<Input name="enemyDistance" boolean="true"/>{placeholder}"#),
                 None,
             ),
         ] {

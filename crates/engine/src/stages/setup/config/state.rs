@@ -249,7 +249,7 @@ fn rule_coverage(option: &ConfigOption, rule: &Rule) -> Coverage {
         (Control::Check, _) if rule.covers(&ConfigInput::Boolean(true)) => Coverage::Full,
         (Control::Check, _) => Coverage::Missing,
         (_, Values::Only(choices)) => some(choices.iter().map(|&choice| choice.into()).collect()),
-        (_, Values::Any) => {
+        (_, Values::Any | Values::OrBoolean) => {
             let sample = match option.control {
                 Control::Text { .. } => ConfigInput::Text("".into()),
                 _ => ConfigInput::Number(0.0),
@@ -265,7 +265,9 @@ fn rule_coverage(option: &ConfigOption, rule: &Rule) -> Coverage {
 
 fn read_coverage(var: &str, applied: bool) -> Coverage {
     match DirectRead::of(var).map(DirectRead::reacts) {
-        Some(Reacts::Engine | Reacts::Breakdown | Reacts::Number) => Coverage::Full,
+        Some(Reacts::Engine | Reacts::Breakdown) => Coverage::Full,
+        Some(Reacts::Number) if Reacts::reads_number(&ConfigInput::Number(0.0)) => Coverage::Full,
+        Some(Reacts::Number) => Coverage::Missing,
         Some(Reacts::Above(_)) => Coverage::Partial(None),
         Some(Reacts::Set | Reacts::Differs) if applied => Coverage::Partial(None),
         None if applied => Coverage::Full,

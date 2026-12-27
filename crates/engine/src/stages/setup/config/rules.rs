@@ -95,6 +95,7 @@ pub(super) enum Values {
     Any,
     /// Only these; the others need data the engine lacks.
     Only(&'static [Choice]),
+    OrBoolean,
 }
 
 /// Mods added when a condition on the value holds.
@@ -230,6 +231,12 @@ pub(in crate::stages) enum Reacts {
     Above(&'static str),
 }
 
+impl Reacts {
+    pub(in crate::stages) fn reads_number(value: &ConfigInput) -> bool {
+        matches!(value, ConfigInput::Number(_) | ConfigInput::Boolean(false))
+    }
+}
+
 impl DirectRead {
     /// The direct read of `var`, if a calc module makes one.
     pub(in crate::stages) fn of(var: &str) -> Option<&'static Self> {
@@ -244,9 +251,20 @@ impl DirectRead {
 impl Rule {
     /// Whether the rule covers `value`.
     pub(in crate::stages) fn covers(&self, value: &ConfigInput) -> bool {
-        match self.values {
-            Values::Only(choices) => choices.iter().any(|choice| choice.is(value)),
-            Values::Any => matches!(value, ConfigInput::Number(_)) || !self.reads_number(),
+        match (self.values, self.legacy(value)) {
+            (Values::Only(choices), _) => choices.iter().any(|choice| choice.is(value)),
+            (Values::Any | Values::OrBoolean, value) => {
+                matches!(value, ConfigInput::Number(_)) || !self.reads_number()
+            }
+        }
+    }
+
+    fn legacy(&self, value: &ConfigInput) -> ConfigInput {
+        match (self.values, value) {
+            (Values::OrBoolean, ConfigInput::Boolean(flag)) => {
+                ConfigInput::Number(if *flag { 1.0 } else { 0.0 })
+            }
+            _ => value.clone(),
         }
     }
 
@@ -271,6 +289,7 @@ impl Rule {
         value: &ConfigInput,
         tables: Tables<'_>,
     ) -> Result<Vec<Modifier>, CalcError> {
+        let value = &self.legacy(value);
         let number = match value {
             ConfigInput::Number(number) => *number,
             ConfigInput::Text(_) | ConfigInput::Boolean(_) => 0.0,

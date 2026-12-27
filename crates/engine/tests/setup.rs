@@ -329,7 +329,7 @@ fn setup_with_a_trap_limit_constant_that_is_not_a_number_is_missing_data() {
 
 #[test]
 fn setup_reports_config_options_items_skills_and_party_buffs_it_does_not_read() {
-    let changed = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#;
+    let changed = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionHaveArborix" boolean="true"/></ConfigSet></Config>"#;
     let envs = set_up(&witch("", changed));
     let state = envs.get(PassEnv::Main);
     assert_eq!(unsupported(state), ["config.options"]);
