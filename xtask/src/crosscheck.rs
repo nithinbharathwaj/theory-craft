@@ -215,6 +215,7 @@ mod tests {
             "class-art",
             "writes only the gitignored apps/web/public/art/",
         ),
+        ("assets", "writes only below the gitignored target/assets/"),
         (
             "headline-keys --check",
             "compares the headline keys without writing them",
