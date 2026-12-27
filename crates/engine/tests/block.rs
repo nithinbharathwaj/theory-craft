@@ -254,7 +254,7 @@ fn block_budget_is_charged_before_any_chance_is_written() {
 }
 
 #[test]
-fn armour_items_sum_each_defence_above_zero_and_leave_absent_ones_unwritten() {
+fn armour_items_sum_each_defence_above_zero_and_write_each_slots_with_body_doubling() {
     let pieces = [
         (
             ArmourSlot::Helmet,
@@ -273,9 +273,10 @@ fn armour_items_sum_each_defence_above_zero_and_leave_absent_ones_unwritten() {
             },
         ),
     ];
+    let mods = vec![flag("DoubleBodyArmourDefence"), flag("Unbreakable")];
     let (state, result) = run_armoured_in(
         &[&ArmourItems],
-        vec![],
+        mods,
         &pieces,
         &mut RequestBudget::default(),
     );
@@ -290,6 +291,33 @@ fn armour_items_sum_each_defence_above_zero_and_leave_absent_ones_unwritten() {
                 OutStat::WardOnAllArmourItems,
             ]
         ),
-        [Some(129.0), None, Some(10.0), None]
+        [Some(129.0), None, Some(10.0), None],
+        "the totals are the pieces' own values"
+    );
+    assert_eq!(
+        stats(
+            &state,
+            [
+                OutStat::ArmourOnHelmet,
+                OutStat::EnergyShieldOnHelmet,
+                OutStat::LowestOfArmourAndEvasionOnHelmet,
+                OutStat::ArmourOnBodyArmour,
+                OutStat::EvasionOnBodyArmour,
+                OutStat::LowestOfArmourAndEvasionOnBodyArmour,
+                OutStat::ArmourOnGloves,
+                OutStat::LowestOfArmourAndEvasionOnGloves,
+            ]
+        ),
+        [
+            Some(29.0),
+            Some(10.0),
+            Some(0.0),
+            Some(400.0),
+            None,
+            Some(-5.0),
+            None,
+            None
+        ],
+        "the body armour's armour is doubled twice; its evasion, not above 0, stays raw"
     );
 }

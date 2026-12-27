@@ -5,9 +5,10 @@
 
 use tc_core::model::ModKind;
 
+use super::super::armour_items::body_doubled;
 use super::super::db::Db;
 use super::Defences;
-use crate::{Armour, ArmourSlot, CalcError, StageCtx};
+use crate::{Armour, ArmourSlot, CalcError, Defence, StageCtx};
 
 /// Every mod name the totals read.
 pub(super) const READS: [&str; 6] = [
@@ -20,9 +21,8 @@ pub(super) const READS: [&str; 6] = [
 ];
 
 /// The sum, in slot order, of each defence the pieces have above 0. A body armour's defences
-/// are doubled under `DoubleBodyArmourDefence`, its armour again under `Unbreakable` and its
-/// evasion again under `Unbreakable` with `IronReflexes`; `ConvertBodyArmourArmourEvasionToWard`
-/// takes its share off the body armour's armour and evasion. Energy shield counts only under
+/// are doubled as [`body_doubled`] doubles them; `ConvertBodyArmourArmourEvasionToWard` takes
+/// its share off the body armour's armour and evasion. Energy shield counts only under
 /// `EnergyShieldToWard` or without `ConvertArmourESToLife`. These change the totals only, not
 /// the defences.
 pub(super) fn totals(
@@ -33,35 +33,22 @@ pub(super) fn totals(
     let mut totals = Defences::default();
     ctx.charge_iter(ArmourSlot::ALL.len())?;
     for (slot, piece) in armour.iter() {
-        let body = slot == ArmourSlot::BodyArmour;
-        let doubled = |ctx: &mut StageCtx<'_>, value: f64| -> Result<f64, CalcError> {
-            Ok(if body && db.flag(ctx, "DoubleBodyArmourDefence")? {
-                value * 2.0
-            } else {
-                value
-            })
-        };
         if piece.ward > 0.0 {
-            totals.ward += doubled(ctx, piece.ward)?;
+            totals.ward += body_doubled(ctx, db, slot, Defence::Ward, piece.ward)?;
         }
         if piece.energy_shield > 0.0 {
-            let energy_shield = doubled(ctx, piece.energy_shield)?;
+            let energy_shield =
+                body_doubled(ctx, db, slot, Defence::EnergyShield, piece.energy_shield)?;
             if db.flag(ctx, "EnergyShieldToWard")? || !db.flag(ctx, "ConvertArmourESToLife")? {
                 totals.energy_shield += energy_shield;
             }
         }
         if piece.armour > 0.0 {
-            let mut armour = doubled(ctx, piece.armour)?;
-            if body && db.flag(ctx, "Unbreakable")? {
-                armour *= 2.0;
-            }
+            let armour = body_doubled(ctx, db, slot, Defence::Armour, piece.armour)?;
             totals.armour += less_ward_share(ctx, db, slot, armour)?;
         }
         if piece.evasion > 0.0 {
-            let mut evasion = doubled(ctx, piece.evasion)?;
-            if body && db.flag(ctx, "Unbreakable")? && db.flag(ctx, "IronReflexes")? {
-                evasion *= 2.0;
-            }
+            let evasion = body_doubled(ctx, db, slot, Defence::Evasion, piece.evasion)?;
             totals.evasion += less_ward_share(ctx, db, slot, evasion)?;
         }
     }
