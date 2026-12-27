@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
+use tc_core::model::{EffectType, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
@@ -1218,7 +1218,10 @@ fn skill_mod_list_global_effects_leave_for_the_skills_buffs() {
     let [buff] = &*contagion.buffs else {
         panic!("one buff: {:?}", contagion.buffs);
     };
-    assert_eq!((&*buff.effect_type, &*buff.name), ("Debuff", "Contagion"));
+    assert_eq!(
+        (buff.effect_type, &*buff.name),
+        (EffectType::Debuff, "Contagion")
+    );
     assert!(buff.from_active_skill);
     for m in global {
         assert!(buff.mods.contains(m), "{m:?}");
@@ -1288,14 +1291,14 @@ fn skill_buffs_gather_global_effects_by_name_merging_base_mods_into_the_first() 
         "contagion debuff\naura life\naura life\nother life",
     );
     let buffs: Vec<_> = (contagion.buffs.iter())
-        .map(|b| (&*b.name, &*b.effect_type, b.from_active_skill))
+        .map(|b| (&*b.name, b.effect_type, b.from_active_skill))
         .collect();
     assert_eq!(
         buffs,
         [
-            ("Contagion", "Debuff", true),
-            ("Aura", "Buff", false),
-            ("Other", "Buff", false)
+            ("Contagion", EffectType::Debuff, true),
+            ("Aura", EffectType::Buff, false),
+            ("Other", EffectType::Buff, false)
         ]
     );
     let summary = |buff: usize| -> Vec<(String, ModValue, Option<String>)> {
