@@ -75,7 +75,7 @@ function sections(item: ParsedItem): ReactNode[] {
   const of = (...names: readonly ItemLine["section"][]) =>
     item.lines.filter((line) => names.includes(line.section));
   const properties = [
-    item.quality === null ? undefined : `Quality: +${String(item.quality)}%`,
+    item.quality === null || item.quality <= 0 ? undefined : `Quality: +${String(item.quality)}%`,
     item.itemLevel === null ? undefined : `Item Level: ${String(item.itemLevel)}`,
   ].filter((line) => line !== undefined);
   const states = [
