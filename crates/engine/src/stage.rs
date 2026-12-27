@@ -397,6 +397,11 @@ impl<'a> StageCtx<'a> {
             .map_err(|source| self.source_error(source))
     }
 
+    /// The id of the stage this context runs.
+    pub(crate) const fn stage_id(&self) -> StageId {
+        self.stage
+    }
+
     /// The request's budget, for a library call that meters its own work and memory.
     pub(crate) fn budget(&mut self) -> &mut RequestBudget {
         self.budget

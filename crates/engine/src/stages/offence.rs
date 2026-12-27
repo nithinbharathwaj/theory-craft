@@ -20,6 +20,7 @@ pub mod hit_damage;
 pub(crate) mod mods;
 pub mod pass_list;
 pub mod per_second_costs;
+pub(crate) mod resist;
 pub mod skill_data;
 pub mod speed;
 

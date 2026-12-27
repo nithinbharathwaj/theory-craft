@@ -9,7 +9,7 @@
 
 mod enemy;
 mod names;
-mod stats;
+pub(super) mod stats;
 #[cfg(test)]
 mod tests;
 
@@ -29,6 +29,7 @@ use self::stats::{RangeStats, type_stats};
 use super::BuffMode;
 use super::costs::granted_effect;
 use super::mods::{Mods, actor_number, lua_number};
+use super::resist::EnemyResist;
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::weapon::PassSource;
@@ -63,9 +64,6 @@ pub struct HitDamageConfig {
 /// The game constants hit damage reads (`data.misc`).
 #[derive(Clone, Copy, Debug)]
 struct Constants {
-    enemy_max_resist: f64,
-    max_resist_cap: f64,
-    resist_floor: f64,
     armour_ratio: f64,
     reduction_caps: ReductionCaps,
 }
@@ -77,6 +75,7 @@ pub struct HitDamage<'d> {
     mode: BuffMode,
     config: HitDamageConfig,
     constants: Constants,
+    resist: EnemyResist,
     config_source: QueryCfg,
     names: Names,
 }
@@ -95,9 +94,6 @@ impl<'d> HitDamage<'d> {
         let tables = Tables::new(data);
         let misc = |key| tables.constant("misc", key);
         let constants = Constants {
-            enemy_max_resist: misc("EnemyMaxResist")?,
-            max_resist_cap: misc("MaxResistCap")?,
-            resist_floor: misc("ResistFloor")?,
             armour_ratio: misc("ArmourRatio")?,
             reduction_caps: ReductionCaps {
                 negative: misc("NegArmourDmgBonusCap")?,
@@ -111,6 +107,7 @@ impl<'d> HitDamage<'d> {
             mode,
             config,
             constants,
+            resist: EnemyResist::new(data, config.enemy_resists)?,
             config_source,
             names: Names::new(),
         })
@@ -149,7 +146,6 @@ struct Pass {
     mods: Mods,
     enemy: Mods,
     actor: Mods,
-    player: Mods,
     hit: bool,
     projectile: bool,
     attack: bool,
@@ -170,7 +166,6 @@ impl Pass {
             mods: Mods::skill(ctx, &at.skill)?,
             enemy: Mods::actor(ctx, ActorRef::Enemy)?,
             actor: Mods::actor(ctx, at.actor)?,
-            player: Mods::actor(ctx, ActorRef::Player)?,
             at,
             hit,
             projectile,

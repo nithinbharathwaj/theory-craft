@@ -1,21 +1,20 @@
 //! What the enemy leaves of a hit in effective mode: its damage taken, and the physical damage
 //! reduction or the resistance the hit meets.
 
-// Behaviour reference: Modules/CalcOffence.lua calcResistForType (lines 829-843), useThisResist
-// (lines 3575-3577), calcs.offence § hit damage, resistances and damage taken (lines 4426-4562)
-// @ 868135ae
+// Behaviour reference: Modules/CalcOffence.lua useThisResist (lines 3575-3577), calcs.offence
+// § hit damage, resistances and damage taken (lines 4426-4562) @ 868135ae
 
 use tc_core::calc::damage::DamageType;
 use tc_core::calc::hit_damage::{
     DamageTaken, Penetration, PhysicalReduction, ResistRule, armour_reduction,
-    effective_multiplier, effective_resist, enemy_armour, enemy_max_resist, enemy_resist,
+    effective_multiplier, effective_resist, enemy_armour,
 };
 use tc_core::calc::pob_math::lua;
 use tc_core::model::ModKind;
 
 use super::{HitDamage, Pass, not_a_number};
-use crate::stages::offence::mods::{Mods, actor_number, lua_number};
-use crate::{ActorRef, CalcError, CfgSel, DiagnosticKind, StageCtx};
+use crate::stages::offence::mods::{Mods, lua_number};
+use crate::{CalcError, CfgSel, DiagnosticKind, StageCtx};
 
 /// The mechanic reported when a hit would give the enemy the armour it breaks below zero to as
 /// an override, which needs PoB's `GlobalEffect` tag.
@@ -129,14 +128,14 @@ impl HitDamage<'_> {
             DamageType::Chaos => highest || flag(ctx, &names.chaos_lowest)?,
             _ => flag(ctx, &names.elemental_lowest)?,
         };
-        let mut resist = self.resist(ctx, pass, kind)?;
+        let mut resist = self.resist.resist(ctx, kind, pass.at.cfg())?;
         let mut used = kind;
         if other_element {
             for element in [DamageType::Lightning, DamageType::Cold, DamageType::Fire] {
                 if element == kind || !self.uses_resist(ctx, pass, element)? {
                     continue;
                 }
-                let current = self.resist(ctx, pass, element)?;
+                let current = self.resist.resist(ctx, element, pass.at.cfg())?;
                 let replaces = if highest {
                     resist < current
                 } else {
@@ -171,42 +170,6 @@ impl HitDamage<'_> {
             0.0
         };
         Ok(Penetration { pen, min })
-    }
-
-    /// PoB's `calcResistForType`: the enemy's resistance of `kind` with the pass's cfg.
-    fn resist(
-        &self,
-        ctx: &mut StageCtx<'_>,
-        pass: &Pass,
-        kind: DamageType,
-    ) -> Result<f64, CalcError> {
-        let cfg = pass.at.cfg();
-        let names = &self.names.types[kind];
-        let resist_override = pass
-            .enemy
-            .override_value(ctx, cfg, &names.resist_override)?;
-        let constants = &self.constants;
-        let max = if pass
-            .enemy
-            .flag(ctx, CfgSel::Nil, &self.names.do_not_change_max_resist)?
-        {
-            constants.enemy_max_resist
-        } else {
-            let config = self.config.enemy_resists[kind];
-            enemy_max_resist(config, constants.enemy_max_resist, constants.max_resist_cap)
-        };
-        let resist = match resist_override {
-            Some(value) => lua_number(&value).ok_or_else(|| not_a_number("resist override"))?,
-            None if pass.player.flag(ctx, CfgSel::Nil, &names.equal_to_yours)? => {
-                actor_number(ctx, ActorRef::Player, &names.resist_stat)?
-                    .ok_or_else(|| not_a_number("player resist"))?
-            }
-            None => {
-                let base = pass.enemy.sum(ctx, ModKind::Base, cfg, &names.resist)?;
-                base * lua::max(pass.enemy.modifier(ctx, cfg, &names.resist)?, 0.0)
-            }
-        };
-        Ok(enemy_resist(resist, max, constants.resist_floor))
     }
 
     /// The physical damage reduction a hit with average `average` meets.

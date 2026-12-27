@@ -56,21 +56,21 @@ before each query, so every later query sees PoB's state.
 
 - `DamagingAilment` (`Bleed`, `Poison`, `Ignite`, in PoB's order) with its damage type and the
   types it scales from (`defaultAilmentDamageTypes`).
-- `InflictChance { on_hit, on_crit }`: `per_hit(crit)` (`ChancePerHit`, the chance
-  `calcAilmentDamage` writes), `application(crit)` (the fraction stacks use; PoB divides in
-  another order, so it is its own function) and `base(crit, hit, crit_damage)`, which is
-  `calcAilmentDamage`'s weighting of non-crit and crit sources.
+- `InflictChance { on_hit, on_crit }`: `per_hit(crit)` (`ChancePerHit`), `application(crit)`
+  (the fraction stacks use; PoB divides in another order, so it is its own function),
+  `inflict(crit, SourceDamage)`, which is `calcAilmentDamage`'s weighting of non-crit and crit
+  sources and gives `Inflicted { chance, base }`, `with_flammability(crit, hits_per_second,
+  duration)` (the ignite chance from other hits within `BaseFlammabilityDuration`) and `capped()`.
 - `SourceRange` (non-crit and crit min and max): `rolled(roll)`, `midpoint()` (one application)
   and `halfway()` (the threshold chance; `min + (max − min) / 2` is not `(min + max) / 2` in
   floats).
-- `threshold_chance` and `flammability` (the ignite chance from other hits within
-  `BaseFlammabilityDuration`).
-- `StackInputs::stacking` gives `Stacking { stacks, max, single }`: the hit rate by cooldown or
+- `ChanceMods { base, increased, more }::threshold_chance(damage, threshold, multiplier)`.
+- `StackInputs::stacking` gives `Stacking { stacks, max, single }`: the `HitRate` by cooldown or
   speed, totems and the configured stacks, skipped for `triggeredOnDeath`. `Stacking` answers
   `potential`, `roll_average`, `crit_chance` (PoB's `m_pow`, through `pob_math::lua::pow`) and
   `active`.
-- `AilmentHit` (chance, stacking, range, percent base) gives `Infliction { chance, base,
-  application }`; `AilmentDps` gives the capped DPS, the unmitigated damage and the ground DPS.
+- `duration(base, modifier, rate, debuff)`; `AilmentDps { base, effect, rate, effective }` gives
+  the capped DPS of the active stacks and the ground DPS.
 - `hands::chance_weighted` and `hands::ailment_weighted`: the two-hand forms of `CHANCE` and
   `CHANCE_AILMENT`. `CHANCE_AILMENT` reads `globalOutput[<ailment>Stacks]`, which PoB never
   writes, so the larger hand's share is `min(1, 1 / StacksMax)`.
@@ -78,8 +78,9 @@ before each query, so every later query sees PoB's state.
 The engine (`stages/offence/ailments.rs` and its children) queries in PoB's order and hands the
 sums to these blocks. `DamagingAilments` runs one routine for each `DamagingAilment`; the dot cfg
 is built once per ailment and pass as PoB builds `activeSkill.<ailment>Cfg`: the skill cfg's name,
-part, types, summon name, slot and distance; `Dot | Ailment`, the pass cfg's weapon and
-`Weapon1H` flags and `MeleeHit` for a melee pass; the pass keyword flags without `Hit`, with the
+part, types, summon name, slot and distance; `Dot | Ailment`, the pass cfg's weapon flags
+(`WeaponMask` holds `Weapon1H`, so PoB's `checkWeapon1HFlags` adds nothing more) and `MeleeHit`
+for a melee pass; the pass keyword flags without `Hit`, with the
 ailment's, `Ailment` and the damage type's DoT keyword; and `CriticalStrike = true` over the skill
 cfg's true conditions over the pass cfg's (PoB's `critMetatable`). Enemy resistance is PoB's
 `calcResistForType`, now shared by hit damage and ailments (`stages/offence/resist.rs`).
@@ -111,8 +112,9 @@ them changes no key M5-10 writes, so they report nothing. `WithIgniteDPS`, `Tota
   `ailmentMode = CRIT`; combine C on two hands.
 - Production (`crates/engine/tests/offence_ailments.rs`): every ignite key on the trace.v2
   fixtures whose hit damage matches, bit for bit.
-- Crosscheck: slice `M5-10` (§1's keys, parser mode) and `crates/crosscheck/tests/m5_10_slice.rs`
-  running it in oracle mode. Line points for injected slices are added with M5-27.
+- Crosscheck: slice `M5-10`, the threshold and the ignite keys PoB writes on every igniting
+  fixture, in parser mode like M3-16. The production test above compares the same goldens in
+  oracle mode. Line points for injected slices are added with M5-27.
 
 ## 7. Rejected
 
