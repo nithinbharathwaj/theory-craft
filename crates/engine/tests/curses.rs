@@ -68,8 +68,12 @@ fn line(name: &str, kind: &str, value: &str) -> String {
 }
 
 fn effect(value: u8, fields: &str) -> String {
+    effect_mod("EffectTest", "BASE", value, fields)
+}
+
+fn effect_mod(name: &str, kind: &str, value: u8, fields: &str) -> String {
     format!(
-        r##"{{"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{{"mod":{{"#1":{{{fields},"type":"GlobalEffect"}},"flags":0,"keywordFlags":0,"name":"EffectTest","type":"BASE","value":{value}}}}}}}"##
+        r##"{{"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{{"mod":{{"#1":{{{fields},"type":"GlobalEffect"}},"flags":0,"keywordFlags":0,"name":"{name}","type":"{kind}","value":{value}}}}}}}"##
     )
 }
 
@@ -341,4 +345,60 @@ fn debuffs_aura_without_aura_debuff_adds_its_extra_debuff_mods_unscaled() {
     let state = envs.get(PassEnv::Main);
     assert_eq!(values(state, ENEMY, "EffectTest"), numbers(&[10.0]));
     assert_eq!(unsupported(state), Vec::<&str>::new());
+}
+
+#[test]
+fn debuffs_debuff_is_truncated_after_its_own_magnitude_and_the_skills_magnitude() {
+    let lines = [
+        effect_mod(
+            "DamageTaken",
+            "MORE",
+            10,
+            r#""effectType":"Debuff","effectName":"Parry Debuff""#,
+        ),
+        line("ParryDebuffMagnitude", "INC", "50"),
+        line("Magnitude", "INC", "50"),
+    ];
+    let envs = main_state(&[FIREBALL], &lines, BuffMode::Effective, Vec::new());
+    let state = envs.get(PassEnv::Main);
+    let taken = values(state, ENEMY, "DamageTaken");
+    assert_eq!(taken.last(), Some(&CanonValue::Number(22.0)), "{taken:?}");
+    assert!(condition(state, ENEMY, "AffectedByParryDebuff"));
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+}
+
+#[test]
+fn debuffs_aura_debuff_is_scaled_by_aura_buff_and_debuff_effect_unless_auras_only_affect_you() {
+    let lines = |only_you: bool| {
+        let mut lines = vec![
+            effect(
+                10,
+                r#""effectType":"AuraDebuff","effectName":"Test Aura Debuff""#,
+            ),
+            line("AuraEffect", "INC", "20"),
+            line("BuffEffect", "INC", "10"),
+            line("DebuffEffect", "INC", "20"),
+            line("DebuffEffect", "MORE", "50"),
+            line("Magnitude", "INC", "50"),
+        ];
+        if only_you {
+            lines.push(line("SelfAurasOnlyAffectYou", "FLAG", "true"));
+        }
+        lines
+    };
+    for (only_you, want) in [(false, 33.0), (true, 0.0)] {
+        let envs = main_state(
+            &[FIREBALL],
+            &lines(only_you),
+            BuffMode::Effective,
+            Vec::new(),
+        );
+        let state = envs.get(PassEnv::Main);
+        assert_eq!(
+            values(state, ENEMY, "EffectTest"),
+            numbers(&[want]),
+            "{only_you}"
+        );
+        assert!(condition(state, ENEMY, "AffectedByTestAuraDebuff"));
+    }
 }
