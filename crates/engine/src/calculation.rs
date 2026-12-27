@@ -1,17 +1,20 @@
 //! One request's calculation of a build: the schedule a composition root runs (design note 0002
 //! §9, design note 0005 §2).
 
-use tc_build::Build;
+use std::mem::size_of;
+
+use tc_build::{Build, WeaponSet};
 use tc_core::budget::BudgetedVec;
 use tc_core::canon::CanonValue;
 use tc_core::{ModSource, RequestBudget};
-use tc_data::GameData;
+use tc_data::{GameData, NodeId};
 
-use crate::perform::{
-    Attributes, BaseDefences, DEFAULT_MAIN_SKILL, PerformStages, Pools, Resistances,
+use crate::perform::PerformStages;
+use crate::pipeline::{main_skill, run_main_pass};
+use crate::setup::{Setup, SetupStages, resolve};
+use crate::{
+    ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, Pipeline, SkillFlags,
 };
-use crate::setup::{SetupStages, new_state, resolve};
-use crate::{ActorRef, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId};
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
 #[derive(Debug)]
@@ -19,9 +22,55 @@ pub struct Calculation {
     output: CanonValue,
     captures: BudgetedVec<Capture>,
     envs: Envs,
+    main_skill_flags: SkillFlags,
+    allocated_nodes: Box<[AllocatedPassive]>,
+}
+
+/// A passive node the active spec has allocated after setup's load.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct AllocatedPassive {
+    /// The tree node.
+    pub node: NodeId,
+    /// The weapon set it is allocated for, if any.
+    pub weapon_set: Option<WeaponSet>,
 }
 
 impl Calculation {
+    fn of(
+        setup: &Setup<'_>,
+        envs: Envs,
+        captures: BudgetedVec<Capture>,
+        budget: &mut RequestBudget,
+    ) -> Result<Self, CalcError> {
+        let state = envs.get(PassEnv::Main);
+        let output = state.stats(ActorRef::Player)?.project(budget)?;
+        let flags = &state.skill_calc(&main_skill(state)?)?.flags;
+        budget.reserve_bytes(flags.heap_bytes())?;
+        let main_skill_flags = flags.clone();
+        let allocated = setup.allocated();
+        budget.reserve_bytes(
+            allocated
+                .len()
+                .saturating_mul(size_of::<AllocatedPassive>()),
+        )?;
+        let mut allocated_nodes: Box<[AllocatedPassive]> = allocated
+            .iter()
+            .map(|allocated| AllocatedPassive {
+                node: allocated.node.id,
+                weapon_set: allocated.weapon_set,
+            })
+            .collect();
+        allocated_nodes.sort_unstable_by_key(|allocated| allocated.node.get());
+        Ok(Self {
+            output,
+            captures,
+            envs,
+            main_skill_flags,
+            allocated_nodes,
+        })
+    }
+
     /// The player's output table after the last step, in the nested canon form of
     /// [`StatStore::project`](crate::StatStore::project).
     #[must_use]
@@ -41,34 +90,46 @@ impl Calculation {
     pub fn diagnostics(&self) -> &[Diagnostic] {
         self.envs.get(PassEnv::Main).diagnostics()
     }
+
+    /// The player's main skill's flags, PoB's `skillFlags`, as the pass left them: offence's
+    /// changes (`showAverage`, `notAverage` and the rest) included.
+    #[must_use]
+    pub fn main_skill_flags(&self) -> &SkillFlags {
+        &self.main_skill_flags
+    }
+
+    /// The passive nodes the active spec has allocated after setup's load, the ones the tree
+    /// stage reads, by ascending node id.
+    #[must_use]
+    pub fn allocated_nodes(&self) -> &[AllocatedPassive] {
+        &self.allocated_nodes
+    }
 }
 
-/// Calculates `build` on `data`, with mod lines parsed by `source`: setup and the M1 perform
-/// stages in one main pass, as [`calculate_with`] runs them.
+/// Calculates `build` on `data`, with mod lines parsed by `source`: one main pass of setup, then,
+/// for the main skill setup chose, the perform stages and the player's offence, capturing each
+/// checkpoint, and projects the player's output.
 ///
 /// # Errors
 ///
-/// As [`calculate_with`].
+/// As [`calculate_with`]; [`CalcError::MissingData`] when the data lacks a constant an offence
+/// stage reads.
 pub fn calculate(
     build: &Build,
     data: &GameData,
     source: &dyn ModSource,
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
-    let (attributes, pools) = (Attributes::new(data), Pools::new(data));
-    let (resistances, base_defences) = (Resistances::new(data), BaseDefences::new());
-    let perform = PerformStages {
-        attributes: &attributes,
-        pools: &pools,
-        resistances: &resistances,
-        base_defences: &base_defences,
-    };
-    calculate_with(build, data, source, perform, budget)
+    let resolved = resolve(build, data, budget)?;
+    let env = CalcEnv::new(build, data, &resolved)?;
+    let pipeline = Pipeline::new(build, data, &resolved, &env, source)?;
+    let run = pipeline.run(budget)?;
+    Calculation::of(&resolved, run.envs, run.captures, budget)
 }
 
 /// Calculates `build` on `data` with `perform` in the perform slots: resolves the build, then runs
-/// one main pass of the setup steps and `perform`'s steps for the main skill, capturing
-/// each checkpoint, and projects the player's output.
+/// one main pass of the setup steps and `perform`'s steps for the main skill setup chose,
+/// capturing each checkpoint, and projects the player's output.
 ///
 /// # Errors
 ///
@@ -82,25 +143,10 @@ pub fn calculate_with(
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
     let resolved = resolve(build, data, budget)?;
-    let setup = SetupStages::new(build, data, &resolved, source);
-    let mut state = new_state(data, budget)?;
-    let main_skill = resolved.skills().main_skill();
-    let skill = SkillId::new(main_skill.map_or(DEFAULT_MAIN_SKILL, |effect| &effect.skill.id))?;
-    let main = state.add_skill(ActorRef::Player, skill, budget)?;
-    let mut schedule = Schedule::new();
-    schedule.begin_pass(PassKind::Main, PassEnv::Main, budget)?;
-    setup.push(&mut schedule, budget)?;
-    perform.push(&mut schedule, &main, budget)?;
-    schedule.end_pass(budget)?;
-    let mut envs = Envs::new(state);
-    let captures = schedule.run_captured(&mut envs, budget)?;
-    let output = envs
-        .get(PassEnv::Main)
-        .stats(ActorRef::Player)?
-        .project(budget)?;
-    Ok(Calculation {
-        output,
-        captures,
-        envs,
-    })
+    let env = CalcEnv::new(build, data, &resolved)?;
+    let setup = SetupStages::new(build, data, &resolved, &env, source);
+    let run = run_main_pass(&setup, data, budget, |schedule, state, budget| {
+        perform.push(schedule, &main_skill(state)?, budget)
+    })?;
+    Calculation::of(&resolved, run.envs, run.captures, budget)
 }

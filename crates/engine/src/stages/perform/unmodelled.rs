@@ -205,15 +205,23 @@ const OUTPUTS: [Rule; 73] = [
     Rule::Prefix("IntRequirementsOn"),
 ];
 
+/// Names the rules match that no step sets: the config sets the Faerie Fire stacks and Glorious
+/// Madness, and nothing sets `PoisonStack`. Setup's Base and config mods read all three.
+const NOT_SET: [&str; 3] = [
+    "FaerieFireStack",
+    "PoisonStack",
+    "AffectedByGloriousMadness",
+];
+
 /// What a tag may read, by the kind of name: each test says whether the name counts.
-pub(super) struct Reads<'r> {
+pub(in crate::stages) struct Reads<'r> {
     /// Conditions, read by `Condition` and `ActorCondition` tags.
-    pub(super) condition: &'r dyn Fn(&str) -> bool,
+    pub(in crate::stages) condition: &'r dyn Fn(&str) -> bool,
     /// Multipliers, read by `Multiplier` and `MultiplierThreshold` tags, and as `divVar`,
     /// `limitVar` (a `Limit` tag's too), `thresholdVar` and `percentVar` values.
-    pub(super) multiplier: &'r dyn Fn(&str) -> bool,
+    pub(in crate::stages) multiplier: &'r dyn Fn(&str) -> bool,
     /// Outputs, read through `GetStat` by `PerStat`, `PercentStat` and `StatThreshold` tags.
-    pub(super) output: &'r dyn Fn(&str) -> bool,
+    pub(in crate::stages) output: &'r dyn Fn(&str) -> bool,
 }
 
 impl Reads<'_> {
@@ -272,7 +280,7 @@ impl Reads<'_> {
     }
 
     /// Whether `modifier`, or a mod nested in its value, has a tag that reads a name that counts.
-    pub(super) fn modifier(&self, modifier: &Modifier) -> bool {
+    pub(in crate::stages) fn modifier(&self, modifier: &Modifier) -> bool {
         let mut next = Some(modifier);
         while let Some(modifier) = next {
             if modifier.tags.iter().any(|tag| self.tag(&tag.kind)) {
@@ -327,8 +335,8 @@ pub(super) fn report_reads(
     db: Db,
     names: &[&str],
 ) -> Result<(), CalcError> {
-    let condition = |name: &str| matches(name, &CONDITIONS);
-    let multiplier = |name: &str| matches(name, &MULTIPLIERS);
+    let condition = |name: &str| !NOT_SET.contains(&name) && matches(name, &CONDITIONS);
+    let multiplier = |name: &str| !NOT_SET.contains(&name) && matches(name, &MULTIPLIERS);
     let output = |name: &str| is_output(name);
     let unmodelled = |_| Reads {
         condition: &condition,

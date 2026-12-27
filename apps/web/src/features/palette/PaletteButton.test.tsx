@@ -177,6 +177,8 @@ describe("PaletteButton", () => {
     const calculate = vi.fn<EngineClient["calculate"]>().mockResolvedValue({
       output: { Life: 1 },
       diagnostics: [],
+      skillFlags: [],
+      allocatedNodes: [],
       timings: { totalMs: 1 },
     });
     renderPalette(fakeEngine({ calculate }));

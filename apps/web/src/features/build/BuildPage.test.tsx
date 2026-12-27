@@ -47,7 +47,13 @@ const WARNING: Diagnostic = {
 };
 
 function result(diagnostics: Diagnostic[] = []): CalcResult {
-  return { output: OUTPUT, diagnostics, timings: { totalMs: 3.4 } };
+  return {
+    output: OUTPUT,
+    diagnostics,
+    skillFlags: [],
+    allocatedNodes: [],
+    timings: { totalMs: 3.4 },
+  };
 }
 
 const NEW_BUILD: NewBuild = {

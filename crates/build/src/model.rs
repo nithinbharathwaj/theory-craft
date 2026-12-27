@@ -334,6 +334,18 @@ pub enum WeaponSet {
     Second,
 }
 
+impl WeaponSet {
+    /// The `<n>` of PoB's `WeaponSet<n>` spec element: 1 for [`First`](Self::First), 2 for
+    /// [`Second`](Self::Second).
+    #[must_use]
+    pub fn number(self) -> u8 {
+        match self {
+            Self::First => 1,
+            Self::Second => 2,
+        }
+    }
+}
+
 /// A passive spec: the tree version, class, ascendancy and allocated nodes.
 ///
 /// The ids are as saved; resolving them against the tree data (and dropping overrides on nodes

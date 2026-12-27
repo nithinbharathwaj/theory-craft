@@ -45,6 +45,11 @@ const RAW_CALCULATION = {
       invocation: "setup",
     },
   ],
+  skillFlags: ["hit", "spell"],
+  allocatedNodes: [
+    { node: 44871, weaponSet: 1 },
+    { node: 54447, weaponSet: null },
+  ],
 };
 const BUILD_ERROR = { source: "build", error: { kind: "Corrupt" } } as const;
 
@@ -460,6 +465,11 @@ describe("createWasmEngine", () => {
             source: "Config · Custom modifiers",
           },
         ],
+        skillFlags: ["hit", "spell"],
+        allocatedNodes: [
+          { node: 44871, weaponSet: 1 },
+          { node: 54447, weaponSet: null },
+        ],
         timings: { totalMs: 4 },
       },
     });
@@ -488,7 +498,24 @@ describe("createWasmEngine", () => {
 
   it.each<[string, unknown]>([
     ["an unknown top-level field", { ...RAW_CALCULATION, extra: 1 }],
-    ["a stat of the wrong type", { output: { Life: true }, diagnostics: [] }],
+    ["a stat of the wrong type", { ...RAW_CALCULATION, output: { Life: true } }],
+    ["skill flags that are not a list", { ...RAW_CALCULATION, skillFlags: "hit" }],
+    ["null skill flags", { ...RAW_CALCULATION, skillFlags: null }],
+    ["no skill flags", { ...RAW_CALCULATION, skillFlags: undefined }],
+    ["no allocated nodes", { ...RAW_CALCULATION, allocatedNodes: undefined }],
+    ["an allocated node as a bare id", { ...RAW_CALCULATION, allocatedNodes: [44871] }],
+    ["a negative node id", { ...RAW_CALCULATION, allocatedNodes: [{ node: -1, weaponSet: null }] }],
+    ["a fractional node id", { ...RAW_CALCULATION, allocatedNodes: [{ node: 1.5, weaponSet: 1 }] }],
+    ["a weapon set of zero", { ...RAW_CALCULATION, allocatedNodes: [{ node: 1, weaponSet: 0 }] }],
+    [
+      "a fractional weapon set",
+      { ...RAW_CALCULATION, allocatedNodes: [{ node: 1, weaponSet: 1.5 }] },
+    ],
+    ["a node without its weapon set", { ...RAW_CALCULATION, allocatedNodes: [{ node: 1 }] }],
+    [
+      "an unknown field on a node",
+      { ...RAW_CALCULATION, allocatedNodes: [{ node: 1, weaponSet: null, extra: 1 }] },
+    ],
   ])("calculate reports a result with %s as a violation", async (_, answer) => {
     const { impl, calculator } = setup();
     calculator.answer = () => answer;

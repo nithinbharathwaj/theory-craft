@@ -16,7 +16,7 @@ use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::setup_mods::{Difference, compare};
 use tc_data::GameData;
 use tc_engine::setup::{SetupStages, new_state, resolve};
-use tc_engine::{ActorRef, Diagnostic, DiagnosticKind, Envs};
+use tc_engine::{ActorRef, CalcEnv, Diagnostic, DiagnosticKind, Envs};
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -66,6 +66,11 @@ fn listed<T: Copy>(table: &[(&str, &'static [T])], id: &str) -> &'static [T] {
         .map_or(&[], |(_, entry)| entry)
 }
 
+/// The mechanics a fixture may report that change no setup mod: the skills stage sets only
+/// conditions and multipliers, which `mods.json` does not hold, and flasks and charms add no
+/// mods in setup, only multipliers and the effects `perform` applies.
+const NOT_IN_SETUP_MODS: [&str; 2] = ["skills.item_granted", "items.flasks"];
+
 /// The engine's and the golden's differences for fixture `id`, per actor.
 fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     let fixture = repo().join("tests/crosscheck/golden/L4").join(id);
@@ -73,7 +78,8 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     let mut budget = RequestBudget::default();
     let build = Build::from_xml(&xml, &Limits::default(), &mut budget).unwrap();
     let setup = resolve(&build, &DATA, &mut budget).unwrap();
-    let stages = SetupStages::new(&build, &DATA, &setup, mod_source(&DATA));
+    let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
+    let stages = SetupStages::new(&build, &DATA, &setup, &env, mod_source(&DATA));
     let schedule = stages.schedule(&mut budget).unwrap();
     let state = new_state(&DATA, &mut budget).unwrap();
     let mut envs = Envs::new(state);
@@ -86,7 +92,10 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     for diagnostic in state.diagnostics() {
         match &diagnostic.kind {
             DiagnosticKind::PrunedNodes { nodes } => pruned.extend(nodes.iter().copied()),
-            DiagnosticKind::Unsupported { mechanic } => unsupported.push(*mechanic),
+            DiagnosticKind::Unsupported { mechanic } if !NOT_IN_SETUP_MODS.contains(mechanic) => {
+                unsupported.push(*mechanic);
+            }
+            DiagnosticKind::Unsupported { .. } => {}
             _ => reported.push(diagnostic),
         }
     }
@@ -126,9 +135,10 @@ fn actor_entry<'g>(golden: &'g CanonValue, actor: &str) -> &'g CanonValue {
     field(field(golden, "actors"), actor)
 }
 
-/// The fixtures of slices `M1-17` and `M1-31`, whose acceptance is these setup-mods records.
+/// The fixtures of slices `M1-17`, `M1-31` and `M2-30`, whose acceptance is these setup-mods
+/// records.
 fn slice_fixtures() -> Vec<String> {
-    ["M1-17", "M1-31"]
+    ["M1-17", "M1-31", "M2-30"]
         .into_iter()
         .flat_map(|name| {
             let path = repo().join(format!(

@@ -19,8 +19,8 @@ use tc_crosscheck::attribution::{
 use tc_engine::perform::{DEFAULT_MAIN_SKILL, PerformStages};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, CalcError, Capture, Envs, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
-    Schedule, Stage, StageCtx, StageId, State, Step, instances_json,
+    ActorRef, CalcEnv, CalcError, Capture, Envs, InvocationId, OutFamily, OutStat, PassEnv,
+    PassKind, Schedule, Stage, StageCtx, StageId, State, Step, instances_json,
 };
 use tc_moddb::Precision;
 
@@ -53,19 +53,21 @@ const fn stub(id: &'static str) -> Stub {
 }
 
 /// Stubs under the stage ids the checkpoint map names.
-const STUBS: [Stub; 4] = [
+const STUBS: [Stub; 5] = [
     stub("perform.attributes"),
     stub("defence.pools"),
     stub("defence.resists"),
     stub("defence.base_defences"),
+    stub("defence.speed"),
 ];
 
-fn stages(stubs: &[Stub; 4]) -> PerformStages<'_> {
+fn stages(stubs: &[Stub; 5]) -> PerformStages<'_> {
     PerformStages {
         attributes: &stubs[0],
         pools: &stubs[1],
         resistances: &stubs[2],
         base_defences: &stubs[3],
+        speed: &stubs[4],
     }
 }
 
@@ -95,7 +97,7 @@ fn schedule<'s>(
     schedule
 }
 
-fn captured(stubs: &[Stub; 4], budget: &mut RequestBudget) -> Result<Vec<Capture>, CalcError> {
+fn captured(stubs: &[Stub; 5], budget: &mut RequestBudget) -> Result<Vec<Capture>, CalcError> {
     let (state, main) = state(&mut RequestBudget::default());
     let stages = stages(stubs);
     let schedule = schedule(&stages, &main, &mut RequestBudget::default());
@@ -113,6 +115,7 @@ fn run_captured_takes_each_checkpoint_output_when_its_step_runs() {
         stub("b"),
         stub("c"),
         stub("d"),
+        stub("e"),
     ];
     let captures = captured(&stubs, &mut RequestBudget::default()).unwrap();
     let keys: Vec<String> = captures.iter().map(|c| c.instance.to_string()).collect();
@@ -260,7 +263,8 @@ fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_k
     }
     .build();
     let resolved = resolve(&build, &DATA, budget).unwrap();
-    let setup = SetupStages::new(&build, &DATA, &resolved, DATA.oracle());
+    let env = CalcEnv::new(&build, &DATA, &resolved).unwrap();
+    let setup = SetupStages::new(&build, &DATA, &resolved, &env, DATA.oracle());
     let mut state = new_state(&DATA, budget).unwrap();
     let id = tc_engine::SkillId::new(DEFAULT_MAIN_SKILL).unwrap();
     let main = state.add_skill(ActorRef::Player, id, budget).unwrap();

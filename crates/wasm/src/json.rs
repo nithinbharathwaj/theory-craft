@@ -10,21 +10,50 @@ use tc_build::BuildError;
 use tc_core::budget::BudgetExceeded;
 use tc_core::canon::{self, CanonValue};
 use tc_engine::{
-    CalcError, Calculation, Diagnostic, DiagnosticKind, InvalidBuild, LineOrigin, StageId,
+    AllocatedPassive, CalcError, Calculation, Diagnostic, DiagnosticKind, InvalidBuild, LineOrigin,
+    SkillFlags, StageId,
 };
 
 use crate::Error;
 
-/// `calculation` as `{"output":…,"diagnostics":[…]}`: the player's output table in the nested
-/// canon form (`docs/design/crosscheck.md` §3.3) and each diagnostic as a typed object, in the
-/// order the stages reported them.
+/// `calculation` as `{"output":…,"diagnostics":[…],"skillFlags":[…],"allocatedNodes":[…]}`: the
+/// player's output table in the nested canon form (`docs/design/crosscheck.md` §3.3), each
+/// diagnostic as a typed object, in the order the stages reported them, the main skill's flags as
+/// [`Calculation::main_skill_flags`] gives them, ascending, and each node of
+/// [`Calculation::allocated_nodes`] as `{"node":…,"weaponSet":…}`, by ascending node id.
 #[must_use]
 pub fn calculation_json(calculation: &Calculation) -> String {
     let diagnostics: Vec<String> = calculation.diagnostics().iter().map(diagnostic).collect();
     Object::new()
         .raw("output", &canon::encode(calculation.output()))
         .raw("diagnostics", &format!("[{}]", diagnostics.join(",")))
+        .raw("skillFlags", &skill_flags(calculation.main_skill_flags()))
+        .raw(
+            "allocatedNodes",
+            &allocated_nodes(calculation.allocated_nodes()),
+        )
         .finish()
+}
+
+fn allocated_nodes(nodes: &[AllocatedPassive]) -> String {
+    let nodes: Vec<String> = nodes
+        .iter()
+        .map(|allocated| {
+            let set = allocated
+                .weapon_set
+                .map_or_else(|| "null".to_owned(), |set| set.number().to_string());
+            Object::new()
+                .int("node", allocated.node.get())
+                .raw("weaponSet", &set)
+                .finish()
+        })
+        .collect();
+    format!("[{}]", nodes.join(","))
+}
+
+fn skill_flags(flags: &SkillFlags) -> String {
+    let names: Vec<String> = flags.iter().map(text).collect();
+    format!("[{}]", names.join(","))
 }
 
 impl Error {
@@ -251,6 +280,7 @@ fn line_origin(origin: LineOrigin) -> String {
     match origin {
         LineOrigin::Custom { block } => Object::kind("Custom").int("block", block),
         LineOrigin::TreeNode { node } => Object::kind("TreeNode").int("node", node),
+        LineOrigin::Item { slot } => Object::kind("Item").text("slot", slot),
         _ => Object::kind("Other"),
     }
     .finish()
@@ -377,6 +407,18 @@ mod tests {
         ];
         for (kind, json) in rows {
             assert_eq!(reported(kind), json);
+        }
+    }
+
+    #[test]
+    fn skill_flags_writes_each_flag_as_a_string_in_ascending_order() {
+        let rows: [(&[&str], &str); 3] = [
+            (&[], "[]"),
+            (&["disable"], r#"["disable"]"#),
+            (&["selfCast", "hit", "area"], r#"["area","hit","selfCast"]"#),
+        ];
+        for (names, json) in rows {
+            assert_eq!(skill_flags(&names.iter().copied().collect()), json);
         }
     }
 }

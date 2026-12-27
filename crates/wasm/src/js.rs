@@ -102,7 +102,7 @@ impl Engine {
         JSON::parse(&tree_json(&self.data))
     }
 
-    /// Calculates build XML: `{output, diagnostics}` as [`calculation_json`] writes it.
+    /// Calculates build XML: `{output, diagnostics, skillFlags, allocatedNodes}` as [`calculation_json`] writes it.
     ///
     /// # Errors
     ///

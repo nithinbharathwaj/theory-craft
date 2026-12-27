@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { statLabel } from "../features/stats/displayStats.ts";
 import {
   type CalcResult,
@@ -5,10 +7,12 @@ import {
   type NumericOutputKey,
   type Output,
   OutputSchema,
+  StatsSchema,
 } from "./contract.ts";
 import { mechanicMessage } from "./mechanics.ts";
 import {
   type CanonValue,
+  CanonValueSchema,
   type FloatMarker,
   FloatMarkerSchema,
   type RawCalculation,
@@ -38,6 +42,10 @@ function isOutputKey(key: string): key is keyof Output {
   return Object.hasOwn(OutputSchema.shape, key);
 }
 
+function isStatKey(key: string): key is NumericOutputKey {
+  return Object.hasOwn(StatsSchema.shape, key);
+}
+
 function nonFinite(key: NumericOutputKey, label: string): Diagnostic {
   return {
     code: "non-finite-stat",
@@ -64,6 +72,13 @@ function unparsedMod(raw: Extract<RawDiagnostic, { kind: "ModLine" }>): Diagnost
         message: `1 modifier on passive node ${String(raw.origin.node)} isn't understood and was ignored: ${line}`,
         source: "Tree",
       };
+    case "Item":
+      return {
+        code: "unparsed-mod",
+        severity: "warning",
+        message: `1 modifier on the item in ${raw.origin.slot} isn't understood and was ignored: ${line}`,
+        source: "Items",
+      };
     case "Other":
       return {
         code: "unparsed-mod",
@@ -80,6 +95,7 @@ function toDiagnostic(raw: RawDiagnostic): Diagnostic {
         code: "unsupported-mechanic",
         severity: "warning",
         message: mechanicMessage(raw.mechanic),
+        mechanic: raw.mechanic,
       };
     case "ModLine":
       return unparsedMod(raw);
@@ -104,20 +120,37 @@ function toDiagnostic(raw: RawDiagnostic): Diagnostic {
   }
 }
 
+const HAND_ACCURACY = {
+  MainHand: "MainHandAccuracy",
+  OffHand: "OffHandAccuracy",
+} as const satisfies Readonly<Record<string, NumericOutputKey>>;
+
+const HandSchema = z.object({ Accuracy: CanonValueSchema });
+
+function flattenHands(output: RawCalculation["output"]): [string, CanonValue][] {
+  return Object.entries(output).flatMap(([key, value]): [string, CanonValue][] => {
+    if (key !== "MainHand" && key !== "OffHand") return [[key, value]];
+    const hand = HandSchema.safeParse(value);
+    return hand.success ? [[HAND_ACCURACY[key], hand.data.Accuracy]] : [];
+  });
+}
+
 export function toCalcResult(raw: RawCalculation, totalMs: number): CalcResult {
   const values: [string, number | boolean][] = [];
   const notFinite: Diagnostic[] = [];
-  for (const [key, value] of Object.entries(raw.output)) {
+  for (const [key, value] of flattenHands(raw.output)) {
     if (!isOutputKey(key)) continue;
     const decoded = decode(value);
     if (decoded.kind === "value") values.push([key, decoded.value]);
-    else if (decoded.kind === "not-finite" && key !== "ChaosInoculation") {
+    else if (decoded.kind === "not-finite" && isStatKey(key)) {
       notFinite.push(nonFinite(key, decoded.label));
     }
   }
   return {
     output: OutputSchema.parse(Object.fromEntries(values)),
     diagnostics: [...raw.diagnostics.map(toDiagnostic), ...notFinite],
+    skillFlags: raw.skillFlags,
+    allocatedNodes: raw.allocatedNodes,
     timings: { totalMs },
   };
 }

@@ -6,6 +6,7 @@
 
 mod common;
 
+use tc_build::WeaponSet;
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{ModName, ModValue};
@@ -60,13 +61,15 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
         Stub("perform.attributes", None),
         Stub("defence.pools", None),
         Stub("defence.resists", None),
-        Stub("defence.base_defences", Some(3.0)),
+        Stub("defence.base_defences", None),
+        Stub("defence.speed", Some(3.0)),
     ];
     let perform = PerformStages {
         attributes: &stubs[0],
         pools: &stubs[1],
         resistances: &stubs[2],
         base_defences: &stubs[3],
+        speed: &stubs[4],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();
@@ -75,6 +78,91 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
         Some(&CanonValue::Number(3.0))
     );
     assert_eq!(result.diagnostics(), []);
+}
+
+fn fireball() -> tc_build::Build {
+    let mut build = witch(concat!(
+        r#"<Skills><SkillSet id="1"><Skill>"#,
+        r#"<Gem skillId="FireballPlayer" level="1" quality="0"/></Skill></SkillSet></Skills>"#,
+    ));
+    build.main_socket_group = 1.0;
+    build
+}
+
+fn flag_names(result: &tc_engine::Calculation) -> Vec<&str> {
+    result.main_skill_flags().iter().collect()
+}
+
+#[test]
+fn calculation_main_skill_flags_hold_the_flags_offence_sets() {
+    let budget = &mut RequestBudget::default();
+    let result = calculate(&fireball(), &DATA, DATA.oracle(), budget).unwrap();
+    let flags = flag_names(&result);
+    assert!(flags.contains(&"selfCast"), "{flags:?}");
+    assert!(
+        flags.contains(&"showAverage") != flags.contains(&"notAverage"),
+        "{flags:?}"
+    );
+    assert!(flags.is_sorted(), "{flags:?}");
+}
+
+#[test]
+fn calculate_with_main_skill_flags_are_the_skill_calc_flags_before_offence_sets_any() {
+    let stubs = [
+        Stub("perform.attributes", None),
+        Stub("defence.pools", None),
+        Stub("defence.resists", None),
+        Stub("defence.base_defences", None),
+        Stub("defence.speed", None),
+    ];
+    let perform = PerformStages {
+        attributes: &stubs[0],
+        pools: &stubs[1],
+        resistances: &stubs[2],
+        base_defences: &stubs[3],
+        speed: &stubs[4],
+    };
+    let budget = &mut RequestBudget::default();
+    let result = calculate_with(&fireball(), &DATA, DATA.oracle(), perform, budget).unwrap();
+    let flags = flag_names(&result);
+    assert!(flags.contains(&"selfCast"), "{flags:?}");
+    assert!(
+        !flags.contains(&"showAverage") && !flags.contains(&"notAverage"),
+        "{flags:?}"
+    );
+}
+
+#[test]
+fn calculation_main_skill_flags_without_skills_are_the_default_attacks() {
+    let budget = &mut RequestBudget::default();
+    let result = calculate(&witch(""), &DATA, DATA.oracle(), budget).unwrap();
+    let flags = flag_names(&result);
+    assert!(flags.contains(&"weapon1Attack"), "{flags:?}");
+}
+
+#[test]
+fn calculation_allocated_nodes_are_the_loads_nodes_by_ascending_id_with_their_weapon_set() {
+    // As in `resolve_second_prune_drops_a_node_whose_path_the_first_pruned`, the load prunes
+    // 60685 and 2254; 9999999 is no tree node, and the Witch start 54447 is allocated for both
+    // sets.
+    let build = Xml {
+        spec: &format!(r#"{WITCH} nodes="2254,9485,9999999,44871,56216,60685""#),
+        spec_children: r#"<WeaponSet1 nodes="2254,9485,44871,56216"/>"#,
+        ..Xml::default()
+    }
+    .build();
+    let budget = &mut RequestBudget::default();
+    let result = calculate(&build, &DATA, DATA.oracle(), budget).unwrap();
+    let nodes: Vec<(u32, Option<WeaponSet>)> = result
+        .allocated_nodes()
+        .iter()
+        .map(|allocated| (allocated.node.get(), allocated.weapon_set))
+        .collect();
+    let first = Some(WeaponSet::First);
+    assert_eq!(
+        nodes,
+        [(9485, first), (44871, first), (54447, None), (56216, first)]
+    );
 }
 
 #[test]
@@ -154,12 +242,14 @@ fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits()
         Stub("defence.pools", None),
         Stub("defence.resists", None),
         Stub("defence.base_defences", None),
+        Stub("defence.speed", None),
     ];
     let perform = PerformStages {
         attributes: &ReservationMore,
         pools: &stubs[0],
         resistances: &stubs[1],
         base_defences: &stubs[2],
+        speed: &stubs[3],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();

@@ -139,7 +139,13 @@ describe("NewBuildFlow", () => {
       fakeEngine({
         calculate: (build) => {
           builds.push(build);
-          return Promise.resolve({ output: {}, diagnostics: [], timings: { totalMs: 1 } });
+          return Promise.resolve({
+            output: {},
+            diagnostics: [],
+            skillFlags: [],
+            allocatedNodes: [],
+            timings: { totalMs: 1 },
+          });
         },
       }),
     );

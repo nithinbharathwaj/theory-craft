@@ -23,8 +23,8 @@
 --     the file cannot be read or has fewer lines.
 --   session:check_complete()
 --     Raises an error unless replaying the recorded writes rebuilds every traced output exactly,
---     or if an enabled line point's file never ran a function, or a function holding its line ran
---     without the hook taking the line.
+--     or if an enabled line point's file never ran a function, or a function holding its line
+--     returned from a later line without the hook taking the line.
 --   trace.statement_problem(text, line) -> string or nil
 --     Why a line point at `line` of the source `text` would not be taken once per pass: a loop
 --     header, a function defined on the line, or a statement spanning lines. trace.new refuses
@@ -59,6 +59,8 @@
 --     debug.getlocal, and a missing one fails the trace. `hand` names the local holding the
 --     offence pass, whose label gives the hand: "Main Hand" is MainHand, "Off Hand" OffHand, and
 --     "Skill" (a pass of no weapon) none. A line capture ends the segment, as a call does.
+--     LuaJIT reports a line again after a Lua call or metamethod on it returns mid-line; the hook
+--     takes a line once until its function moves to another line.
 --   - An injection point's capture also encodes, with lib.state (note 0011 §2, §3), per kind: the
 --     env actors' ModDb layers (modDB, conditions, multipliers), the other actors' flattened
 --     outputs (stats), the call's skill (skill: flags, cfg, data, ModList and per hand its weapon
@@ -435,9 +437,88 @@ function Session:names(env)
 	end
 end
 
--- The tables of the capture's kinds, as the plain table state_lib.capture encodes.
--- Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 670-686, 2666-2750);
--- Modules/CalcActiveSkill.lua (lines 704-725) @ 868135ae
+-- A local without the `breakdown` field PoB's offence passes hold, its display breakdown
+-- (functions and text), not calculation state: a pass, or a list of passes.
+-- Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 2694-2700, 2736-2748) @ 868135ae
+local function without_breakdown(value)
+	if type(value) ~= "table" or getmetatable(value) ~= nil then
+		return value
+	end
+	local pass = rawget(value, "breakdown") ~= nil
+	if not pass and rawget(value, 1) == nil then
+		return value
+	end
+	local copy = {}
+	for k, v in next, value do
+		if not pass then
+			copy[k] = type(k) == "number" and without_breakdown(v) or v
+		elseif k ~= "breakdown" then
+			copy[k] = v
+		end
+	end
+	return copy
+end
+
+local function supports_of(list)
+	local supports = {}
+	for i, support in ipairs(list or {}) do
+		supports[i] = { skill = support.grantedEffect, gem = support.gemData, level = support.level, quality = support.quality }
+	end
+	return supports
+end
+
+local function weapon_hand(data, cfg, range)
+	if data ~= nil or cfg ~= nil or range ~= nil then
+		return { data = data, cfg = cfg, range = range }
+	end
+end
+
+-- The config inputs Modules/CalcOffence.lua reads. Of the other env tables it reads, the item
+-- ModDB's multipliers are captured and the party members are excluded (see env_inputs).
+-- Behaviour reference: Modules/CalcOffence.lua (lines 831, 1288-1365, 1485, 1959, 2092, 2933,
+-- 3314, 3820, 3978-3981, 4467-4469, 4594, 4872-4879, 5945, 6012, 6127) @ 868135ae
+local OFFENCE_INPUTS = {
+	"ailmentMode", "ChanceToIgnoreEnemyPhysicalDamageReductionMode", "cooldownMode", "EEIgnoreHitDamage",
+	"enemyIsBoss", "enemyLevel", "multiplierPvpTvalueOverride", "physMode", "PvpScaling", "repeatMode",
+	"ruthlessSupportMode", "TotemsSummoned", "enemyPhysicalResist", "enemyLightningResist", "enemyColdResist",
+	"enemyFireResist", "enemyChaosResist",
+}
+
+-- The number of mods in a ModDB's own lists.
+local function mod_count(db)
+	local n = 0
+	for _, list in pairs(db and db.mods or {}) do
+		n = n + #list
+	end
+	return n
+end
+
+-- The env inputs offence reads: the config inputs it reads, the enemy level, class, calc mode,
+-- the keystones added and the item ModDB's multipliers (the flask scaling, :911-915). The party
+-- members' ModDB and output (read by calcResistForType, :835-836) are not captured: the engine
+-- has no party model, so only their mod count is, which a checkpoint refuses unless it is 0.
+-- Behaviour reference: Modules/CalcOffence.lua (lines 462, 681, 2129-2147, 2561-2562, 2671-2711,
+-- 2922-2933, 3602-3678, 3819, 4029-4206, 4442, 5077-5137, 5294-5318, 5714, 5923-5945,
+-- 6349-6470, 835-836, 911-915); Modules/CalcPerform.lua (line 1429); Classes/ModDB.lua (lines
+-- 27-36) @ 868135ae
+local function env_inputs(env)
+	local config = {}
+	for _, name in ipairs(OFFENCE_INPUTS) do
+		config[name] = env.configInput[name]
+	end
+	return {
+		configInput = config, enemyLevel = env.enemyLevel, classId = env.classId, mode = env.mode,
+		mode_buffs = env.mode_buffs, mode_combat = env.mode_combat, mode_effective = env.mode_effective,
+		keystonesAdded = env.keystonesAdded, itemMultipliers = env.itemModDB and env.itemModDB.multipliers,
+		partyMods = mod_count(env.partyMembers and env.partyMembers.modDB),
+	}
+end
+
+-- The tables of the capture's kinds, as the plain table state_lib.capture encodes: the actors'
+-- layers, the skill with its supports and weapons, the env inputs offence reads and the locals.
+-- Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 670-686, 709-720, 940-958,
+-- 978-994, 1660-1666, 2666-2750, 4363-4364, 4801); Modules/CalcActiveSkill.lua (lines
+-- 704-725); Modules/CalcSetup.lua (lines 2187-2220) @ 868135ae
 local function state_root(kinds, frame, env, label, locals)
 	local root = {}
 	if kinds.modDB or kinds.conditions or kinds.multipliers then
@@ -449,19 +530,28 @@ local function state_root(kinds, frame, env, label, locals)
 		end
 	end
 	local skill = frame.skill_table
+	if kinds.skill then
+		root.env = env_inputs(env)
+	end
 	if kinds.skill and skill ~= nil then
 		local actor = env[label]
 		local effect = skill.activeEffect
 		local set = env.mode == "CALCS" and effect.statSetCalcs or effect.statSet
 		root.skill = {
-			flags = set and set.skillFlags, cfg = skill.skillCfg, data = skill.skillData,
+			flags = set and set.skillFlags, cfg = skill.skillCfg, data = skill.skillData, level = effect.level,
+			supports = supports_of(skill.supportList),
 			modList = skill.skillModList, weapons = {
-				MainHand = skill.weapon1Cfg and { data = actor.weaponData1, cfg = skill.weapon1Cfg },
-				OffHand = skill.weapon2Cfg and { data = actor.weaponData2, cfg = skill.weapon2Cfg },
+				MainHand = weapon_hand(actor.weaponData1, skill.weapon1Cfg, actor.weaponRange1),
+				OffHand = weapon_hand(actor.weaponData2, skill.weapon2Cfg, actor.weaponRange2),
 			},
 		}
 	end
-	root.locals = locals
+	if locals ~= nil then
+		root.locals = {}
+		for name, value in pairs(locals) do
+			root.locals[name] = without_breakdown(value)
+		end
+	end
 	return root
 end
 
@@ -583,52 +673,70 @@ function Session:capture_line(points, level)
 end
 
 -- The hook of an install with line points. Line events take the points of their line; call
--- events note which line points' files ran, and which points' functions were called, for
--- check_lines.
+-- events note which line points' files ran, and return events which points' functions returned
+-- from a later line, for check_lines. LuaJIT reports a line again when a Lua function or
+-- metamethod called from it returns before the line's last instruction: after taking a line, the
+-- hook ignores that line in the same function until the function reports another line.
 function Session:line_hook()
 	local by_line, by_file, session = self.line_points, self.lines_by_file, self
 	local files = {}
+	local function file_of(source)
+		local file = files[source]
+		if file == nil then
+			file = source_file(source)
+			files[source] = file
+		end
+		return file
+	end
+	local taken_fn, taken_line
 	return function(event, line)
 		if event == "line" then
+			if taken_fn ~= nil and getinfo(2, "f").func == taken_fn then
+				if line == taken_line then
+					return
+				end
+				taken_fn, taken_line = nil, nil
+			end
 			local at = by_line[line]
 			if at == nil then
 				return
 			end
-			local points = at[source_file(getinfo(2, "S").source)]
+			local points = at[file_of(getinfo(2, "S").source)]
 			if points then
 				session:capture_line(points, 2)
+				taken_fn, taken_line = getinfo(2, "f").func, line
 			end
-		elseif event ~= "return" then
-			local info = getinfo(2, "S")
-			local file = files[info.source]
-			if file == nil then
-				file = source_file(info.source)
-				files[info.source] = file
-			end
-			local points = by_file[file]
+		elseif event == "return" then
+			local info = getinfo(2, "Sl")
+			local points = by_file[file_of(info.source)]
 			if points then
-				session.files_run[file] = true
 				for _, point in ipairs(points) do
-					if info.linedefined <= point.line and point.line <= info.lastlinedefined then
+					if info.linedefined <= point.line and point.line < info.currentline then
 						point.reached = true
 					end
 				end
+			end
+		else
+			local file = file_of(getinfo(2, "S").source)
+			if by_file[file] then
+				session.files_run[file] = true
 			end
 		end
 	end
 end
 
 -- Raises an error for an enabled line point whose file never ran a function, or whose function
--- ran without its line being hooked: a line hook can miss lines (compiled code, a wrong file),
--- and a missing capture must not pass silently.
+-- returned from a later line without its line being hooked: a line hook can miss lines (compiled
+-- code, a wrong file), and a missing capture must not pass silently. A function that returns
+-- before the line (calcs.offence of a disabled skill) does not count.
 function Session:check_lines()
 	for file, points in pairs(self.lines_by_file) do
 		for _, point in ipairs(points) do
 			if not self.files_run[file] then
 				error(format("trace: line point %s: no function of %s ran", point.id, file))
 			elseif point.reached and point.hits == 0 then
-				error(format("trace: line point %s: a function holding %s:%d ran, but the line hook never "
-					.. "reached that line", point.id, file, point.line))
+				error(format("trace: line point %s: a function holding %s:%d ran past it, but the line hook "
+					.. "never reached that line", point.id, file, point.line))
 			end
 		end
 	end
@@ -966,7 +1074,7 @@ function Session:install()
 		self.jit_was_on = jit.status()
 		jit.off()
 		jit.flush()
-		debug.sethook(self:line_hook(), "cl")
+		debug.sethook(self:line_hook(), "clr")
 	end
 	self.recording = true
 end

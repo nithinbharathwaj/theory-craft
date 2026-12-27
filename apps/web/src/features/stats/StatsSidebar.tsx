@@ -10,9 +10,9 @@ import { Tag } from "../../ui/Tag.tsx";
 import { useOverflows } from "../../ui/useOverflows.ts";
 import { LIMITED_SUPPORT_TEXT } from "../import/LimitedSupportNotice.tsx";
 import { KpiGrid } from "./KpiGrid.tsx";
-import { StatGroupSection, collectWarnings } from "./StatGroupSection.tsx";
+import { StatGroupSection } from "./StatGroupSection.tsx";
 import styles from "./StatsSidebar.module.css";
-import { M1_STAT_GROUPS } from "./displayStats.ts";
+import { STAT_GROUPS, collectWarnings } from "./displayStats.ts";
 import type { KpiHistory } from "./kpiHistory.ts";
 
 interface StatsSidebarProps {
@@ -137,10 +137,19 @@ export function StatsSidebar({ result, history }: StatsSidebarProps) {
         {result === undefined ? <LoadingStats /> : <Stats result={result} history={history} />}
       </StatsBody>
       <footer className={cx(styles.footer, "caption", !open && styles.collapsed)}>
-        {result !== undefined &&
-          `Calculated in ${Math.round(result.timings.totalMs).toLocaleString("en-US")} ms`}
+        {result !== undefined && <FooterNote result={result} />}
       </footer>
     </aside>
+  );
+}
+
+function FooterNote({ result }: { readonly result: CalcResult }) {
+  const partial = result.diagnostics.some((d) => d.code === "unsupported-mechanic");
+  return (
+    <>
+      {`Calculated in ${Math.round(result.timings.totalMs).toLocaleString("en-US")} ms`}
+      {partial && " · Some stats aren't calculated yet"}
+    </>
   );
 }
 
@@ -154,7 +163,7 @@ function HeaderTags({ result }: { readonly result: CalcResult }) {
 }
 
 function Stats({ result, history }: { readonly result: CalcResult; readonly history: KpiHistory }) {
-  const warnings = collectWarnings(M1_STAT_GROUPS, result.output);
+  const warnings = collectWarnings(STAT_GROUPS, result.output);
   return (
     <>
       <KpiGrid output={result.output} history={history} className={cx(styles.kpis)} />
@@ -170,7 +179,7 @@ function Stats({ result, history }: { readonly result: CalcResult; readonly hist
           </ul>
         </Banner>
       )}
-      {M1_STAT_GROUPS.map((group) => (
+      {STAT_GROUPS.map((group) => (
         <StatGroupSection key={group.id} group={group} output={result.output} />
       ))}
     </>

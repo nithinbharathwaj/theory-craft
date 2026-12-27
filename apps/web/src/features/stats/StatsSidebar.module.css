@@ -270,6 +270,10 @@
   background: var(--tc-color-stat-spirit);
 }
 
+.rage {
+  background: var(--tc-color-stat-rage);
+}
+
 .str {
   background: var(--tc-color-stat-str);
 }
@@ -288,6 +292,10 @@
 
 .evasion {
   background: var(--tc-color-stat-evasion);
+}
+
+.physical {
+  background: var(--tc-color-stat-physical);
 }
 
 .fire {

@@ -36,6 +36,8 @@ pub struct GemInstance<'d> {
     pub corrupted: bool,
     /// The level corruption adds.
     pub corrupt_level: f64,
+    /// The stage count chosen for a skill with stages.
+    pub skill_stage_count: Option<f64>,
     /// The stat set chosen for each of the gem's skills, by skill id.
     pub stat_sets: Vec<(Box<str>, f64)>,
     /// Whether a passive tree node grants the gem.
@@ -78,6 +80,7 @@ impl<'d> GemInstance<'d> {
             enable_global: saved.enable_global,
             corrupted: saved.corrupted,
             corrupt_level: saved.corrupt_level,
+            skill_stage_count: saved.skill_stage_count,
             stat_sets: saved
                 .stat_sets
                 .iter()
@@ -106,6 +109,7 @@ impl<'d> GemInstance<'d> {
             enable_global: [true, true],
             corrupted: false,
             corrupt_level: 0.0,
+            skill_stage_count: None,
             stat_sets: Vec::new(),
             from_tree: true,
             no_supports,
@@ -219,6 +223,11 @@ pub(super) fn valid_level(skill: &Skill, gem: Option<&Gem>, level: f64) -> Optio
 
 /// The skill's level `level`, if it is an integer the skill has.
 pub(super) fn level_of(skill: &Skill, level: f64) -> Option<&SkillLevel> {
+    skill.levels.get(level_number(level)?)
+}
+
+/// `level` as a table index: a whole number from 1.
+pub(super) fn level_number(level: f64) -> Option<u32> {
     if level.fract() != 0.0 || !(1.0..=f64::from(u32::MAX)).contains(&level) {
         return None;
     }
@@ -227,7 +236,7 @@ pub(super) fn level_of(skill: &Skill, level: f64) -> Option<&SkillLevel> {
         clippy::cast_sign_loss,
         reason = "level is an integer in the u32 range, checked above"
     )]
-    skill.levels.get(level as u32)
+    Some(level as u32)
 }
 
 /// Lua's `#levels`: the count of levels 1 to n without a gap, 0 without level 1, and `None` for

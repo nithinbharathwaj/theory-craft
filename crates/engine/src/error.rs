@@ -3,7 +3,7 @@
 use tc_core::budget::{BudgetExceeded, REQUEST_STAGE};
 use tc_core::stats::ValueKind;
 
-use crate::{ActorRef, OutFamily, StageId};
+use crate::{ActorRef, Hand, OutFamily, StageId};
 
 /// Why a calculation stopped.
 ///
@@ -68,6 +68,48 @@ pub enum CalcError {
     /// The skill ref belongs to another state.
     #[error("skill is not in the state")]
     UnknownSkill,
+    /// Setup has not set the skill's calculation state.
+    #[error("skill has no calculation state")]
+    NoSkillCalc,
+    /// The schedule reads the player's main skill before setup has chosen it.
+    #[error("player has no main skill")]
+    NoMainSkill,
+    /// An offence stage reads the level record of the skill's active effect, and the skill has
+    /// no level or the game data no record for it.
+    #[error("skill has no level record")]
+    NoSkillLevel,
+    /// A calculation reads the skill's active stat set, and none is known.
+    #[error("skill has no active stat set")]
+    NoStatSet,
+    /// An offence pass of a hand reads a source or a cfg the hand does not have.
+    #[error("{} pass has no source", hand.pob_name())]
+    NoPassSource {
+        /// The hand.
+        hand: Hand,
+    },
+    /// The `Skill` pass wrote a hand stat with no actor-level twin.
+    #[error("skill pass stat {stat} has no actor twin")]
+    NoSkillPassStat {
+        /// PoB's key of the stat.
+        stat: &'static str,
+    },
+    /// An offence pass read the conversion table before the offence call built one.
+    #[error("offence call has no conversion table")]
+    NoConversionTable,
+    /// Average damage read a pass's hit averages before hit damage stored them.
+    #[error("offence pass has no hit averages")]
+    NoHitAverages,
+    /// An offence stage ran for an invocation with no skill.
+    #[error("offence invocation has no skill")]
+    NoInvocationSkill,
+    /// A stage set skill data to a value that is not a number, a boolean or a string.
+    #[error("stage {stage} set skill data {key} to a table or function")]
+    SkillDataValue {
+        /// The stage.
+        stage: StageId,
+        /// The key it set.
+        key: Box<str>,
+    },
     /// The skill id cannot be an instance key field.
     #[error("skill id is not a valid instance key field")]
     InvalidSkillId,

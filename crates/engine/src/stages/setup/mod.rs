@@ -5,11 +5,12 @@ mod base;
 mod character;
 mod config;
 mod custom_mods;
+mod gear;
 pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
 mod skills;
-pub(in crate::stages) mod tables;
+pub(crate) mod tables;
 mod tree;
 mod variants;
 mod walk;
@@ -27,10 +28,13 @@ use self::base::{BaseMods, ClassAttributes, Enemy, Level};
 use self::character::Character;
 use self::config::Config;
 use self::custom_mods::CustomMods;
+use self::gear::{Gear, Phase};
 use self::skills::SkillsStage;
 use self::tables::Tables;
 use self::tree::Tree;
-use crate::{ActorRef, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State};
+use crate::{
+    ActorRef, CalcEnv, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State,
+};
 
 /// The checkpoint after setup, per actor: the ModDb `calcs.perform` starts from.
 pub const SETUP_MOD_DB: CheckpointId = CheckpointId::new("SetupModDb");
@@ -75,17 +79,21 @@ pub struct SetupStages<'d> {
     enemy: Enemy<'d>,
     config: Config<'d>,
     custom_mods: CustomMods<'d>,
+    items: Gear<'d>,
     tree: Tree<'d>,
+    item_bonuses: Gear<'d>,
     skills: SkillsStage<'d>,
 }
 
 impl<'d> SetupStages<'d> {
-    /// The stages for `build`, resolved as `setup`, on `data`, parsing mod lines with `source`.
+    /// The stages for `build`, resolved as `setup`, in `env`, on `data`, parsing mod lines with
+    /// `source`.
     #[must_use]
     pub fn new(
         build: &'d Build,
         data: &'d GameData,
         setup: &'d Setup<'d>,
+        env: &CalcEnv,
         source: &'d dyn ModSource,
     ) -> Self {
         let tables = Tables::new(data);
@@ -105,7 +113,7 @@ impl<'d> SetupStages<'d> {
                 tables,
             },
             enemy: Enemy {
-                level: defaults.enemy_level,
+                level: env.enemy_level,
                 tables,
             },
             config: Config {
@@ -116,8 +124,15 @@ impl<'d> SetupStages<'d> {
                 blocks: &build.config.custom_mods,
                 source,
             },
+            items: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
             tree: Tree { setup, source },
-            skills: SkillsStage { setup, data },
+            item_bonuses: Gear::new(build.items.as_ref(), data, setup, source, Phase::Bonuses),
+            skills: SkillsStage {
+                setup,
+                data,
+                gear: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
+                config: &build.config,
+            },
         }
     }
 
@@ -135,7 +150,7 @@ impl<'d> SetupStages<'d> {
         budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
         let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
-        let steps: [(&dyn Stage, ActorRef); 11] = [
+        let steps: [(&dyn Stage, ActorRef); 13] = [
             (&self.class_attributes, player),
             (&self.base_mods, player),
             (&self.level, player),
@@ -145,7 +160,9 @@ impl<'d> SetupStages<'d> {
             (&self.config, player),
             (&self.config, enemy),
             (&self.custom_mods, player),
+            (&self.items, player),
             (&self.tree, player),
+            (&self.item_bonuses, player),
             (&self.skills, player),
         ];
         for (stage, actor) in steps {
@@ -155,6 +172,22 @@ impl<'d> SetupStages<'d> {
             schedule.checkpoint(SETUP_MOD_DB, Scope::actor(actor), budget)?;
         }
         Ok(())
+    }
+
+    pub(crate) fn in_order(&self) -> [&dyn Stage; 11] {
+        [
+            &self.class_attributes,
+            &self.base_mods,
+            &self.level,
+            &self.character,
+            &self.enemy,
+            &self.config,
+            &self.custom_mods,
+            &self.items,
+            &self.tree,
+            &self.item_bonuses,
+            &self.skills,
+        ]
     }
 
     /// A schedule of one `main` pass on the main env that runs only setup, [`push`](Self::push)

@@ -26,6 +26,7 @@ impl NewMod {
             source: None,
             tags: Box::new([]),
             hidden_tags: Default::default(),
+            source_slot: None,
         })
     }
 
@@ -44,18 +45,18 @@ impl NewMod {
         self
     }
 
-    pub(super) fn flags(mut self, flags: ModFlags) -> Self {
+    pub(in crate::stages) fn flags(mut self, flags: ModFlags) -> Self {
         self.0.flags = flags;
         self
     }
 
-    pub(super) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
+    pub(in crate::stages) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
         self.0.keyword_flags = flags;
         self
     }
 
     /// Appends tags, in order.
-    pub(super) fn tags(mut self, tags: impl IntoIterator<Item = TagKind>) -> Self {
+    pub(in crate::stages) fn tags(mut self, tags: impl IntoIterator<Item = TagKind>) -> Self {
         let mut all = Vec::from(std::mem::take(&mut self.0.tags));
         all.extend(tags.into_iter().map(|kind| Tag {
             kind,
@@ -66,7 +67,7 @@ impl NewMod {
         self
     }
 
-    pub(super) fn tag(self, tag: TagKind) -> Self {
+    pub(in crate::stages) fn tag(self, tag: TagKind) -> Self {
         self.tags([tag])
     }
 
@@ -96,17 +97,6 @@ impl From<ModValue> for Value {
     }
 }
 
-/// `modLib.setSource`: sets the mod's source, and that of the mod nested in its value, if any.
-pub(super) fn set_source(modifier: &mut Modifier, source: &str) {
-    modifier.source = Some(Source::new(source));
-    if let ModValue::Table(table) = &mut modifier.value
-        && let Some(mut nested) = table.set_nested_mod(None)
-    {
-        nested.source = Some(Source::new(source));
-        table.set_nested_mod(Some(nested));
-    }
-}
-
 /// A Lua string value.
 pub(super) fn text(value: &str) -> ModValue {
     ModValue::Str(value.into())
@@ -117,7 +107,7 @@ fn var(name: &str) -> VarId {
 }
 
 /// `{ type = "Condition", var = name }`.
-pub(super) fn condition(name: &str) -> TagKind {
+pub(in crate::stages) fn condition(name: &str) -> TagKind {
     TagKind::Condition(ConditionTag {
         actor: None,
         vars: OneOrList::One(var(name)),
@@ -158,6 +148,7 @@ pub(super) fn multiplier(name: &str) -> Multiplier {
         limit: None,
         invert: false,
         base: None,
+        scalar: None,
     })
 }
 
@@ -204,6 +195,7 @@ pub(super) fn multiplier_threshold(name: &str, threshold: f64) -> TagKind {
         threshold: Amount::Value(Number::Value(threshold)),
         upper: false,
         equals: false,
+        scalar: None,
     }))
 }
 
