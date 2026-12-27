@@ -12,9 +12,12 @@
 --
 -- Every option with an apply is sampled except the quest rewards, whose applies parse their stat
 -- lines. A check option is applied with true, a list option with each item's value, and a number
--- option with the values its input box accepts and ConfigTab passes on: count 1, 3, 10, 150;
--- countAllowZero and integer -5, 0, 1, 3, 10, 150; float 0, 0.5, 1, 2.5, 150. Each apply gets
--- fresh lists and the build of an empty PoB, which applies may change for the ones after them.
+-- option with numbers a saved build may hold, whatever its input box accepts: count -5, 0.5, 1,
+-- 3, 10, 150, 1000 (ConfigTab never applies a count at 0); countAllowZero and integer the same
+-- and 0; float -5, 0, 0.5, 1, 2.5, 150, 1000. A number option is also applied with true and with
+-- false, as builds saved before it took a number hold, and those records are kept only when the
+-- apply does not raise an error. Each apply gets fresh lists and the build of an empty PoB, which
+-- applies may change for the ones after them.
 
 -- Behaviour reference: Modules/ConfigOptions.lua, Classes/ConfigTab.lua
 -- ConfigTabClass:BuildModList @ 868135ae
@@ -29,11 +32,12 @@ local leaf, object, array = doc.leaf, doc.object, doc.array
 
 local OUT = ".cache/harness/gen_config_applies/"
 local SAMPLES = {
-	count = { 1, 3, 10, 150 },
-	countAllowZero = { -5, 0, 1, 3, 10, 150 },
-	integer = { -5, 0, 1, 3, 10, 150 },
-	float = { 0, 0.5, 1, 2.5, 150 },
+	count = { -5, 0.5, 1, 3, 10, 150, 1000 },
+	countAllowZero = { -5, 0, 0.5, 1, 3, 10, 150, 1000 },
+	integer = { -5, 0, 0.5, 1, 3, 10, 150, 1000 },
+	float = { -5, 0, 0.5, 1, 2.5, 150, 1000 },
 }
+local LEGACY = { true, false }
 local UNORDERED = { presetBossSkills = true }
 
 -- Whether `apply` is a quest reward's, which captures applyModsFromString.
@@ -59,7 +63,21 @@ local function values(entry)
 		end
 		return out
 	end
-	return assert(SAMPLES[entry.type], "gen_config_applies: option type " .. tostring(entry.type))
+	return assert(SAMPLES[entry.type], "gen_config_applies: option type " .. tostring(entry.type)),
+		LEGACY
+end
+
+-- The mods `apply` adds for `value`, or nil when it raises an error.
+local function applied(entry, value)
+	local modList, enemyModList = new("ModList"), new("ModList")
+	if not pcall(entry.apply, value, modList, enemyModList, build) then
+		return nil
+	end
+	local player, enemy = { unpack(modList) }, { unpack(enemyModList) }
+	if UNORDERED[entry.var] then
+		player, enemy = canon.sort_mods(player), canon.sort_mods(enemy)
+	end
+	return player, enemy
 end
 
 local lines, seen = {}, {}
@@ -71,12 +89,13 @@ for _, entry in ipairs(require("Modules.ConfigOptions")) do
 		if entry.apply and not quest(entry.apply) then
 			local key = entry.var .. (n > 1 and ("#" .. n) or "")
 			summary.options = summary.options + 1
-			for _, value in ipairs(values(entry)) do
-				local modList, enemyModList = new("ModList"), new("ModList")
-				entry.apply(value, modList, enemyModList, build)
-				local player, enemy = { unpack(modList) }, { unpack(enemyModList) }
-				if UNORDERED[entry.var] then
-					player, enemy = canon.sort_mods(player), canon.sort_mods(enemy)
+			local samples, legacy = values(entry)
+			local function record(value, required)
+				local player, enemy = applied(entry, value)
+				if not player then
+					assert(not required,
+						format("gen_config_applies: %s fails for %s", key, tostring(value)))
+					return
 				end
 				if #player == 0 and #enemy == 0 then
 					summary.empty = summary.empty + 1
@@ -88,6 +107,12 @@ for _, entry in ipairs(require("Modules.ConfigOptions")) do
 					{ "player", array(player, leaf) },
 					{ "enemy", array(enemy, leaf) },
 				}) .. "\n"
+			end
+			for _, value in ipairs(samples) do
+				record(value, true)
+			end
+			for _, value in ipairs(legacy or {}) do
+				record(value, false)
 			end
 		end
 	end

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 use tc_core::canon::{self, CanonValue};
-use tc_data::{ConfigEntry, ConfigInput, ConfigOption};
+use tc_data::{ConfigEntry, ConfigInput, ConfigOption, Control};
 
 use super::rules::Effect;
 use crate::ActorRef;
@@ -132,6 +132,13 @@ fn config_rules_add_the_mods_pob_applies_add() {
             record.key
         );
         if !rule.covers(&value) {
+            let legacy = matches!(value, ConfigInput::Boolean(_))
+                && !matches!(option.control, Control::Check);
+            assert!(
+                legacy || record.key == "presetBossSkills",
+                "{} is not covered",
+                record.id
+            );
             tally.uncovered += 1;
             continue;
         }
@@ -152,9 +159,9 @@ fn config_rules_add_the_mods_pob_applies_add() {
     }
     assert_eq!(wrong, Vec::<String>::new());
     let want = Tally {
-        matched: 1113,
-        uncovered: 10,
-        reported: 58,
+        matched: 1596,
+        uncovered: 284,
+        reported: 96,
     };
     assert_eq!(tally, want);
 }
