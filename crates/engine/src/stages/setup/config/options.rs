@@ -4,7 +4,9 @@
 
 use tc_core::model::{ActorLink, ModKind, NameMatch};
 
-use super::rules::{Choice, Group, Rule, Scale, Spec, Src, T, Val, Values, When};
+use super::rules::{
+    Choice, DirectRead, Group, Reacts, Rule, Scale, Spec, Src, T, Val, Values, When,
+};
 use crate::ActorRef::{self, Enemy, Player};
 
 /// The modelled options.
@@ -353,6 +355,132 @@ pub(super) static RULES: &[Rule] = &[
     ),
 ];
 
+/// Every `configInput` read in src/Modules/Calc*.lua @ 868135ae, by variable.
+pub(super) static DIRECT_READS: &[DirectRead] = &[
+    read("ailmentMode", "CalcOffence:6012", Reacts::Differs),
+    read(
+        "ChanceToIgnoreEnemyPhysicalDamageReductionMode",
+        "CalcOffence:4467",
+        Reacts::Differs,
+    ),
+    read(
+        "conditionLowEnergyShield",
+        "CalcDefence:1479,1483",
+        Reacts::Set,
+    ),
+    read("conditionLowLife", "CalcDefence:2831,2853", Reacts::Set),
+    read(
+        "cooldownMode",
+        "CalcOffence:1959; CalcTriggers:769",
+        Reacts::Differs,
+    ),
+    read(
+        "DisableEHPGainOnBlock",
+        "CalcDefence:3237,3272",
+        Reacts::Set,
+    ),
+    read("EEIgnoreHitDamage", "CalcOffence:4594", Reacts::Set),
+    read(
+        "EHPUnluckyWorstOf",
+        "CalcDefence:1087,1599,2203,3291,3378",
+        Reacts::Differs,
+    ),
+    read("enemyCritChance", "CalcDefence:2250", Reacts::Differs),
+    read("enemyCritDamage", "CalcDefence:2255", Reacts::Differs),
+    read(
+        "enemyDamageType",
+        "CalcDefence:2199; CalcTriggers:363",
+        Reacts::Differs,
+    ),
+    read(
+        "enemyPhysicalDamage",
+        "CalcDefence:2261,4017",
+        Reacts::Differs,
+    ),
+    read(
+        "enemyLightningDamage",
+        "CalcDefence:2261,4017",
+        Reacts::Differs,
+    ),
+    read("enemyColdDamage", "CalcDefence:2261,4017", Reacts::Differs),
+    read("enemyFireDamage", "CalcDefence:2261,4017", Reacts::Differs),
+    read("enemyChaosDamage", "CalcDefence:2261,4017", Reacts::Differs),
+    read("enemyLightningPen", "CalcDefence:2262", Reacts::Differs),
+    read("enemyColdPen", "CalcDefence:2262", Reacts::Differs),
+    read("enemyFirePen", "CalcDefence:2262", Reacts::Differs),
+    read(
+        "enemyPhysicalOverwhelm",
+        "CalcDefence:2263",
+        Reacts::Differs,
+    ),
+    read(
+        "enemyLightningResist",
+        "CalcOffence:831",
+        Reacts::Above(MAX_RESIST),
+    ),
+    read(
+        "enemyColdResist",
+        "CalcOffence:831",
+        Reacts::Above(MAX_RESIST),
+    ),
+    read(
+        "enemyFireResist",
+        "CalcOffence:831",
+        Reacts::Above(MAX_RESIST),
+    ),
+    read(
+        "enemyChaosResist",
+        "CalcOffence:831",
+        Reacts::Above(MAX_RESIST),
+    ),
+    read("enemyDistance", "CalcActiveSkill:700", Reacts::Differs),
+    read("enemyIsBoss", "CalcOffence:6127", Reacts::Breakdown),
+    read(
+        "enemyLevel",
+        "CalcDefence:1533-1573; CalcOffence:2933,5945",
+        Reacts::Breakdown,
+    ),
+    read(
+        "enemyMultiplierPvpDamage",
+        "CalcDefence:3563",
+        Reacts::Differs,
+    ),
+    read("enemySpeed", "CalcDefence:1631", Reacts::Differs),
+    read("ignoreItemDisablers", "CalcSetup:1407", Reacts::Set),
+    read("ignoreJewelLimits", "CalcSetup:1204,1322", Reacts::Set),
+    read(
+        "multiplierManaBurnStacks",
+        "CalcPerform:1015,1020",
+        Reacts::Differs,
+    ),
+    read(
+        "multiplierPvpTvalueOverride",
+        "CalcOffence:4879",
+        Reacts::Differs,
+    ),
+    read("physMode", "CalcOffence:1485", Reacts::Differs),
+    read(
+        "PvpScaling",
+        "CalcDefence:3561; CalcOffence:4872",
+        Reacts::Differs,
+    ),
+    read(
+        "repeatMode",
+        "CalcOffence:1288-1365,3314,3978,3981",
+        Reacts::Differs,
+    ),
+    read("resistancePenalty", "CalcSetup:988-990", Reacts::Engine),
+    read("ruthlessSupportMode", "CalcOffence:3820", Reacts::Differs),
+    read("TotemsSummoned", "CalcOffence:2092", Reacts::Differs),
+];
+
+/// `data.misc.EnemyMaxResist`: a resist input at or below it leaves the enemy's maximum resist.
+const MAX_RESIST: &str = "EnemyMaxResist";
+
+const fn read(var: &'static str, site: &'static str, reacts: Reacts) -> DirectRead {
+    DirectRead { var, site, reacts }
+}
+
 const COMBAT: T = T::Cond("Combat");
 const EFFECTIVE: T = T::Cond("Effective");
 const BOSSES: When = When::In(&[
@@ -537,4 +665,18 @@ const fn unique(name: &'static str, kind: ModKind, value: f64) -> Spec {
     fixed(Enemy, name, kind, value)
         .source("Unique")
         .tags(&[EFFECTIVE])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn direct_reads_name_each_variable_once_with_a_calc_module_site() {
+        for (index, read) in DIRECT_READS.iter().enumerate() {
+            assert!(read.site.starts_with("Calc"), "{read:?}");
+            let later = DIRECT_READS.get(index + 1..).unwrap_or_default();
+            assert!(later.iter().all(|other| other.var != read.var), "{read:?}");
+        }
+    }
 }

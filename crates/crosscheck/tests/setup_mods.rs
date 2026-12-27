@@ -51,6 +51,11 @@ const PRUNED: [(&str, &[u32]); 7] = [
     ("tree-variant-override-hides-duelist-l50", &[52449]),
 ];
 
+const UNSUPPORTED: [(&str, &[&str]); 1] = [(
+    "port-attacks-accuracy-long-distance-warrior-l50",
+    &["config.options"],
+)];
+
 /// The variant requirement nodes each fixture's load deallocates, in PoB's order, which is
 /// fixed: PoB visits its allocated nodes by integer key (`PassiveSpec.lua:1611-1615`).
 const DEALLOCATED: [(&str, &[u32]); 2] = [
@@ -91,7 +96,7 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
         }
     }
     assert_eq!(reported, Vec::<&Diagnostic>::new(), "{id}");
-    assert!(unsupported.is_empty(), "{id}: {unsupported:?}");
+    assert_eq!(unsupported, listed(&UNSUPPORTED, id), "{id}");
     let deallocated = listed(&DEALLOCATED, id);
     assert_eq!(
         setup.pruned().get(..deallocated.len()),

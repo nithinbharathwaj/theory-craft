@@ -14,10 +14,8 @@ use tc_core::calc::pob_math::lua;
 use tc_data::{ConfigDefaults, ConfigEntry, ConfigInput, ConfigOption, Control, GameData};
 
 use super::super::tables::Tables;
+use super::rules::{DirectRead, Reacts};
 use crate::CalcError;
-
-/// The inputs other stages read, which no option applies.
-const READ_INPUTS: [&str; 2] = ["resistancePenalty", "enemyLevel"];
 
 /// The option whose value sets the enemy's boss placeholders.
 const BOSS_OPTION: &str = "enemyIsBoss";
@@ -101,7 +99,7 @@ impl<'d> ConfigTab<'d> {
             enemy_level: enemy_level.unwrap_or(PINNACLE_LEVEL),
             unread: enemy_level.is_none()
                 || boss.unsupported
-                || set.unread_differs(&options, saved),
+                || set.unread_differs(&options, saved, tables)?,
         })
     }
 
@@ -163,19 +161,41 @@ impl<'d> Set<'d> {
         }
     }
 
-    /// Whether a saved input that no option applies, other than those stages read, differs from
-    /// its default.
-    fn unread_differs(&self, options: &[&ConfigOption], saved: &ConfigSet) -> bool {
+    /// Whether a saved input changes a result the engine does not model: a calc module's direct
+    /// read reacts to it, or no option applies it and it differs from its default.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when the constants lack a limit a direct read compares with.
+    fn unread_differs(
+        &self,
+        options: &[&ConfigOption],
+        saved: &ConfigSet,
+        tables: Tables<'_>,
+    ) -> Result<bool, CalcError> {
         let applied = |name: &str| {
             options
                 .iter()
                 .any(|option| &*option.var == name && option.apply.is_some())
         };
-        saved
-            .inputs
-            .iter()
-            .filter(|(name, _)| !READ_INPUTS.contains(&name.as_str()) && !applied(name))
-            .any(|(name, value)| self.defaults.get(name.as_str()) != Some(&input(value)))
+        for (name, value) in &saved.inputs {
+            let (value, default) = (input(value), self.defaults.get(name.as_str()));
+            let set = |value: Option<&ConfigInput>| value.is_some_and(truthy);
+            let unread = match DirectRead::of(name).map(DirectRead::reacts) {
+                Some(Reacts::Engine | Reacts::Breakdown) => false,
+                Some(Reacts::Set) => set(Some(&value)) != set(default),
+                Some(Reacts::Above(limit)) => match value {
+                    ConfigInput::Number(number) => number > tables.constant("misc", limit)?,
+                    ConfigInput::Text(_) | ConfigInput::Boolean(_) => false,
+                },
+                Some(Reacts::Differs) => default != Some(&value),
+                None => !applied(name) && default != Some(&value),
+            };
+            if unread {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// The value `BuildModList` applies `option` with, if it applies: a set check box's `true`;

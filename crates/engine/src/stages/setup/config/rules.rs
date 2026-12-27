@@ -13,7 +13,7 @@ use tc_data::{ConfigInput, ConfigOption};
 
 use super::super::new_mod::{NewMod, actor_condition, condition, raw, skill_type, text};
 use super::super::tables::Tables;
-use super::options::RULES;
+use super::options::{DIRECT_READS, RULES};
 use crate::{ActorRef, CalcError};
 
 /// The site of the generated quest options that add their tooltip's stat lines.
@@ -141,6 +141,44 @@ pub(super) enum T {
     SkillType(&'static str),
     StatThreshold(&'static str, f64),
     IgnoreCond,
+}
+
+/// An input a calc module reads straight from `configInput`, besides any `apply`.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::stages) struct DirectRead {
+    pub(super) var: &'static str,
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the PoB site the entry was reviewed against")
+    )]
+    pub(super) site: &'static str,
+    pub(super) reacts: Reacts,
+}
+
+/// When a direct read changes a result the engine does not model.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::stages) enum Reacts {
+    /// Never: an engine stage reads it.
+    Engine,
+    /// Never: PoB only shows it in a breakdown.
+    Breakdown,
+    /// When it is set, where the default is not, or the other way round.
+    Set,
+    /// When it differs from its default.
+    Differs,
+    /// When it is a number above `data.misc.<name>`.
+    Above(&'static str),
+}
+
+impl DirectRead {
+    /// The direct read of `var`, if a calc module makes one.
+    pub(in crate::stages) fn of(var: &str) -> Option<&'static Self> {
+        DIRECT_READS.iter().find(|read| read.var == var)
+    }
+
+    pub(in crate::stages) fn reacts(&self) -> Reacts {
+        self.reacts
+    }
 }
 
 impl Rule {
