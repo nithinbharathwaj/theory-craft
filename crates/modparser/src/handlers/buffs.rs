@@ -1,9 +1,8 @@
 //! The "Buffs/debuffs" section of `specialModList`
 //! (design note 0007 §7.4, M2-20).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 4296, 4339, 4352, 4355, 4359,
-// 4384, 4387, 4388, 4392, 4407, 4410, 4414, 4437, 4438, 4449, 4486, 4499, 4503, 4532, 4545, 4559,
-// 4566, 4569, 4621, 4649, 4670, 4671, 4680, 4681, 4710, 4711) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList, the Buffs/debuffs section
+// (lines 4224-4711) @ 868135ae
 
 use tc_core::ParseResult;
 use tc_core::model::{HiddenTags, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};

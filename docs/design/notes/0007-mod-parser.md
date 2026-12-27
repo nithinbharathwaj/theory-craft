@@ -416,6 +416,10 @@ M2-08 ships the combinators PLAN names, on a small mod builder:
   unanswered, since Lua's number formatting is not modelled), `Camel(x)` the
   `gsub("^%l", …):gsub(" %l", …):gsub(" ", "")` chain of the buildup functions and `Combine(x)`
   PoB's `combineToUpper`; `stat_field(field)` names a mod from a string field.
+  `OverTimes(k, x, y)` is `k / x * y` in that float order (the burst regen's
+  `1 / interval * duration`, which `Quotient` would round differently) and `Title(x)` is
+  `gsub(" " .. x, "%W%l", upper):sub(2)`, the capitalised curse name. `Stat::wrapper_flags`
+  puts flags on an outer wrapper mod, as `mod("EnemyModifier", …, nil, ModFlag.Hit, …)` does.
 - **Computed payloads:** `fields([(key, Option<ModValue>)])` (a table literal, `nil` left out),
   `sequence(items)` and `list_mod(name, table, tags, cx)` (a `LIST` mod, charged).
 - **Domain:** `convert(from, to, pct)`, `gain_as(from, to, pct)`, `extra_skill(name, level)` (PoB's
