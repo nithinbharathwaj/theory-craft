@@ -259,7 +259,7 @@ impl Per {
         }
     }
 
-    /// With `globalLimit = limit, globalLimitKey = key`.
+    /// With `globalLimit = limit` (left out when `nil`) and `globalLimitKey = key`.
     pub(crate) const fn global_limit(self, limit: Field, key: &'static str) -> Self {
         Self {
             global_limit: Some((limit, key)),
@@ -292,8 +292,8 @@ impl Per {
             fields.push(("limitTotal", CanonValue::Bool(true)));
         }
         if let Some((limit, key)) = self.global_limit {
-            if let Some(limit) = limit.value(args, tables)? {
-                fields.push(("globalLimit", limit));
+            if let Some(value) = limit.value(args, tables)? {
+                fields.push(("globalLimit", value));
             }
             fields.push(("globalLimitKey", CanonValue::Str(key.into())));
         }
@@ -1210,16 +1210,6 @@ mod tests {
             stat("Life")
                 .base(num())
                 .tag(per("Rage").actor("enemy").limit_total().tag()),
-            (stat("Life").base(num())).tag(
-                per("Rage")
-                    .global_limit(Field::ToNumber(Source::Cap(2)), "Cap")
-                    .tag(),
-            ),
-            (stat("Life").base(num())).tag(
-                per("Rage")
-                    .global_limit(Field::ToNumber(Source::Cap(9)), "Cap")
-                    .tag(),
-            ),
         ]);
         let got = special(&handler, &["3", "10"]).unwrap();
         let want = pob(r##"[
@@ -1230,11 +1220,32 @@ mod tests {
             {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
              "#1":{"type":"Multiplier","var":"Rage"}},
             {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
-             "#1":{"type":"Multiplier","var":"Rage","actor":"enemy","limitTotal":true}},
-            {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
-             "#1":{"type":"Multiplier","var":"Rage","globalLimit":10,"globalLimitKey":"Cap"}},
-            {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
-             "#1":{"type":"Multiplier","var":"Rage","globalLimitKey":"Cap"}}
+             "#1":{"type":"Multiplier","var":"Rage","actor":"enemy","limitTotal":true}}
+        ]"##);
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn per_global_limit_tags_the_limit_and_its_key_leaving_a_nil_limit_out() {
+        let handler = Mods([
+            stat("Armour").base(num()).tag(
+                per("WarcryPower")
+                    .global_limit(Field::ToNumber(Source::Cap(2)), "WarningCall")
+                    .tag(),
+            ),
+            stat("Armour").base(num()).tag(
+                per("WarcryPower")
+                    .global_limit(Field::ToNumber(Source::Cap(9)), "WarningCall")
+                    .tag(),
+            ),
+        ]);
+        let got = special(&handler, &["25", "100"]).unwrap();
+        let want = pob(r##"[
+            {"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":25,
+             "#1":{"type":"Multiplier","var":"WarcryPower","globalLimit":100,
+                   "globalLimitKey":"WarningCall"}},
+            {"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":25,
+             "#1":{"type":"Multiplier","var":"WarcryPower","globalLimitKey":"WarningCall"}}
         ]"##);
         assert_eq!(got, want);
     }
