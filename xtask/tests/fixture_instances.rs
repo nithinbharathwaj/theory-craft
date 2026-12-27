@@ -2,7 +2,9 @@
 //! traces (docs/design/crosscheck.md §7.5, PLAN M3-17): every file obeys `instances.v1` and names
 //! an active fixture, the fixture's trace captures exactly its keys in its order, and every
 //! offence fixture has a file. A fixture the inventory opts into state capture carries state at
-//! exactly its pinned injection point keys (PLAN M3-23); every other trace is `trace.v1`.
+//! exactly its pinned injection point keys (PLAN M3-23); every other trace is `trace.v1`. On the
+//! pass-validation fixtures, every offence call takes the offence line points in stage order,
+//! the per-pass ones once per hand (PLAN M3-01, design note 0010 §3).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -184,6 +186,116 @@ fn opted_in_traces_carry_state_at_exactly_their_pinned_injection_keys() -> Resul
             .collect();
         let with_state: BTreeSet<&str> = with_state.iter().map(String::as_str).collect();
         assert_eq!(with_state, expected, "{id}: captures with state");
+    }
+    Ok(())
+}
+
+/// The skill-level offence line points before the hit-chance loop, in stage order (design note
+/// 0010 §3).
+const BEFORE_LOOP_A: [&str; 2] = ["offence.costs", "offence.pass_list"];
+/// The per-pass point of the hit-chance loop.
+const LOOP_A: &str = "offence.hit_chance_speed";
+/// The skill-level point between the two loops.
+const BETWEEN_LOOPS: &str = "offence.combine_speed";
+/// The per-pass points of the damage loop, in stage order.
+const LOOP_B: [&str; 6] = [
+    "offence.hand_buffs",
+    "offence.crit",
+    "offence.damage_effects",
+    "offence.hit_damage",
+    "offence.leech",
+    "offence.average_dps",
+];
+/// The skill-level points after the damage loop, in stage order.
+const AFTER_LOOP_B: [&str; 2] = ["offence.combine_dps", "offence.combine_leech"];
+
+/// The `(point, hand)` sequence one `calcs.offence` call takes, given the hands of its passes.
+fn offence_sequence(hands: &[String]) -> Vec<(String, String)> {
+    let skill = |point: &str| (point.to_owned(), "-".to_owned());
+    let mut sequence: Vec<_> = BEFORE_LOOP_A.iter().map(|p| skill(p)).collect();
+    sequence.extend(hands.iter().map(|hand| (LOOP_A.to_owned(), hand.clone())));
+    sequence.push(skill(BETWEEN_LOOPS));
+    for hand in hands {
+        sequence.extend(
+            LOOP_B
+                .iter()
+                .map(|point| ((*point).to_owned(), hand.clone())),
+        );
+    }
+    sequence.extend(AFTER_LOOP_B.iter().map(|p| skill(p)));
+    sequence
+}
+
+#[test]
+fn committed_offence_line_points_are_the_stage_points() -> Result<()> {
+    let points = toml_json(&root().join("tests/crosscheck/meta/capture_points.toml"))?;
+    let line: BTreeSet<String> = points["point"]
+        .as_array()
+        .context("no points")?
+        .iter()
+        .filter(|point| point["kind"] == "line")
+        .map(|point| point["id"].as_str().map(str::to_owned).context("no id"))
+        .collect::<Result<_>>()?;
+    let stages: BTreeSet<String> = offence_sequence(&["-".to_owned()])
+        .into_iter()
+        .map(|(point, _)| point)
+        .collect();
+    assert_eq!(line, stages);
+    Ok(())
+}
+
+#[test]
+fn every_offence_call_of_the_pass_validation_fixtures_takes_each_line_point_per_pass() -> Result<()>
+{
+    let fixtures: Vec<String> = active_l4()?
+        .into_iter()
+        .filter(|id| id.starts_with("pass-"))
+        .collect();
+    assert!(!fixtures.is_empty(), "no pass-validation fixture");
+    let mut seen_hands = BTreeSet::new();
+    for id in fixtures {
+        let keys = traced_keys(&id)?;
+        let fields: Vec<Vec<&str>> = keys.iter().map(|key| key.split('|').collect()).collect();
+        let mut calls = 0;
+        for (at, entry) in fields.iter().enumerate() {
+            if entry[0] != "offence.entry" {
+                continue;
+            }
+            calls += 1;
+            let (actor, skill, pass) = (entry[1], entry[2], entry[4]);
+            let same_call = |key: &&Vec<&str>| key[1] == actor && key[2] == skill && key[4] == pass;
+            let exit = fields[at..]
+                .iter()
+                .position(|key| key[0] == "offence.exit" && same_call(&key))
+                .with_context(|| format!("{id}: an offence call without exit"))?;
+            let taken: Vec<(String, String)> = fields[at + 1..at + exit]
+                .iter()
+                .filter(|key| key[0].starts_with("offence.") && same_call(key))
+                .map(|key| (key[0].to_owned(), key[3].to_owned()))
+                .collect();
+            let hands: Vec<String> = taken
+                .iter()
+                .filter(|(point, _)| point == LOOP_A)
+                .map(|(_, hand)| hand.clone())
+                .collect();
+            assert!(
+                !hands.is_empty(),
+                "{id}: {actor} {skill} {pass} has no pass"
+            );
+            seen_hands.insert(hands.join(","));
+            assert_eq!(
+                taken,
+                offence_sequence(&hands),
+                "{id}: {actor} {skill} {pass} line points"
+            );
+        }
+        assert!(calls > 0, "{id}: no offence call");
+    }
+    for hands in ["-", "MainHand", "MainHand,OffHand"] {
+        assert!(
+            seen_hands.contains(hands),
+            "no offence call with passes {hands}"
+        );
     }
     Ok(())
 }
