@@ -1524,6 +1524,7 @@
 {"line":"30% increased Totem Placement speed","mods":[{"flags":0,"keywordFlags":0,"name":"TotemPlacementSpeed","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased amount of Life Leeched if you've used a Life Flask in the past 8 seconds","mods":[{"#1":{"type":"Condition","var":"UsingLifeFlask"},"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased amount of Mana Leeched","mods":[{"flags":0,"keywordFlags":0,"name":"ManaLeechAmount","type":"INC","value":30}],"origin":"tree"}
+{"line":"30% increased amount of life leeched","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"INC","value":30}],"origin":"fixture"}
 {"line":"30% increased bonuses gained from left Equipped Ring","mods":[{"flags":0,"keywordFlags":0,"name":"EffectOfBonusesFromRing 1","type":"INC","value":30}],"origin":"fixture"}
 {"line":"30% increased chance to Shock","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyShockChance","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased chance to inflict Ailments against Rare or Unique Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"RareOrUnique"},"flags":0,"keywordFlags":0,"name":"AilmentChance","type":"INC","value":30}],"origin":"tree"}
@@ -2155,7 +2156,7 @@
 {"line":"Adds 6 to 11 Lightning Damage to Spells while you have Arcane Surge","mods":[{"#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"flags":0,"keywordFlags":131072,"name":"LightningMin","type":"BASE","value":6},{"#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"flags":0,"keywordFlags":131072,"name":"LightningMax","type":"BASE","value":11}],"origin":"forms"}
 {"line":"Adds 62 to 106 Physical Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":62},{"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":106}],"origin":"fixture"}
 {"line":"Adds 65 to 110 Physical Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":65},{"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":110}],"origin":"fixture"}
-{"line":"Adds 7 to 12 Chaos Damage to Spells and Attacks","mods":[{"flags":0,"keywordFlags":196608,"name":"ChaosMin","type":"BASE","value":7},{"flags":0,"keywordFlags":196608,"name":"ChaosMax","type":"BASE","value":12}],"origin":"forms"}
+{"line":"Adds 7 to 12 Chaos Damage to Spells and Attacks","mods":[{"flags":0,"keywordFlags":196608,"name":"ChaosMin","type":"BASE","value":7},{"flags":0,"keywordFlags":196608,"name":"ChaosMax","type":"BASE","value":12}],"origin":"fixture"}
 {"line":"Adds 7 to 12 Physical Damage per 10 Strength","mods":[{"#1":{"div":10,"stat":"Str","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":7},{"#1":{"div":10,"stat":"Str","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":12}],"origin":"forms"}
 {"line":"Adds 7-12 Physical Damage to Spells and Attacks","mods":[{"flags":0,"keywordFlags":196608,"name":"PhysicalMin","type":"BASE","value":7},{"flags":0,"keywordFlags":196608,"name":"PhysicalMax","type":"BASE","value":12}],"origin":"forms"}
 {"line":"All Damage from Hits Contributes to Chill Magnitude","mods":[{"flags":0,"keywordFlags":0,"name":"CanChill","type":"FLAG","value":true}],"origin":"tree"}
@@ -3848,6 +3849,18 @@
 {"extra":" equal to 90% of their  ","line":"gain Fire Thorns damage equal to 90% of their maximum Life","mods":[{"flags":32,"keywordFlags":0,"name":"FireMin","type":"BASE","value":1},{"flags":32,"keywordFlags":0,"name":"FireMax","type":"BASE","value":1}],"origin":"forms"}
 {"line":"increases and reductions to spell damage also apply to attacks","mods":[{"flags":0,"keywordFlags":0,"name":"SpellDamageAppliesToAttacks","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ImprovedSpellDamageAppliesToAttacks","type":"MAX","value":100}],"origin":"fixture"}
 {"line":"inevitable critical hits","mods":[{"flags":0,"keywordFlags":0,"name":"InevitableCriticalHits","type":"FLAG","value":true}],"origin":"fixture"}
+{"line":"leech 1% of physical damage as energy shield","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageEnergyShieldLeech","type":"BASE","value":1}],"origin":"fixture"}
+{"line":"leech 2% of cold damage as mana","mods":[{"flags":0,"keywordFlags":0,"name":"ColdDamageManaLeech","type":"BASE","value":2}],"origin":"fixture"}
+{"line":"leech 5% of fire damage as life","mods":[{"flags":0,"keywordFlags":0,"name":"FireDamageLifeLeech","type":"BASE","value":5}],"origin":"fixture"}
+{"line":"leech life 50% faster","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechRate","type":"INC","value":50}],"origin":"fixture"}
+{"line":"leech mana 25% slower","mods":[{"flags":0,"keywordFlags":0,"name":"ManaLeechRate","type":"INC","value":-25}],"origin":"fixture"}
+{"line":"leeches 2% of physical attack damage as mana","mods":[{"flags":1,"keywordFlags":0,"name":"PhysicalDamageManaLeech","type":"BASE","value":2}],"origin":"fixture"}
+{"line":"leeches 3% of physical attack damage as energy shield","mods":[{"flags":1,"keywordFlags":0,"name":"PhysicalDamageEnergyShieldLeech","type":"BASE","value":3}],"origin":"fixture"}
+{"line":"leeches 4% of physical attack damage as mana","mods":[{"flags":1,"keywordFlags":0,"name":"PhysicalDamageManaLeech","type":"BASE","value":4}],"origin":"fixture"}
+{"line":"leeches 6% of physical attack damage as life","mods":[{"flags":1,"keywordFlags":0,"name":"PhysicalDamageLifeLeech","type":"BASE","value":6}],"origin":"fixture"}
+{"line":"leeches 8% of physical attack damage as life","mods":[{"flags":1,"keywordFlags":0,"name":"PhysicalDamageLifeLeech","type":"BASE","value":8}],"origin":"fixture"}
+{"line":"mana leech effects also recover energy shield","mods":[{"flags":0,"keywordFlags":0,"name":"ManaLeechRecoversEnergyShield","type":"FLAG","value":true}],"origin":"fixture"}
+{"line":"mana leech is instant","mods":[{"flags":0,"keywordFlags":0,"name":"InstantManaLeech","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"nearby enemies have 100% less armour","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Armour","type":"MORE","value":-100}}}],"origin":"fixture"}
 {"line":"nearby enemies have 100% less evasion","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Evasion","type":"MORE","value":-100}}}],"origin":"fixture"}
 {"line":"skills deal 99% increased damage per connected red support gem","mods":[{"flags":0,"keywordFlags":0,"name":"SkillDamageIncreasedPerRedSupport","type":"FLAG","value":99}],"origin":"fixture"}

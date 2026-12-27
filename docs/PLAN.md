@@ -1,6 +1,6 @@
 # theory-craft: roadmap
 
-theory-craft is an open-source build planner for Path of Exile 2. A single Rust calculation engine
+theory-craft is a free, source-available build planner for Path of Exile 2. A single Rust calculation engine
 runs in the browser (as WASM in a Web Worker) and later on the desktop (Tauri). The engine has its
 own clean architecture and produces **the same results as Path of Building PoE2 (PoB2)**. The
 **crosscheck** suite enforces this.
@@ -1172,8 +1172,8 @@ its slice, created by M5-27.
 | ID | Title | Deps (impl / gate) | Size |
 |---|---|---|---|
 | M5-01 | Mechanic discovery manifest and checker: `xtask mechanics discover` extracts a pin-specific manifest (ConfigOptions variables, SkillTypes, mod names produced at L1, `Flag`/`Condition`/`Multiplier` names read in `Calc*.lua`, output writers, parser sections) into `meta/mechanic_discovery.toml`; the checker requires every entry to be mapped to supported, reviewed deferral or justified non-mechanic, and verifies positive/control pairs differ in PoB | M0-13, M2-05 / — | M |
-| M5-02 | Buffs and auras stages, with typed `GlobalEffect` and `IgnoreCond` tag payloads | M3-16 / M5-27 | M |
-| M5-03 | Curses and debuffs stages | M5-02 / M5-27 | M |
+| M5-02 | Buffs and auras stages, with typed `GlobalEffect` and `IgnoreCond` tag payloads · **In review** (stack `m5-02a`–`m5-02d`; design note 0022; slice acceptance waits on M5-27) | M3-16 / M5-27 | M |
+| M5-03 | Curses and debuffs stages · **In review** (stack `m5-03a`–`m5-03b`; design note 0026; slice acceptance waits on M5-27) | M5-02 / M5-27 | M |
 | M5-04 | Charges and misc stages | M1-18 / M5-27 | M |
 | M5-05 | Reservation stage (full) | M3-07 / M5-27 | M |
 | M5-06 | Block, deflect, mitigation, damage-taken conversion stages | M2-31 / M5-27 | M |
@@ -1204,6 +1204,7 @@ its slice, created by M5-27.
 | M5-31 | Fallback removal | M5-30 / M5-27, M5-28 | S |
 | M5-32 | FullDPS multi-skill pass: the reusable pass construct (per-skill `initEnv`/schedule rounds, entry state, reset/restore and accumulation order from traces), `SkillDPS` with several entries, best-ailment entries | M3-16 / M3-17, M5-27 | M |
 | M5-33 | Party tab: imported party member stats, auras, curses, warcries, links, enemy conditions and enemy mods (`PartyTab.lua`, `CalcSetup.lua:1058`). Until then a build with any is diagnosed `Unsupported { mechanic: "party" }` (design note 0003 §2) | M5-03 / M5-27 | M |
+| M5-34 | Defence recovery and regeneration stage (`CalcDefence.lua` recovery modifiers and regeneration, `:1669` onwards); replaces `offence.combine_leech`'s local `<Res>RecoveryRateMod` (design note 0025 §5) | M3-16 / M5-27 | M |
 
 **Note (M1-17):** M1-17 already adds a datagen snapshot of the default config and the
 `setup.config` stage that applies it (design note 0003 §5.3). M5-22 and M5-23 replace that

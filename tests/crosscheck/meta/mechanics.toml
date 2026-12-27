@@ -664,6 +664,36 @@ cases = [
 ]
 
 [[mechanic]]
+id = "offence.leech"
+description = "Life, mana and energy shield leech per hit and per second, per hand and combined"
+task = "M5-09"
+cases = [
+  { fixture = "offence-leech-alternating-warrior-l50", control = "port-attacks-dual-wield-alternating-warrior-l50" },
+  { fixture = "offence-leech-crit-bow-ranger-l50", control = "port-attacks-crit-damage-ranger-l50" },
+  { fixture = "offence-leech-double-warrior-l50", control = "port-attacks-dual-wield-double-warrior-l50" },
+  { fixture = "offence-leech-spell-sorceress-l50", control = "port-offence-conversion-fractional-sorceress-l50" },
+]
+
+[[mechanic]]
+id = "offence.bleed"
+description = "Bleeding: chance, stacks, duration, rolled source damage and DPS"
+task = "M5-11"
+cases = [
+  { fixture = "offence-bleed-base-duration-warrior-l50", control = "offence-boneshatter-club-warrior-l50" },
+  { fixture = "offence-bleed-crit-magnitude-warrior-l50", control = "offence-boneshatter-club-warrior-l50" },
+]
+
+[[mechanic]]
+id = "offence.poison"
+description = "Poison: chance, stacks, duration, physical and chaos source damage and DPS"
+task = "M5-12"
+cases = [
+  { fixture = "offence-poison-chaos-doubled-warrior-l50", control = "offence-boneshatter-club-warrior-l50" },
+  { fixture = "offence-poison-single-chaos-warrior-l50", control = "offence-boneshatter-club-warrior-l50" },
+  { fixture = "offence-poison-stack-warrior-l50", control = "offence-boneshatter-club-warrior-l50" },
+]
+
+[[mechanic]]
 id = "offence.costs"
 description = "Skill costs: cost efficiency, cost multipliers and Mana cost paid with Life"
 task = "M3-10"

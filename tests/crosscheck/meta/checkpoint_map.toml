@@ -8,7 +8,29 @@ schema = "checkpoint-map.v1"
 pob = { point = "defence.exit", actor = "player", pass = "main" }
 ours = { checkpoint = "AfterDefence", actor = "player", pass = "main" }
 stages = [
-  "perform.attributes", "defence.pools", "defence.resists", "defence.base_defences",
+  "perform.keystones",
+  "perform.attributes",
+  "perform.buffs",
+  "perform.keystones_after_buffs",
+  "perform.charges",
+  "perform.misc_buffs",
+  "defence.pools",
+  "defence.resists",
+  "defence.base_defences",
   "defence.speed",
 ]
 boundary = "coupled"
+
+[[map]]
+pob = { point = "offence.exit", actor = "player", pass = "main" }
+ours = { checkpoint = "AfterOffence", actor = "player", pass = "main" }
+stages = [
+  "offence.skill_data", "offence.costs", "offence.conversion", "offence.pass_list",
+  "offence.hit_chance_speed", "offence.combine_speed", "offence.hand_buffs", "offence.crit",
+  "offence.damage_effects", "offence.hit_damage", "offence.leech", "offence.average_dps",
+  "offence.combine_dps", "offence.combine_leech", "offence.ailment_threshold",
+  "offence.secondary_chances", "offence.ailment_chances", "offence.nondamaging_chances",
+  "offence.damaging_ailments", "offence.combine_ailments", "offence.combine_nondamaging",
+  "offence.skill_dot", "offence.per_second_costs", "offence.combined_dps",
+]
+boundary = "reliable"

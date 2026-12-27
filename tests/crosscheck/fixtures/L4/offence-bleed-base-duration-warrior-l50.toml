@@ -1,0 +1,26 @@
+# Boneshatter with Bleed III (as offence-boneshatter-club-warrior-l50) and a 1 second base
+# bleeding duration: fewer than one bleed applied per duration, so the roll is the middle of the
+# range (CalcOffence.lua:5594, :5655-5663). Not a port. Control: offence-boneshatter-club-warrior-l50.
+schema = "fixture-l4.v1"
+id = "offence-bleed-base-duration-warrior-l50"
+description = "Level 50 Warrior with Boneshatter, Bleed III and a 1 second base bleeding duration"
+mechanics = ["offence.bleed"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Base Bleeding Duration is 1 second
+"""
+input = {}
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = """
+Boneshatter 1/0  1
+Bleed III 1/0  1
+"""
+main = true
