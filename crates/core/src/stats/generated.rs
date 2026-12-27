@@ -42,13 +42,15 @@ pub enum OutFamily {
     OffencePerSecondCosts,
     /// The `OffenceDps` family of `outputs.toml`.
     OffenceDps,
+    /// The `OffenceLeech` family of `outputs.toml`.
+    OffenceLeech,
     /// The `SkillDps` family of `outputs.toml`.
     SkillDps,
 }
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Charms,
         Self::Attributes,
         Self::Pools,
@@ -66,6 +68,7 @@ impl OutFamily {
         Self::OffenceDamageEffects,
         Self::OffencePerSecondCosts,
         Self::OffenceDps,
+        Self::OffenceLeech,
         Self::SkillDps,
     ];
 
@@ -90,6 +93,7 @@ impl OutFamily {
             Self::OffenceDamageEffects => "OffenceDamageEffects",
             Self::OffencePerSecondCosts => "OffencePerSecondCosts",
             Self::OffenceDps => "OffenceDps",
+            Self::OffenceLeech => "OffenceLeech",
             Self::SkillDps => "SkillDps",
         }
     }
@@ -1080,11 +1084,59 @@ pub enum OutStat {
     AverageBurstDamage,
     /// PoB's `ShowBurst`, in family `OffenceDps`.
     ShowBurst,
+    /// PoB's `LifeLeechAmountInstant`, in family `OffenceLeech`.
+    LifeLeechAmountInstant,
+    /// PoB's `ManaLeechAmountInstant`, in family `OffenceLeech`.
+    ManaLeechAmountInstant,
+    /// PoB's `EnergyShieldLeechAmountInstant`, in family `OffenceLeech`.
+    EnergyShieldLeechAmountInstant,
+    /// PoB's `LifeLeechRateInstant`, in family `OffenceLeech`.
+    LifeLeechRateInstant,
+    /// PoB's `ManaLeechRateInstant`, in family `OffenceLeech`.
+    ManaLeechRateInstant,
+    /// PoB's `EnergyShieldLeechRateInstant`, in family `OffenceLeech`.
+    EnergyShieldLeechRateInstant,
+    /// PoB's `LifeLeechRateOverTime`, in family `OffenceLeech`.
+    LifeLeechRateOverTime,
+    /// PoB's `ManaLeechRateOverTime`, in family `OffenceLeech`.
+    ManaLeechRateOverTime,
+    /// PoB's `EnergyShieldLeechRateOverTime`, in family `OffenceLeech`.
+    EnergyShieldLeechRateOverTime,
+    /// PoB's `LifeLeechAmountTotal`, in family `OffenceLeech`.
+    LifeLeechAmountTotal,
+    /// PoB's `ManaLeechAmountTotal`, in family `OffenceLeech`.
+    ManaLeechAmountTotal,
+    /// PoB's `EnergyShieldLeechAmountTotal`, in family `OffenceLeech`.
+    EnergyShieldLeechAmountTotal,
+    /// PoB's `LifeLeechRateTotal`, in family `OffenceLeech`.
+    LifeLeechRateTotal,
+    /// PoB's `ManaLeechRateTotal`, in family `OffenceLeech`.
+    ManaLeechRateTotal,
+    /// PoB's `EnergyShieldLeechRateTotal`, in family `OffenceLeech`.
+    EnergyShieldLeechRateTotal,
+    /// PoB's `LifeLeechAmountPerHit`, in family `OffenceLeech`.
+    LifeLeechAmountPerHit,
+    /// PoB's `ManaLeechAmountPerHit`, in family `OffenceLeech`.
+    ManaLeechAmountPerHit,
+    /// PoB's `EnergyShieldLeechAmountPerHit`, in family `OffenceLeech`.
+    EnergyShieldLeechAmountPerHit,
+    /// PoB's `LifeLeechGainRate`, in family `OffenceLeech`.
+    LifeLeechGainRate,
+    /// PoB's `ManaLeechGainRate`, in family `OffenceLeech`.
+    ManaLeechGainRate,
+    /// PoB's `EnergyShieldLeechGainRate`, in family `OffenceLeech`.
+    EnergyShieldLeechGainRate,
+    /// PoB's `LifeLeechGainPerHit`, in family `OffenceLeech`.
+    LifeLeechGainPerHit,
+    /// PoB's `ManaLeechGainPerHit`, in family `OffenceLeech`.
+    ManaLeechGainPerHit,
+    /// PoB's `EnergyShieldLeechGainPerHit`, in family `OffenceLeech`.
+    EnergyShieldLeechGainPerHit,
 }
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 491] = [
+    pub const ALL: [Self; 515] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1576,6 +1628,30 @@ impl OutStat {
         Self::WardPercentPerSecondHasCost,
         Self::AverageBurstDamage,
         Self::ShowBurst,
+        Self::LifeLeechAmountInstant,
+        Self::ManaLeechAmountInstant,
+        Self::EnergyShieldLeechAmountInstant,
+        Self::LifeLeechRateInstant,
+        Self::ManaLeechRateInstant,
+        Self::EnergyShieldLeechRateInstant,
+        Self::LifeLeechRateOverTime,
+        Self::ManaLeechRateOverTime,
+        Self::EnergyShieldLeechRateOverTime,
+        Self::LifeLeechAmountTotal,
+        Self::ManaLeechAmountTotal,
+        Self::EnergyShieldLeechAmountTotal,
+        Self::LifeLeechRateTotal,
+        Self::ManaLeechRateTotal,
+        Self::EnergyShieldLeechRateTotal,
+        Self::LifeLeechAmountPerHit,
+        Self::ManaLeechAmountPerHit,
+        Self::EnergyShieldLeechAmountPerHit,
+        Self::LifeLeechGainRate,
+        Self::ManaLeechGainRate,
+        Self::EnergyShieldLeechGainRate,
+        Self::LifeLeechGainPerHit,
+        Self::ManaLeechGainPerHit,
+        Self::EnergyShieldLeechGainPerHit,
     ];
 
     /// PoB's output key: the projection table.
@@ -2073,6 +2149,30 @@ impl OutStat {
             Self::WardPercentPerSecondHasCost => "WardPercentPerSecondHasCost",
             Self::AverageBurstDamage => "AverageBurstDamage",
             Self::ShowBurst => "ShowBurst",
+            Self::LifeLeechAmountInstant => "LifeLeechAmountInstant",
+            Self::ManaLeechAmountInstant => "ManaLeechAmountInstant",
+            Self::EnergyShieldLeechAmountInstant => "EnergyShieldLeechAmountInstant",
+            Self::LifeLeechRateInstant => "LifeLeechRateInstant",
+            Self::ManaLeechRateInstant => "ManaLeechRateInstant",
+            Self::EnergyShieldLeechRateInstant => "EnergyShieldLeechRateInstant",
+            Self::LifeLeechRateOverTime => "LifeLeechRateOverTime",
+            Self::ManaLeechRateOverTime => "ManaLeechRateOverTime",
+            Self::EnergyShieldLeechRateOverTime => "EnergyShieldLeechRateOverTime",
+            Self::LifeLeechAmountTotal => "LifeLeechAmountTotal",
+            Self::ManaLeechAmountTotal => "ManaLeechAmountTotal",
+            Self::EnergyShieldLeechAmountTotal => "EnergyShieldLeechAmountTotal",
+            Self::LifeLeechRateTotal => "LifeLeechRateTotal",
+            Self::ManaLeechRateTotal => "ManaLeechRateTotal",
+            Self::EnergyShieldLeechRateTotal => "EnergyShieldLeechRateTotal",
+            Self::LifeLeechAmountPerHit => "LifeLeechAmountPerHit",
+            Self::ManaLeechAmountPerHit => "ManaLeechAmountPerHit",
+            Self::EnergyShieldLeechAmountPerHit => "EnergyShieldLeechAmountPerHit",
+            Self::LifeLeechGainRate => "LifeLeechGainRate",
+            Self::ManaLeechGainRate => "ManaLeechGainRate",
+            Self::EnergyShieldLeechGainRate => "EnergyShieldLeechGainRate",
+            Self::LifeLeechGainPerHit => "LifeLeechGainPerHit",
+            Self::ManaLeechGainPerHit => "ManaLeechGainPerHit",
+            Self::EnergyShieldLeechGainPerHit => "EnergyShieldLeechGainPerHit",
         }
     }
 
@@ -2571,6 +2671,30 @@ impl OutStat {
             Self::WardPercentPerSecondHasCost => OutFamily::OffencePerSecondCosts,
             Self::AverageBurstDamage => OutFamily::OffenceDps,
             Self::ShowBurst => OutFamily::OffenceDps,
+            Self::LifeLeechAmountInstant => OutFamily::OffenceLeech,
+            Self::ManaLeechAmountInstant => OutFamily::OffenceLeech,
+            Self::EnergyShieldLeechAmountInstant => OutFamily::OffenceLeech,
+            Self::LifeLeechRateInstant => OutFamily::OffenceLeech,
+            Self::ManaLeechRateInstant => OutFamily::OffenceLeech,
+            Self::EnergyShieldLeechRateInstant => OutFamily::OffenceLeech,
+            Self::LifeLeechRateOverTime => OutFamily::OffenceLeech,
+            Self::ManaLeechRateOverTime => OutFamily::OffenceLeech,
+            Self::EnergyShieldLeechRateOverTime => OutFamily::OffenceLeech,
+            Self::LifeLeechAmountTotal => OutFamily::OffenceLeech,
+            Self::ManaLeechAmountTotal => OutFamily::OffenceLeech,
+            Self::EnergyShieldLeechAmountTotal => OutFamily::OffenceLeech,
+            Self::LifeLeechRateTotal => OutFamily::OffenceLeech,
+            Self::ManaLeechRateTotal => OutFamily::OffenceLeech,
+            Self::EnergyShieldLeechRateTotal => OutFamily::OffenceLeech,
+            Self::LifeLeechAmountPerHit => OutFamily::OffenceLeech,
+            Self::ManaLeechAmountPerHit => OutFamily::OffenceLeech,
+            Self::EnergyShieldLeechAmountPerHit => OutFamily::OffenceLeech,
+            Self::LifeLeechGainRate => OutFamily::OffenceLeech,
+            Self::ManaLeechGainRate => OutFamily::OffenceLeech,
+            Self::EnergyShieldLeechGainRate => OutFamily::OffenceLeech,
+            Self::LifeLeechGainPerHit => OutFamily::OffenceLeech,
+            Self::ManaLeechGainPerHit => OutFamily::OffenceLeech,
+            Self::EnergyShieldLeechGainPerHit => OutFamily::OffenceLeech,
         }
     }
 
@@ -3069,6 +3193,30 @@ impl OutStat {
             Self::WardPercentPerSecondHasCost => ValueKind::Bool,
             Self::AverageBurstDamage => ValueKind::Number,
             Self::ShowBurst => ValueKind::Bool,
+            Self::LifeLeechAmountInstant => ValueKind::Number,
+            Self::ManaLeechAmountInstant => ValueKind::Number,
+            Self::EnergyShieldLeechAmountInstant => ValueKind::Number,
+            Self::LifeLeechRateInstant => ValueKind::Number,
+            Self::ManaLeechRateInstant => ValueKind::Number,
+            Self::EnergyShieldLeechRateInstant => ValueKind::Number,
+            Self::LifeLeechRateOverTime => ValueKind::Number,
+            Self::ManaLeechRateOverTime => ValueKind::Number,
+            Self::EnergyShieldLeechRateOverTime => ValueKind::Number,
+            Self::LifeLeechAmountTotal => ValueKind::Number,
+            Self::ManaLeechAmountTotal => ValueKind::Number,
+            Self::EnergyShieldLeechAmountTotal => ValueKind::Number,
+            Self::LifeLeechRateTotal => ValueKind::Number,
+            Self::ManaLeechRateTotal => ValueKind::Number,
+            Self::EnergyShieldLeechRateTotal => ValueKind::Number,
+            Self::LifeLeechAmountPerHit => ValueKind::Number,
+            Self::ManaLeechAmountPerHit => ValueKind::Number,
+            Self::EnergyShieldLeechAmountPerHit => ValueKind::Number,
+            Self::LifeLeechGainRate => ValueKind::Number,
+            Self::ManaLeechGainRate => ValueKind::Number,
+            Self::EnergyShieldLeechGainRate => ValueKind::Number,
+            Self::LifeLeechGainPerHit => ValueKind::Number,
+            Self::ManaLeechGainPerHit => ValueKind::Number,
+            Self::EnergyShieldLeechGainPerHit => ValueKind::Number,
         }
     }
 
@@ -3083,7 +3231,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 515] = [
     ("Accuracy", OutStat::Accuracy),
     ("AccuracyHitChance", OutStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", OutStat::AccuracyHitChanceUncapped),
@@ -3229,6 +3377,9 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("EnergyShieldLeechAmountHitAvg", OutStat::EnergyShieldLeechAmountHitAvg),
     ("EnergyShieldLeechAmountHitMax", OutStat::EnergyShieldLeechAmountHitMax),
     ("EnergyShieldLeechAmountHitMin", OutStat::EnergyShieldLeechAmountHitMin),
+    ("EnergyShieldLeechAmountInstant", OutStat::EnergyShieldLeechAmountInstant),
+    ("EnergyShieldLeechAmountPerHit", OutStat::EnergyShieldLeechAmountPerHit),
+    ("EnergyShieldLeechAmountTotal", OutStat::EnergyShieldLeechAmountTotal),
     ("EnergyShieldLeechBaseEffective", OutStat::EnergyShieldLeechBaseEffective),
     ("EnergyShieldLeechBaseMax", OutStat::EnergyShieldLeechBaseMax),
     ("EnergyShieldLeechBaseMin", OutStat::EnergyShieldLeechBaseMin),
@@ -3239,8 +3390,13 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("EnergyShieldLeechFromFire", OutStat::EnergyShieldLeechFromFire),
     ("EnergyShieldLeechFromLightning", OutStat::EnergyShieldLeechFromLightning),
     ("EnergyShieldLeechFromPhysical", OutStat::EnergyShieldLeechFromPhysical),
+    ("EnergyShieldLeechGainPerHit", OutStat::EnergyShieldLeechGainPerHit),
+    ("EnergyShieldLeechGainRate", OutStat::EnergyShieldLeechGainRate),
     ("EnergyShieldLeechInstances", OutStat::EnergyShieldLeechInstances),
     ("EnergyShieldLeechInstantProportion", OutStat::EnergyShieldLeechInstantProportion),
+    ("EnergyShieldLeechRateInstant", OutStat::EnergyShieldLeechRateInstant),
+    ("EnergyShieldLeechRateOverTime", OutStat::EnergyShieldLeechRateOverTime),
+    ("EnergyShieldLeechRateTotal", OutStat::EnergyShieldLeechRateTotal),
     ("EnergyShieldOnHit", OutStat::EnergyShieldOnHit),
     ("EnergyShieldOnHitRate", OutStat::EnergyShieldOnHitRate),
     ("EnergyShieldOnKill", OutStat::EnergyShieldOnKill),
@@ -3328,6 +3484,9 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("LifeLeechAmountHitAvg", OutStat::LifeLeechAmountHitAvg),
     ("LifeLeechAmountHitMax", OutStat::LifeLeechAmountHitMax),
     ("LifeLeechAmountHitMin", OutStat::LifeLeechAmountHitMin),
+    ("LifeLeechAmountInstant", OutStat::LifeLeechAmountInstant),
+    ("LifeLeechAmountPerHit", OutStat::LifeLeechAmountPerHit),
+    ("LifeLeechAmountTotal", OutStat::LifeLeechAmountTotal),
     ("LifeLeechBaseEffective", OutStat::LifeLeechBaseEffective),
     ("LifeLeechBaseMax", OutStat::LifeLeechBaseMax),
     ("LifeLeechBaseMin", OutStat::LifeLeechBaseMin),
@@ -3338,8 +3497,13 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("LifeLeechFromFire", OutStat::LifeLeechFromFire),
     ("LifeLeechFromLightning", OutStat::LifeLeechFromLightning),
     ("LifeLeechFromPhysical", OutStat::LifeLeechFromPhysical),
+    ("LifeLeechGainPerHit", OutStat::LifeLeechGainPerHit),
+    ("LifeLeechGainRate", OutStat::LifeLeechGainRate),
     ("LifeLeechInstances", OutStat::LifeLeechInstances),
     ("LifeLeechInstantProportion", OutStat::LifeLeechInstantProportion),
+    ("LifeLeechRateInstant", OutStat::LifeLeechRateInstant),
+    ("LifeLeechRateOverTime", OutStat::LifeLeechRateOverTime),
+    ("LifeLeechRateTotal", OutStat::LifeLeechRateTotal),
     ("LifeOnHit", OutStat::LifeOnHit),
     ("LifeOnHitRate", OutStat::LifeOnHitRate),
     ("LifeOnKill", OutStat::LifeOnKill),
@@ -3397,6 +3561,9 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("ManaLeechAmountHitAvg", OutStat::ManaLeechAmountHitAvg),
     ("ManaLeechAmountHitMax", OutStat::ManaLeechAmountHitMax),
     ("ManaLeechAmountHitMin", OutStat::ManaLeechAmountHitMin),
+    ("ManaLeechAmountInstant", OutStat::ManaLeechAmountInstant),
+    ("ManaLeechAmountPerHit", OutStat::ManaLeechAmountPerHit),
+    ("ManaLeechAmountTotal", OutStat::ManaLeechAmountTotal),
     ("ManaLeechBaseEffective", OutStat::ManaLeechBaseEffective),
     ("ManaLeechBaseMax", OutStat::ManaLeechBaseMax),
     ("ManaLeechBaseMin", OutStat::ManaLeechBaseMin),
@@ -3407,8 +3574,13 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("ManaLeechFromFire", OutStat::ManaLeechFromFire),
     ("ManaLeechFromLightning", OutStat::ManaLeechFromLightning),
     ("ManaLeechFromPhysical", OutStat::ManaLeechFromPhysical),
+    ("ManaLeechGainPerHit", OutStat::ManaLeechGainPerHit),
+    ("ManaLeechGainRate", OutStat::ManaLeechGainRate),
     ("ManaLeechInstances", OutStat::ManaLeechInstances),
     ("ManaLeechInstantProportion", OutStat::ManaLeechInstantProportion),
+    ("ManaLeechRateInstant", OutStat::ManaLeechRateInstant),
+    ("ManaLeechRateOverTime", OutStat::ManaLeechRateOverTime),
+    ("ManaLeechRateTotal", OutStat::ManaLeechRateTotal),
     ("ManaOnHit", OutStat::ManaOnHit),
     ("ManaOnHitRate", OutStat::ManaOnHitRate),
     ("ManaOnKill", OutStat::ManaOnKill),
@@ -3578,7 +3750,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 491] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 515] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -4070,6 +4242,30 @@ pub(crate) static OUT_STAT_NAMES: [&str; 491] = [
     "WardPercentPerSecondHasCost",
     "AverageBurstDamage",
     "ShowBurst",
+    "LifeLeechAmountInstant",
+    "ManaLeechAmountInstant",
+    "EnergyShieldLeechAmountInstant",
+    "LifeLeechRateInstant",
+    "ManaLeechRateInstant",
+    "EnergyShieldLeechRateInstant",
+    "LifeLeechRateOverTime",
+    "ManaLeechRateOverTime",
+    "EnergyShieldLeechRateOverTime",
+    "LifeLeechAmountTotal",
+    "ManaLeechAmountTotal",
+    "EnergyShieldLeechAmountTotal",
+    "LifeLeechRateTotal",
+    "ManaLeechRateTotal",
+    "EnergyShieldLeechRateTotal",
+    "LifeLeechAmountPerHit",
+    "ManaLeechAmountPerHit",
+    "EnergyShieldLeechAmountPerHit",
+    "LifeLeechGainRate",
+    "ManaLeechGainRate",
+    "EnergyShieldLeechGainRate",
+    "LifeLeechGainPerHit",
+    "ManaLeechGainPerHit",
+    "EnergyShieldLeechGainPerHit",
 ];
 
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.
