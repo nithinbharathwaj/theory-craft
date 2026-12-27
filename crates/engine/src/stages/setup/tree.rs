@@ -17,7 +17,7 @@ use tc_core::calc::pob_math::lua::{Scalar, tonumber, tostring};
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, Tag, TagKind, VarId, VarSet};
 use tc_data::{AltQuality, Node, NodeId, NodeKind};
 
-use super::new_mod::{NewMod, condition, set_source};
+use super::new_mod::{NewMod, condition};
 use super::walk::{Walk, walk};
 use super::{AllocatedNode, Setup};
 use crate::{
@@ -199,7 +199,7 @@ impl StatLines<'_> {
         };
         let source = format!("Tree:{}", self.source.get());
         for modifier in &mut mods {
-            set_source(modifier, &source);
+            modifier.set_source(&source);
         }
         Ok(Some(mods))
     }

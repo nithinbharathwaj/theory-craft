@@ -724,6 +724,7 @@ mod tests {
                     source: None,
                     tags: Box::default(),
                     hidden_tags: Default::default(),
+                    source_slot: None,
                 }]),
                 extra: None,
             }))
