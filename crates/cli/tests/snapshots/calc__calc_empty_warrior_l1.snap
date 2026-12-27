@@ -43,12 +43,15 @@ expression: stdout(&out)
 /ColdResistOverTime = -50
 /ColdResistTotal = -50
 /ColdStoredCombinedAvg = 0
+/CombinedAvg = 0.26986781250000008
+/CombinedDPS = 0.26986781250000008
 /CrabBarriers = 0
 /CrabBarriersMax = 0
 /CritChance = 0.65000000000000002
 /CritMultiplier = 2
 /CullMultiplier = 1
 /CullPercent = 0
+/CullingDPS = 0
 /Devotion = 0
 /Dex = 7
 /DpsMultiplier = 1
@@ -410,6 +413,7 @@ expression: stdout(&out)
 /RemovablePowerCharges = 0
 /RemovableTotalCharges = 0
 /Repeats = 1
+/ReservationDPS = 0
 /ReservationDpsMultiplier = 1
 /ShowBurst = false
 /SiphoningCharges = 0
@@ -441,6 +445,7 @@ expression: stdout(&out)
 /TotalDPS = 0.26986781250000008
 /TotalDot = 0
 /TotalDotCalcSection = 0
+/TotalDotDPS = 0
 /TotalDotInstance = 0
 /TotemChaosResist = 20
 /TotemChaosResistOverCap = 0
@@ -467,3 +472,6 @@ expression: stdout(&out)
 /WardPercentHasCost = false
 /WeaponRange = 8
 /WeaponRangeMetre = 0.80000000000000004
+/WithBleedDPS = 0.26986781250000008
+/WithIgniteDPS = 0.26986781250000008
+/WithPoisonDPS = 0.26986781250000008
