@@ -180,18 +180,6 @@ impl StageCtx<'_> {
         self.query_store(store, cfg, query)
     }
 
-    /// Appends `modifier` to `skill`'s mod list, reserving its heap and slot first.
-    ///
-    /// # Errors
-    ///
-    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownSkill`].
-    pub fn add_skill_mod(&mut self, skill: &SkillRef, modifier: Modifier) -> Result<(), CalcError> {
-        let store = self.state.skill(skill)?.mod_list();
-        self.budget.reserve_bytes(modifier.heap_bytes())?;
-        let added = self.state.world_mut().add_mod(store, modifier, self.budget);
-        self.in_stage(added)
-    }
-
     /// Replaces the first mod in `skill`'s mod list and its parents with `modifier`'s name, type
     /// and source, PoB's `ReplaceMod`. Returns whether one was replaced.
     ///

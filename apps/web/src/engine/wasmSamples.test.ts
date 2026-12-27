@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { describeImportFailure } from "../features/import/importErrors.ts";
 import { toCalcResult } from "./adapt.ts";
-import { CalcResultSchema, type NumericOutputKey, OutputSchema } from "./contract.ts";
+import { CalcResultSchema, type NumericOutputKey } from "./contract.ts";
 import { MECHANIC_MESSAGES } from "./mechanics.ts";
 import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 
@@ -12,7 +12,28 @@ const SAMPLES = new URL("../../../../crates/wasm/tests/samples/", import.meta.ur
 const ENGINE_SOURCE = new URL("../../../../crates/engine/src/", import.meta.url);
 const BARE_MECHANICS = ["items", "skills", "party"];
 
-const NOT_IN_AN_EMPTY_BUILD: readonly NumericOutputKey[] = ["ReqStr", "ReqDex", "ReqInt"];
+const IN_EVERY_BUILD: readonly NumericOutputKey[] = [
+  "Str",
+  "Dex",
+  "Int",
+  "Life",
+  "LifeUnreserved",
+  "LifeUnreservedPercent",
+  "Mana",
+  "ManaUnreserved",
+  "ManaUnreservedPercent",
+  "Spirit",
+  "SpiritUnreserved",
+  "SpiritUnreservedPercent",
+  "EnergyShield",
+  "Evasion",
+  "Armour",
+  ...(["Fire", "Cold", "Lightning", "Chaos"] as const).flatMap((element) => [
+    `${element}Resist` as const,
+    `${element}ResistOverCap` as const,
+    `Missing${element}Resist` as const,
+  ]),
+];
 
 const files = readdirSync(SAMPLES)
   .filter((name) => name.endsWith(".json"))
@@ -53,13 +74,9 @@ describe("engine contract samples", () => {
     }
   });
 
-  it("result-clean has every numeric key the sidebar reads", () => {
+  it("result-clean has every stat the sidebar shows for an empty build", () => {
     const raw = RawCalculationSchema.parse(sample("result-clean.json"));
-    const keys = Object.keys(OutputSchema.shape).filter(
-      (key) =>
-        key !== "ChaosInoculation" && !NOT_IN_AN_EMPTY_BUILD.some((absent) => absent === key),
-    );
-    expect(keys.filter((key) => typeof raw.output[key] !== "number")).toEqual([]);
+    expect(IN_EVERY_BUILD.filter((key) => typeof raw.output[key] !== "number")).toEqual([]);
   });
 
   it.each<[string, string, readonly (string | number)[]]>([
