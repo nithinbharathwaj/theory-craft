@@ -58,7 +58,6 @@ impl fmt::Display for EffectId {
 
 /// What a node is, PoB's `node.type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum NodeKind {
     /// A small passive (`Normal`).
     Normal,
@@ -146,11 +145,12 @@ pub struct Node {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct NodeArt {
-    /// The node's icon, the tree's `icon`.
+    /// The node's icon, the tree's `icon`; `None` when the tree's is empty.
     pub icon: Option<Box<str>>,
     /// The node's own frames, the tree's `nodeOverlay`; `None` for the tree's frames of its kind.
     pub overlay: Option<NodeOverlay>,
-    /// The pattern drawn under the node, the tree's `activeEffectImage`.
+    /// The pattern drawn under the node, the tree's `activeEffectImage`; `None` when the tree's is
+    /// empty.
     pub effect_image: Option<Box<str>>,
 }
 
@@ -288,7 +288,11 @@ impl Node {
 impl NodeArt {
     fn read(tree: &At<'_>) -> Result<Self, Problem> {
         let text = |name| -> Result<Option<Box<str>>, Problem> {
-            tree.opt_field(name)?.map(|field| field.text()).transpose()
+            let value = tree
+                .opt_field(name)?
+                .map(|field| field.text())
+                .transpose()?;
+            Ok(value.filter(|text| !text.is_empty()))
         };
         Ok(Self {
             icon: text("icon")?,
@@ -532,6 +536,13 @@ mod tests {
         };
         assert_eq!(node.art, want);
         assert_eq!(*node.starting_classes, ["Shadow".into(), "Monk".into()]);
+    }
+
+    #[test]
+    fn read_art_with_empty_names_has_none() {
+        let tree = r#"{"activeEffectImage":"","icon":"","name":"Iron Reflexes"}"#;
+        let node = read(&with_tree("", tree)).unwrap();
+        assert_eq!(node.art, NodeArt::default());
     }
 
     #[test]

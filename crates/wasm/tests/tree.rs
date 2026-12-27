@@ -44,7 +44,7 @@ fn kind(record: &Value) -> &'static str {
 }
 
 fn or_null(value: &Value) -> Value {
-    if value.is_null() {
+    if value.is_null() || value == "" {
         Value::Null
     } else {
         value.clone()
@@ -91,6 +91,25 @@ fn tree_json_gives_every_node_its_trees_kind_names_and_art() {
             "classesStart": list(&tree["classesStart"]),
         });
         assert_eq!(node, &want, "node {id}");
+    }
+}
+
+#[test]
+fn tree_json_writes_no_empty_text_in_any_field_that_may_be_null() {
+    let exported = exported();
+    for node in exported["nodes"].as_array().unwrap() {
+        let overlay = node["nodeOverlay"]
+            .as_object()
+            .into_iter()
+            .flat_map(|o| o.values());
+        let texts = ["ascendancy", "icon", "activeEffectImage"]
+            .iter()
+            .map(|field| &node[field])
+            .chain(overlay)
+            .chain(node["classesStart"].as_array().unwrap());
+        for text in texts {
+            assert_ne!(text, "", "node {}", node["id"]);
+        }
     }
 }
 
