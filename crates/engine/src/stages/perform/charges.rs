@@ -5,12 +5,65 @@ use tc_core::model::{ModKind, ModName, VarId};
 use tc_moddb::QueryCfg;
 
 use super::db::Db;
+use super::unmodelled;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
 };
 
 const ID: StageId = StageId::new("perform.charges");
+
+const READS: [&str; 49] = [
+    "PowerChargesMin",
+    "PowerChargesMax",
+    "PowerChargesDuration",
+    "PowerCharges",
+    "MinimumPowerChargesIsMaximumPowerCharges",
+    "HaveMaximumPowerCharges",
+    "FrenzyChargesMin",
+    "FrenzyChargesMax",
+    "FrenzyChargesDuration",
+    "FrenzyCharges",
+    "MinimumFrenzyChargesIsMaximumFrenzyCharges",
+    "HaveMaximumFrenzyCharges",
+    "EnduranceChargesMin",
+    "EnduranceChargesMax",
+    "EnduranceChargesDuration",
+    "EnduranceCharges",
+    "MinimumEnduranceChargesIsMaximumEnduranceCharges",
+    "HaveMaximumEnduranceCharges",
+    "ChargeDuration",
+    "MaximumFrenzyChargesIsMaximumPowerCharges",
+    "MaximumEnduranceChargesIsMaximumFrenzyCharges",
+    "PowerChargesConvertToAbsorptionCharges",
+    "MinimumPowerChargesEqualsMinimumAbsorptionCharges",
+    "MaximumPowerChargesEqualsMaximumAbsorptionCharges",
+    "FrenzyChargesConvertToAfflictionCharges",
+    "MinimumFrenzyChargesEqualsMinimumAfflictionCharges",
+    "MaximumFrenzyChargesEqualsMaximumAfflictionCharges",
+    "EnduranceChargesConvertToBrutalCharges",
+    "MinimumEnduranceChargesEqualsMinimumBrutalCharges",
+    "MaximumEnduranceChargesEqualsMaximumBrutalCharges",
+    "SiphoningChargesMax",
+    "ChallengerChargesMax",
+    "BlitzChargesMax",
+    "InspirationChargesMax",
+    "CrabBarriersMax",
+    "BloodChargesMax",
+    "SpiritChargesMax",
+    "UseSiphoningCharges",
+    "UseChallengerCharges",
+    "UseBlitzCharges",
+    "UseGhostShrouds",
+    "SiphoningCharges",
+    "ChallengerCharges",
+    "BlitzCharges",
+    "InspirationCharges",
+    "GhostShrouds",
+    "BloodCharges",
+    "SpiritCharges",
+    "CrabBarriers",
+];
 
 /// The charge stage, `perform.charges`.
 #[derive(Clone, Copy, Debug, Default)]
@@ -35,6 +88,7 @@ impl Stage for Charges {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
+        unmodelled::report_reads(ctx, db, &READS)?;
         let limits = main_limits(ctx, db)?;
         let others = other_maxima(ctx, db, &limits)?;
         for stat in INITIAL_ZEROS {

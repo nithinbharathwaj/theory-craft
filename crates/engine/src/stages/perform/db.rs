@@ -2,7 +2,7 @@
 
 use tc_core::budget::Counter;
 use tc_core::calc::scaler::Scaler;
-use tc_core::model::{ModKind, ModName, ModValue, Numeral, Source, VarId};
+use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Numeral, Source, VarId};
 use tc_moddb::calc::calc_val;
 use tc_moddb::{KindFilter, ModLookup, QueryCfg, StoreId};
 
@@ -26,12 +26,15 @@ impl Db {
         })
     }
 
-    pub(super) fn with_actor(self, ctx: &StageCtx<'_>, actor: ActorRef) -> Result<Self, CalcError> {
-        Ok(Self {
+    pub(super) fn enemy(self, ctx: &StageCtx<'_>) -> Result<Option<Self>, CalcError> {
+        let Some(actor) = ctx.state().resolve(self.actor, ActorLink::Enemy) else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
             actor,
             store: ctx.state().mod_db(actor)?,
             stage: self.stage,
-        })
+        }))
     }
 
     /// `modDB:Sum(kind, nil, name)`.
