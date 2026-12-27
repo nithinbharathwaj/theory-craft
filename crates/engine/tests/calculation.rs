@@ -79,6 +79,66 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
     assert_eq!(result.diagnostics(), []);
 }
 
+fn fireball() -> tc_build::Build {
+    let mut build = witch(concat!(
+        r#"<Skills><SkillSet id="1"><Skill>"#,
+        r#"<Gem skillId="FireballPlayer" level="1" quality="0"/></Skill></SkillSet></Skills>"#,
+    ));
+    build.main_socket_group = 1.0;
+    build
+}
+
+fn flag_names(result: &tc_engine::Calculation) -> Vec<&str> {
+    result.main_skill_flags().unwrap().iter().collect()
+}
+
+#[test]
+fn calculation_main_skill_flags_hold_the_flags_offence_sets() {
+    let budget = &mut RequestBudget::default();
+    let result = calculate(&fireball(), &DATA, DATA.oracle(), budget).unwrap();
+    let flags = flag_names(&result);
+    assert!(flags.contains(&"selfCast"), "{flags:?}");
+    assert!(
+        flags.contains(&"showAverage") != flags.contains(&"notAverage"),
+        "{flags:?}"
+    );
+    assert!(flags.is_sorted(), "{flags:?}");
+}
+
+#[test]
+fn calculation_main_skill_flags_without_offence_are_the_setup_flags() {
+    let stubs = [
+        Stub("perform.attributes", None),
+        Stub("defence.pools", None),
+        Stub("defence.resists", None),
+        Stub("defence.base_defences", None),
+        Stub("defence.speed", None),
+    ];
+    let perform = PerformStages {
+        attributes: &stubs[0],
+        pools: &stubs[1],
+        resistances: &stubs[2],
+        base_defences: &stubs[3],
+        speed: &stubs[4],
+    };
+    let budget = &mut RequestBudget::default();
+    let result = calculate_with(&fireball(), &DATA, DATA.oracle(), perform, budget).unwrap();
+    let flags = flag_names(&result);
+    assert!(flags.contains(&"selfCast"), "{flags:?}");
+    assert!(
+        !flags.contains(&"showAverage") && !flags.contains(&"notAverage"),
+        "{flags:?}"
+    );
+}
+
+#[test]
+fn calculation_main_skill_flags_without_skills_are_the_default_attacks() {
+    let budget = &mut RequestBudget::default();
+    let result = calculate(&witch(""), &DATA, DATA.oracle(), budget).unwrap();
+    let flags = flag_names(&result);
+    assert!(flags.contains(&"weapon1Attack"), "{flags:?}");
+}
+
 #[test]
 fn calculate_line_not_in_the_source_is_a_diagnostic_of_the_result() {
     let config = concat!(

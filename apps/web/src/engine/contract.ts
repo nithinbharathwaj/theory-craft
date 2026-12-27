@@ -241,6 +241,7 @@ export const DiagnosticSchema = z.object({
   severity: z.enum(["error", "warning", "info"]),
   message: z.string(),
   source: z.string().optional(),
+  mechanic: z.string().optional(),
 });
 
 export type Diagnostic = z.infer<typeof DiagnosticSchema>;
@@ -248,6 +249,7 @@ export type Diagnostic = z.infer<typeof DiagnosticSchema>;
 export const CalcResultSchema = z.object({
   output: OutputSchema,
   diagnostics: z.array(DiagnosticSchema),
+  skillFlags: z.array(z.string()).readonly(),
   timings: z.object({ totalMs: z.number().nonnegative() }),
 });
 

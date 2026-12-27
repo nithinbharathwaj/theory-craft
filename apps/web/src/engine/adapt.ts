@@ -95,6 +95,7 @@ function toDiagnostic(raw: RawDiagnostic): Diagnostic {
         code: "unsupported-mechanic",
         severity: "warning",
         message: mechanicMessage(raw.mechanic),
+        mechanic: raw.mechanic,
       };
     case "ModLine":
       return unparsedMod(raw);
@@ -148,6 +149,7 @@ export function toCalcResult(raw: RawCalculation, totalMs: number): CalcResult {
   return {
     output: OutputSchema.parse(Object.fromEntries(values)),
     diagnostics: [...raw.diagnostics.map(toDiagnostic), ...notFinite],
+    skillFlags: raw.skillFlags ?? [],
     timings: { totalMs },
   };
 }
