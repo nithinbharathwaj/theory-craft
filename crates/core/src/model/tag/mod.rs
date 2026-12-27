@@ -134,7 +134,8 @@ pub enum TagKind {
     /// `Global`: no payload. Any tag keeps an item's mod from being local, so this one only
     /// marks a mod global.
     Global,
-    /// `GlobalEffect`.
+    /// `GlobalEffect`: the buff, aura or other effect the mod belongs to. `EvalMod` ignores
+    /// it (design note 0022 §2).
     GlobalEffect(Box<GlobalEffectTag>),
     /// `IgnoreCond`: no payload. Only PoB's config tab reads it.
     IgnoreCond,

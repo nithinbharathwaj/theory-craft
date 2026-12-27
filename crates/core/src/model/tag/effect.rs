@@ -84,7 +84,7 @@ pub struct EffectStack {
 }
 
 /// `GlobalEffect`: the mod leaves its skill's mod list for the effect `effect_type` and
-/// `effect_name` name. `EvalMod` ignores the tag.
+/// `effect_name` name. `EvalMod` ignores the tag (design note 0022 §2).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GlobalEffectTag {
     /// `effectType`; without one the mod stays in the skill mod list.
@@ -110,6 +110,8 @@ pub struct GlobalEffectTag {
 }
 
 impl GlobalEffectTag {
+    /// The payload from a raw tag's fields; a misfit for an unknown `effectType` or a stack
+    /// limit without `effectStackVar`, which keeps the tag raw.
     pub(super) fn read(fields: &mut Reader) -> Result<Self, Misfit> {
         let effect_type = match fields.name("effectType", EffectType::from_pob)? {
             Some(None) => return Err("effectType".into()),
@@ -137,6 +139,7 @@ impl GlobalEffectTag {
         })
     }
 
+    /// The raw tag, with PoB's field names; `read` of it gives `self` back.
     pub(super) fn write(&self) -> LuaTable {
         let mut fields = Writer::new("GlobalEffect");
         fields.name("effectType", self.effect_type.map(EffectType::pob_name));

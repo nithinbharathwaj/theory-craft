@@ -301,3 +301,105 @@ fn buffs_count_each_herald_and_self_affecting_aura_once() {
     assert!(condition(state, "AffectedByHerald"));
     assert!(condition(state, "AffectedByPurityofFire"));
 }
+
+const CONFLUX: &str = r#"<Gem skillId="ElementalConfluxPlayer" level="1" quality="0"/>"#;
+
+/// A player mod line with the one tag `tag` (a canon JSON object).
+fn tagged(name: &str, kind: &str, value: &str, tag: &str) -> String {
+    format!(
+        r##"{{"#1":{tag},"flags":0,"keywordFlags":0,"name":"{name}","type":"{kind}","value":{value}}}"##
+    )
+}
+
+/// An `ExtraSkillMod` that gives the skill `skill_id` alone the mod `name` `kind` `value`.
+fn skill_mod(skill_id: &str, name: &str, kind: &str, value: &str) -> String {
+    format!(
+        r##"{{"#1":{{"skillId":"{skill_id}","type":"SkillId"}},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{{"mod":{{"flags":0,"keywordFlags":0,"name":"{name}","type":"{kind}","value":{value}}}}}}}"##
+    )
+}
+
+#[test]
+fn buffs_active_skill_buff_is_scaled_by_its_skills_buff_effect_and_own_effect() {
+    let conflux = r#"{"skillId":"ElementalConfluxPlayer","type":"SkillId"}"#;
+    let fireball = r#"{"skillId":"FireballPlayer","type":"SkillId"}"#;
+    let lines = [
+        tagged("BuffEffect", "INC", "25", conflux),
+        tagged("BuffEffect", "INC", "100", fireball),
+        line("ElementalConfluxEffect", "INC", "25"),
+    ];
+    let envs = run(&witch(&[CONFLUX, FIREBALL], &lines), BuffMode::Effective);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(values(state, "FireDamage"), numbers(&[60.0]));
+    assert!(condition(state, "AffectedByElementalConflux"));
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+}
+
+#[test]
+fn buffs_buff_not_player_keeps_an_active_skill_buff_off_the_player() {
+    let lines = [line(
+        "SkillData",
+        "LIST",
+        r#"{"key":"buffNotPlayer","value":true}"#,
+    )];
+    let envs = run(&witch(&[CONFLUX, FIREBALL], &lines), BuffMode::Effective);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(values(state, "FireDamage"), Vec::new());
+    assert!(!condition(state, "AffectedByElementalConflux"));
+}
+
+#[test]
+fn buffs_fractional_scale_truncates_the_scaled_value() {
+    let lines = [
+        effect(10, r#""effectType":"Buff","effectName":"Test Buff""#),
+        line("BuffEffect", "INC", "15"),
+    ];
+    let envs = run(&witch(&[FIREBALL], &lines), BuffMode::Effective);
+    assert_eq!(
+        values(envs.get(PassEnv::Main), "BuffTest"),
+        numbers(&[11.0])
+    );
+}
+
+#[test]
+fn buffs_same_buff_scaled_differently_by_two_skills_keeps_the_larger_value() {
+    for gems in [[FIREBALL, SPARK], [SPARK, FIREBALL]] {
+        let lines = [
+            effect(10, r#""effectType":"Buff","effectName":"Test Buff""#),
+            skill_mod("FireballPlayer", "TestBuffEffect", "INC", "50"),
+        ];
+        let envs = run(&witch(&gems, &lines), BuffMode::Effective);
+        let state = envs.get(PassEnv::Main);
+        assert_eq!(values(state, "BuffTest"), numbers(&[15.0]), "{gems:?}");
+        assert_eq!(multiplier(state, "BuffOnSelf"), 1.0);
+    }
+}
+
+#[test]
+fn buffs_scale_read_of_a_flask_condition_is_unsupported_and_of_a_charge_is_not() {
+    for (var, want) in [
+        ("UsingFlask", &["perform.charges_misc_buffs"][..]),
+        ("Fortified", &[]),
+    ] {
+        let cond = format!(r#"{{"type":"Condition","var":"{var}"}}"#);
+        let lines = [
+            effect(10, r#""effectType":"Buff","effectName":"Test Buff""#),
+            tagged("BuffEffect", "INC", "50", &cond),
+        ];
+        let envs = run(&witch(&[FIREBALL], &lines), BuffMode::Effective);
+        assert_eq!(unsupported(envs.get(PassEnv::Main)), want, "{var}");
+    }
+    let power = r#"{"type":"Multiplier","var":"PowerCharge"}"#;
+    let lines = [
+        line(
+            "ExtraAura",
+            "LIST",
+            r#"{"mod":{"flags":0,"keywordFlags":0,"name":"BuffTest","type":"BASE","value":1}}"#,
+        ),
+        tagged("AuraEffectOnSelf", "INC", "50", power),
+    ];
+    let envs = run(&witch(&[FIREBALL], &lines), BuffMode::Effective);
+    assert_eq!(
+        unsupported(envs.get(PassEnv::Main)),
+        ["perform.charges_misc_buffs"]
+    );
+}

@@ -10,6 +10,7 @@
 
 mod merge;
 
+use tc_core::calc::scaler::Scaler;
 use tc_core::model::{
     EffectType, ModKind, ModName, ModValue, Modifier, SkillTypeId, TableKey, VarId,
 };
@@ -39,6 +40,18 @@ const AURA_EFFECT: [&str; 6] = [
     "AuraBuffEffect",
     "SkillAuraEffectOnSelf",
 ];
+/// The scales the loop reads besides `<Name>Effect`.
+const LOOP_READS: [&str; 9] = [
+    "BuffEffect",
+    "BuffEffectOnSelf",
+    "BuffEffectOnPlayer",
+    "AuraEffect",
+    "AuraEffectOnSelf",
+    "AuraBuffEffect",
+    "SkillAuraEffectOnSelf",
+    "Magnitude",
+    "ExtraAuraEffect",
+];
 const SELF_AURA_EFFECT: [&str; 2] = ["BuffEffectOnSelf", "AuraEffectOnSelf"];
 const AURAS_SPARE_ALLIES: [&str; 2] = [
     "SelfAurasCannotAffectAllies",
@@ -47,7 +60,8 @@ const AURAS_SPARE_ALLIES: [&str; 2] = [
 /// The mods of an extra aura a totem never gets.
 const NOT_FOR_TOTEMS: [&str; 3] = ["Speed", "CritMultiplier", "CritChance"];
 
-/// The buffs and auras stage of one calculation.
+/// The buffs and auras stage of one calculation: the player's skill buffs, guards and auras,
+/// heralds and extra auras (design note 0022 §3).
 #[derive(Clone, Copy, Debug)]
 pub struct Buffs<'d> {
     tables: Tables<'d>,
@@ -133,7 +147,7 @@ impl On<'_> {
     ) -> Result<f64, CalcError> {
         let inc = self.sum(ctx, names)?;
         let more = self.more(ctx, more)? * self.magnitude(ctx)?;
-        Ok((1.0 + inc / 100.0) * more)
+        Ok(Scaler::new(inc, more).factor())
     }
 
     /// `calcLib.mod(store, cfg, "Magnitude")`.
@@ -144,7 +158,7 @@ impl On<'_> {
     /// `(1 + Sum("INC", names…) / 100) × More(names…)`.
     fn plain(self, ctx: &mut StageCtx<'_>, names: &[&str]) -> Result<f64, CalcError> {
         let inc = self.sum(ctx, names)?;
-        Ok((1.0 + inc / 100.0) * self.more(ctx, names)?)
+        Ok(Scaler::new(inc, self.more(ctx, names)?).factor())
     }
 
     /// `List(cfg, name)`: the mod each value's `mod` holds, with the value table.
@@ -244,12 +258,23 @@ struct Gathered {
     buffs: BuffSet,
     guards: BuffSet,
     unsupported: Vec<&'static str>,
+    /// The skill stores a buff's scale was read from, and the `<Name>Effect` names read.
+    scale_stores: Vec<StoreId>,
+    own_effects: Vec<String>,
+    /// Whether an extra aura was scaled by the player's effect on self.
+    extra_aura_scaled: bool,
 }
 
 impl Gathered {
     fn unsupported(&mut self, mechanic: &'static str) {
         if !self.unsupported.contains(&mechanic) {
             self.unsupported.push(mechanic);
+        }
+    }
+
+    fn read_scale_of(&mut self, skill: &LoopSkill) {
+        if !self.scale_stores.contains(&skill.store) {
+            self.scale_stores.push(skill.store);
         }
     }
 }
@@ -439,7 +464,11 @@ fn buff_on_player(
     let own_effect = format!("{}Effect", compact(&buff.name));
     let inc = store.sum(ctx, &BUFF_EFFECT)? + own.sum(ctx, &[&own_effect])?;
     let more = store.more(ctx, &BUFF_MORE)? * store.magnitude(ctx)?;
-    let src = scaled(ctx, &buff.mods, (1.0 + inc / 100.0) * more)?;
+    let src = scaled(ctx, &buff.mods, Scaler::new(inc, more).factor())?;
+    gathered.read_scale_of(skill);
+    if !gathered.own_effects.contains(&own_effect) {
+        gathered.own_effects.push(own_effect);
+    }
     gathered.buffs.merge(&buff.name, src);
     if skill.data.not_a_buff {
         gathered.buffs.mark_not_buff(&buff.name);
@@ -462,6 +491,7 @@ fn guard_on_player(
     let store = if active { skill.on() } else { player.on() };
     let scale = store.effect(ctx, &BUFF_EFFECT, &BUFF_MORE)?;
     let src = scaled(ctx, &buff.mods, scale)?;
+    gathered.read_scale_of(skill);
     gathered.guards.merge(&buff.name, src);
     Ok(())
 }
@@ -482,6 +512,7 @@ fn aura_on_player(
     let extra = extra_aura_effect(ctx, with_skill)?;
     if !skill.data.aura_cannot_affect_self {
         let scale = skill.on().effect(ctx, &AURA_EFFECT, &AURA_EFFECT)?;
+        gathered.read_scale_of(skill);
         ctx.set_condition(ActorRef::Player, VarId::from_pob("AffectedByAura"), true)?;
         if buff.name.starts_with("Vaal") {
             let rest = buff.name.get(5..).unwrap_or_default();
@@ -572,7 +603,10 @@ fn check_added(
     if mods.iter().any(|m| m.name == keystone) {
         gathered.unsupported("perform.buff_keystones");
     }
-    unmodelled::report_added(ctx, mods)
+    if unmodelled::added_reads(ctx, mods)? {
+        gathered.unsupported(unmodelled::MECHANIC);
+    }
+    Ok(())
 }
 
 /// Each `ExtraAura` mod that is not `onlyAllies`, scaled by the player's buff and aura effect
@@ -594,6 +628,7 @@ fn extra_auras(
         let name = modifier.name.to_pob();
         if !only_allies {
             let scale = player.on().plain(ctx, &SELF_AURA_EFFECT)?;
+            gathered.extra_aura_scaled = true;
             check_added(ctx, std::slice::from_ref(&modifier), gathered)?;
             ctx.scale_add_mod(ActorRef::Player, modifier, scale)?;
             if !not_buff {
@@ -606,6 +641,34 @@ fn extra_auras(
         {
             gathered.unsupported("perform.totem_auras");
         }
+    }
+    Ok(())
+}
+
+/// Notes a scale the loop or the extra auras read from a mod that reads a variable PoB has set
+/// by then and the engine does not model. The loop runs before charges and `doActorMisc`; the
+/// extra auras run after charges and curses.
+fn check_scale_reads(
+    ctx: &mut StageCtx<'_>,
+    player: &Player,
+    gathered: &mut Gathered,
+) -> Result<(), CalcError> {
+    if !gathered.scale_stores.is_empty() {
+        let mut stores = vec![player.store];
+        stores.extend(&gathered.scale_stores);
+        let own = gathered.own_effects.iter().map(String::as_str);
+        let names: Vec<&str> = LOOP_READS.into_iter().chain(own).collect();
+        if unmodelled::reads_before_buff_loop(ctx, &stores, &names)? {
+            gathered.unsupported(unmodelled::MECHANIC);
+        }
+    }
+    let extra: &[&str] = if gathered.extra_aura_scaled {
+        &["ExtraAura", "BuffEffectOnSelf", "AuraEffectOnSelf"]
+    } else {
+        &["ExtraAura"]
+    };
+    if unmodelled::reads_unmodelled(ctx, &[player.store], extra)? {
+        gathered.unsupported(unmodelled::MECHANIC);
     }
     Ok(())
 }
@@ -642,6 +705,7 @@ impl Stage for Buffs<'_> {
         }
         apply(ctx, &mut gathered)?;
         extra_auras(ctx, &player, &mut gathered)?;
+        check_scale_reads(ctx, &player, &mut gathered)?;
         for mechanic in gathered.unsupported {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }

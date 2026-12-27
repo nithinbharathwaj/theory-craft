@@ -15,11 +15,13 @@ use tc_core::model::{
     TagKind, VarId, VarSet,
 };
 
+use tc_moddb::StoreId;
+
 use super::db::Db;
 use crate::{CalcError, DiagnosticKind, StageCtx};
 
 /// The `Unsupported` mechanic a read of an unmodelled variable reports.
-const MECHANIC: &str = "perform.charges_misc_buffs";
+pub(super) const MECHANIC: &str = "perform.charges_misc_buffs";
 
 /// How a rule names variables: one name, or every name with a prefix or a suffix, for the names
 /// PoB builds from a buff's, aura's or curse's name.
@@ -203,6 +205,49 @@ const OUTPUTS: [Rule; 73] = [
     Rule::Prefix("IntRequirementsOn"),
 ];
 
+/// The conditions `calcs.perform` sets before its buff loop that the engine does not model:
+/// the minion-only condition, and `Using<flask or charm base>`.
+const BEFORE_BUFFS_CONDITIONS: [Rule; 2] = [Rule::Exact("OnlyMinion"), Rule::Prefix("Using")];
+
+/// The multipliers `calcs.perform` sets before its buff loop that the engine does not model:
+/// banners, warcry power, brands, totems, hex doom and minions.
+const BEFORE_BUFFS_MULTIPLIERS: [Rule; 12] = [
+    Rule::Exact("BannerValour"),
+    Rule::Exact("WarcryPower"),
+    Rule::Exact("ActiveBrand"),
+    Rule::Exact("BrandsAttachedToEnemy"),
+    Rule::Exact("BrandsAttached"),
+    Rule::Exact("TotemsSummoned"),
+    Rule::Exact("HexDoom"),
+    Rule::Exact("SummonedMinion"),
+    Rule::Exact("MinionPresenceCount"),
+    Rule::Exact("PersistentMinionTypes"),
+    Rule::Exact("AmmoTypes"),
+    Rule::Exact("GrenadeTypes"),
+];
+
+/// The outputs `calcs.perform` writes before its buff loop that the engine does not model:
+/// warcry power, totems, loot, flask and charm values, every `…Limit` and the global attribute
+/// requirements.
+const BEFORE_BUFFS_OUTPUTS: [Rule; 16] = [
+    Rule::Exact("WarcryPower"),
+    Rule::Exact("TotemsSummoned"),
+    Rule::Exact("HasBonechill"),
+    Rule::Exact("EffectiveLootRarityMod"),
+    Rule::Exact("LootQuantityNormalEnemies"),
+    Rule::Exact("LootRarityMagicEnemies"),
+    Rule::Exact("FlaskEffect"),
+    Rule::Exact("FlaskChargeGen"),
+    Rule::Exact("LifeFlaskChargeGen"),
+    Rule::Exact("ManaFlaskChargeGen"),
+    Rule::Exact("UtilityFlaskChargeGen"),
+    Rule::Exact("CharmEffect"),
+    Rule::Suffix("Limit"),
+    Rule::Exact("GlobalGemAttributeRequirements"),
+    Rule::Exact("GlobalItemAttributeRequirements"),
+    Rule::Exact("GlobalWeaponAttributeRequirements"),
+];
+
 /// Names the rules match that no step sets: the config sets the Faerie Fire stacks and Glorious
 /// Madness, and nothing sets `PoisonStack`. Setup's Base and config mods read all three.
 const NOT_SET: [&str; 3] = [
@@ -341,22 +386,94 @@ pub(super) fn report_reads(
     Ok(())
 }
 
-/// Reports [`MECHANIC`] unsupported, once, when one of `mods`, which a stage adds, reads a
-/// condition, multiplier or output of [`CONDITIONS`], [`MULTIPLIERS`] or [`OUTPUTS`].
-pub(super) fn report_added<'m>(
+/// Whether one of `mods`, which a stage adds, reads a condition, multiplier or output of
+/// [`CONDITIONS`], [`MULTIPLIERS`] or [`OUTPUTS`].
+pub(super) fn added_reads<'m>(
     ctx: &mut StageCtx<'_>,
     mods: impl IntoIterator<Item = &'m Modifier>,
-) -> Result<(), CalcError> {
+) -> Result<bool, CalcError> {
     let reads = unmodelled();
     let mut any = false;
     for modifier in mods {
         ctx.charge_iter(1)?;
         any = any || reads.modifier(modifier);
     }
-    if any {
-        ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
+    Ok(any)
+}
+
+/// Whether a mod named one of `names` in one of `stores` or their parents reads a variable
+/// `calcs.perform` sets before its buff loop and the engine does not model. Charges and
+/// `doActorMisc` come after the loop, so their variables are rightly unset there.
+pub(super) fn reads_before_buff_loop(
+    ctx: &mut StageCtx<'_>,
+    stores: &[StoreId],
+    names: &[&str],
+) -> Result<bool, CalcError> {
+    fn condition(name: &str) -> bool {
+        matches(name, &BEFORE_BUFFS_CONDITIONS)
     }
-    Ok(())
+    fn multiplier(name: &str) -> bool {
+        matches(name, &BEFORE_BUFFS_MULTIPLIERS)
+    }
+    fn output(name: &str) -> bool {
+        matches(name, &BEFORE_BUFFS_OUTPUTS)
+    }
+    let reads = Reads {
+        condition: &condition,
+        multiplier: &multiplier,
+        output: &output,
+    };
+    any_read_in(ctx, stores, names, &reads)
+}
+
+/// Whether a mod named one of `names` in one of `stores` or their parents reads a condition,
+/// multiplier or output of [`CONDITIONS`], [`MULTIPLIERS`] or [`OUTPUTS`].
+pub(super) fn reads_unmodelled(
+    ctx: &mut StageCtx<'_>,
+    stores: &[StoreId],
+    names: &[&str],
+) -> Result<bool, CalcError> {
+    any_read_in(ctx, stores, names, &unmodelled())
+}
+
+/// Whether a mod named one of `names` in one of `stores`, ModDBs or ModLists, or in a parent of
+/// one, reads a name that counts for `reads`. Charges a `ModEvals` per store and per mod it
+/// visits.
+fn any_read_in(
+    ctx: &mut StageCtx<'_>,
+    stores: &[StoreId],
+    names: &[&str],
+    reads: &Reads<'_>,
+) -> Result<bool, CalcError> {
+    let named = |name: &ModName| match name {
+        ModName::Stat(stat) => names.contains(&stat.pob_name()),
+        ModName::Condition(_) | ModName::Multiplier(_) => false,
+    };
+    ctx.query(|world, budget| {
+        let mut seen: Vec<StoreId> = Vec::new();
+        for &first in stores {
+            let mut next = Some(first);
+            while let Some(store) = next.filter(|store| !seen.contains(store)) {
+                budget.charge_iter(Counter::ModEvals, 1)?;
+                seen.push(store);
+                let mods: Vec<&Modifier> = match world.list_mods(store) {
+                    Ok(mods) => mods.iter().filter(|m| named(&m.name)).collect(),
+                    Err(_) => (world.buckets(store)?)
+                        .filter(|(name, _)| named(name))
+                        .flat_map(|(_, bucket)| bucket)
+                        .collect(),
+                };
+                for modifier in mods {
+                    budget.charge_iter(Counter::ModEvals, 1)?;
+                    if reads.modifier(modifier) {
+                        return Ok(true);
+                    }
+                }
+                next = world.parent_of(store)?;
+            }
+        }
+        Ok(false)
+    })
 }
 
 /// The reads of a variable no step before `calcs.defence` sets yet.
