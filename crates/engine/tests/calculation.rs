@@ -61,6 +61,7 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
         Stub("perform.attributes", None),
         Stub("perform.keystones_after_buffs", None),
         Stub("perform.charges", None),
+        Stub("perform.misc_buffs", None),
         Stub("defence.pools", None),
         Stub("defence.resists", None),
         Stub("defence.base_defences", Some(3.0)),
@@ -70,9 +71,10 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
         attributes: &stubs[1],
         keystones_after_buffs: &stubs[2],
         charges: &stubs[3],
-        pools: &stubs[4],
-        resistances: &stubs[5],
-        base_defences: &stubs[6],
+        misc_buffs: &stubs[4],
+        pools: &stubs[5],
+        resistances: &stubs[6],
+        base_defences: &stubs[7],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();
@@ -182,6 +184,7 @@ fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits()
         Stub("perform.keystones", None),
         Stub("perform.keystones_after_buffs", None),
         Stub("perform.charges", None),
+        Stub("perform.misc_buffs", None),
         Stub("defence.pools", None),
         Stub("defence.resists", None),
         Stub("defence.base_defences", None),
@@ -191,9 +194,10 @@ fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits()
         attributes: &ReservationMore,
         keystones_after_buffs: &stubs[1],
         charges: &stubs[2],
-        pools: &stubs[3],
-        resistances: &stubs[4],
-        base_defences: &stubs[5],
+        misc_buffs: &stubs[3],
+        pools: &stubs[4],
+        resistances: &stubs[5],
+        base_defences: &stubs[6],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();

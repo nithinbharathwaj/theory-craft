@@ -344,6 +344,7 @@ fn report_feedback(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
                         | OutFamily::Charms
                         | OutFamily::Charges
                         | OutFamily::Warcry
+                        | OutFamily::MiscBuffs
                 )
             });
             !earlier_pool && !before && !unmodelled::is_output(name)

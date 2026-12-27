@@ -14,6 +14,8 @@ pub enum OutFamily {
     Attributes,
     /// The `Warcry` family of `outputs.toml`.
     Warcry,
+    /// The `MiscBuffs` family of `outputs.toml`.
+    MiscBuffs,
     /// The `Charges` family of `outputs.toml`.
     Charges,
     /// The `Pools` family of `outputs.toml`.
@@ -38,10 +40,11 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
+        Self::MiscBuffs,
         Self::Charges,
         Self::Pools,
         Self::Resistances,
@@ -61,6 +64,7 @@ impl OutFamily {
             Self::Charms => "Charms",
             Self::Attributes => "Attributes",
             Self::Warcry => "Warcry",
+            Self::MiscBuffs => "MiscBuffs",
             Self::Charges => "Charges",
             Self::Pools => "Pools",
             Self::Resistances => "Resistances",
@@ -108,6 +112,20 @@ pub enum OutStat {
     SurroundedMod,
     /// PoB's `WarcryPower`, in family `Warcry`.
     WarcryPower,
+    /// PoB's `FortificationStacks`, in family `MiscBuffs`.
+    FortificationStacks,
+    /// PoB's `ElusiveEffectMod`, in family `MiscBuffs`.
+    ElusiveEffectMod,
+    /// PoB's `RageEffect`, in family `MiscBuffs`.
+    RageEffect,
+    /// PoB's `Rage`, in family `MiscBuffs`.
+    Rage,
+    /// PoB's `MaximumRage`, in family `MiscBuffs`.
+    MaximumRage,
+    /// PoB's `InherentRageLossDelay`, in family `MiscBuffs`.
+    InherentRageLossDelay,
+    /// PoB's `InherentRageLoss`, in family `MiscBuffs`.
+    InherentRageLoss,
     /// PoB's `PowerChargesMin`, in family `Charges`.
     PowerChargesMin,
     /// PoB's `PowerChargesMax`, in family `Charges`.
@@ -874,7 +892,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 396] = [
+    pub const ALL: [Self; 403] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -890,6 +908,13 @@ impl OutStat {
         Self::SurroundedRadiusMetres,
         Self::SurroundedMod,
         Self::WarcryPower,
+        Self::FortificationStacks,
+        Self::ElusiveEffectMod,
+        Self::RageEffect,
+        Self::Rage,
+        Self::MaximumRage,
+        Self::InherentRageLossDelay,
+        Self::InherentRageLoss,
         Self::PowerChargesMin,
         Self::PowerChargesMax,
         Self::PowerChargesDuration,
@@ -1292,6 +1317,13 @@ impl OutStat {
             Self::SurroundedRadiusMetres => "SurroundedRadiusMetres",
             Self::SurroundedMod => "SurroundedMod",
             Self::WarcryPower => "WarcryPower",
+            Self::FortificationStacks => "FortificationStacks",
+            Self::ElusiveEffectMod => "ElusiveEffectMod",
+            Self::RageEffect => "RageEffect",
+            Self::Rage => "Rage",
+            Self::MaximumRage => "MaximumRage",
+            Self::InherentRageLossDelay => "InherentRageLossDelay",
+            Self::InherentRageLoss => "InherentRageLoss",
             Self::PowerChargesMin => "PowerChargesMin",
             Self::PowerChargesMax => "PowerChargesMax",
             Self::PowerChargesDuration => "PowerChargesDuration",
@@ -1695,6 +1727,13 @@ impl OutStat {
             Self::SurroundedRadiusMetres => OutFamily::Attributes,
             Self::SurroundedMod => OutFamily::Attributes,
             Self::WarcryPower => OutFamily::Warcry,
+            Self::FortificationStacks => OutFamily::MiscBuffs,
+            Self::ElusiveEffectMod => OutFamily::MiscBuffs,
+            Self::RageEffect => OutFamily::MiscBuffs,
+            Self::Rage => OutFamily::MiscBuffs,
+            Self::MaximumRage => OutFamily::MiscBuffs,
+            Self::InherentRageLossDelay => OutFamily::MiscBuffs,
+            Self::InherentRageLoss => OutFamily::MiscBuffs,
             Self::PowerChargesMin => OutFamily::Charges,
             Self::PowerChargesMax => OutFamily::Charges,
             Self::PowerChargesDuration => OutFamily::Charges,
@@ -2098,6 +2137,13 @@ impl OutStat {
             Self::SurroundedRadiusMetres => ValueKind::Number,
             Self::SurroundedMod => ValueKind::Number,
             Self::WarcryPower => ValueKind::Number,
+            Self::FortificationStacks => ValueKind::Number,
+            Self::ElusiveEffectMod => ValueKind::Number,
+            Self::RageEffect => ValueKind::Number,
+            Self::Rage => ValueKind::Number,
+            Self::MaximumRage => ValueKind::Number,
+            Self::InherentRageLossDelay => ValueKind::Number,
+            Self::InherentRageLoss => ValueKind::Number,
             Self::PowerChargesMin => ValueKind::Number,
             Self::PowerChargesMax => ValueKind::Number,
             Self::PowerChargesDuration => ValueKind::Number,
@@ -2493,7 +2539,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 396] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 403] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -2592,6 +2638,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 396] = [
     ("DoubleDamageChanceOnCrit", OutStat::DoubleDamageChanceOnCrit),
     ("DoubleDamageEffect", OutStat::DoubleDamageEffect),
     ("DpsMultiplier", OutStat::DpsMultiplier),
+    ("ElusiveEffectMod", OutStat::ElusiveEffectMod),
     ("EmptyCharms", OutStat::EmptyCharms),
     ("EnduranceCharges", OutStat::EnduranceCharges),
     ("EnduranceChargesDuration", OutStat::EnduranceChargesDuration),
@@ -2652,6 +2699,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 396] = [
     ("FireSummedMaxBase", OutStat::FireSummedMaxBase),
     ("FireSummedMinBase", OutStat::FireSummedMinBase),
     ("FistOfWarDamageEffect", OutStat::FistOfWarDamageEffect),
+    ("FortificationStacks", OutStat::FortificationStacks),
     ("FreezeChanceOnCrit", OutStat::FreezeChanceOnCrit),
     ("FreezeChanceOnHit", OutStat::FreezeChanceOnHit),
     ("FreezeColdMax", OutStat::FreezeColdMax),
@@ -2686,6 +2734,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 396] = [
     ("IgniteFireMin", OutStat::IgniteFireMin),
     ("ImpaleChance", OutStat::ImpaleChance),
     ("ImpaleChanceOnCrit", OutStat::ImpaleChanceOnCrit),
+    ("InherentRageLoss", OutStat::InherentRageLoss),
+    ("InherentRageLossDelay", OutStat::InherentRageLossDelay),
     ("InspirationCharges", OutStat::InspirationCharges),
     ("InspirationChargesMax", OutStat::InspirationChargesMax),
     ("Int", OutStat::Int),
@@ -2783,6 +2833,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 396] = [
     ("ManaUnreserved", OutStat::ManaUnreserved),
     ("ManaUnreservedPercent", OutStat::ManaUnreservedPercent),
     ("MaximumEnergyShield", OutStat::MaximumEnergyShield),
+    ("MaximumRage", OutStat::MaximumRage),
     ("MeleeEvasion", OutStat::MeleeEvasion),
     ("MissingChaosResist", OutStat::MissingChaosResist),
     ("MissingColdResist", OutStat::MissingColdResist),
@@ -2827,6 +2878,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 396] = [
     ("PresenceRadiusMetres", OutStat::PresenceRadiusMetres),
     ("ProjectileEvasion", OutStat::ProjectileEvasion),
     ("QuantityMultiplier", OutStat::QuantityMultiplier),
+    ("Rage", OutStat::Rage),
+    ("RageEffect", OutStat::RageEffect),
     ("RawArmourDefense", OutStat::RawArmourDefense),
     ("RemovableEnduranceCharges", OutStat::RemovableEnduranceCharges),
     ("RemovableFrenzyCharges", OutStat::RemovableFrenzyCharges),
@@ -2893,7 +2946,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 396] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 396] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 403] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -2909,6 +2962,13 @@ pub(crate) static OUT_STAT_NAMES: [&str; 396] = [
     "SurroundedRadiusMetres",
     "SurroundedMod",
     "WarcryPower",
+    "FortificationStacks",
+    "ElusiveEffectMod",
+    "RageEffect",
+    "Rage",
+    "MaximumRage",
+    "InherentRageLossDelay",
+    "InherentRageLoss",
     "PowerChargesMin",
     "PowerChargesMax",
     "PowerChargesDuration",

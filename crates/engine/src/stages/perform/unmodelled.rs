@@ -42,19 +42,10 @@ impl Rule {
 
 /// The conditions those steps set, on the actor or its enemy: `Using<flask or charm base>` among
 /// them.
-const CONDITIONS: [Rule; 21] = [
+const CONDITIONS: [Rule; 12] = [
     Rule::Exact("HaveCompanion"),
     Rule::Exact("OnlyMinion"),
     Rule::Prefix("Using"),
-    Rule::Exact("Fortified"),
-    Rule::Exact("HaveMaximumFortification"),
-    Rule::Exact("HerEmbrace"),
-    Rule::Exact("Elusive"),
-    Rule::Exact("CanWither"),
-    Rule::Exact("Leeching"),
-    Rule::Exact("LeechingLife"),
-    Rule::Exact("LeechingEnergyShield"),
-    Rule::Exact("HaveMaximumRage"),
     Rule::Exact("Slowed"),
     Rule::Exact("Cursed"),
     Rule::Exact("Marked"),
@@ -67,7 +58,7 @@ const CONDITIONS: [Rule; 21] = [
 ];
 
 /// The multipliers those steps set, on the actor or its enemy.
-const MULTIPLIERS: [Rule; 32] = [
+const MULTIPLIERS: [Rule; 25] = [
     Rule::Exact("BannerValour"),
     Rule::Exact("ActiveBrand"),
     Rule::Exact("BrandsAttachedToEnemy"),
@@ -80,14 +71,7 @@ const MULTIPLIERS: [Rule; 32] = [
     Rule::Exact("AmmoTypes"),
     Rule::Exact("GrenadeTypes"),
     Rule::Exact("Cruelty"),
-    Rule::Exact("Rage"),
-    Rule::Exact("RageEffect"),
     Rule::Exact("BuffOnSelf"),
-    Rule::Exact("UnholyMightMagnitude"),
-    Rule::Exact("ManaBurnStacks"),
-    Rule::Exact("WeepingWoundsStacks"),
-    Rule::Exact("EffectiveManaBurnStacks"),
-    Rule::Exact("SoulEater"),
     Rule::Exact("Herald"),
     Rule::Exact("AuraAffectingSelf"),
     Rule::Exact("EmpoweringWarcryCount"),
@@ -131,7 +115,7 @@ const CHARGE_MULTIPLIERS: [Rule; 20] = [
 /// the chill and shock values, and the attribute requirements (`Req<attr>…`,
 /// `<attr>RequirementsOn<slot>`). `EmptyCharms` is modelled (`perform::charms`); the early
 /// `Spirit` is the pool stage's own output.
-const OUTPUTS: [Rule; 31] = [
+const OUTPUTS: [Rule; 24] = [
     Rule::Exact("EffectiveLootRarityMod"),
     Rule::Exact("LootQuantityNormalEnemies"),
     Rule::Exact("LootRarityMagicEnemies"),
@@ -144,13 +128,6 @@ const OUTPUTS: [Rule; 31] = [
     Rule::Exact("UtilityFlaskChargeGen"),
     Rule::Exact("CharmEffect"),
     Rule::Suffix("Limit"),
-    Rule::Exact("ElusiveEffectMod"),
-    Rule::Exact("FortificationStacks"),
-    Rule::Exact("InherentRageLoss"),
-    Rule::Exact("InherentRageLossDelay"),
-    Rule::Exact("MaximumRage"),
-    Rule::Exact("Rage"),
-    Rule::Exact("RageEffect"),
     Rule::Exact("GlobalGemAttributeRequirements"),
     Rule::Exact("GlobalItemAttributeRequirements"),
     Rule::Exact("GlobalWeaponAttributeRequirements"),
