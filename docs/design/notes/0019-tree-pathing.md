@@ -84,22 +84,23 @@ different path when it is as long and PoB applies our op list to the same state.
 
 ## 6. WASM
 
-`Engine.allocPath(xml, node)`, `Engine.deallocPath(xml, node)`, `Engine.setVariant(xml, node,
-effect)` answer `{ops}` in `l6-ops.v1` form, and `Engine.paths(xml)` answers `{node: [path]}` for
-the hover preview; faults use the existing error payload. The UI applies the ops (M4-10).
+`Engine.allocPath(xml, node)`, `Engine.deallocPath(xml, node)` and `Engine.setVariant(xml, node,
+effect)` answer `{ops}` in `l6-ops.v1` form, and `Engine.path(xml, node)` answers `{path}` (target
+first, or `null`) for the hover preview; a refused edit throws the build payload `InvalidOp` with
+its `fault`. The UI applies the ops (M4-10).
 
 ## 7. Tests and acceptance
 
-- Unit (synthetic trees in `pathing.rs`): BFS order and tie rules (`preferNormalRoot`, a copied
-  path that is not re-pointed), ascendancy exit, unlock constraints, variant requirements,
-  distance cap; dealloc of a cut vertex, a cycle, unlock dependents, a variant parent; each fault.
-- Real tree (`tests/pathing.rs`): for every L4 fixture and every reachable node, `alloc` applies
-  and adds exactly `distance` nodes; `dealloc` of every allocated node applies and leaves a tree
-  `Op::Dealloc` sees as connected.
+- Unit (synthetic trees in `pathing.rs`): BFS order and the `preferNormalRoot` tie, ascendancy
+  exit, unlock constraints, variant requirements, the distance cap; dealloc of a cut vertex, a
+  cycle, unlock dependents, a variant parent; a variant switch; each fault; the budget stage.
+- Real tree (`tests/pathing.rs`): for every L4 fixture and every node, `alloc` gives `distance`
+  ops, and a sample of them applies; `dealloc` of every allocated node applies.
 - Live (PLAN acceptance): `cargo xtask crosscheck pathing [--seed] [--steps 500]` walks seeded
-  allocations, deallocations and variant switches from the L4 bases; the oracle's new `path`
+  allocations, deallocations and variant switches from the L4 bases; the oracle's new `edit`
   request applies the walk's earlier ops and then PoB's own `AllocNode`, `DeallocNode` or popup
   switch, and answers the saved build. Every step must give the same state (§4 for ties).
+  `Paths::alloc` targets that are refused (§5) are not drawn.
 
 ## 8. Branches
 
