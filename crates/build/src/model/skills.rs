@@ -85,6 +85,8 @@ pub struct SavedGem {
     pub stat_sets: BTreeMap<String, f64>,
     /// The skill part chosen, PoB2's `skillPart`; the group's own wins for its first gem.
     pub skill_part: Option<f64>,
+    /// The stage count chosen for a skill with stages, PoB2's `skillStageCount`.
+    pub skill_stage_count: Option<f64>,
 }
 
 /// Reads the active skill set of a `Skills` section. A `Skill` outside a `SkillSet` belongs to
@@ -240,6 +242,7 @@ fn saved_gem(gem: &Element, budget: &mut RequestBudget) -> Result<SavedGem, Buil
         corrupt_level: lua_number(attr(gem, "corruptLevel")).unwrap_or(0.0),
         stat_sets,
         skill_part: lua_number(attr(gem, "skillPart")),
+        skill_stage_count: lua_number(attr(gem, "skillStageCount")),
     })
 }
 

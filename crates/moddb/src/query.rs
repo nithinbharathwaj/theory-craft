@@ -121,6 +121,18 @@ impl QueryCfg {
     pub fn set_skill_stat(&mut self, stat: OutputName, value: f64) {
         self.skill_stats.insert(stat, value);
     }
+
+    /// Drops every `cfg.skillStats` value, as PoB does when it points the cfg at a new table.
+    pub fn clear_skill_stats(&mut self) {
+        self.skill_stats.clear();
+    }
+
+    /// Every `cfg.skillCond` entry, in no fixed order.
+    pub fn skill_conditions(&self) -> impl Iterator<Item = (&VarId, bool)> {
+        self.skill_conditions
+            .iter()
+            .map(|(var, value)| (var, *value))
+    }
 }
 
 /// Which mod types a query visits.
@@ -1000,4 +1012,36 @@ fn sum_where(
         }
     }
     Ok(total)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skill_conditions_lists_true_and_false_entries() {
+        let mut cfg = QueryCfg::default();
+        assert_eq!(cfg.skill_conditions().count(), 0);
+        cfg.set_skill_condition(VarId::from_pob("A"), true);
+        cfg.set_skill_condition(VarId::from_pob("B"), false);
+        cfg.set_skill_condition(VarId::from_pob("A"), false);
+        let mut held: Vec<_> = cfg
+            .skill_conditions()
+            .map(|(var, value)| (var.pob_name(), value))
+            .collect();
+        held.sort_unstable();
+        assert_eq!(held, [("A", false), ("B", false)]);
+    }
+
+    #[test]
+    fn clear_skill_stats_drops_every_stat_and_keeps_conditions() {
+        let mut cfg = QueryCfg::default();
+        cfg.set_skill_stat(OutputName::from_pob("Speed"), 2.0);
+        cfg.set_skill_condition(VarId::from_pob("A"), true);
+        cfg.clear_skill_stats();
+        assert!(cfg.skill_stats.is_empty());
+        assert!(cfg.skill_condition(&VarId::from_pob("A")));
+        cfg.clear_skill_stats();
+        assert!(cfg.skill_stats.is_empty());
+    }
 }
