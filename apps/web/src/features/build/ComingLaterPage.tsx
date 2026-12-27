@@ -36,8 +36,8 @@ function ComingLater({ section }: { readonly section: BuildSection }) {
         <span className={styles.emblem}>
           <Icon size={24} strokeWidth={1.5} aria-hidden="true" />
         </span>
-        <div className={styles.text}>
-          <p className={styles.heading}>Coming in a later version</p>
+        <div>
+          <strong>Coming in a later version</strong>
           <p className={styles.body}>
             This screen isn&apos;t built yet. The stats on the left and the build overview already
             work.

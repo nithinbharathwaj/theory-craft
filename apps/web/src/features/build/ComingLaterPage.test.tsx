@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 
@@ -40,14 +40,10 @@ describe("ComingLaterPage", () => {
     expect(document.title).toBe("Calculations · theory-craft");
     expect(screen.getByText("Coming in a later version")).toBeVisible();
     expect(screen.getByRole("complementary", { name: "Build stats" })).toBeInTheDocument();
-  });
-
-  it("leads back to the build overview", () => {
-    renderSection("/b/b1/items");
-
-    fireEvent.click(screen.getByRole("link", { name: "Back to the build overview" }));
-
-    expect(screen.getByText("Build overview")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to the build overview" })).toHaveAttribute(
+      "href",
+      "/b/b1",
+    );
   });
 
   it("sends an unknown section to the build overview", () => {

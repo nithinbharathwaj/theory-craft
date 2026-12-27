@@ -96,18 +96,9 @@ describe("Shell", () => {
   it("puts the skip link first and the build sections before the actions", () => {
     renderShell("/b/b1");
 
-    const order = [
-      screen.getByRole("link", { name: "Skip to content" }),
-      screen.getByRole("link", { name: "theory-craft" }),
-      screen.getByRole("link", { name: "Tree" }),
-      screen.getByRole("button", { name: "Search" }),
-    ];
-    order.reduce((before, after) => {
-      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      );
-      return after;
-    });
+    const stops = [...document.querySelectorAll("a, button")].map((el) => el.textContent);
+    expect(stops.slice(0, 4)).toEqual(["Skip to content", "tctheory-craft", "Tree", "Skills"]);
+    expect(stops.indexOf("Config")).toBeLessThan(stops.indexOf("SearchCtrl K"));
   });
 
   it("goes to a build section with g then its key", () => {
@@ -157,5 +148,23 @@ describe("Shell", () => {
     key("n");
 
     expect(location()).toHaveTextContent("At /");
+  });
+
+  it("reopens the dialog from the status bar once single-key shortcuts are off, to turn them on", () => {
+    renderShell("/");
+    key("?");
+    const toggle = () => screen.getByRole("checkbox", { name: "Single-key shortcuts" });
+    fireEvent.click(toggle());
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    key("?");
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
+    expect(toggle()).not.toBeChecked();
+    fireEvent.click(toggle());
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    key("n");
+
+    expect(location()).toHaveTextContent("At /new/class");
   });
 });

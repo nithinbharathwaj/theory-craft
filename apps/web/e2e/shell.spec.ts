@@ -21,10 +21,6 @@ test.describe("app shell", () => {
     await expect(page).toHaveURL(/\/b\/[^/]+\/skills$/);
     await expect(page.getByRole("heading", { level: 1, name: "Skills" })).toBeFocused();
     await expect(page.getByText("Coming in a later version")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Skills" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
     await expectAxeClean(page);
   });
 

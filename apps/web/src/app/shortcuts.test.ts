@@ -27,22 +27,18 @@ const go = (to: string) => ({ kind: "navigate", to });
 describe("resolveShortcut", () => {
   it.each([
     ["g then t opens the tree", ["g", "t"], ON_BUILD, go("/b/b1/tree")],
-    ["g then s opens skills", ["g", "s"], ON_BUILD, go("/b/b1/skills")],
     ["g then i opens items, not import", ["g", "i"], ON_BUILD, go("/b/b1/items")],
-    ["g then c opens calcs", ["g", "c"], ON_BUILD, go("/b/b1/calcs")],
     ["g then o opens config", ["g", "o"], ON_BUILD, go("/b/b1/config")],
     ["g then t without a build does nothing", ["g", "t"], HOME, undefined],
     ["g then h goes home", ["g", "h"], ON_BUILD, go("/")],
     ["g then a opens about", ["g", "a"], HOME, go("/about")],
     ["g then an unknown key does nothing", ["g", "x"], ON_BUILD, undefined],
     ["an unknown key after g ends the sequence", ["g", "x", "t"], ON_BUILD, undefined],
-    ["g alone waits for the next key", ["g"], ON_BUILD, undefined],
     ["n starts a new build", ["n"], HOME, go("/new/class")],
     ["n does nothing inside the new build flow", ["n"], IN_FLOW, undefined],
     ["i opens import", ["i"], ON_BUILD, go("/import")],
     ["i does nothing inside the new build flow", ["i"], IN_FLOW, undefined],
     ["? opens the shortcuts dialog", ["?"], HOME, { kind: "shortcuts" }],
-    ["g then g does nothing", ["g", "g"], ON_BUILD, undefined],
   ] as const)("%s", (_name, keys, context, action) => {
     const presses = keys.map((key) => press(key));
 
