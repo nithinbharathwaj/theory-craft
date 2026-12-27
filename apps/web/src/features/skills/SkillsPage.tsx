@@ -3,6 +3,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { Navigate, useParams } from "react-router";
 
 import { BuildXmlError, type BuildSkills, readSkills } from "../../lib/build/skills.ts";
+import type { BuildCodeProblem } from "../../lib/library/exportCode.ts";
 import { type LoadedBuild, useBuildStore } from "../../stores/build.tsx";
 import { Banner } from "../../ui/Banner.tsx";
 import { Button } from "../../ui/Button.tsx";
@@ -27,6 +28,18 @@ function readable(xml: string): BuildSkills | undefined {
   } catch (err: unknown) {
     if (err instanceof BuildXmlError) return undefined;
     throw err;
+  }
+}
+
+function failedTitle(problem: BuildCodeProblem | undefined): string {
+  switch (problem) {
+    case "too-large":
+      return "This build's code is too large to read its skills.";
+    case "base64":
+    case "zlib":
+      return "This build's code is damaged, so its skills can't be shown.";
+    case undefined:
+      return "This build's skills couldn't be read.";
   }
 }
 
@@ -122,8 +135,9 @@ function SkillsScreen({ build }: { readonly build: LoadedBuild }) {
         Adding skills and supports needs the gem list, which isn&apos;t available yet.
       </p>
       {state.kind === "loading" && <Loading />}
-      {(state.kind === "failed" || (state.kind === "ready" && skills === undefined)) && (
-        <Banner tone="error" title="This build's skills couldn't be read." />
+      {state.kind === "failed" && <Banner tone="error" title={failedTitle(state.problem)} />}
+      {state.kind === "ready" && skills === undefined && (
+        <Banner tone="error" title={failedTitle(undefined)} />
       )}
       {skills !== undefined && (
         <SkillsBody

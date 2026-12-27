@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 
 import type { BuildText } from "../../engine/contract.ts";
-import { buildXml } from "../../lib/library/exportCode.ts";
+import { BuildCodeError, type BuildCodeProblem, buildXml } from "../../lib/library/exportCode.ts";
 
 export type XmlState =
   | { readonly kind: "loading" }
   | { readonly kind: "ready"; readonly xml: string }
-  | { readonly kind: "failed" };
+  | { readonly kind: "failed"; readonly problem: BuildCodeProblem | undefined };
 
 const LOADING: XmlState = { kind: "loading" };
 
@@ -19,8 +19,10 @@ export function useBuildXml(input: BuildText): XmlState {
       (xml) => {
         if (current) setDecoded({ code: input.text, state: { kind: "ready", xml } });
       },
-      () => {
-        if (current) setDecoded({ code: input.text, state: { kind: "failed" } });
+      (err: unknown) => {
+        if (!(err instanceof BuildCodeError)) globalThis.reportError(err);
+        const problem = err instanceof BuildCodeError ? err.problem : undefined;
+        if (current) setDecoded({ code: input.text, state: { kind: "failed", problem } });
       },
     );
     return () => {
