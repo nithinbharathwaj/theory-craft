@@ -33,7 +33,7 @@ impl Stage for Stub {
     }
 }
 
-const STUBS: [Stub; 14] = [
+const STUBS: [Stub; 15] = [
     Stub("offence.skill_data"),
     Stub("offence.costs"),
     Stub("offence.conversion"),
@@ -47,10 +47,11 @@ const STUBS: [Stub; 14] = [
     Stub("offence.leech"),
     Stub("offence.average_dps"),
     Stub("offence.combine_dps"),
+    Stub("offence.combine_leech"),
     Stub("offence.per_second_costs"),
 ];
 
-fn stages(stubs: &[Stub; 14]) -> OffenceStages<'_> {
+fn stages(stubs: &[Stub; 15]) -> OffenceStages<'_> {
     OffenceStages {
         skill_data: &stubs[0],
         costs: &stubs[1],
@@ -65,7 +66,8 @@ fn stages(stubs: &[Stub; 14]) -> OffenceStages<'_> {
         leech: &stubs[10],
         average_dps: &stubs[11],
         combine_dps: &stubs[12],
-        per_second_costs: &stubs[13],
+        combine_leech: &stubs[13],
+        per_second_costs: &stubs[14],
     }
 }
 
@@ -126,6 +128,7 @@ fn dual_wield_runs_each_loop_hand_by_hand_between_skill_level_stages() {
         "offence.leech|player|BoneshatterPlayer|OffHand|main|1",
         "offence.average_dps|player|BoneshatterPlayer|OffHand|main|1",
         "offence.combine_dps|player|BoneshatterPlayer|-|main|1",
+        "offence.combine_leech|player|BoneshatterPlayer|-|main|1",
         "offence.per_second_costs|player|BoneshatterPlayer|-|main|1",
         "AfterOffence|player|BoneshatterPlayer|-|main|1",
     ];
@@ -149,6 +152,7 @@ fn a_spell_runs_each_loop_once_with_no_hand() {
         "offence.leech|player|FireballPlayer|-|main|1",
         "offence.average_dps|player|FireballPlayer|-|main|1",
         "offence.combine_dps|player|FireballPlayer|-|main|1",
+        "offence.combine_leech|player|FireballPlayer|-|main|1",
         "offence.per_second_costs|player|FireballPlayer|-|main|1",
         "AfterOffence|player|FireballPlayer|-|main|1",
     ];
@@ -171,6 +175,7 @@ fn an_attack_no_hand_can_use_skips_the_loops() {
             "offence.pass_list",
             "offence.combine_speed",
             "offence.combine_dps",
+            "offence.combine_leech",
             "offence.per_second_costs",
             "AfterOffence",
         ]

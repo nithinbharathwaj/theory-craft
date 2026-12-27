@@ -53,10 +53,12 @@ pub(super) struct ResourceNames {
     pub(super) enemy_leech: [ModName; 1],
     pub(super) instant: [ModName; 1],
     pub(super) rate: [ModName; 1],
+    pub(super) amount: [ModName; 1],
     pub(super) on_hit: [ModName; 1],
     pub(super) enemy_on_hit: [ModName; 1],
     pub(super) on_kill: [ModName; 1],
     pub(super) regen: [ModName; 1],
+    pub(super) recovery_rate: [ModName; 1],
 }
 
 impl ResourceNames {
@@ -70,10 +72,12 @@ impl ResourceNames {
             enemy_leech: one(&format!("SelfDamage{res}Leech")),
             instant: one(&format!("Instant{res}Leech")),
             rate: one(&format!("{res}LeechRate")),
+            amount: one(&format!("{res}LeechAmount")),
             on_hit: one(&format!("{res}OnHit")),
             enemy_on_hit: one(&format!("Self{res}OnHit")),
             on_kill: one(&format!("{res}OnKill")),
             regen: one(&format!("{res}Regen")),
+            recovery_rate: one(&format!("{res}RecoveryRate")),
         }
     }
 }
@@ -89,6 +93,8 @@ pub(super) struct Names {
     pub(super) totem_leech: [ModName; 1],
     pub(super) mana_recovers_energy_shield: [ModName; 1],
     pub(super) life_only_from_leech: [ModName; 1],
+    pub(super) unaffected_by_non_instant: [ModName; 1],
+    pub(super) immortal_ambition: [ModName; 1],
     pub(super) critical_strike: VarId,
 }
 
@@ -105,6 +111,8 @@ impl Names {
             totem_leech: one("DamageLifeLeechToPlayer"),
             mana_recovers_energy_shield: one("ManaLeechRecoversEnergyShield"),
             life_only_from_leech: one("CannotRecoverLifeOutsideLeech"),
+            unaffected_by_non_instant: one("UnaffectedByNonInstantLifeLeech"),
+            immortal_ambition: one("ImmortalAmbition"),
             critical_strike: VarId::from_pob("CriticalStrike"),
         }
     }

@@ -1,10 +1,11 @@
-//! Leech, gain on hit, gain on kill and enemy regeneration per pass, `offence.leech` (M5-09;
-//! design note 0025).
+//! Leech, gain on hit, gain on kill and enemy regeneration per pass, `offence.leech`, then the
+//! hands combined, `offence.combine_leech` (M5-09; design note 0025).
 
 // Behaviour reference: Modules/CalcOffence.lua getDmgTypeLeechPercent (lines 572-615),
 // calcs.offence § can deal (lines 2576-2581), § leech per hand, gain on hit and on kill, enemy
 // regeneration (lines 4620-4798) @ 868135ae
 
+mod combine;
 mod names;
 mod stats;
 #[cfg(test)]
@@ -16,6 +17,8 @@ use tc_core::calc::pob_math::lua;
 use tc_core::model::ModKind;
 use tc_core::stats::OutStat;
 use tc_data::GameData;
+
+pub use combine::CombineLeech;
 
 use self::names::Names;
 use self::stats::PassStats;

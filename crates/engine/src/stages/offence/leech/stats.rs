@@ -2,7 +2,7 @@
 
 use tc_core::calc::damage::DamageType;
 use tc_core::calc::leech::Resource;
-use tc_core::stats::HandStat;
+use tc_core::stats::{HandStat, OutStat};
 
 /// An average, minimum and maximum amount.
 #[derive(Clone, Copy, Debug)]
@@ -48,12 +48,44 @@ impl PassStats {
     }
 }
 
+/// The combined outputs of one resource.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct CombinedStats {
+    pub(super) instant: OutStat,
+    pub(super) amount_average: OutStat,
+    pub(super) duration: OutStat,
+    pub(super) instances: OutStat,
+    pub(super) amount_instant: OutStat,
+    pub(super) rate_instant: OutStat,
+    pub(super) rate_over_time: OutStat,
+    pub(super) amount_total: OutStat,
+    pub(super) rate_total: OutStat,
+    pub(super) amount_per_hit: OutStat,
+    pub(super) gain_rate: OutStat,
+    pub(super) gain_per_hit: OutStat,
+    pub(super) on_hit: OutStat,
+    pub(super) on_hit_rate: OutStat,
+    pub(super) hit_min: OutStat,
+    pub(super) hit_max: OutStat,
+    pub(super) crit_min: OutStat,
+    pub(super) crit_max: OutStat,
+}
+
 /// The pass outputs of `resource`.
 pub(super) const fn pass(resource: Resource) -> &'static PassStats {
     match resource {
         Resource::Life => &LIFE,
         Resource::Mana => &MANA,
         Resource::EnergyShield => &ENERGY_SHIELD,
+    }
+}
+
+/// The combined outputs of `resource`.
+pub(super) const fn combined(resource: Resource) -> &'static CombinedStats {
+    match resource {
+        Resource::Life => &LIFE_COMBINED,
+        Resource::Mana => &MANA_COMBINED,
+        Resource::EnergyShield => &ENERGY_SHIELD_COMBINED,
     }
 }
 
@@ -154,4 +186,67 @@ const ENERGY_SHIELD: PassStats = PassStats {
     on_hit_rate: HandStat::EnergyShieldOnHitRate,
     on_kill: HandStat::EnergyShieldOnKill,
     enemy_regen: HandStat::EnemyEnergyShieldRegen,
+};
+
+const LIFE_COMBINED: CombinedStats = CombinedStats {
+    instant: OutStat::LifeLeechInstantProportion,
+    amount_average: OutStat::LifeLeechAmountAvg,
+    duration: OutStat::LifeLeechDuration,
+    instances: OutStat::LifeLeechInstances,
+    amount_instant: OutStat::LifeLeechAmountInstant,
+    rate_instant: OutStat::LifeLeechRateInstant,
+    rate_over_time: OutStat::LifeLeechRateOverTime,
+    amount_total: OutStat::LifeLeechAmountTotal,
+    rate_total: OutStat::LifeLeechRateTotal,
+    amount_per_hit: OutStat::LifeLeechAmountPerHit,
+    gain_rate: OutStat::LifeLeechGainRate,
+    gain_per_hit: OutStat::LifeLeechGainPerHit,
+    on_hit: OutStat::LifeOnHit,
+    on_hit_rate: OutStat::LifeOnHitRate,
+    hit_min: OutStat::LifeLeechAmountHitMin,
+    hit_max: OutStat::LifeLeechAmountHitMax,
+    crit_min: OutStat::LifeLeechAmountCritMin,
+    crit_max: OutStat::LifeLeechAmountCritMax,
+};
+
+const MANA_COMBINED: CombinedStats = CombinedStats {
+    instant: OutStat::ManaLeechInstantProportion,
+    amount_average: OutStat::ManaLeechAmountAvg,
+    duration: OutStat::ManaLeechDuration,
+    instances: OutStat::ManaLeechInstances,
+    amount_instant: OutStat::ManaLeechAmountInstant,
+    rate_instant: OutStat::ManaLeechRateInstant,
+    rate_over_time: OutStat::ManaLeechRateOverTime,
+    amount_total: OutStat::ManaLeechAmountTotal,
+    rate_total: OutStat::ManaLeechRateTotal,
+    amount_per_hit: OutStat::ManaLeechAmountPerHit,
+    gain_rate: OutStat::ManaLeechGainRate,
+    gain_per_hit: OutStat::ManaLeechGainPerHit,
+    on_hit: OutStat::ManaOnHit,
+    on_hit_rate: OutStat::ManaOnHitRate,
+    hit_min: OutStat::ManaLeechAmountHitMin,
+    hit_max: OutStat::ManaLeechAmountHitMax,
+    crit_min: OutStat::ManaLeechAmountCritMin,
+    crit_max: OutStat::ManaLeechAmountCritMax,
+};
+
+const ENERGY_SHIELD_COMBINED: CombinedStats = CombinedStats {
+    instant: OutStat::EnergyShieldLeechInstantProportion,
+    amount_average: OutStat::EnergyShieldLeechAmountAvg,
+    duration: OutStat::EnergyShieldLeechDuration,
+    instances: OutStat::EnergyShieldLeechInstances,
+    amount_instant: OutStat::EnergyShieldLeechAmountInstant,
+    rate_instant: OutStat::EnergyShieldLeechRateInstant,
+    rate_over_time: OutStat::EnergyShieldLeechRateOverTime,
+    amount_total: OutStat::EnergyShieldLeechAmountTotal,
+    rate_total: OutStat::EnergyShieldLeechRateTotal,
+    amount_per_hit: OutStat::EnergyShieldLeechAmountPerHit,
+    gain_rate: OutStat::EnergyShieldLeechGainRate,
+    gain_per_hit: OutStat::EnergyShieldLeechGainPerHit,
+    on_hit: OutStat::EnergyShieldOnHit,
+    on_hit_rate: OutStat::EnergyShieldOnHitRate,
+    hit_min: OutStat::EnergyShieldLeechAmountHitMin,
+    hit_max: OutStat::EnergyShieldLeechAmountHitMax,
+    crit_min: OutStat::EnergyShieldLeechAmountCritMin,
+    crit_max: OutStat::EnergyShieldLeechAmountCritMax,
 };

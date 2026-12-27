@@ -190,6 +190,8 @@ pub struct OffenceStages<'s> {
     pub average_dps: &'s dyn Stage,
     /// The crit, damage and DPS of both hands combined (`offence.combine_dps`).
     pub combine_dps: &'s dyn Stage,
+    /// The leech of both hands combined, per hit and per second (`offence.combine_leech`).
+    pub combine_leech: &'s dyn Stage,
     /// The cost per second of each upfront cost (`offence.per_second_costs`).
     pub per_second_costs: &'s dyn Stage,
 }
@@ -234,6 +236,7 @@ impl<'s> OffenceStages<'s> {
             }
         }
         schedule.invoke(self.combine_dps, scope.clone(), budget)?;
+        schedule.invoke(self.combine_leech, scope.clone(), budget)?;
         schedule.invoke(self.per_second_costs, scope.clone(), budget)?;
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
@@ -254,7 +257,7 @@ impl<'s> OffenceStages<'s> {
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
 
-    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 14] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 15] {
         [
             self.skill_data,
             self.costs,
@@ -269,6 +272,7 @@ impl<'s> OffenceStages<'s> {
             self.leech,
             self.average_dps,
             self.combine_dps,
+            self.combine_leech,
             self.per_second_costs,
         ]
     }
@@ -290,6 +294,7 @@ pub struct Offence<'d> {
     leech: leech::Leech,
     average_dps: average_dps::AverageDps,
     combine_dps: average_dps::CombineDps<'d>,
+    combine_leech: leech::CombineLeech,
     per_second_costs: per_second_costs::PerSecondCosts,
 }
 
@@ -315,6 +320,7 @@ impl<'d> Offence<'d> {
             leech: leech::Leech::new(data)?,
             average_dps: average_dps::AverageDps::new(config.pvp),
             combine_dps: average_dps::CombineDps::new(data),
+            combine_leech: leech::CombineLeech::new(data, env.enemy_level)?,
             per_second_costs: per_second_costs::PerSecondCosts,
         })
     }
@@ -336,6 +342,7 @@ impl<'d> Offence<'d> {
             leech: &self.leech,
             average_dps: &self.average_dps,
             combine_dps: &self.combine_dps,
+            combine_leech: &self.combine_leech,
             per_second_costs: &self.per_second_costs,
         }
     }
@@ -355,7 +362,7 @@ mod tests {
     use crate::test_data::DATA;
 
     #[test]
-    fn offence_lends_the_fourteen_stages_in_schedule_order() {
+    fn offence_lends_the_fifteen_stages_in_schedule_order() {
         let env = CalcEnv {
             buffs: BuffMode::Effective,
             class_id: 1,
@@ -378,6 +385,7 @@ mod tests {
             "offence.leech",
             "offence.average_dps",
             "offence.combine_dps",
+            "offence.combine_leech",
             "offence.per_second_costs",
         ];
         assert_eq!(ids, want);

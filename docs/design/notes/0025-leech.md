@@ -52,7 +52,7 @@ pass boundary changes; nothing is reset between hands (note 0010 §3 rule 2).
 `tc_core::calc::leech` is the pure block: `Resource` (PoB's `baseResourceList` order),
 `LeechRange` (one type's leechable damage in one inner pass), `HandLeech` (a hand's amounts,
 duration, instances and crit chance) with `effective` (`calcHandEffectiveLeech`), `pooled`,
-`Dual` (how two hands' instances combine) and `Recovery` (the per-hit and per-second totals).
+`Wield` (how two hands' instances combine) and `Recovery` (the per-hit and per-second totals).
 The stages reuse `Combine` (`combineStat`), `DamageTypeMap`, `lua::{min, max, pow}`, the offence
 `Mods` queries and `OffenceCall::hit_averages` (hit damage's `totalHitAvg` and `totalCritAvg`).
 Game constants (`LeechDmgCap`, `LeechBaseDuration`) and the enemy's leech resistance (from the
@@ -63,8 +63,10 @@ env's enemy level) are constructor inputs.
 - Per resource, amounts add over types in `dmgTypeList` order; each formula keeps PoB's operand
   order (`critChance * crit + (1 - critChance) * hit`, the three-way `m_max` folding left).
   Lua's `^` is `lua::pow`; `m_min`/`m_max` are `lua::min`/`max`.
-- The pass stage reads hit damage's totals and per-type hits: it is coupled to `offence.hit_damage`,
-  and `offence.leech` captures no state, so its slices enter at `offence.hit_damage`.
+- The pass stage reads hit damage's totals and per-type hits: it is coupled to `offence.hit_damage`.
+  `offence.leech` captures no state, but `offence.average_dps` captures the state and the totals
+  (`totalHitAvg`, `totalCritAvg`) right after the leech section, which reads nothing that section
+  writes; the stage's injected run enters there.
 - `<Res>RecoveryRateMod` is written by `calcs.defence`'s regeneration section (M5-04), which the
   engine does not run yet. Until it does, the combination takes PoB's value from the actor's
   ModDB as `calcs.defence` computes it (`calcLib.mod(modDB, nil, "<Res>RecoveryRate")`, Life 1
@@ -82,13 +84,12 @@ the offence query helper (note 0015 §5).
 ## 7. Tests
 
 - **Unit:** the pure block: each roll and share formula bit for bit against PoB's expression,
-  the zero, cap, crit-only and instant-only edges, every `Dual` mode.
-- **Injected (coupled):** slices `M5-09-{skill,main-hand,off-hand,minion}` enter at
-  `offence.hit_damage` and leave at `offence.average_dps`, running hit damage then leech, keys
-  the per-pass leech outputs; `M5-09-combine-{skill,main-hand,off-hand,minion}` enter at
-  `offence.average_dps` and leave at `offence.exit` (a dual wield's main hand at the off hand's
-  `offence.hand_buffs`), running average DPS, combine DPS and combine leech, keys the combined
-  outputs. Required absent: `/Minion`.
+  the zero, cap, crit-only and instant-only edges, every `Wield` mode; each stage's branches on a
+  hand-built state.
+- **Injected:** every `offence.average_dps` entry instance of the M3-15 slices runs
+  `offence.leech` and compares the per-pass leech outputs with the same capture; every last pass
+  runs average DPS, combine DPS and combine leech and compares the combined outputs with
+  `offence.exit`. No slice file is added: the M3-15 slices already list the instances.
 - **Fixtures:** L4 fixtures with physical life and mana leech, instant leech, faster leech and
   increased leech amount, on an attack and a dual wield, each with a control; their headline
   leech keys join the end-to-end slice.
