@@ -65,6 +65,9 @@ jobs:
       - run: typos
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      # No workspace build enables oracle-fallback (design note 0007 §6), so it is checked here.
+      - run: cargo clippy --locked -p tc-modparser --all-targets --features oracle-fallback -- -D warnings
+      - run: cargo test --locked -p tc-modparser --features oracle-fallback
       - run: cargo deny --locked check
       - run: cargo xtask deps-check
       - run: cargo xtask doc-examples
