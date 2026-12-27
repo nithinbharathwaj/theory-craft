@@ -62,7 +62,7 @@ function NumberField({
         className={styles.number}
         inputMode={kind === "float" ? "decimal" : "numeric"}
         value={text}
-        placeholder={String(defaultValue)}
+        placeholder={view.state.defaultKnown ? String(defaultValue) : undefined}
         aria-invalid={error !== undefined || undefined}
         aria-describedby={cx(describedBy, error !== undefined && errorId) || undefined}
         onChange={(event) => {
@@ -165,6 +165,9 @@ export function OptionRow({ view, onChange }: OptionRowProps) {
   const reset = () => {
     onChange(undefined);
   };
+  const resetLabel = state.defaultKnown
+    ? `Reset to default (${describeValue(option.control, state.defaultValue)})`
+    : "Reset to default";
   const onKeyDown = (event: KeyboardEvent) => {
     if (!event.ctrlKey || event.key !== "Backspace" || !state.changed) return;
     event.preventDefault();
@@ -208,8 +211,8 @@ export function OptionRow({ view, onChange }: OptionRowProps) {
           <button
             type="button"
             className={styles.reset}
-            aria-label={`Reset to default (${describeValue(option.control, state.defaultValue)})`}
-            title={`Reset to default (${describeValue(option.control, state.defaultValue)})`}
+            aria-label={resetLabel}
+            title={resetLabel}
             onClick={reset}
           >
             <RotateCcw size={14} strokeWidth={1.5} aria-hidden="true" />

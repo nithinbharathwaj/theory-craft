@@ -18,6 +18,7 @@ import {
   resolveCharacter,
 } from "../features/new-build/buildXml.ts";
 import { type KpiHistory, recordHistory } from "../features/stats/kpiHistory.ts";
+import { replaceCharacter } from "../lib/library/characterXml.ts";
 import { buildXml } from "../lib/library/exportCode.ts";
 import {
   type BuildLibrary,
@@ -171,14 +172,16 @@ export function createBuildStore({
     async function calculateNew(
       { name, ...character }: NewBuildRequest,
       kept: Pick<NewBuild, "id" | "createdAt">,
+      base?: BuildText,
     ): Promise<NewBuild | undefined> {
       checkLevel(character.level);
       return calculate(async (info) => {
         const classes = await engine.classes();
         const resolved = resolveCharacter(character, classes);
+        const fresh = newBuildXml(character, classes, info.treeVersion);
         const input: BuildText = {
           format: "xml",
-          text: newBuildXml(character, classes, info.treeVersion),
+          text: base === undefined ? fresh : replaceCharacter(await buildXml(base), fresh),
         };
         const identity: BuildCharacter = {
           className: resolved.class.name,
@@ -190,6 +193,12 @@ export function createBuildStore({
           build: (result) => ({ ...kept, origin: "new", name, input, result, character: identity }),
         };
       });
+    }
+
+    function enqueue<T>(run: () => Promise<T>): Promise<T> {
+      const next = edits.then(run, run);
+      edits = next.catch(() => undefined);
+      return next;
     }
 
     async function edit(id: string, change: (xml: string) => string) {
@@ -232,20 +241,17 @@ export function createBuildStore({
         ).then(save),
       classes: () => engine.classes(),
       configOptions: () => engine.configOptions(),
-      editBuild: (id, change) => {
-        const run = () => edit(id, change);
-        const next = edits.then(run, run);
-        edits = next.catch(() => undefined);
-        return next;
-      },
+      editBuild: (id, change) => enqueue(() => edit(id, change)),
       createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }).then(save),
-      updateBuild: (id, request) => {
-        const current = get().build;
-        if (current?.id !== id || current.origin !== "new") {
-          return Promise.reject(new Error(`build ${id} is not an open new build`));
-        }
-        return calculateNew(request, { id, createdAt: current.createdAt }).then(save);
-      },
+      updateBuild: (id, request) =>
+        enqueue(() => {
+          const current = get().build;
+          if (current?.id !== id || current.origin !== "new") {
+            return Promise.reject(new Error(`build ${id} is not an open new build`));
+          }
+          const kept = { id, createdAt: current.createdAt };
+          return calculateNew(request, kept, current.input).then(save);
+        }),
       openBuild: async (id) => {
         const current = get().build;
         if (current?.id === id) return current;

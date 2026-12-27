@@ -3,9 +3,12 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { EngineClient } from "../../engine/Engine.ts";
+import { EngineError } from "../../engine/EngineError.ts";
+import { mechanicMessage } from "../../engine/mechanics.ts";
 import type { BuildText } from "../../engine/contract.ts";
 import { BuildStoreProvider, type LoadedBuild, createBuildStore } from "../../stores/build.tsx";
 import { CALC_RESULT, CONFIG_SECTIONS, fakeEngine } from "../../test/fakeEngine.ts";
+import { toastStore } from "../../ui/toast/toastStore.ts";
 import { ConfigPage } from "./ConfigPage.tsx";
 import { readConfig } from "./configXml.ts";
 import { NUMBER_DEBOUNCE_MS } from "./OptionRow.tsx";
@@ -73,9 +76,8 @@ describe("ConfigPage", () => {
     ).toHaveAccessibleDescription("Power charges grant critical strike chance.");
     expect(screen.getByRole("status")).toHaveTextContent("1 option changed from the defaults");
     expect(screen.getAllByText("changed from the default")).toHaveLength(1);
-    expect(
-      screen.queryByRole("checkbox", { name: "Is the enemy Shocked?" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Is the enemy Shocked?" })).toBeVisible();
+    expect(screen.queryByText("Some options don't affect the numbers yet")).not.toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Build stats" })).toBeInTheDocument();
   });
 
@@ -165,14 +167,65 @@ describe("ConfigPage", () => {
     expect(screen.getByText("Everything is at its default.")).toBeVisible();
   });
 
-  it("shows options this build may not use under Show all options, with a note", async () => {
+  it("finds an option whose relevance to the build is unknown", async () => {
     renderConfig();
 
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Show all options" }));
+    fireEvent.change(await screen.findByRole("searchbox", { name: "Find an option" }), {
+      target: { value: "shocked" },
+    });
 
-    expect(
-      screen.getByRole("checkbox", { name: "Is the enemy Shocked?" }),
-    ).toHaveAccessibleDescription("May not affect this build");
+    expect(screen.getByRole("checkbox", { name: "Is the enemy Shocked?" })).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: "Do you use Power Charges?" })).toBeNull();
+  });
+
+  it("rolls back changes the engine rejects and says so", async () => {
+    vi.useFakeTimers();
+    const rejected = new EngineError({ source: "build", error: { kind: "Corrupt" } });
+    renderConfig({ calculate: () => Promise.reject(rejected) });
+    await act(() => vi.runAllTimersAsync());
+    const charges = screen.getByRole("checkbox", { name: "Do you use Power Charges?" });
+    const level = screen.getByRole("textbox", { name: "Enemy Level:" });
+
+    fireEvent.click(charges);
+    fireEvent.change(level, { target: { value: "83" } });
+    expect(charges).toBeChecked();
+    await act(() => vi.runAllTimersAsync());
+
+    expect(charges).not.toBeChecked();
+    expect(level).toHaveValue("");
+    expect(screen.getByRole("status")).toHaveTextContent("1 option changed from the defaults");
+    const titles = toastStore()
+      .getState()
+      .items.map((item) => item.title);
+    expect(titles.filter((title) => title === "Couldn't apply the change")).toHaveLength(2);
+  });
+
+  it("reports an unexpected failure instead of showing it as a rejected change", async () => {
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation(() => undefined);
+    const bug = new TypeError("bug");
+    renderConfig({ calculate: () => Promise.reject(bug) });
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Do you use Power Charges?" }));
+
+    await vi.waitFor(() => {
+      expect(report).toHaveBeenCalledWith(bug);
+    });
+  });
+
+  it("warns when the engine reports options it does not calculate", async () => {
+    const warning = mechanicMessage("config.options");
+    const diagnostics = [
+      { code: "unsupported-mechanic", severity: "warning", message: warning },
+    ] as const;
+    const { store } = renderConfig();
+    act(() => {
+      store.setState({
+        build: { ...buildOf(XML), result: { ...CALC_RESULT, diagnostics: [...diagnostics] } },
+      });
+    });
+
+    expect(await screen.findByText("Some options don't affect the numbers yet")).toBeVisible();
+    expect(screen.getByText(warning)).toBeVisible();
   });
 
   it("collapses a section from its header", async () => {
