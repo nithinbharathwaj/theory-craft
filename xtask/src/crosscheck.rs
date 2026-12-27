@@ -203,6 +203,11 @@ mod tests {
             "crosscheck pathing",
             "compares the states both engines leave after seeded tree edits, writes nothing",
         ),
+        (
+            "fixture add-build",
+            "prints the approval; --write adds a contributed L5 input, which no producer makes",
+        ),
+        ("fixture check-l5", "reads the committed L5 builds"),
         ("model-roundtrip", "reads the dump"),
         ("trace mods", "reads the committed goldens, writes nothing"),
         ("data check", "generates the data in memory and compares"),

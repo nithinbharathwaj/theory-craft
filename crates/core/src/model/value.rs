@@ -179,6 +179,13 @@ impl ModValue {
         })
     }
 
+    /// The most heap bytes the value owns beyond its inline size: its string, function or
+    /// table, nested mods included.
+    #[must_use]
+    pub fn heap_bytes(&self) -> usize {
+        Heap::heap(self)
+    }
+
     pub(crate) fn encode(&self) -> CanonValue {
         match self {
             Self::Number(x) => CanonValue::Number(*x),
@@ -191,6 +198,20 @@ impl ModValue {
             Self::JewelFunc(jewel) => jewel.encode(),
             Self::Table(table) => encode_table(table),
         }
+    }
+}
+
+impl TryFrom<&CanonValue> for ModValue {
+    type Error = crate::Error;
+
+    /// Decodes a canon value: a number, boolean, string or function, or any table.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidMod`](crate::Error::InvalidMod) for a table holding an invalid nested
+    /// mod.
+    fn try_from(value: &CanonValue) -> Result<Self, Self::Error> {
+        Self::decode(value).map_err(Fault::into_error)
     }
 }
 
@@ -267,5 +288,29 @@ fn canon_key(key: &TableKey) -> CanonKey {
     match key {
         TableKey::Int(k) => CanonKey::Int(*k),
         TableKey::Str(k) => field(k),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn try_from_canon_decodes_scalars_and_tables_and_counts_their_heap() {
+        let text = CanonValue::Str("100".into());
+        let value = ModValue::try_from(&text).unwrap();
+        assert_eq!(value, ModValue::Str("100".into()));
+        assert!(value.heap_bytes() >= 3);
+        let number = ModValue::try_from(&CanonValue::Number(1.5)).unwrap();
+        assert_eq!(number, ModValue::Number(1.5));
+        assert_eq!(number.heap_bytes(), 0);
+        let table = ModValue::try_from(&CanonValue::Empty).unwrap();
+        assert_eq!(table, ModValue::Table(LuaTable::new()));
+        let bad_mod = CanonValue::Object(BTreeMap::from([(
+            CanonKey::Str(MOD_KEY.into()),
+            CanonValue::Number(1.0),
+        )]));
+        let err = ModValue::try_from(&bad_mod).unwrap_err();
+        assert!(matches!(err, crate::Error::InvalidMod { .. }), "{err}");
     }
 }
