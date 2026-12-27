@@ -1,5 +1,5 @@
 //! Rule engine over PoB's parser tables: the special-handler registry, its combinators and
-//! `RustModParser`.
+//! [`RustModParser`].
 //!
 //! Only the composition roots (`tc-wasm`, `tc-cli`, `tc-crosscheck`) may depend on it.
 
@@ -10,6 +10,8 @@ mod assemble;
 mod cache;
 mod driver;
 mod error;
+#[cfg(feature = "oracle-fallback")]
+mod fallback;
 mod forms;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
@@ -29,19 +31,26 @@ mod todo;
 use std::collections::{BTreeMap, BTreeSet};
 
 use tc_core::model::Modifier;
-use tc_data::{Entry, FlagType, Form, Fragment, NameEntry, ParserTables, PatternTable};
+use tc_data::{Entry, FlagType, Form, Fragment, GameData, NameEntry, ParserTables, PatternTable};
 use tc_luapat::Search;
 
 pub use cache::ParseCache;
+pub use driver::RustModParser;
 pub use error::Error;
+#[cfg(feature = "oracle-fallback")]
+pub use fallback::OracleFallback;
 
 use crate::handlers::{BindingReport, Bound, FragmentHandler, GemData, Registry, SpecialHandler};
 use crate::jewel::Jewel;
 use crate::table::CompiledTable;
 
+/// Whether this build answers the lines the parser cannot from the oracle parse table: the
+/// `oracle-fallback` feature, which parser-mode correctness runs never enable.
+pub const ORACLE_FALLBACK: bool = cfg!(feature = "oracle-fallback");
+
 /// The parser tables `parseMod` reads, compiled for scanning.
 #[derive(Debug)]
-pub(crate) struct Rules {
+pub struct Rules {
     pub(crate) jewel_funcs: CompiledTable<Jewel>,
     pub(crate) unsupported: BTreeSet<Box<[u8]>>,
     pub(crate) specials: CompiledTable<Bound<Box<[Modifier]>, dyn SpecialHandler>>,
@@ -68,6 +77,22 @@ pub(crate) struct Rules {
 }
 
 impl Rules {
+    /// Loads the parser tables of `data`'s manifest through `file`, which maps a listed path to
+    /// its bytes, and compiles them with the skills and gems of `data`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Data`] when the tables or gems do not load; the errors of compiling them
+    /// otherwise.
+    pub fn load<'f>(
+        data: &GameData,
+        file: impl Fn(&str) -> Option<&'f [u8]>,
+    ) -> Result<Self, Error> {
+        let tables = ParserTables::load(data.manifest(), file)?;
+        let gems = GemData::new(data)?;
+        Ok(Self::compile(tables, gems)?.0)
+    }
+
     /// Compiles every table `parseMod` scans, each the way PoB's `scan` reads it, and binds
     /// every function entry to its handler, which reads `gems`; reports the functions left
     /// without one.
@@ -77,13 +102,6 @@ impl Rules {
     /// [`Error::Pattern`] for a pattern matching could raise; [`Error::Prefilter`] when a
     /// table's prefilter cannot be built; [`Error::DuplicateBinding`] when two handlers bind
     /// one function.
-    #[cfg_attr(
-        not(any(test, feature = "fuzzing")),
-        expect(
-            dead_code,
-            reason = "RustModParser (design note 0007 §4.1) compiles the loaded tables"
-        )
-    )]
     pub(crate) fn compile(
         tables: ParserTables,
         gems: GemData,
