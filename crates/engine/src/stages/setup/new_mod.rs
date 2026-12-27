@@ -44,12 +44,12 @@ impl NewMod {
         self
     }
 
-    pub(super) fn flags(mut self, flags: ModFlags) -> Self {
+    pub(in crate::stages) fn flags(mut self, flags: ModFlags) -> Self {
         self.0.flags = flags;
         self
     }
 
-    pub(super) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
+    pub(in crate::stages) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
         self.0.keyword_flags = flags;
         self
     }
