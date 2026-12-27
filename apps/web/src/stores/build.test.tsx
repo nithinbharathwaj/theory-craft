@@ -4,6 +4,8 @@ import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
 import type { BuildText, CalcResult, ClassInfo, EngineInfo } from "../engine/contract.ts";
 import { NewCharacterError, newBuildXml } from "../features/new-build/buildXml.ts";
+import { buildTreeModel } from "../features/tree/render/model.ts";
+import { exportCode } from "../lib/library/exportCode.ts";
 import {
   CALC_RESULT as RESULT,
   ENGINE_INFO as INFO,
@@ -408,5 +410,149 @@ describe("createBuildStore tree", () => {
     await expect(store.getState().tree()).rejects.toBe(CRASHED);
     await expect(store.getState().tree()).resolves.toBe(TREE);
     expect(calls).toBe(2);
+  });
+});
+
+describe("createBuildStore tree edits", () => {
+  const XML = [
+    "<PathOfBuilding2>",
+    '<Tree activeSpec="1"><Spec nodes="54447"><Overrides/></Spec></Tree>',
+    "</PathOfBuilding2>",
+  ].join("");
+  const MODEL = buildTreeModel(
+    [
+      ...TREE.nodes,
+      {
+        id: 2,
+        position: { x: 10, y: 0 },
+        kind: "small",
+        hasEffectArt: false,
+        group: 1,
+        name: "Life",
+        ascendancy: null,
+        art: { icon: null, overlay: null, effect: null },
+        unlockConstraint: [],
+        classes: [],
+        variants: [],
+        variantRequirement: null,
+      },
+    ],
+    [],
+  );
+  const INVALID_OP = new EngineError({
+    source: "build",
+    error: { kind: "InvalidOp", fault: "NoPath" },
+  });
+
+  function nodesOf(xml: string): string | null {
+    return (
+      new DOMParser()
+        .parseFromString(xml, "application/xml")
+        .getElementsByTagName("Spec")
+        .item(0)
+        ?.getAttribute("nodes") ?? null
+    );
+  }
+
+  it("editTree applies the engine's ops to the build XML decoded from its code and recalculates", async () => {
+    const asked: string[] = [];
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      tree: () => Promise.resolve(MODEL),
+      editTree: (xml, edit) => {
+        asked.push(xml);
+        expect(edit).toEqual({ kind: "alloc", node: 2 });
+        return Promise.resolve({ ops: [{ op: "alloc", node_id: 2 }] });
+      },
+      calculate: (input) => {
+        calculated.push(input);
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "i1" });
+    await store
+      .getState()
+      .importBuild({ format: "code", text: await exportCode({ format: "xml", text: XML }) });
+
+    const edited = await store.getState().editTree("i1", { kind: "alloc", node: 2 });
+
+    expect(asked).toEqual([XML]);
+    expect(calculated[1]?.format).toBe("xml");
+    expect(nodesOf(calculated[1]?.text ?? "")).toBe("54447,2");
+    expect(edited).toMatchObject({ id: "i1", origin: "import", input: calculated[1] });
+    expect(store.getState().build).toBe(edited);
+  });
+
+  it("editTree rejects a refused edit and keeps the build without recalculating", async () => {
+    let calculations = 0;
+    const engine = fakeEngine({
+      editTree: () => Promise.reject(INVALID_OP),
+      calculate: () => {
+        calculations += 1;
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "i1" });
+    const imported = await store.getState().importBuild({ format: "xml", text: XML });
+
+    await expect(store.getState().editTree("i1", { kind: "alloc", node: 2 })).rejects.toBe(
+      INVALID_OP,
+    );
+    expect(store.getState()).toMatchObject({ build: imported, engineStatus: "ready" });
+    expect(calculations).toBe(1);
+  });
+
+  it("overlapping tree edits run in order, each on the XML the one before left", async () => {
+    const asked: (string | null)[] = [];
+    const engine = fakeEngine({
+      tree: () => Promise.resolve(MODEL),
+      editTree: (xml, edit) => {
+        asked.push(nodesOf(xml));
+        const op = edit.kind === "alloc" ? "alloc" : "dealloc";
+        return Promise.resolve({ ops: [{ op, node_id: edit.node }] });
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "i1" });
+    await store.getState().importBuild({ format: "xml", text: XML });
+
+    const first = store.getState().editTree("i1", { kind: "alloc", node: 2 });
+    const second = store.getState().editTree("i1", { kind: "dealloc", node: 2 });
+    await Promise.all([first, second]);
+
+    expect(asked).toEqual(["54447", "54447,2"]);
+    expect(nodesOf(store.getState().build?.input.text ?? "")).toBe("54447");
+  });
+
+  it("previewTreeEdit and treePath answer for the open build's XML and change nothing", async () => {
+    const asked: string[] = [];
+    const engine = fakeEngine({
+      editTree: (xml) => {
+        asked.push(xml);
+        return Promise.resolve({ ops: [{ op: "dealloc", node_id: 2 }] });
+      },
+      treePath: (xml, node) => {
+        asked.push(xml);
+        return Promise.resolve({ path: [node] });
+      },
+    });
+    const store = createBuildStore({ engine, newId: () => "i1" });
+    const imported = await store.getState().importBuild({ format: "xml", text: XML });
+
+    const removal = await store.getState().previewTreeEdit("i1", { kind: "dealloc", node: 2 });
+    const path = await store.getState().treePath("i1", 2);
+
+    expect(removal).toEqual({ ops: [{ op: "dealloc", node_id: 2 }] });
+    expect(path).toEqual({ path: [2] });
+    expect(asked).toEqual([XML, XML]);
+    expect(store.getState().build).toBe(imported);
+  });
+
+  it("rejects a tree edit or path of a build that is not open", async () => {
+    const store = createBuildStore({ engine: fakeEngine() });
+
+    await expect(store.getState().treePath("gone", 2)).rejects.toThrow("build gone is not open");
+    await expect(store.getState().editTree("gone", { kind: "alloc", node: 2 })).rejects.toThrow(
+      "build gone is not open",
+    );
   });
 });

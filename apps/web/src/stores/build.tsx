@@ -3,7 +3,15 @@ import { type StoreApi, createStore, useStore } from "zustand";
 
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
-import type { BuildText, CalcResult, ClassInfo, EngineInfo } from "../engine/contract.ts";
+import type {
+  BuildText,
+  CalcResult,
+  ClassInfo,
+  EngineInfo,
+  TreeEdit,
+  TreeOps,
+  TreePath,
+} from "../engine/contract.ts";
 import {
   type NewCharacter,
   NewCharacterError,
@@ -14,6 +22,8 @@ import {
 } from "../features/new-build/buildXml.ts";
 import type { TreeModel } from "../features/tree/render/model.ts";
 import { type KpiHistory, recordHistory } from "../features/stats/kpiHistory.ts";
+import { applyTreeOps } from "../features/tree/treeOps.ts";
+import { buildXml } from "../lib/library/exportCode.ts";
 
 export type EngineStatus = "starting" | "ready" | "calculating" | "unavailable";
 
@@ -56,6 +66,13 @@ export interface BuildState {
   readonly importBuild: (input: BuildText) => Promise<ImportedBuild | undefined>;
   readonly createBuild: (request: NewBuildRequest) => Promise<NewBuild | undefined>;
   readonly updateBuild: (id: string, request: NewBuildRequest) => Promise<NewBuild | undefined>;
+  readonly editBuild: (
+    id: string,
+    edit: (xml: string) => string | Promise<string>,
+  ) => Promise<LoadedBuild | undefined>;
+  readonly editTree: (id: string, edit: TreeEdit) => Promise<LoadedBuild | undefined>;
+  readonly previewTreeEdit: (id: string, edit: TreeEdit) => Promise<TreeOps>;
+  readonly treePath: (id: string, node: number) => Promise<TreePath>;
   readonly classes: () => Promise<readonly ClassInfo[]>;
   /** The passive tree, loaded once per store; a failed load is not cached, so a later call retries. */
   readonly tree: () => Promise<TreeModel>;
@@ -78,6 +95,7 @@ export function createBuildStore({
   now = Date.now,
 }: BuildStoreDeps): StoreApi<BuildState> {
   let latest = 0;
+  let edits: Promise<unknown> = Promise.resolve();
   let tree: Promise<TreeModel> | undefined;
   const begin = (): (() => boolean) => {
     const request = ++latest;
@@ -153,6 +171,37 @@ export function createBuildStore({
       });
     }
 
+    function enqueue<T>(run: () => Promise<T>): Promise<T> {
+      const next = edits.then(run, run);
+      edits = next.catch(() => undefined);
+      return next;
+    }
+
+    function openBuild(id: string): LoadedBuild {
+      const current = get().build;
+      if (current?.id !== id) throw new Error(`build ${id} is not open`);
+      return current;
+    }
+
+    async function edit(id: string, change: (xml: string) => string | Promise<string>) {
+      const current = openBuild(id);
+      const input: BuildText = { format: "xml", text: await change(await buildXml(current.input)) };
+      return calculate(() =>
+        Promise.resolve({ input, build: (result) => ({ ...current, input, result }) }),
+      );
+    }
+
+    const loadTree = (): Promise<TreeModel> => {
+      tree ??= engine.tree().catch((err: unknown) => {
+        tree = undefined;
+        throw err;
+      });
+      return tree;
+    };
+
+    const editBuild = (id: string, change: (xml: string) => string | Promise<string>) =>
+      enqueue(() => edit(id, change));
+
     return {
       engineStatus: "starting",
       engineInfo: undefined,
@@ -183,13 +232,16 @@ export function createBuildStore({
           }),
         ),
       classes: () => engine.classes(),
-      tree: () => {
-        tree ??= engine.tree().catch((err: unknown) => {
-          tree = undefined;
-          throw err;
-        });
-        return tree;
-      },
+      tree: loadTree,
+      editBuild,
+      editTree: (id, change) =>
+        editBuild(id, async (xml) => {
+          const [{ ops }, model] = await Promise.all([engine.editTree(xml, change), loadTree()]);
+          return applyTreeOps(xml, ops, model);
+        }),
+      previewTreeEdit: async (id, change) =>
+        engine.editTree(await buildXml(openBuild(id).input), change),
+      treePath: async (id, node) => engine.treePath(await buildXml(openBuild(id).input), node),
       createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }),
       updateBuild: (id, request) => {
         const current = get().build;
