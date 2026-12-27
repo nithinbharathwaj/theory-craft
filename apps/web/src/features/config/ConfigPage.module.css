@@ -1,0 +1,235 @@
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--tc-space-4);
+  width: 100%;
+  max-width: var(--tc-size-contentMax);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-3);
+  margin: 0;
+  color: var(--tc-color-text-secondary);
+}
+
+.columns {
+  columns: 2 420px;
+  column-gap: var(--tc-space-4);
+}
+
+.panel {
+  break-inside: avoid;
+  margin-bottom: var(--tc-space-4);
+  border-radius: var(--tc-radius-md);
+}
+
+.skeletonPanel {
+  display: grid;
+  gap: var(--tc-space-3);
+  padding: var(--tc-space-5);
+}
+
+.panelHeading {
+  margin: 0;
+  font-size: var(--tc-font-size-lg);
+}
+
+.panelToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 var(--tc-space-5);
+  border: 0;
+  background: transparent;
+  color: var(--tc-color-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.chevron {
+  transition: transform var(--tc-motion-duration-fast);
+}
+
+.chevronClosed {
+  transform: rotate(-90deg);
+}
+
+.panelBody {
+  display: grid;
+  gap: var(--tc-space-3);
+  padding: 0 var(--tc-space-5) var(--tc-space-5);
+}
+
+.group {
+  display: grid;
+}
+
+.groupLabel {
+  margin: var(--tc-space-2) 0 0;
+  color: var(--tc-color-text-secondary);
+  font-weight: var(--tc-font-weight-semibold);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tc-space-1) var(--tc-space-3);
+  min-height: 36px;
+}
+
+.dimmed {
+  opacity: 0.7;
+}
+
+.labelCell {
+  position: relative;
+  display: inline-flex;
+  flex: 1 1 12rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tc-space-1) var(--tc-space-2);
+}
+
+.help {
+  display: inline-flex;
+  color: var(--tc-color-text-muted);
+}
+
+.tooltip {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 1;
+  display: none;
+  max-width: 320px;
+  padding: var(--tc-space-2) var(--tc-space-3);
+  border: var(--tc-borderWidth-hairline) solid var(--tc-color-border-default);
+  border-radius: var(--tc-radius-sm);
+  background: var(--tc-color-surface-overlay);
+  color: var(--tc-color-text-primary);
+  font-size: var(--tc-font-size-sm);
+  white-space: pre-line;
+}
+
+.row:hover .tooltip,
+.row:focus-within .tooltip {
+  display: block;
+}
+
+.note {
+  color: var(--tc-color-text-muted);
+  font-size: var(--tc-font-size-sm);
+}
+
+.controlCell {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--tc-space-2);
+  margin-left: auto;
+}
+
+.check {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--tc-color-border-accent);
+}
+
+.number,
+.select,
+.text {
+  min-height: 28px;
+  border: var(--tc-borderWidth-hairline) solid var(--tc-color-border-control);
+  border-radius: var(--tc-radius-sm);
+  background: var(--tc-color-surface-sunken);
+  color: var(--tc-color-text-primary);
+}
+
+.number {
+  width: 96px;
+  padding: 0 var(--tc-space-2);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.number[aria-invalid="true"] {
+  border-color: var(--tc-color-status-negative);
+}
+
+.select {
+  max-width: 220px;
+  padding: 0 var(--tc-space-2);
+}
+
+.numberField {
+  display: inline-grid;
+  justify-items: end;
+}
+
+.error {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tc-space-1);
+  color: var(--tc-color-status-negative);
+  font-size: var(--tc-font-size-xs);
+}
+
+.marker {
+  display: inline-grid;
+  place-items: center;
+  width: 8px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tc-color-gold-300);
+}
+
+.reset {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--tc-radius-xs);
+  background: transparent;
+  color: var(--tc-color-text-secondary);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.row:hover .reset,
+.reset:focus-visible {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .reset {
+    width: 44px;
+    height: 44px;
+    opacity: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  .dot {
+    background: CanvasText;
+  }
+
+  .number,
+  .select,
+  .text,
+  .tooltip {
+    border-color: CanvasText;
+  }
+}
