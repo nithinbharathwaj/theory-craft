@@ -20,11 +20,9 @@ mod embedded;
 mod error;
 mod explain;
 mod ids;
-#[allow(dead_code, reason = "the offence stage writes of m3-08g use it")]
 mod offence_call;
 mod projection;
 mod schedule;
-#[allow(dead_code, reason = "the offence stage writes of m3-08g use it")]
 mod skill_calc;
 mod stage;
 mod stages;
@@ -34,7 +32,6 @@ mod stats;
 mod test_data;
 #[cfg(feature = "testkit")]
 pub mod testkit;
-#[allow(dead_code, reason = "the offence stage writes of m3-08g use it")]
 mod weapon;
 
 pub use active_skill::{ActiveSkill, DisableReason, SkillBuff, SkillFlags};
@@ -51,7 +48,7 @@ pub use ids::{
 pub use offence_call::{OffenceCall, StoredAccuracy};
 pub use schedule::{Envs, Schedule, Scope, Step};
 pub use skill_calc::{CfgSel, SkillCalc, SkillData};
-pub use stage::{Stage, StageCtx};
+pub use stage::{OffenceAt, Stage, StageCtx};
 pub use stages::{offence, perform, setup};
 pub use state::{EffectState, SkillState, State, SupportState};
 pub use stats::StatStore;
