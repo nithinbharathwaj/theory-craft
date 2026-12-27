@@ -7,6 +7,7 @@ import { NewCharacterError, newBuildXml } from "../features/new-build/buildXml.t
 import {
   CALC_RESULT as RESULT,
   ENGINE_INFO as INFO,
+  TREE,
   WITCH,
   fakeEngine,
 } from "../test/fakeEngine.ts";
@@ -199,6 +200,7 @@ describe("createBuildStore", () => {
       result: RESULT,
       createdAt: 42,
       character: { className: "Witch", ascendancyName: "Infernalist", level: 50 },
+      allocated: new Set([WITCH.startNode, 32699]),
     });
     expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
   });
@@ -214,6 +216,7 @@ describe("createBuildStore", () => {
     });
 
     expect(build?.character).toEqual({ className: "Witch", ascendancyName: null, level: 1 });
+    expect(build?.allocated).toEqual(new Set([WITCH.startNode]));
   });
 
   it("createBuild rethrows a class list failure and keeps the engine ready", async () => {
@@ -373,5 +376,37 @@ describe("createBuildStore updateBuild", () => {
     await expect(store.getState().updateBuild("missing", WITCH_L1)).rejects.toThrow(
       "build missing is not an open new build",
     );
+  });
+});
+
+describe("createBuildStore tree", () => {
+  it("tree loads the model once and answers every later call from the cache", async () => {
+    let calls = 0;
+    const engine = fakeEngine({
+      tree: () => {
+        calls += 1;
+        return Promise.resolve(TREE);
+      },
+    });
+    const store = createBuildStore({ engine });
+
+    const first = await store.getState().tree();
+    const second = await store.getState().tree();
+
+    expect(first).toBe(TREE);
+    expect(second).toBe(TREE);
+    expect(calls).toBe(1);
+  });
+
+  it("tree asks the engine again after a failed load", async () => {
+    let calls = 0;
+    const engine = fakeEngine({
+      tree: () => (++calls === 1 ? Promise.reject(CRASHED) : Promise.resolve(TREE)),
+    });
+    const store = createBuildStore({ engine });
+
+    await expect(store.getState().tree()).rejects.toBe(CRASHED);
+    await expect(store.getState().tree()).resolves.toBe(TREE);
+    expect(calls).toBe(2);
   });
 });

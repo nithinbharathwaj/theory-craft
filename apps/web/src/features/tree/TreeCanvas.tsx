@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Banner } from "../../ui/Banner.tsx";
 import type { TreeModel } from "./render/model.ts";
@@ -20,6 +20,7 @@ interface TreeCanvasProps {
   readonly model: TreeModel;
   readonly store: TreeViewStore;
   readonly create?: CreateTreeRenderer;
+  readonly fallback?: ReactNode;
 }
 
 type Phase = "drawing" | "restoring" | "webgl" | "failed";
@@ -34,7 +35,7 @@ function prefersReducedMotion(): boolean {
   return document.documentElement.dataset.motion === "reduce";
 }
 
-export function TreeCanvas({ model, store, create = createController }: TreeCanvasProps) {
+export function TreeCanvas({ model, store, create = createController, fallback }: TreeCanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const failedRebuilds = useRef(0);
   const [generation, setGeneration] = useState(0);
@@ -97,11 +98,14 @@ export function TreeCanvas({ model, store, create = createController }: TreeCanv
 
   if (phase === "webgl" || phase === "failed") {
     return (
-      <Banner tone="error" title="The passive tree can't be drawn">
-        {phase === "webgl"
-          ? "This browser can't draw the passive tree because WebGL 2 is unavailable."
-          : "Something went wrong while drawing the passive tree. Reload to try again."}
-      </Banner>
+      <>
+        <Banner tone="error" title="The passive tree can't be drawn">
+          {phase === "webgl"
+            ? "This browser can't draw the passive tree because WebGL 2 is unavailable."
+            : "Something went wrong while drawing the passive tree. Reload to try again."}
+        </Banner>
+        {fallback}
+      </>
     );
   }
   return (

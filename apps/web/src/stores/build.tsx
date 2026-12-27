@@ -10,7 +10,9 @@ import {
   checkLevel,
   newBuildXml,
   resolveCharacter,
+  startNodes,
 } from "../features/new-build/buildXml.ts";
+import type { TreeModel } from "../features/tree/render/model.ts";
 import { type KpiHistory, recordHistory } from "../features/stats/kpiHistory.ts";
 
 export type EngineStatus = "starting" | "ready" | "calculating" | "unavailable";
@@ -36,6 +38,7 @@ export interface NewBuild extends BuildRecord {
   readonly origin: "new";
   readonly name: string;
   readonly character: BuildCharacter;
+  readonly allocated: ReadonlySet<number>;
 }
 
 export type LoadedBuild = ImportedBuild | NewBuild;
@@ -53,6 +56,7 @@ export interface BuildState {
   readonly createBuild: (request: NewBuildRequest) => Promise<NewBuild | undefined>;
   readonly updateBuild: (id: string, request: NewBuildRequest) => Promise<NewBuild | undefined>;
   readonly classes: () => Promise<readonly ClassInfo[]>;
+  readonly tree: () => Promise<TreeModel>;
 }
 
 interface Prepared<B extends LoadedBuild> {
@@ -72,6 +76,7 @@ export function createBuildStore({
   now = Date.now,
 }: BuildStoreDeps): StoreApi<BuildState> {
   let latest = 0;
+  let tree: Promise<TreeModel> | undefined;
   const begin = (): (() => boolean) => {
     const request = ++latest;
     return () => request === latest;
@@ -130,9 +135,18 @@ export function createBuildStore({
           ascendancyName: resolved.ascendancy?.name ?? null,
           level: resolved.level,
         };
+        const allocated: ReadonlySet<number> = new Set(startNodes(resolved));
         return {
           input,
-          build: (result) => ({ ...kept, origin: "new", name, input, result, character: identity }),
+          build: (result) => ({
+            ...kept,
+            origin: "new",
+            name,
+            input,
+            result,
+            character: identity,
+            allocated,
+          }),
         };
       });
     }
@@ -167,6 +181,13 @@ export function createBuildStore({
           }),
         ),
       classes: () => engine.classes(),
+      tree: () => {
+        tree ??= engine.tree().catch((err: unknown) => {
+          tree = undefined;
+          throw err;
+        });
+        return tree;
+      },
       createBuild: (request) => calculateNew(request, { id: newId(), createdAt: now() }),
       updateBuild: (id, request) => {
         const current = get().build;

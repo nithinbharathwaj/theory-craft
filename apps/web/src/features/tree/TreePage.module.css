@@ -1,0 +1,38 @@
+.layout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  height: 100%;
+}
+
+.stage {
+  position: relative;
+  min-height: 0;
+  background: var(--tc-color-tree-background);
+}
+
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--tc-color-text-secondary);
+}
+
+.hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: var(--tc-zIndex-canvasHud);
+}
+
+.nodeList {
+  padding: var(--tc-space-4);
+}
+
+@media (max-width: 1023px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
