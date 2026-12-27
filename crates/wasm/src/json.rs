@@ -19,19 +19,14 @@ use crate::Error;
 /// `calculation` as `{"output":…,"diagnostics":[…],"skillFlags":[…]}`: the player's output
 /// table in the nested canon form (`docs/design/crosscheck.md` §3.3), each diagnostic as a typed
 /// object, in the order the stages reported them, and the main skill's flags as
-/// [`Calculation::main_skill_flags`] gives them, ascending, or `null` when there is no main skill.
+/// [`Calculation::main_skill_flags`] gives them, ascending.
 #[must_use]
 pub fn calculation_json(calculation: &Calculation) -> String {
     let diagnostics: Vec<String> = calculation.diagnostics().iter().map(diagnostic).collect();
     Object::new()
         .raw("output", &canon::encode(calculation.output()))
         .raw("diagnostics", &format!("[{}]", diagnostics.join(",")))
-        .raw(
-            "skillFlags",
-            &calculation
-                .main_skill_flags()
-                .map_or_else(|| "null".to_owned(), skill_flags),
-        )
+        .raw("skillFlags", &skill_flags(calculation.main_skill_flags()))
         .finish()
 }
 

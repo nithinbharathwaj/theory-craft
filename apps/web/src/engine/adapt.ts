@@ -149,7 +149,7 @@ export function toCalcResult(raw: RawCalculation, totalMs: number): CalcResult {
   return {
     output: OutputSchema.parse(Object.fromEntries(values)),
     diagnostics: [...raw.diagnostics.map(toDiagnostic), ...notFinite],
-    skillFlags: raw.skillFlags ?? [],
+    skillFlags: raw.skillFlags,
     timings: { totalMs },
   };
 }

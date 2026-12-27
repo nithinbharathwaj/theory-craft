@@ -89,7 +89,7 @@ fn fireball() -> tc_build::Build {
 }
 
 fn flag_names(result: &tc_engine::Calculation) -> Vec<&str> {
-    result.main_skill_flags().unwrap().iter().collect()
+    result.main_skill_flags().iter().collect()
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn calculation_main_skill_flags_hold_the_flags_offence_sets() {
 }
 
 #[test]
-fn calculation_main_skill_flags_without_offence_are_the_setup_flags() {
+fn calculate_with_main_skill_flags_are_the_skill_calc_flags_before_offence_sets_any() {
     let stubs = [
         Stub("perform.attributes", None),
         Stub("defence.pools", None),

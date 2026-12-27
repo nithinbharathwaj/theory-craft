@@ -269,7 +269,7 @@ impl SkillCalc {
 
     /// The bytes the state holds on the heap, roughly: its flags, data and conditions.
     pub(crate) fn heap_bytes(&self) -> usize {
-        let flags: usize = self.flags.iter().map(|name| name.len() + 32).sum();
+        let flags = self.flags.heap_bytes();
         let conditions = |cfg: &QueryCfg| cfg.skill_conditions().count() * 32;
         let hands: usize = self
             .hands

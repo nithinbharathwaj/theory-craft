@@ -18,7 +18,7 @@ describe("toCalcResult", () => {
           Spirit: { $t: "empty" },
         },
         diagnostics: [],
-        skillFlags: null,
+        skillFlags: [],
       },
       4,
     );
@@ -41,7 +41,7 @@ describe("toCalcResult", () => {
       {
         output: { Life: { $f: marker }, Mana: 67 },
         diagnostics: [],
-        skillFlags: null,
+        skillFlags: [],
       },
       0,
     );
@@ -68,7 +68,7 @@ describe("toCalcResult", () => {
 
   it("names a resistance's missing amount by its resistance", () => {
     const result = toCalcResult(
-      { output: { MissingFireResist: { $f: "nan" } }, diagnostics: [], skillFlags: null },
+      { output: { MissingFireResist: { $f: "nan" } }, diagnostics: [], skillFlags: [] },
       0,
     );
 
@@ -86,7 +86,7 @@ describe("toCalcResult", () => {
         Name: "x",
       },
       diagnostics: [],
-      skillFlags: null,
+      skillFlags: [],
     });
 
     expect(toCalcResult(raw, 0)).toEqual({
@@ -102,7 +102,7 @@ describe("toCalcResult", () => {
       {
         output: { MainHand: { Accuracy: 336 }, OffHand: { Accuracy: { $f: "nan" } } },
         diagnostics: [],
-        skillFlags: null,
+        skillFlags: [],
       },
       0,
     );
@@ -118,7 +118,7 @@ describe("toCalcResult", () => {
     ["a condition input the sidebar does not show", "TriggerTime"],
   ])("drops a non-finite value of %s without a diagnostic", (_, key) => {
     const result = toCalcResult(
-      { output: { [key]: { $f: "inf" } }, diagnostics: [], skillFlags: null },
+      { output: { [key]: { $f: "inf" } }, diagnostics: [], skillFlags: [] },
       0,
     );
 
@@ -228,9 +228,9 @@ describe("toCalcResult", () => {
       },
     ],
   ])("maps %s", (_, raw, expected) => {
-    expect(
-      toCalcResult({ output: {}, diagnostics: [raw], skillFlags: null }, 0).diagnostics,
-    ).toEqual([expected]);
+    expect(toCalcResult({ output: {}, diagnostics: [raw], skillFlags: [] }, 0).diagnostics).toEqual(
+      [expected],
+    );
   });
 
   it("has a sidebar label for every numeric stat it can warn about", () => {

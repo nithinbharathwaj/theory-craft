@@ -20,6 +20,7 @@ pub struct Calculation {
     output: CanonValue,
     captures: BudgetedVec<Capture>,
     envs: Envs,
+    main_skill_flags: SkillFlags,
 }
 
 impl Calculation {
@@ -28,14 +29,16 @@ impl Calculation {
         captures: BudgetedVec<Capture>,
         budget: &mut RequestBudget,
     ) -> Result<Self, CalcError> {
-        let output = envs
-            .get(PassEnv::Main)
-            .stats(ActorRef::Player)?
-            .project(budget)?;
+        let state = envs.get(PassEnv::Main);
+        let output = state.stats(ActorRef::Player)?.project(budget)?;
+        let flags = &state.skill_calc(&main_skill(state)?)?.flags;
+        budget.reserve_bytes(flags.heap_bytes())?;
+        let main_skill_flags = flags.clone();
         Ok(Self {
             output,
             captures,
             envs,
+            main_skill_flags,
         })
     }
 
@@ -60,21 +63,10 @@ impl Calculation {
     }
 
     /// The player's main skill's flags, PoB's `skillFlags`, as the pass left them: offence's
-    /// changes (`showAverage`, `notAverage` and the rest) included. A main skill without a
-    /// calculation state gives the flags setup built it with. `None` when setup chose no main
-    /// skill.
+    /// changes (`showAverage`, `notAverage` and the rest) included.
     #[must_use]
-    pub fn main_skill_flags(&self) -> Option<&SkillFlags> {
-        let state = self.envs.get(PassEnv::Main);
-        let main = state.main_skill(ActorRef::Player).ok().flatten()?;
-        if let Ok(calc) = state.skill_calc(main) {
-            return Some(&calc.flags);
-        }
-        let built = state.effects().iter().map(|effect| &effect.skill);
-        built
-            .chain(state.default_skill())
-            .find(|skill| skill.mod_list == *main)
-            .map(|skill| &skill.flags)
+    pub fn main_skill_flags(&self) -> &SkillFlags {
+        &self.main_skill_flags
     }
 }
 
