@@ -12,7 +12,7 @@ use std::num::NonZeroU32;
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_core::model::{ModValue, Modifier, VarId};
+use tc_core::model::{ModValue, Modifier, Source, VarId};
 use tc_engine::perform::Attributes;
 use tc_engine::setup::new_state;
 use tc_engine::testkit::set_loadout;
@@ -748,14 +748,9 @@ fn conditions_read_scan_charges_a_mod_evaluation_per_mod() {
 
 #[test]
 fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
-    let fortified = r##""#1":{"type":"Condition","var":"Fortified"},"##;
+    let affected = r##""#1":{"type":"Condition","var":"AffectedByArcaneSurge"},"##;
     let cases = [
-        (
-            "attribute mod reading a doActorMisc condition",
-            "Str",
-            fortified,
-            1,
-        ),
+        ("attribute mod reading a buff condition", "Str", affected, 1),
         (
             "attribute mod reading a flask condition",
             "Dex",
@@ -786,7 +781,7 @@ fn attribute_mod_reading_a_step_before_the_defences_is_reported_once() {
             r##""#1":{"type":"Condition","var":"StrHighestAttribute"},"##,
             0,
         ),
-        ("mod the stage does not read", "Armour", fortified, 0),
+        ("mod the stage does not read", "Armour", affected, 0),
     ];
     for (name, stat, tags, times) in cases {
         let state = run(Given {
@@ -1073,4 +1068,67 @@ fn conditions_of_dual_wielding_compare_the_weapons_labels_and_count_all_one_hand
         .map(|var| condition(&state, var));
         assert_eq!(got, want, "{name}");
     }
+}
+
+#[test]
+fn warcry_power_is_written_before_the_attributes_read_it() {
+    let per_power = r##""#1":{"type":"Multiplier","var":"WarcryPower"},"##;
+    let cases = [
+        (vec![base("WarcryPower", 20.0)], 20.0),
+        (
+            vec![
+                base("WarcryPower", 5.0),
+                modifier("CryWolfMinimumPower", "FLAG", "true", ""),
+            ],
+            10.0,
+        ),
+        (
+            vec![modifier("WarcryInfinitePower", "FLAG", "true", "")],
+            999_999.0,
+        ),
+    ];
+    for (mut player, power) in cases {
+        player.push(modifier("Str", "BASE", "1", per_power));
+        let state = run(Given {
+            player,
+            ..Given::default()
+        });
+        assert_eq!(stat(&state, OutStat::WarcryPower), Some(power));
+        assert_eq!(stat(&state, OutStat::Str), Some(power));
+    }
+}
+
+#[test]
+fn enemy_modifier_mods_are_added_to_the_enemy_with_their_source_or_the_wrappers() {
+    let nested = |name: &str, source: &str| {
+        let inner = format!(
+            r#"{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":-10{source}}}"#
+        );
+        let mut wrapper = modifier(
+            "EnemyModifier",
+            "LIST",
+            &format!(r#"{{"mod":{inner}}}"#),
+            "",
+        );
+        wrapper.source = Some(Source::new("Tree:7"));
+        wrapper
+    };
+    let state = run(Given {
+        player: vec![
+            nested("FireResist", ""),
+            nested("ColdResist", r#","source":"Item:1""#),
+        ],
+        ..Given::default()
+    });
+    let enemy = |name| common::stage::mods(&state, ActorRef::Enemy, name).unwrap();
+    assert!(
+        enemy("FireResist").contains("Tree:7"),
+        "{}",
+        enemy("FireResist")
+    );
+    assert!(
+        enemy("ColdResist").contains("Item:1"),
+        "{}",
+        enemy("ColdResist")
+    );
 }
