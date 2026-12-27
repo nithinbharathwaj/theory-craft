@@ -338,7 +338,10 @@ fn report_feedback(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
                 .take(earlier)
                 .any(|pool| pool.maximum.pob_name() == name);
             let before = OutStat::from_pob(name).is_some_and(|stat| {
-                matches!(stat.family(), OutFamily::Attributes | OutFamily::Charms)
+                matches!(
+                    stat.family(),
+                    OutFamily::Attributes | OutFamily::Charms | OutFamily::Charges
+                )
             });
             !earlier_pool && !before && !unmodelled::is_output(name)
         }
