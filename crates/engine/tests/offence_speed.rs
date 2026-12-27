@@ -310,23 +310,6 @@ fn run_loops(
     found
 }
 
-const BLOCKED_BY_SOURCE_SLOT: [&str; 14] = [
-    "port-attacks-crit-damage-ranger-l50",
-    "port-attacks-crit-damage-static-ranger-l50",
-    "port-attacks-drillneck-pierce-ranger-l50",
-    "port-attacks-garukhan-bifurcated-monk-l50",
-    "port-attacks-garukhan-normal-monk-l50",
-    "port-attacks-heavy-bow-crit-damage-ranger-l50",
-    "port-attacks-inevitable-crit-bifurcated-ranger-l50",
-    "port-attacks-inevitable-crit-ranger-l50",
-    "port-attacks-inevitable-crit-zero-chance-ranger-l50",
-    "port-attacks-life-added-chaos-warrior-l50",
-    "port-attacks-local-crit-spell-local-monk-l50",
-    "port-attacks-spell-damage-to-attacks-witch-l50",
-    "port-offence-conversion-fractional-sorceress-l50",
-    "port-offence-conversion-rounding-sorceress-l50",
-];
-
 const BLOCKED_BY_SKILL_DATA_STATE: [&str; 5] = [
     "port-attacks-integrated-efficiency-speed-mercenary-l50 player|FallingThunderPlayer|skill|1",
     "port-attacks-integrated-efficiency-speed-mercenary-l50 player|MeleeQuarterstaffPlayer|main|1",
@@ -345,7 +328,6 @@ fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a() {
     fixtures.sort();
     let (mut passed, mut total) = (0, 0);
     let mut report = Vec::new();
-    let mut blocked = Vec::new();
     let mut prelude_blocked = Vec::new();
     let mut without_state = 0;
     for fixture in fixtures {
@@ -359,11 +341,6 @@ fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a() {
         for call in calls(&bytes) {
             match run_call(&bytes, &call, &pass_list) {
                 Outcome::Skipped => {}
-                Outcome::Undecodable(err) if err.contains("sourceSlot") => {
-                    if !blocked.contains(&id) {
-                        blocked.push(id.clone());
-                    }
-                }
                 Outcome::Undecodable(err) => report.push(format!("{id} {}: {err}", call.label())),
                 Outcome::Ran(found) => {
                     total += 1;
@@ -381,18 +358,13 @@ fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a() {
     }
     eprintln!(
         "offence speed: {passed}/{total} calls match, {} of the others blocked by skill data \
-         state; {} fixtures blocked by sourceSlot; {without_state} fixtures without state",
-        prelude_blocked.len(),
-        blocked.len()
+         state; {without_state} fixtures without state",
+        prelude_blocked.len()
     );
     assert!(report.is_empty(), "{}", report.join("\n"));
     prelude_blocked.sort();
     assert_eq!(
         prelude_blocked, BLOCKED_BY_SKILL_DATA_STATE,
         "the calls blocked by skill data state changed"
-    );
-    assert_eq!(
-        blocked, BLOCKED_BY_SOURCE_SLOT,
-        "the fixtures blocked by sourceSlot changed"
     );
 }
