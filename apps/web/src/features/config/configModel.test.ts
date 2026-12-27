@@ -4,7 +4,7 @@ import type { ConfigOption, ConfigSection, ConfigValue } from "../../engine/cont
 import { CONFIG_SECTIONS } from "../../test/fakeEngine.ts";
 import {
   type ConfigFilters,
-  MAYBE_NOT_RELEVANT,
+  type BuildFacts,
   NOT_RELEVANT,
   changedInputs,
   configDefaults,
@@ -38,8 +38,17 @@ function option(name: string): ConfigOption {
   return found;
 }
 
-function rows(config: SavedConfig, filters: ConfigFilters = ALL) {
-  return viewSections(CONFIG_SECTIONS, config, DEFAULTS, filters).flatMap((section) =>
+const SHOCK_USED: BuildFacts = {
+  usage: new Map([["EnemyCond", new Set(["Shocked"])]]),
+  placeholders: new Map(),
+};
+const SHOCK_UNUSED: BuildFacts = {
+  usage: new Map([["EnemyCond", new Set(["Frozen"])]]),
+  placeholders: new Map(),
+};
+
+function rows(config: SavedConfig, filters: ConfigFilters = ALL, facts?: BuildFacts) {
+  return viewSections(CONFIG_SECTIONS, config, DEFAULTS, filters, facts).flatMap((section) =>
     section.groups.flatMap((group) =>
       group.rows.map((row) => [section.title, group.label, row.option.var, row.dimmed, row.note]),
     ),
@@ -53,6 +62,7 @@ describe("optionState", () => {
     ).toEqual({
       saved: 0,
       defaultValue: -60,
+      defaultKnown: true,
       changed: true,
       relevance: "relevant",
     });
@@ -69,13 +79,35 @@ describe("optionState", () => {
   });
 
   it("takes a saved placeholder as the default, as PoB does", () => {
+    const distance = { ...option("overridePowerCharges"), var: "enemyDistance", gates: [] };
+
     const state = optionState(
-      option("enemyLevel"),
-      saved({ enemyLevel: 83 }, { enemyLevel: 83 }),
+      distance,
+      saved({ enemyDistance: 30 }, { enemyDistance: 30 }),
       DEFAULTS,
     );
 
-    expect(state).toMatchObject({ defaultValue: 83, changed: false });
+    expect(state).toMatchObject({ defaultValue: 30, defaultKnown: true, changed: false });
+  });
+
+  it("counts any saved input of a preset-driven option as changed, even one equal to its data default", () => {
+    const state = optionState(
+      option("enemyLevel"),
+      saved({ enemyLevel: 0 }, { enemyLevel: 0 }),
+      DEFAULTS,
+    );
+
+    expect(state).toMatchObject({ defaultKnown: false, changed: true });
+    expect(inputToSave(0, state)).toBe(0);
+  });
+
+  it("takes the build's live placeholder as a known default", () => {
+    const facts: BuildFacts = { usage: new Map(), placeholders: new Map([["enemyLevel", 82]]) };
+
+    const state = optionState(option("enemyLevel"), saved({ enemyLevel: 82 }), DEFAULTS, facts);
+
+    expect(state).toMatchObject({ defaultValue: 82, defaultKnown: true, changed: false });
+    expect(inputToSave(82, state)).toBeUndefined();
   });
 
   it.each<[string, string, Readonly<Record<string, ConfigValue>>, string]>([
@@ -97,10 +129,14 @@ describe("optionState", () => {
     expect(optionState(option(name), saved(inputs), DEFAULTS).relevance).toBe(relevance);
   });
 
-  it("rates an option gated on the build as unknown", () => {
-    expect(optionState(option("conditionEnemyShocked"), saved(), DEFAULTS).relevance).toBe(
-      "unknown",
-    );
+  it.each<[string, BuildFacts | undefined, string]>([
+    ["without the build's usage as unknown", undefined, "unknown"],
+    ["whose condition the build uses as relevant", SHOCK_USED, "relevant"],
+    ["whose condition the build does not use as irrelevant", SHOCK_UNUSED, "irrelevant"],
+  ])("rates an option gated on the build %s", (_, facts, relevance) => {
+    const state = optionState(option("conditionEnemyShocked"), saved(), DEFAULTS, facts);
+
+    expect(state.relevance).toBe(relevance);
   });
 });
 
@@ -122,21 +158,25 @@ describe("configDefaults", () => {
 });
 
 describe("viewSections", () => {
-  it("shows relevant options and hides build-gated and unmet parent-gated ones", () => {
+  it("shows relevant and unknown options alike, and hides unmet parent-gated ones", () => {
     expect(rows(saved())).toEqual([
       ["General", undefined, "resistancePenalty", false, undefined],
       ["General", undefined, "usePowerCharges", false, undefined],
       ["Enemy stats", undefined, "enemyLevel", false, undefined],
+      ["Enemy stats", "Shock:", "conditionEnemyShocked", false, undefined],
     ]);
   });
 
-  it("shows build-gated options dimmed under show all, but never parent-gated ones", () => {
-    expect(rows(saved(), { ...ALL, showAll: true })).toContainEqual([
+  it("shows irrelevant options dimmed only under show all, and never parent-gated ones", () => {
+    expect(rows(saved(), ALL, SHOCK_UNUSED).map((row) => row[2])).not.toContain(
+      "conditionEnemyShocked",
+    );
+    expect(rows(saved(), { ...ALL, showAll: true }, SHOCK_UNUSED)).toContainEqual([
       "Enemy stats",
       "Shock:",
       "conditionEnemyShocked",
       true,
-      MAYBE_NOT_RELEVANT,
+      NOT_RELEVANT,
     ]);
     expect(rows(saved(), { ...ALL, showAll: true }).map((row) => row[2])).not.toContain(
       "overridePowerCharges",
