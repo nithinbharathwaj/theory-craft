@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use tc_core::budget::{BudgetedVec, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
-use tc_core::model::{ActorLink, OutputName, VarId};
+use tc_core::model::{ActorLink, Modifier, OutputName, VarId};
 use tc_core::stats::OutStat;
 use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
@@ -27,6 +27,7 @@ struct Actor {
     mod_db: StoreId,
     stats: StatStore,
     weapons: [Option<WeaponSource>; 2],
+    weapon_ranges: [Option<f64>; 2],
     offence: Option<Box<OffenceCall>>,
 }
 
@@ -105,6 +106,7 @@ pub struct State {
     effects: BudgetedVec<EffectState>,
     default_skill: Option<ActiveSkill>,
     alt_quality: AltQuality,
+    keystones: BudgetedVec<Box<str>>,
     diagnostics: BudgetedVec<Diagnostic>,
 }
 
@@ -120,6 +122,7 @@ impl State {
             effects: BudgetedVec::new(),
             default_skill: None,
             alt_quality: AltQuality::Without,
+            keystones: BudgetedVec::new(),
             diagnostics: BudgetedVec::new(),
         }
     }
@@ -176,6 +179,7 @@ impl State {
             mod_db,
             stats,
             weapons: [None, None],
+            weapon_ranges: [None, None],
             offence: None,
         };
         self.actors.push(entry, budget)?;
@@ -291,6 +295,15 @@ impl State {
         Ok(by_hand(&self.entry(actor)?.weapons, hand).as_ref())
     }
 
+    /// `actor`'s weapon range in `hand`, `actor.weaponRange1` or `weaponRange2`, once set.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn weapon_range(&self, actor: ActorRef, hand: Hand) -> Result<Option<f64>, CalcError> {
+        Ok(*by_hand(&self.entry(actor)?.weapon_ranges, hand))
+    }
+
     /// `actor`'s current offence call, once a stage has written to it.
     ///
     /// # Errors
@@ -304,6 +317,15 @@ impl State {
     #[must_use]
     pub fn skills(&self) -> &[SkillState] {
         self.skills.as_slice()
+    }
+
+    /// The mods of the mod list of `skill`, in insertion order.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownSkill`] when `skill` comes from another state.
+    pub fn skill_mods(&self, skill: &SkillRef) -> Result<&[Modifier], CalcError> {
+        request(self.world.list_mods(self.skill(skill)?.mod_list))
     }
 
     /// The player's active effects as skill setup records them, in PoB's `activeSkillList`
@@ -325,6 +347,13 @@ impl State {
     #[must_use]
     pub fn alt_quality(&self) -> AltQuality {
         self.alt_quality
+    }
+
+    /// The keystones whose mods the player's ModDb has merged, PoB's `env.keystonesAdded`, in
+    /// merge order.
+    #[must_use]
+    pub fn keystones(&self) -> &[Box<str>] {
+        self.keystones.as_slice()
     }
 
     /// The main ModDb of `actor`.
@@ -450,6 +479,34 @@ impl State {
         Ok(())
     }
 
+    pub(crate) fn set_weapon_range(
+        &mut self,
+        actor: ActorRef,
+        hand: Hand,
+        range: f64,
+    ) -> Result<(), CalcError> {
+        *by_hand_mut(&mut self.entry_mut(actor)?.weapon_ranges, hand) = Some(range);
+        Ok(())
+    }
+
+    /// Mirrors a write of `stat` to `actor`'s table of `hand` into the hand cfg of the skill
+    /// whose pass list attached it (PoB's `weaponNCfg.skillStats` is that table).
+    pub(crate) fn mirror_hand_stat(
+        &mut self,
+        actor: ActorRef,
+        hand: Hand,
+        stat: tc_core::stats::HandStat,
+        value: f64,
+    ) -> Result<(), CalcError> {
+        let call = self.entry(actor)?.offence.as_deref();
+        let Some(skill) = call.and_then(OffenceCall::skill).cloned() else {
+            return Ok(());
+        };
+        let name = OutputName::from_pob(stat.pob_name());
+        self.skill_calc_mut(&skill)?.mirror(hand, name, value);
+        Ok(())
+    }
+
     /// `actor`'s offence call, made empty on first use.
     pub(crate) fn offence_call_mut(
         &mut self,
@@ -517,6 +574,14 @@ impl State {
         self.alt_quality = alt_quality;
     }
 
+    pub(crate) fn add_keystone(
+        &mut self,
+        name: Box<str>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        Ok(self.keystones.push(name, budget)?)
+    }
+
     pub(crate) fn report(
         &mut self,
         diagnostic: Diagnostic,
@@ -542,7 +607,7 @@ impl State {
 
 /// A store error from a state operation outside every stage; running out of budget stays
 /// [`CalcError::BudgetExceeded`].
-fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
+pub(crate) fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
     result.map_err(|source| match source {
         tc_moddb::Error::BudgetExceeded(exceeded) => CalcError::BudgetExceeded(exceeded),
         source => CalcError::ModDb {
@@ -555,7 +620,7 @@ fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
 #[cfg(test)]
 mod tests {
     use tc_core::canon;
-    use tc_core::model::{ModKind, ModName, Modifier};
+    use tc_core::model::{ModKind, ModName};
 
     use super::*;
 

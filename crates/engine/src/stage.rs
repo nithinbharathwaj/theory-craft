@@ -14,7 +14,8 @@ use crate::StageId;
 use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{
-    ActiveSkill, ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId, State,
+    ActiveSkill, ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId,
+    SkillId, SkillRef, State,
 };
 
 /// Runs `run` with a meter holding only what is left of `budget`'s `ModEvals`, then charges
@@ -141,6 +142,39 @@ impl<'a> StageCtx<'a> {
         self.in_stage(added)
     }
 
+    /// Adds a skill used by `actor`, with an empty mod list under the actor's ModDb.
+    pub(crate) fn add_skill(
+        &mut self,
+        actor: ActorRef,
+        id: SkillId,
+    ) -> Result<SkillRef, CalcError> {
+        self.state.add_skill(actor, id, self.budget)
+    }
+
+    /// Appends `modifier` to the mod list of `skill`, reserving its heap and slot first.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownSkill`].
+    pub fn add_skill_mod(&mut self, skill: &SkillRef, modifier: Modifier) -> Result<(), CalcError> {
+        let store = self.state.skill(skill)?.mod_list();
+        self.budget.reserve_bytes(modifier.heap_bytes())?;
+        let added = self.state.world_mut().add_mod(store, modifier, self.budget);
+        self.in_stage(added)
+    }
+
+    /// Removes from the mod list of `skill` each mod whose `keep` entry is `false`, and returns
+    /// them in order.
+    pub(crate) fn remove_skill_mods(
+        &mut self,
+        skill: &SkillRef,
+        keep: &[bool],
+    ) -> Result<Vec<Modifier>, CalcError> {
+        let store = self.state.skill(skill)?.mod_list();
+        let removed = self.state.world_mut().remove_mods(store, keep);
+        self.in_stage(removed)
+    }
+
     /// Sets condition `var` of `actor`.
     ///
     /// # Errors
@@ -210,7 +244,8 @@ impl<'a> StageCtx<'a> {
         Ok(self.state.stats_mut(actor)?.add_hand(hand, self.budget)?)
     }
 
-    /// Sets `stat` in `actor`'s table of `hand`, adding the table if needed.
+    /// Sets `stat` in `actor`'s table of `hand`, adding the table if needed, and in the skill
+    /// stats of the hand's cfg once the pass list has attached it.
     ///
     /// # Errors
     ///
@@ -231,7 +266,12 @@ impl<'a> StageCtx<'a> {
             ValueKind::Number,
         )?;
         let stats = self.state.stats_mut(actor)?;
-        Ok(stats.set_hand(hand, stat, value, self.budget)?)
+        if stats.hand(hand, stat).is_none() {
+            let bytes = std::mem::size_of::<(tc_core::model::OutputName, f64)>();
+            self.budget.reserve_bytes(bytes)?;
+        }
+        stats.set_hand(hand, stat, value, self.budget)?;
+        self.state.mirror_hand_stat(actor, hand, stat, value)
     }
 
     /// Adds `actor`'s `SkillDPS` list, which PoB's output holds even with no entry in it. An
@@ -293,6 +333,11 @@ impl<'a> StageCtx<'a> {
     /// [`CalcError::BudgetExceeded`].
     pub fn push_effect(&mut self, effect: EffectState) -> Result<(), CalcError> {
         self.state.push_effect(effect, self.budget)
+    }
+
+    pub(crate) fn add_keystone(&mut self, name: &str) -> Result<(), CalcError> {
+        self.budget.reserve_bytes(name.len())?;
+        self.state.add_keystone(name.into(), self.budget)
     }
 
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {

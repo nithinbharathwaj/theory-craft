@@ -92,7 +92,7 @@ pub enum CalcError {
         /// The stage.
         stage: StageId,
         /// The key it set.
-        key: &'static str,
+        key: Box<str>,
     },
     /// The skill id cannot be an instance key field.
     #[error("skill id is not a valid instance key field")]

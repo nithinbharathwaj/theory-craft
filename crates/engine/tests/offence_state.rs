@@ -182,6 +182,37 @@ fn a_hand_pass_write_is_mirrored_into_its_attached_cfg() {
 }
 
 #[test]
+fn a_hand_stat_set_directly_after_the_pass_list_is_mirrored_too() {
+    with_attack(|ctx, skill| {
+        let tag = r##""#1":{"type":"PerStat","stat":"Speed"},"##;
+        ctx.add_skill_mod(skill, modifier("Damage", "BASE", "1", tag))
+            .unwrap();
+        let main = CfgSel::Hand(skill, Hand::MainHand);
+        ctx.set_hand_stat(PLAYER, Hand::MainHand, HandStat::Speed, 2.0)
+            .unwrap();
+        assert_eq!(sum(ctx, skill, main, "Damage"), 0.0);
+        both_hands(ctx, skill);
+        ctx.set_hand_stat(PLAYER, Hand::MainHand, HandStat::Speed, 4.0)
+            .unwrap();
+        assert_eq!(sum(ctx, skill, main, "Damage"), 4.0);
+        let off = CfgSel::Hand(skill, Hand::OffHand);
+        assert_eq!(sum(ctx, skill, off, "Damage"), 0.0);
+    });
+}
+
+#[test]
+fn weapon_ranges_persist_on_the_actor() {
+    with_attack(|ctx, _| {
+        assert_eq!(ctx.weapon_range(PLAYER, Hand::MainHand).unwrap(), None);
+        ctx.set_weapon_range(PLAYER, Hand::OffHand, 13.0).unwrap();
+        assert_eq!(ctx.weapon_range(PLAYER, Hand::OffHand).unwrap(), Some(13.0));
+        assert_eq!(ctx.weapon_range(PLAYER, Hand::MainHand).unwrap(), None);
+        let missing = ctx.weapon_range(ActorRef::Enemy, Hand::MainHand);
+        assert!(matches!(missing, Err(CalcError::UnknownActor { .. })));
+    });
+}
+
+#[test]
 fn a_crit_toggle_on_a_hand_cfg_reaches_only_that_hand() {
     with_attack(|ctx, skill| {
         let tag = r##""#1":{"type":"Condition","var":"CriticalStrike"},"##;
@@ -265,13 +296,16 @@ fn the_skill_pass_source_sees_a_later_skill_data_write() {
         assert_eq!(ctx.pass_source(&at).unwrap().crit_chance(), None);
         let table = ModValue::Table(tc_core::model::LuaTable::default());
         let refused = ctx.set_skill_data(skill, "CritChance", table);
-        assert!(matches!(
-            refused,
-            Err(CalcError::SkillDataValue {
-                key: "CritChance",
-                ..
-            })
-        ));
+        let key = match refused {
+            Err(CalcError::SkillDataValue { key, .. }) => key,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(&*key, "CritChance");
+        let data_key = String::from("radiusSecondary");
+        ctx.set_skill_data(skill, &data_key, ModValue::Number(12.0))
+            .unwrap();
+        let calc = ctx.skill_calc(skill).unwrap();
+        assert_eq!(calc.data.number("radiusSecondary"), Some(12.0));
     });
 }
 
