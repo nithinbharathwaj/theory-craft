@@ -3,11 +3,44 @@
 use tc_core::calc::ailment::DamagingAilment;
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
 use tc_core::model::ModName;
+use tc_core::stats::OutStat;
 
 use crate::CalcError;
 use crate::stages::offence::ailments::source::AilmentSource;
 use crate::stages::offence::ailments::{default_types, one};
 use crate::stages::setup::tables::Tables;
+
+/// The ground an ailment can leave: the mod giving the percent of its damage the ground deals,
+/// and the stats of the ground's DPS and of the flag that the ailment made it.
+#[derive(Debug)]
+pub(super) struct Ground {
+    pub(super) percent: [ModName; 1],
+    pub(super) dps: OutStat,
+    pub(super) from_ailment: OutStat,
+}
+
+impl Ground {
+    fn of(ailment: DamagingAilment) -> Option<Self> {
+        let (percent, dps, from_ailment) = match ailment {
+            DamagingAilment::Bleed => return None,
+            DamagingAilment::Poison => (
+                "PoisonDpsAsCausticGround",
+                OutStat::CausticGroundDPS,
+                OutStat::CausticGroundFromPoison,
+            ),
+            DamagingAilment::Ignite => (
+                "IgniteDpsAsBurningGround",
+                OutStat::BurningGroundDPS,
+                OutStat::BurningGroundFromIgnite,
+            ),
+        };
+        Some(Self {
+            percent: one(percent),
+            dps,
+            from_ailment,
+        })
+    }
+}
 
 /// The names of one damaging ailment.
 #[derive(Debug)]
@@ -31,6 +64,7 @@ pub(super) struct AilmentNames {
     pub(super) to_chaos: [ModName; 1],
     pub(super) to_fire: [ModName; 1],
     pub(super) source: AilmentSource,
+    pub(super) ground: Option<Ground>,
 }
 
 impl AilmentNames {
@@ -75,6 +109,7 @@ impl AilmentNames {
             to_chaos: named("{A}ToChaos"),
             to_fire: named("{A}ToFire"),
             source: AilmentSource::new(name, scales_from),
+            ground: Ground::of(ailment),
         })
     }
 
@@ -113,7 +148,6 @@ pub(super) struct Names {
     pub(super) totem_limit: [ModName; 1],
     pub(super) taken: DamageTypeMap<Box<[ModName]>>,
     pub(super) fire_taken: Box<[ModName]>,
-    pub(super) burning_ground: [ModName; 1],
 }
 
 impl Names {
@@ -155,7 +189,6 @@ impl Names {
             totem_limit: one("ActiveTotemLimit"),
             taken: DamageTypeMap::from_fn(|kind| taken(kind, kind.is_elemental())),
             fire_taken: taken(DamageType::Fire, false),
-            burning_ground: one("IgniteDpsAsBurningGround"),
         })
     }
 }

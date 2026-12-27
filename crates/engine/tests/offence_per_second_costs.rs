@@ -17,10 +17,7 @@ use common::DATA;
 use common::traced::{fixture_xml, golden, traced_fixtures};
 
 /// Fixtures whose speed differs from PoB's before costs per second read it.
-const WRONG_SPEED: [&str; 2] = [
-    "port-attacks-dual-wield-alternating-warrior-l50",
-    "port-skills-flicker-strike-power-charges-monk-l50",
-];
+const WRONG_SPEED: [&str; 1] = ["port-skills-flicker-strike-power-charges-monk-l50"];
 
 /// The player's golden output of fixture `id`.
 fn golden_output(id: &str) -> serde_json::Map<String, serde_json::Value> {
@@ -45,7 +42,7 @@ fn same(got: Option<&CanonValue>, want: &serde_json::Value) -> bool {
 #[test]
 fn costs_per_second_match_every_golden_where_the_speed_matches() {
     let ids = traced_fixtures();
-    assert_eq!(ids.len(), 50);
+    assert_eq!(ids.len(), 60);
     let mut mismatched = Vec::new();
     let mut checked = 0;
     for id in &ids {
@@ -76,5 +73,5 @@ fn costs_per_second_match_every_golden_where_the_speed_matches() {
         }
     }
     assert_eq!(mismatched, WRONG_SPEED);
-    assert_eq!(checked, 50 * 14);
+    assert_eq!(checked, 60 * 14);
 }

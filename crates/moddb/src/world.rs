@@ -75,6 +75,12 @@ impl World {
         }
     }
 
+    /// The precision `More` and `ScaleAddMod` round with.
+    #[must_use]
+    pub fn precision(&self) -> &Precision {
+        &self.precision
+    }
+
     /// Sets the gem ids a transfigured `SkillName` tag matches by, replacing any earlier ones.
     /// Their heap belongs to whoever built them, who reserves it.
     pub fn set_gem_ids(&mut self, gem_ids: GemIds) {

@@ -1,0 +1,33 @@
+# Fireball with physical damage partly converted to cold (as
+# port-offence-conversion-fractional-sorceress-l50), leeching fire damage as life, cold as mana
+# and physical as energy shield, with mana leech also recovering energy shield: a spell's leech
+# per damage type (CalcOffence.lua:572-615, :4720-4736). Not a port.
+# Control: port-offence-conversion-fractional-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "offence-leech-spell-sorceress-l50"
+description = "Level 50 Sorceress with Fireball and life, mana and energy shield leech by damage type"
+mechanics = ["offence.leech"]
+attribution = ""
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+leech 5% of fire damage as life
+leech 2% of cold damage as mana
+leech 1% of physical damage as energy shield
+mana leech effects also recover energy shield
+25% of Physical Damage Converted to Cold Damage
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Attuned Wand
+Adds 2 to 2 Physical Damage to Spells
+"""
+
+[[skills]]
+paste = "Fireball 20/0  1"
+main = true

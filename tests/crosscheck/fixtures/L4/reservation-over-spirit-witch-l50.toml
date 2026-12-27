@@ -1,0 +1,34 @@
+# Skill reservation (design note 0023): four skills reserve more spirit than the Witch has, so
+# unreserved spirit is negative. Herald of Ice needs a weapon, so it is disabled and reserves
+# its level's spirit without its support. Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "reservation-over-spirit-witch-l50"
+description = "Level 50 Witch reserving more spirit than she has, with a disabled herald"
+mechanics = []
+attribution = ""
+items = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+20% less Reservation Efficiency of non-Companion Skills
+Persistent Buffs have 50% less Reservation
+"""
+input = {}
+
+[[skills]]
+paste = "skillId:ArchmagePlayer Archmage 1/0  1"
+main = true
+
+[[skills]]
+paste = "skillId:BerserkPlayer Berserk 1/0  1"
+
+[[skills]]
+paste = "skillId:ArcticArmourPlayer Arctic Armour 1/0  1"
+
+[[skills]]
+paste = """
+skillId:HeraldOfIcePlayer Herald of Ice 1/0  1
+Dialla's Desire 1/0  1
+"""
