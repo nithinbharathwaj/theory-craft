@@ -23,7 +23,9 @@ use super::gems::valid_level;
 use super::mod_list::{self, Active, GemSource, Instancing, SkillModList, Taken};
 use super::supports::has_type;
 use crate::stages::setup::tables::{GAME, Tables};
-use crate::{ActiveSkill, ActorRef, CalcError, DisableReason, SkillFlags, SkillId, StageCtx};
+use crate::{
+    ActiveSkill, ActorRef, CalcError, DisableReason, SkillBuff, SkillFlags, SkillId, StageCtx,
+};
 
 /// PoB's `SkillType.RequiresShield`, `SkillType.Grenade`, `SkillType.DualWieldOnly` and
 /// `SkillType.Attack`. `MainHandOnly` and `DualWieldRequiresDifferentTypes` are not skill
@@ -192,6 +194,7 @@ impl<'d> Builder<'d> {
             flags.set("disable");
         }
         let mod_list = ctx.add_skill(self.actor, SkillId::new(&skill.id)?)?;
+        let mut buffs = Vec::new();
         if disabled.is_none() {
             let list = SkillModList {
                 store: ctx.state().skill(&mod_list)?.mod_list(),
@@ -199,7 +202,7 @@ impl<'d> Builder<'d> {
                 skill: mod_list.clone(),
             };
             let active = (effect, stat_set_at);
-            self.fill_mod_list(list, active, &taken, &mut cfg, unsupported)?;
+            buffs = self.fill_mod_list(list, active, &taken, &mut cfg, unsupported)?;
         }
         Ok(ActiveSkill {
             id: skill.id.clone(),
@@ -211,6 +214,7 @@ impl<'d> Builder<'d> {
             keyword_flags: keywords,
             disabled,
             mod_list,
+            buffs: buffs.into_boxed_slice(),
         })
     }
 
@@ -254,7 +258,7 @@ impl<'d> Builder<'d> {
     }
 
     /// Fills the mod list of the skill of `effect`, with its stat set index from 0, which takes
-    /// the supports `taken`.
+    /// the supports `taken`, and returns the skill's buffs.
     fn fill_mod_list(
         &self,
         mut list: SkillModList<'_, '_>,
@@ -262,7 +266,7 @@ impl<'d> Builder<'d> {
         taken: &[Taken<'_>],
         cfg: &mut QueryCfg,
         unsupported: &mut Unsupported,
-    ) -> Result<(), CalcError> {
+    ) -> Result<Vec<SkillBuff>, CalcError> {
         let skill = effect.skill;
         let level = valid_level(skill, effect.gem, effect.grade.level).unwrap_or_else(|| {
             unsupported.add("skills.gem_level");

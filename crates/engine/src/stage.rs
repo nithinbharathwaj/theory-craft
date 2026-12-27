@@ -148,6 +148,18 @@ impl<'a> StageCtx<'a> {
         self.in_stage(added)
     }
 
+    /// Removes from the mod list of `skill` each mod whose `keep` entry is `false`, and returns
+    /// them in order.
+    pub(crate) fn remove_skill_mods(
+        &mut self,
+        skill: &SkillRef,
+        keep: &[bool],
+    ) -> Result<Vec<Modifier>, CalcError> {
+        let store = self.state.skill(skill)?.mod_list();
+        let removed = self.state.world_mut().remove_mods(store, keep);
+        self.in_stage(removed)
+    }
+
     /// Sets condition `var` of `actor`.
     ///
     /// # Errors

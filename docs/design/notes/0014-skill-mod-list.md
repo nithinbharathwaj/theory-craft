@@ -53,6 +53,8 @@ in PoB.
 | `skills.stat_map` | a stat reaches an invalid mod table, a template without a type, or a copied group of a `notMinionStat` |
 | `skills.supported_gem_property` | a support adds `SupportedGemProperty`, whose gem properties are not applied |
 | `skills.instance_stats` | (note 0013) also for a support whose instance stats PoB cannot build |
+| `skills.empower` | an `Empowered` skill with `ExtraEmpowerMod` mods, which are not applied |
+| `skills.minion_buff_name` | a buff whose name PoB completes with the name of the skill's minion |
 
 ## 6. Tests
 

@@ -263,6 +263,7 @@ fn effect_of<'s>(
             corrupted: gem.corrupted,
             corrupt_level: gem.corrupt_level,
             from_tree: gem.from_tree,
+            stage_count: gem.skill_stage_count,
         }),
     }
 }
