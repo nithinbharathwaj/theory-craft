@@ -626,13 +626,11 @@ pub(super) const BINDINGS: &[Binding] = &[
         "b7036de7c027f1a2",
         &Mods(
             [stat("Damage").inc(num()).keyword(KeywordFlags::HIT).tags(&[
-                table(&[
-                    ("type", Str("Multiplier")),
-                    ("var", Str("EnemyPresenceSeconds")),
-                    ("actor", Str("enemy")),
-                    ("limit", ToNumber(Cap(2))),
-                    ("limitTotal", Bool(true)),
-                ]),
+                per("EnemyPresenceSeconds")
+                    .actor("enemy")
+                    .limit(ToNumber(Cap(2)))
+                    .limit_total()
+                    .tag(),
                 table(&[
                     ("type", Str("ActorCondition")),
                     ("actor", Str("enemy")),

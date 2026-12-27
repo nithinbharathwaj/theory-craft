@@ -202,20 +202,25 @@ pub(crate) enum TagLit {
     Per(Per),
 }
 
-/// `{ type = "Multiplier", var = var }` with its optional `div` and `limit`.
+/// `{ type = "Multiplier", var = var }` with its optional `actor`, `div`, `limit` and
+/// `limitTotal`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Per {
     var: &'static str,
+    actor: Option<&'static str>,
     div: Option<Field>,
     limit: Option<Field>,
+    limit_total: bool,
 }
 
 /// `{ type = "Multiplier", var = var }`.
 pub(crate) const fn per(var: &'static str) -> Per {
     Per {
         var,
+        actor: None,
         div: None,
         limit: None,
+        limit_total: false,
     }
 }
 
@@ -236,6 +241,22 @@ impl Per {
         }
     }
 
+    /// With `actor = actor`.
+    pub(crate) const fn actor(self, actor: &'static str) -> Self {
+        Self {
+            actor: Some(actor),
+            ..self
+        }
+    }
+
+    /// With `limitTotal = true`.
+    pub(crate) const fn limit_total(self) -> Self {
+        Self {
+            limit_total: true,
+            ..self
+        }
+    }
+
     /// The tag.
     pub(crate) const fn tag(self) -> TagLit {
         TagLit::Per(self)
@@ -246,6 +267,9 @@ impl Per {
             ("type", CanonValue::Str("Multiplier".into())),
             ("var", CanonValue::Str(self.var.into())),
         ];
+        if let Some(actor) = self.actor {
+            fields.push(("actor", CanonValue::Str(actor.into())));
+        }
         for (key, field) in [("div", self.div), ("limit", self.limit)] {
             let Some(field) = field else {
                 continue;
@@ -253,6 +277,9 @@ impl Per {
             if let Some(value) = field.value(args, tables)? {
                 fields.push((key, value));
             }
+        }
+        if self.limit_total {
+            fields.push(("limitTotal", CanonValue::Bool(true)));
         }
         lua_tag(fields).ok_or(HandlerError::Unrepresentable)
     }
@@ -1130,7 +1157,7 @@ mod tests {
     }
 
     #[test]
-    fn per_tags_a_multiplier_with_its_div_and_limit_leaving_nil_out() {
+    fn per_tags_a_multiplier_with_its_actor_div_and_limits_leaving_nil_out() {
         let handler = Mods([
             stat("Life").base(num()).tag(per("Rage").tag()),
             (stat("Life").base(num())).tag(
@@ -1142,6 +1169,9 @@ mod tests {
             stat("Life")
                 .base(num())
                 .tag(per("Rage").div(Field::ToNumber(Source::Cap(9))).tag()),
+            stat("Life")
+                .base(num())
+                .tag(per("Rage").actor("enemy").limit_total().tag()),
         ]);
         let got = special(&handler, &["3", "10"]).unwrap();
         let want = pob(r##"[
@@ -1150,7 +1180,9 @@ mod tests {
             {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
              "#1":{"type":"Multiplier","var":"Rage","div":10,"limit":5}},
             {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
-             "#1":{"type":"Multiplier","var":"Rage"}}
+             "#1":{"type":"Multiplier","var":"Rage"}},
+            {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
+             "#1":{"type":"Multiplier","var":"Rage","actor":"enemy","limitTotal":true}}
         ]"##);
         assert_eq!(got, want);
     }
