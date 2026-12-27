@@ -81,7 +81,8 @@ impl Stage for SkillsStage<'_> {
             unsupported.add("skills.item_granted");
         }
         let class = self.setup.class().id;
-        let builder = Builder::new(ctx, actor, self.data, class, &mut unsupported)?;
+        let distance = self.setup.config().enemy_distance();
+        let builder = Builder::new(ctx, actor, self.data, class, distance, &mut unsupported)?;
         record_effects(ctx, skills, &properties, &builder, &mut unsupported)?;
         if skills.main_skill().is_none() {
             let skill = builder.default_skill(ctx, &mut unsupported)?;

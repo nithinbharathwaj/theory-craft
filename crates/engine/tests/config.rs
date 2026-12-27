@@ -158,6 +158,110 @@ fn config_options_add_their_mods_for_the_saved_value() {
     }
 }
 
+fn config_mod(name: &str, kind: &str, value: &str, tag: Option<&str>) -> String {
+    let tag = tag.map_or(String::new(), |tag| {
+        format!(r##""#1":{{"type":"Condition","var":"{tag}"}},"##)
+    });
+    format!(
+        r##"{{{tag}"flags":0,"keywordFlags":0,"name":"{name}","source":"Config","type":"{kind}","value":{value}}}"##
+    )
+}
+
+type Shaped<'a> = (&'a str, ActorRef, &'a [&'a str], Option<&'a str>);
+
+/// Each option `(var, actor, names, tag)` set to `input(var)` adds one `kind` mod of `value`
+/// per name to `actor`, and nothing is reported.
+fn assert_shaped(input: fn(&str) -> String, kind: &str, value: &str, cases: &[Shaped<'_>]) {
+    for &(var, actor, names, tag) in cases {
+        let input = input(var);
+        let envs = set_up(&input);
+        let state = envs.get(PassEnv::Main);
+        for name in names {
+            let want = format!("[{}]", config_mod(name, kind, value, tag));
+            assert_eq!(mods(state, actor, name), Some(want), "{input}");
+        }
+        assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
+    }
+}
+
+#[test]
+fn config_shaped_check_options_add_a_flag_per_name() {
+    let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
+    let (combat, effective) = (Some("Combat"), Some("Effective"));
+    let check = |var: &str| format!(r##"<Input name="{var}" boolean="true"/>"##);
+    assert_shaped(
+        check,
+        "FLAG",
+        "true",
+        &[
+            ("conditionFocused", player, &["Condition:Focused"], combat),
+            (
+                "conditionLowRunicWard",
+                player,
+                &["Condition:LowRunicWard", "Condition:MissingRunicWard"],
+                None,
+            ),
+            (
+                "conditionEnemyMoving",
+                enemy,
+                &["Condition:Moving"],
+                effective,
+            ),
+            (
+                "conditionBleedAggravated",
+                enemy,
+                &["Condition:BleedAggravated"],
+                effective,
+            ),
+            (
+                "conditionEnemyExitedPresenceRecently",
+                enemy,
+                &[
+                    "Condition:ExitedPresenceRecently",
+                    "Condition:EnteredPresenceRecently",
+                ],
+                effective,
+            ),
+            (
+                "conditionAilmentConsumed",
+                player,
+                &["Condition:AilmentConsumed"],
+                effective,
+            ),
+        ],
+    );
+}
+
+#[test]
+fn config_shaped_count_options_add_their_value_per_name() {
+    let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
+    let (combat, effective) = (Some("Combat"), Some("Effective"));
+    let count = |var: &str| format!(r##"<Input name="{var}" number="3"/>"##);
+    assert_shaped(
+        count,
+        "BASE",
+        "3",
+        &[
+            (
+                "unwillingOfferingPower",
+                player,
+                &["Multiplier:UnwillingOfferingPower"],
+                None,
+            ),
+            ("multiplierRampage", player, &["Multiplier:Rampage"], combat),
+            (
+                "multiplierPoisonOnEnemy",
+                enemy,
+                &["Multiplier:PoisonStacks"],
+                effective,
+            ),
+            ("skillChainCount", player, &["ChainCount"], effective),
+        ],
+    );
+    let cases: &[Shaped<'_>] = &[("overrideCrabBarriers", player, &["CrabBarriers"], combat)];
+    assert_shaped(count, "OVERRIDE", "3", cases);
+}
+
 #[test]
 fn config_options_that_do_not_apply_add_nothing() {
     for (input, actor, name) in [
@@ -293,11 +397,13 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="presetBossSkills" string="Atziri Flameblast"/>"##,
         r##"<Input name="elementalConfluxElement" number="7"/>"##,
         r##"<Input name="multiplierCombo" string="x"/>"##,
+        r##"<Input name="multiplierRampage" string="x"/>"##,
+        r##"<Input name="buffOnslaught" boolean="true"/>"##,
         r##"<Input name="noSuchOption" boolean="false"/>"##,
         r##"<Input name="conditionLowEnergyShield" boolean="true"/>"##,
         r##"<Input name="conditionLowLife" boolean="true"/>"##,
         r##"<Input name="enemyFireResist" number="76"/>"##,
-        r##"<Input name="enemyDistance" number="1005"/>"##,
+        r##"<Input name="enemyDistance" string="far"/>"##,
         r##"<Input name="enemyCritChance" number="10"/>"##,
     ];
     for input in reported {
@@ -314,6 +420,7 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="enemyFireResist" number="75"/>"##,
         r##"<Input name="enemyIsBoss" string="None"/>"##,
         r##"<Input name="resistancePenalty" number="-30"/>"##,
+        r##"<Input name="enemyDistance" number="1005"/>"##,
         r##"<Placeholder name="enemyLevel" number="1"/>"##,
         r##"<Input name="enemyIsBoss" string="Pinnacle"/><Input name="enemyLevel" number="82"/>"##,
     ];

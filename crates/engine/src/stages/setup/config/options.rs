@@ -5,7 +5,7 @@
 use tc_core::model::{ActorLink, ModKind, NameMatch};
 
 use super::rules::{
-    Choice, DirectRead, Group, Reacts, Rule, Scale, Spec, Src, T, Val, Values, When,
+    Always, Choice, DirectRead, Group, Reacts, Rule, Scale, Spec, Src, T, Val, Values, When,
 };
 use crate::ActorRef::{self, Enemy, Player};
 
@@ -71,7 +71,7 @@ pub(super) static RULES: &[Rule] = &[
             Choice::Number(3.0),
             Choice::Number(4.0),
         ]),
-        always: &[],
+        always: Always::Mods(&[]),
         groups: &[
             is_number(1.0, &conflux(3.0, 3.0, 3.0)),
             is_number(2.0, &conflux(1.0, 0.0, 0.0)),
@@ -82,7 +82,9 @@ pub(super) static RULES: &[Rule] = &[
     Rule {
         var: "SecondsSinceInevitableCrit",
         values: Values::Any,
-        always: &[player_base("Multiplier:SecondsSinceInevitableCrit").tags(&[COMBAT])],
+        always: Always::Mods(&[
+            player_base("Multiplier:SecondsSinceInevitableCrit").tags(&[COMBAT])
+        ]),
         groups: &[Group {
             when: When::Below(4.0),
             mods: &[
@@ -285,7 +287,7 @@ pub(super) static RULES: &[Rule] = &[
     Rule {
         var: "presetBossSkills",
         values: Values::Only(&[Choice::Text("None")]),
-        always: &[],
+        always: Always::Mods(&[]),
         groups: &[],
     },
     always("conditionMoving", &[player_flag("Condition:Moving")]),
@@ -433,7 +435,7 @@ pub(super) static DIRECT_READS: &[DirectRead] = &[
         "CalcOffence:831",
         Reacts::Above(MAX_RESIST),
     ),
-    read("enemyDistance", "CalcActiveSkill:700", Reacts::Differs),
+    read("enemyDistance", "CalcActiveSkill:700", Reacts::Number),
     read("enemyIsBoss", "CalcOffence:6127", Reacts::Breakdown),
     read(
         "enemyLevel",
@@ -481,8 +483,8 @@ const fn read(var: &'static str, site: &'static str, reacts: Reacts) -> DirectRe
     DirectRead { var, site, reacts }
 }
 
-const COMBAT: T = T::Cond("Combat");
-const EFFECTIVE: T = T::Cond("Effective");
+pub(super) const COMBAT: T = T::Cond("Combat");
+pub(super) const EFFECTIVE: T = T::Cond("Effective");
 const BOSSES: When = When::In(&[
     Choice::Text("Boss"),
     Choice::Text("Pinnacle"),
@@ -497,11 +499,11 @@ const COMPANION: T = T::SkillName("Companion", NameMatch::Partial, true);
 const RELIC: T = T::SkillName("Summon Elemental Relic", NameMatch::Exact, true);
 const BELOW_ZERO: T = T::ActorCond(ActorLink::Enemy, "CanArmourBreakBelowZero", false);
 
-const fn always(var: &'static str, mods: &'static [Spec]) -> Rule {
+pub(super) const fn always(var: &'static str, mods: &'static [Spec]) -> Rule {
     Rule {
         var,
         values: Values::Any,
-        always: mods,
+        always: Always::Mods(mods),
         groups: &[],
     }
 }
@@ -510,7 +512,7 @@ const fn choices(var: &'static str, groups: &'static [Group]) -> Rule {
     Rule {
         var,
         values: Values::Any,
-        always: &[],
+        always: Always::Mods(&[]),
         groups,
     }
 }
@@ -530,7 +532,7 @@ const fn is_number(value: f64, mods: &'static [Spec]) -> Group {
 }
 
 /// `NewMod(name, kind, value, "Config")` on `side`'s list.
-const fn spec(side: ActorRef, name: &'static str, kind: ModKind, value: Val) -> Spec {
+pub(super) const fn spec(side: ActorRef, name: &'static str, kind: ModKind, value: Val) -> Spec {
     Spec {
         side,
         name,
@@ -541,24 +543,24 @@ const fn spec(side: ActorRef, name: &'static str, kind: ModKind, value: Val) -> 
     }
 }
 
-const fn fixed(side: ActorRef, name: &'static str, kind: ModKind, value: f64) -> Spec {
+pub(super) const fn fixed(side: ActorRef, name: &'static str, kind: ModKind, value: f64) -> Spec {
     spec(side, name, kind, Val::Number(value))
 }
 
-const fn player_flag(name: &'static str) -> Spec {
+pub(super) const fn player_flag(name: &'static str) -> Spec {
     spec(Player, name, ModKind::Flag, Val::True)
 }
 
-const fn enemy_flag(name: &'static str) -> Spec {
+pub(super) const fn enemy_flag(name: &'static str) -> Spec {
     spec(Enemy, name, ModKind::Flag, Val::True)
 }
 
 /// A `BASE` mod of the value.
-const fn player_base(name: &'static str) -> Spec {
+pub(super) const fn player_base(name: &'static str) -> Spec {
     spec(Player, name, ModKind::Base, scaled(None, 0.0, 1.0))
 }
 
-const fn enemy_base(name: &'static str) -> Spec {
+pub(super) const fn enemy_base(name: &'static str) -> Spec {
     spec(Enemy, name, ModKind::Base, scaled(None, 0.0, 1.0))
 }
 
@@ -583,12 +585,12 @@ const fn clamped(cap: f64, floor: f64) -> Val {
 }
 
 impl Spec {
-    const fn tags(mut self, tags: &'static [T]) -> Self {
+    pub(super) const fn tags(mut self, tags: &'static [T]) -> Self {
         self.tags = tags;
         self
     }
 
-    const fn source(mut self, source: &'static str) -> Self {
+    pub(super) const fn source(mut self, source: &'static str) -> Self {
         self.source = Src::Fixed(source);
         self
     }
@@ -598,7 +600,7 @@ impl Spec {
         self
     }
 
-    const fn kind(mut self, kind: ModKind) -> Self {
+    pub(super) const fn kind(mut self, kind: ModKind) -> Self {
         self.kind = kind;
         self
     }

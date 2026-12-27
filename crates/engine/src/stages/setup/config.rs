@@ -6,6 +6,7 @@
 
 mod options;
 mod rules;
+mod shapes;
 mod state;
 mod tab;
 

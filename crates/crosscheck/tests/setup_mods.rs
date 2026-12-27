@@ -51,10 +51,7 @@ const PRUNED: [(&str, &[u32]); 7] = [
     ("tree-variant-override-hides-duelist-l50", &[52449]),
 ];
 
-const UNSUPPORTED: [(&str, &[&str]); 1] = [(
-    "port-attacks-accuracy-long-distance-warrior-l50",
-    &["config.options"],
-)];
+const UNSUPPORTED: [(&str, &[&str]); 0] = [];
 
 /// The variant requirement nodes each fixture's load deallocates, in PoB's order, which is
 /// fixed: PoB visits its allocated nodes by integer key (`PassiveSpec.lua:1611-1615`).

@@ -40,6 +40,7 @@ pub(super) struct Builder<'d> {
     grenades_use_main_hand: bool,
     alt_quality: AltQuality,
     base_effectiveness: f64,
+    distance: Option<f64>,
 }
 
 /// An active effect to build: its skill, stat set index, level, quality and gem.
@@ -61,6 +62,7 @@ impl<'d> Builder<'d> {
         actor: ActorRef,
         data: &'d GameData,
         class: u32,
+        distance: Option<f64>,
         unsupported: &mut Unsupported,
     ) -> Result<Self, CalcError> {
         let store = ctx.state().mod_db(actor)?;
@@ -102,6 +104,7 @@ impl<'d> Builder<'d> {
             grenades_use_main_hand,
             alt_quality,
             base_effectiveness,
+            distance,
         })
     }
 
@@ -326,6 +329,7 @@ impl<'d> Builder<'d> {
         );
         cfg.id = Some(skill.id.clone());
         cfg.types = types.iter().copied().collect();
+        cfg.distance = self.distance;
         if let Some(gem) = gem {
             let mut of_gem = tc_moddb::Gem::default();
             of_gem.name = gem.name.clone();

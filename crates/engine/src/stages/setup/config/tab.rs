@@ -28,6 +28,7 @@ const BOSS_SKILLS_OPTION: &str = "presetBossSkills";
 
 /// The option that sets the enemy level.
 pub(super) const LEVEL_OPTION: &str = "enemyLevel";
+const DISTANCE_OPTION: &str = "enemyDistance";
 
 /// The level a Guardian/Pinnacle or Uber boss is at least at.
 const PINNACLE_LEVEL: u32 = 82;
@@ -139,6 +140,16 @@ impl<'d> ConfigTab<'d> {
         self.enemy_level
     }
 
+    pub(in crate::stages) fn enemy_distance(&self) -> Option<f64> {
+        match self.set.inputs.get(DISTANCE_OPTION) {
+            Some(ConfigInput::Number(distance)) => Some(*distance),
+            Some(ConfigInput::Boolean(false)) | None => {
+                self.set.placeholders.get(DISTANCE_OPTION).copied()
+            }
+            Some(ConfigInput::Boolean(true) | ConfigInput::Text(_)) => None,
+        }
+    }
+
     /// Whether the build sets an input no stage reads or one the engine cannot apply.
     pub(in crate::stages) fn unread(&self) -> bool {
         self.unread
@@ -231,6 +242,7 @@ impl<'d> Set<'d> {
             let set = |value: Option<&ConfigInput>| value.is_some_and(truthy);
             let unread = match DirectRead::of(name).map(DirectRead::reacts) {
                 Some(Reacts::Engine | Reacts::Breakdown) => false,
+                Some(Reacts::Number) => truthy(&value) && !matches!(value, ConfigInput::Number(_)),
                 Some(Reacts::Set) => set(Some(&value)) != set(default),
                 Some(Reacts::Above(limit)) => match value {
                     ConfigInput::Number(number) => number > tables.constant("misc", limit)?,
@@ -496,4 +508,50 @@ fn is_zero(value: &ConfigInput) -> bool {
 /// `value` as a level, if it is a whole number from 1 to 255.
 fn whole(value: f64) -> Option<u32> {
     (1..=u32::from(u8::MAX)).find(|&n| f64::from(n).total_cmp(&value).is_eq())
+}
+
+#[cfg(test)]
+mod tests {
+    use tc_build::Limits;
+
+    use super::*;
+    use crate::test_data::DATA;
+
+    fn tab_distance(config: &str) -> Option<f64> {
+        let xml = format!(
+            r#"<PathOfBuilding2><Build level="1" targetVersion="0_1"/><Tree activeSpec="1"><Spec treeVersion="1_0" classInternalId="1" ascendancyInternalId="" nodes=""/></Tree><Config activeConfigSet="1"><ConfigSet id="1">{config}</ConfigSet></Config></PathOfBuilding2>"#
+        );
+        let mut budget = RequestBudget::default();
+        let build = Build::from_xml(xml.as_bytes(), &Limits::default(), &mut budget).unwrap();
+        ConfigTab::new(&build, &DATA, &mut budget)
+            .unwrap()
+            .enemy_distance()
+    }
+
+    #[test]
+    fn enemy_distance_is_the_number_input_else_the_placeholder() {
+        let placeholder = r#"<Placeholder name="enemyDistance" number="35"/>"#;
+        for (config, want) in [
+            (String::new(), Some(20.0)),
+            (placeholder.to_owned(), Some(35.0)),
+            (
+                format!(r#"<Input name="enemyDistance" number="45"/>{placeholder}"#),
+                Some(45.0),
+            ),
+            (
+                r#"<Input name="enemyDistance" number="0"/>"#.to_owned(),
+                Some(0.0),
+            ),
+            (
+                format!(r#"<Input name="enemyDistance" boolean="false"/>{placeholder}"#),
+                Some(35.0),
+            ),
+            (
+                r#"<Input name="enemyDistance" string="far"/>"#.to_owned(),
+                None,
+            ),
+        ] {
+            assert_eq!(tab_distance(&config), want, "{config}");
+        }
+    }
 }

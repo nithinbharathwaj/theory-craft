@@ -181,7 +181,7 @@ fn option_coverage(
         return Ok(Coverage::Full);
     }
     Ok(match Effect::of(option) {
-        Some(Effect::Mods(rule)) => rule_coverage(option, rule),
+        Some(Effect::Mods(rule)) => rule_coverage(option, &rule),
         Some(Effect::QuestStat) => {
             let source = format!("Quest:{}", option.label.as_deref().unwrap_or_default());
             let known = snapshot.player.iter().any(|modifier| {
@@ -265,7 +265,7 @@ fn rule_coverage(option: &ConfigOption, rule: &Rule) -> Coverage {
 
 fn read_coverage(var: &str, applied: bool) -> Coverage {
     match DirectRead::of(var).map(DirectRead::reacts) {
-        Some(Reacts::Engine | Reacts::Breakdown) => Coverage::Full,
+        Some(Reacts::Engine | Reacts::Breakdown | Reacts::Number) => Coverage::Full,
         Some(Reacts::Above(_)) => Coverage::Partial(None),
         Some(Reacts::Set | Reacts::Differs) if applied => Coverage::Partial(None),
         None if applied => Coverage::Full,

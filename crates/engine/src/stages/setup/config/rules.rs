@@ -14,6 +14,7 @@ use tc_data::{ConfigInput, ConfigOption};
 use super::super::new_mod::{NewMod, actor_condition, condition, raw, skill_type, text};
 use super::super::tables::Tables;
 use super::options::{DIRECT_READS, RULES};
+use super::shapes;
 use crate::{ActorRef, CalcError};
 
 /// The site of the generated quest options that add their tooltip's stat lines.
@@ -25,7 +26,7 @@ const QUEST_CHOICE_SITE: &str = "Modules/ConfigOptions.lua:98";
 #[derive(Clone, Copy, Debug)]
 pub(in crate::stages) enum Effect {
     /// Adds the mods of a [`Rule`].
-    Mods(&'static Rule),
+    Mods(Rule),
     /// Adds the quest's fixed reward, sourced `Quest:<label>`: the mods PoB parses from its stat
     /// lines, as the default config's snapshot holds them.
     QuestStat,
@@ -46,18 +47,42 @@ impl Effect {
             .key
             .strip_prefix("configOption:")?
             .strip_suffix("/apply")?;
-        RULES.iter().find(|rule| rule.var == name).map(Self::Mods)
+        RULES
+            .iter()
+            .find(|rule| rule.var == name)
+            .copied()
+            .or_else(|| shapes::rule(name))
+            .map(Self::Mods)
     }
 }
 
 /// The mods one option's `apply` adds, in order: those it always adds, then each group whose
 /// condition holds; and the values the rule covers.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(in crate::stages) struct Rule {
     pub(super) var: &'static str,
     pub(super) values: Values,
-    pub(super) always: &'static [Spec],
+    pub(super) always: Always,
     pub(super) groups: &'static [Group],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Always {
+    Mods(&'static [Spec]),
+    Each(&'static [&'static str], Spec),
+}
+
+impl Always {
+    fn specs(self) -> impl Iterator<Item = Spec> {
+        let (mods, each) = match self {
+            Self::Mods(mods) => (mods, None),
+            Self::Each(names, like) => (&[][..], Some((names, like))),
+        };
+        let named = each
+            .into_iter()
+            .flat_map(|(names, like)| names.iter().map(move |&name| Spec { name, ..like }));
+        mods.iter().copied().chain(named)
+    }
 }
 
 /// The values a rule covers.
@@ -160,6 +185,7 @@ pub(in crate::stages) struct DirectRead {
 pub(in crate::stages) enum Reacts {
     /// Never: an engine stage reads it.
     Engine,
+    Number,
     /// Never: PoB only shows it in a breakdown.
     Breakdown,
     /// When it is set, where the default is not, or the other way round.
@@ -194,7 +220,7 @@ impl Rule {
         let reads = |spec: &Spec| {
             matches!(spec.value, Val::Input(_)) || matches!(spec.source, Src::Stacks(_))
         };
-        self.always.iter().any(reads)
+        self.always.specs().any(|spec| reads(&spec))
             || self
                 .groups
                 .iter()
@@ -218,8 +244,8 @@ impl Rule {
         };
         let held = self.groups.iter().filter(|group| group.when.holds(value));
         self.always
-            .iter()
-            .chain(held.flat_map(|group| group.mods))
+            .specs()
+            .chain(held.flat_map(|group| group.mods.iter().copied()))
             .filter(|spec| spec.side == side)
             .map(|spec| spec.build(number, tables))
             .collect()
