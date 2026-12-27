@@ -4,8 +4,9 @@
 use std::collections::BTreeSet;
 
 use tc_core::model::{KeywordFlags, LuaTable, ModFlags, Modifier, SkillTypeId};
+use tc_data::{GameData, Gem, Skill};
 
-use crate::SkillRef;
+use crate::{CalcError, SkillRef};
 
 /// An active skill's flags, PoB's `skillFlags`: the names it holds as true.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -130,4 +131,28 @@ impl ActiveSkill {
             + std::mem::size_of_val(&*self.supports)
             + flags
     }
+}
+
+/// The gem part of a skill cfg, `cfg.skillGem`: the gem's name, tags and the base flags of the
+/// first stat set of its granted effect, which is `skill` when `skill` is that effect.
+///
+/// # Errors
+///
+/// [`CalcError::SkillData`] when the gem's granted effect record does not decode.
+pub fn gem_cfg(data: &GameData, gem: &Gem, skill: &Skill) -> Result<tc_moddb::Gem, CalcError> {
+    let mut of_gem = tc_moddb::Gem::default();
+    of_gem.name = gem.name.clone();
+    of_gem.tags = gem.tags.iter().cloned().collect();
+    let primary = if *gem.granted_effect == *skill.id {
+        None
+    } else {
+        data.skill(&gem.granted_effect)
+            .map_err(CalcError::SkillData)?
+    };
+    let primary = primary.as_ref().unwrap_or(skill);
+    of_gem.base_flags = primary
+        .stat_sets
+        .first()
+        .map(|set| set.base_flags.iter().cloned().collect::<BTreeSet<_>>());
+    Ok(of_gem)
 }
