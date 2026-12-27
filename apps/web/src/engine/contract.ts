@@ -341,7 +341,8 @@ export const UNAVAILABLE_USED_SETS = [
  * A build's config tab as `Engine.configStateXml` and `configStateCode` return it, keyed by option
  * variable.
  *
- * - `inputs`: each option's default, then the saved inputs after PoB's load-time renames.
+ * - `inputs`: each option's default, then the saved inputs after PoB's load-time renames, except
+ *   the `unknownInputs`, which PoB sets from data the engine lacks (a boss skill's damage type).
  * - `placeholders`: what PoB's `GetDefaultState` returns after the boss preset has run; a
  *   variable it returns nil for is absent, as are the `unknownPlaceholders`, which PoB sets from
  *   data the engine lacks.
@@ -351,6 +352,7 @@ export const UNAVAILABLE_USED_SETS = [
  */
 export const ConfigStateSchema = z.strictObject({
   inputs: z.record(z.string(), ConfigValueSchema),
+  unknownInputs: z.array(z.string()).readonly(),
   placeholders: z.record(z.string(), ConfigValueSchema),
   unknownPlaceholders: z.array(z.string()).readonly(),
   modelled: z.record(z.string(), CoverageSchema),

@@ -96,6 +96,13 @@ describe("engine contract samples", () => {
     expect(state.used.skillTypes.length).toBeGreaterThan(0);
   });
 
+  it("config-state-boss-skill leaves the boss skill's damage type unknown", () => {
+    const state = ConfigStateSchema.parse(sample("config-state-boss-skill.json"));
+    expect(state.unknownInputs).toEqual(["enemyDamageType"]);
+    expect(state.inputs).not.toHaveProperty("enemyDamageType");
+    expect(state.unknownPlaceholders).toContain("enemyFireDamage");
+  });
+
   it.each<[string, readonly (string | number)[]]>([
     ["the state", []],
     ["a coverage", ["modelled", "conditionMoving"]],

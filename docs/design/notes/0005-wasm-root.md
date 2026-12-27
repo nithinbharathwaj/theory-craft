@@ -66,21 +66,29 @@ class Engine {
   It throws as the calculation does. Every map is keyed by option variable, in ascending order:
   - `inputs`: each option's default, then the saved inputs after the renames `tc-build` makes on
     load (`enemyIsBoss` `Shaper` and `Sirus` to `Pinnacle`, `Uber Atziri` to `Boss`;
-    `presetBossSkills` loses `Uber `). Saved names no option has are kept.
+    `presetBossSkills` loses `Uber `). Saved names no option has are kept. `unknownInputs` lists
+    the inputs PoB sets from data the engine lacks, which are not in `inputs`: a boss skill
+    other than `None` sets `enemyDamageType` from `data.bossSkills`.
   - `placeholders`: what `ConfigTab:GetDefaultState` returns after `BuildModList`: the numeric
     placeholder, which the `enemyIsBoss` preset overwrites for the enemy's resists, level,
     damage, penetration, armour, evasion, speed and critical hits (design note 0020), else the
     control's default. `unknownPlaceholders` lists the variables whose placeholder PoB sets from
-    data the engine lacks (`data.bossStats` for `Uber`, or `Pinnacle` away from the snapshot's
-    enemy level; every level-driven one when the enemy level is not a whole number); they are
-    not in `placeholders`.
+    data the engine lacks; they are not in `placeholders`. That is armour and evasion for `Uber`,
+    and for `Pinnacle` away from the snapshot's enemy level (`data.bossStats`); the damages,
+    penetrations, speed and critical chance under a boss skill other than `None`
+    (`data.bossSkills`); and, for `None` and `Boss`, the damages, armour and evasion when the
+    enemy level is not a whole number (Pinnacle and Uber read the tables at no less than 82).
   - `modelled`: `{"status":"full"}`, `{"status":"none"}` or `{"status":"partial"}`, with
     `values` when the values the engine applies are known. It follows when `setup.config`
-    reports `config.options`: a rule's values, quest rewards without snapshot mods, the
-    `enemyIsBoss` presets, and the direct reads (`Above` is partial; `Set` and `Differs` are
-    partial with an `apply`, else none; an input nothing applies or reads is none).
-  - `used.skillTypes`: the `SkillType` values of the player's active skills after setup, which
-    PoB's `ifSkillType` reads; nothing after setup changes them. `used.unavailable` names the
+    reports `config.options`: a rule's values, quest rewards without snapshot mods, the quest
+    choices whose lines the mod source knows, the `enemyIsBoss` presets, `enemyLevel` (partial:
+    a level the preset cannot model is reported), and the direct reads (`Above` is partial;
+    `Set` and `Differs` are partial with an `apply`, else none; an input nothing applies or
+    reads is none). `crates/engine/tests/config_state.rs` checks each option's coverage against
+    the report for sample values.
+  - `used.skillTypes`: the `SkillType` values of the player's active skills after setup, with
+    the default `MeleeUnarmedPlayer` skill when there is no main skill, which PoB's
+    `ifSkillType` reads; nothing after setup changes them. `used.unavailable` names the
     sets PoB fills from its main calculation (`Calcs.lua` `buildOutput`) that the engine does
     not compute yet: the condition, multiplier, stat, tag type and mod sets read from the ModDbs
     after `calcs.perform`, offence and defence; the keystones `calcs.perform` merges; the skill
@@ -98,7 +106,8 @@ class Engine {
 - **Contract samples.** tc-wasm owns the payload shape; the web's schemas follow it.
   `crates/wasm/tests/samples/` holds one payload per shape: `result-clean`,
   `result-pruned-nodes`, `result-mod-line`, `config-state-new` (an empty build),
-  `config-state-uber-fireball` (unknown placeholders and skill types), `error-invalid-build`,
+  `config-state-boss-skill` (unknown inputs), `config-state-uber-fireball` (unknown
+  placeholders and skill types), `error-invalid-build`,
   `error-build`, `error-data`,
   `error-budget-exceeded` (the calculation's) and `error-build-budget-exceeded` (import's)
   (`.json`, one line each). `tests/samples.rs` regenerates them on

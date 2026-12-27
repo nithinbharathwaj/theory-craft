@@ -49,12 +49,12 @@ const UNAVAILABLE: [&str; 16] = [
     "gemFamilies",
 ];
 
-/// `state` as `{"inputs","placeholders","unknownPlaceholders","modelled","used"}`.
+/// `state` as `{"inputs","unknownInputs","placeholders","unknownPlaceholders","modelled","used"}`.
 ///
 /// `inputs` and `placeholders` map option variables to their values, ascending by name; a value
 /// is a JSON string, boolean or number in canon's form (`-0`, the infinities and NaN are `$f`
-/// markers). `unknownPlaceholders` lists the variables whose placeholder PoB sets from data the
-/// engine lacks. `modelled` maps each option variable to `{"status":"full"}`, `{"status":"none"}`
+/// markers). `unknownInputs` and `unknownPlaceholders` list the variables whose input or
+/// placeholder PoB sets from data the engine lacks; they are not in `inputs` or `placeholders`. `modelled` maps each option variable to `{"status":"full"}`, `{"status":"none"}`
 /// or `{"status":"partial"}`, with `"values"` when the values the engine applies are known.
 /// `used` holds `skillTypes`, the active skills' skill types ascending, and `unavailable`, the
 /// names of the sets the engine does not compute yet.
@@ -83,6 +83,10 @@ pub fn config_state_json(state: &ConfigState) -> String {
     );
     Object::new()
         .raw("inputs", &values(&state.inputs))
+        .raw(
+            "unknownInputs",
+            &list(state.unknown_inputs.iter().map(|var| text(var))),
+        )
         .raw("placeholders", &values(&state.placeholders))
         .raw(
             "unknownPlaceholders",

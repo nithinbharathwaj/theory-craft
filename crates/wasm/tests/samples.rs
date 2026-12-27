@@ -65,6 +65,10 @@ fn samples() -> Vec<(&'static str, String)> {
         r#"</Skills><Config activeConfigSet="1"><ConfigSet id="1">"#,
         r#"<Input name="enemyIsBoss" string="Uber"/></ConfigSet></Config>"#,
     );
+    let boss_skill = concat!(
+        r#"<Config activeConfigSet="1"><ConfigSet id="1">"#,
+        r#"<Input name="presetBossSkills" string="Atziri Flameblast"/></ConfigSet></Config>"#,
+    );
     vec![
         ("result-clean.json", xml_reply(&build_xml("empty-witch-l1"))),
         (
@@ -76,6 +80,10 @@ fn samples() -> Vec<(&'static str, String)> {
         (
             "config-state-new.json",
             config_state_reply(&build_xml("empty-witch-l1")),
+        ),
+        (
+            "config-state-boss-skill.json",
+            config_state_reply(&xml(1, boss_skill)),
         ),
         (
             "config-state-uber-fireball.json",
