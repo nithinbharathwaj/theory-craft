@@ -7,6 +7,8 @@
 
 mod names;
 mod stats;
+#[cfg(test)]
+mod tests;
 
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
 use tc_core::calc::leech::{self, HandLeech, LeechRange, Resource, TypeHit};
