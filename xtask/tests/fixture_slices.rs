@@ -188,7 +188,7 @@ fn slice_v1_requires_injected_points_exactly_when_a_slice_runs_injected() -> Res
         toml_to_json(toml::Value::Table(toml::from_str(&text)?))
     };
     let points =
-        "injected = { entry = \"offence.entry\", exit = \"offence.exit\", pass = \"main\" }\n";
+        "injected = { entry = \"offence.entry\", exit = [\"offence.exit\"], pass = \"main\" }\n";
     schema.validate(&slice("\"injected\"", points)?)?;
     schema.validate(&slice("\"oracle\"", "")?)?;
     for (mode, points) in [
@@ -196,7 +196,15 @@ fn slice_v1_requires_injected_points_exactly_when_a_slice_runs_injected() -> Res
         ("\"oracle\"", points),
         (
             "\"injected\"",
-            "injected = { entry = \"offence\", exit = \"offence.exit\", pass = \"main\" }\n",
+            "injected = { entry = \"offence\", exit = [\"offence.exit\"], pass = \"main\" }\n",
+        ),
+        (
+            "\"injected\"",
+            "injected = { entry = \"offence.entry\", exit = \"offence.exit\", pass = \"main\" }\n",
+        ),
+        (
+            "\"injected\"",
+            "injected = { entry = \"offence.entry\", exit = [], pass = \"main\" }\n",
         ),
     ] {
         assert!(
@@ -207,8 +215,29 @@ fn slice_v1_requires_injected_points_exactly_when_a_slice_runs_injected() -> Res
     Ok(())
 }
 
+/// The instance keys of `fixtures-inventory/instances/<id>.toml`.
+fn pinned_keys(id: &str) -> Result<Vec<String>> {
+    let path = root().join(format!(
+        "tests/crosscheck/fixtures-inventory/instances/{id}.toml"
+    ));
+    strings(&toml_json(&path)?["keys"])
+}
+
+/// A capture's instance id, `point|actor|skill|hand|pass|occurrence`.
+fn instance_id(capture: &Value) -> String {
+    let part = |name: &str| match &capture[name] {
+        Value::Null => "-".to_owned(),
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
+    ["point", "actor", "skill", "hand", "pass", "occurrence"]
+        .map(part)
+        .join("|")
+}
+
 #[test]
-fn injected_slices_pair_their_entry_and_exit_points_on_every_fixture_and_actor() -> Result<()> {
+fn injected_slices_pair_their_pinned_entry_and_exit_instances_on_every_fixture_and_actor()
+-> Result<()> {
     for (name, slice) in fixture_slices()? {
         let injected = &slice["injected"];
         if injected.is_null() {
@@ -216,15 +245,62 @@ fn injected_slices_pair_their_entry_and_exit_points_on_every_fixture_and_actor()
         }
         let points = InjectedPoints {
             entry: text(injected, "entry")?.parse()?,
-            exit: text(injected, "exit")?.parse()?,
+            exit: strings(&injected["exit"])?
+                .iter()
+                .map(|point| point.parse())
+                .collect::<Result<_, _>>()?,
             pass: text(injected, "pass")?.parse()?,
         };
+        let present: Vec<String> =
+            [strings(&slice["keys"])?, strings(&slice["exact_keys"])?].concat();
+        let absent = strings(&slice["absent_keys"])?;
         for id in strings(&slice["fixtures"])? {
             let path = root().join(format!("tests/crosscheck/golden/L4/{id}/trace.json"));
-            let trace = fs::read(&path).with_context(|| path.display().to_string())?;
+            let bytes = fs::read(&path).with_context(|| path.display().to_string())?;
+            let trace: Value = serde_json::from_slice(&bytes)?;
+            let captures: BTreeMap<String, &Value> = trace["captures"]
+                .as_array()
+                .context("no captures")?
+                .iter()
+                .map(|capture| (instance_id(capture), capture))
+                .collect();
             for actor in strings(&slice["actors"])? {
-                instance_pairs(&trace, &points, &actor.parse()?)
+                let at_points = |key: &str| {
+                    let parts: Vec<&str> = key.split('|').collect();
+                    let point = parts.first().copied().unwrap_or_default();
+                    parts.get(1) == Some(&actor.as_str())
+                        && parts.get(4) == Some(&points.pass.as_str())
+                        && (point == points.entry.as_str()
+                            || points.exit.iter().any(|exit| exit.as_str() == point))
+                };
+                let mut pinned: Vec<String> = pinned_keys(&id)?;
+                pinned.retain(|key| at_points(key));
+                let mut traced: Vec<String> = captures.keys().cloned().collect();
+                traced.retain(|key| at_points(key));
+                pinned.sort();
+                assert_eq!(traced, pinned, "{name}: {id} {actor} instances");
+                let pairs = instance_pairs(&bytes, &points, &actor.parse()?)
                     .with_context(|| format!("{name}: {id} {actor}"))?;
+                let outputs: Vec<&Value> = pairs
+                    .iter()
+                    .map(|(_, exit)| captures.get(&exit.to_string()).map(|c| &c["output"]))
+                    .collect::<Option<_>>()
+                    .context("an exit without a capture")?;
+                for path in &present {
+                    let found = outputs.iter().any(|output| output.get(path).is_some());
+                    assert!(found, "{name}: {id} {actor} writes {path} at no exit");
+                }
+                for table in &absent {
+                    let found = outputs
+                        .iter()
+                        .filter_map(|output| output.as_object())
+                        .flat_map(|output| output.keys())
+                        .find(|path| at_or_under(path, table));
+                    assert!(
+                        found.is_none(),
+                        "{name}: {id} {actor} writes {found:?} at an exit"
+                    );
+                }
             }
         }
     }

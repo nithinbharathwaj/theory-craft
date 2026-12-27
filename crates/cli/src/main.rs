@@ -2,7 +2,8 @@
 //!
 //! - `tc eval --protocol 1` serves the candidate the crosscheck gate runs in its sandbox, with
 //!   the staged inputs at `/in`;
-//! - `tc calc <xml|code|fixture-id>` prints a build's player output and diagnostics;
+//! - `tc calc [--mods oracle|parser] <xml|code|fixture-id>` prints a build's player output and
+//!   diagnostics, with mod lines parsed by PoB (the default) or by our parser;
 //! - `tc diff <fixture-id>` prints an L4 fixture's records and their attribution.
 //!
 //! `calc` and `diff` read the theory-craft checkout at or above the current directory. The exit
@@ -16,10 +17,11 @@ use std::process::ExitCode;
 use tc_cli::calc::{self, BuildInput};
 use tc_cli::diff::{self, Verdict};
 use tc_cli::workspace::Workspace;
-use tc_cli::{CliError, eval};
+use tc_cli::{CliError, Mods, eval, mod_source};
+use tc_modparser::RustModParser;
 
-const USAGE: &str =
-    "usage: tc eval --protocol 1 | tc calc <xml|code|fixture-id> | tc diff <fixture-id>";
+const USAGE: &str = "usage: tc eval --protocol 1 | tc calc [--mods oracle|parser] \
+                     <xml|code|fixture-id> | tc diff <fixture-id>";
 
 /// The exit code of a `tc diff` that finds a divergence.
 const DIVERGED: u8 = 3;
@@ -39,7 +41,11 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         ["eval", "--protocol", "1"] => serve(),
-        ["calc", input] => report("calc", run_calc(input)),
+        ["calc", input] => report("calc", run_calc(Mods::Oracle, input)),
+        ["calc", "--mods", mods, input] => match Mods::parse(mods) {
+            Some(mods) => report("calc", run_calc(mods, input)),
+            None => usage(),
+        },
         ["diff", fixture] => report("diff", run_diff(fixture)),
         _ => usage(),
     }
@@ -72,10 +78,17 @@ fn workspace() -> Result<Workspace, CliError> {
     Workspace::discover(&cwd)
 }
 
-fn run_calc(input: &str) -> Result<(String, ExitCode), CliError> {
+fn run_calc(mods: Mods, input: &str) -> Result<(String, ExitCode), CliError> {
     let workspace = workspace()?;
     let input = BuildInput::resolve(input, &workspace)?;
-    let calculation = calc::run(&input, &workspace.data()?)?;
+    let data = workspace.data()?;
+    let calculation = match mods {
+        Mods::Oracle => calc::run(&input, &data, mod_source(&data))?,
+        Mods::Parser => {
+            let rules = workspace.rules(&data)?;
+            calc::run(&input, &data, &RustModParser::new(&rules))?
+        }
+    };
     Ok((calc::render(&calculation)?, ExitCode::SUCCESS))
 }
 
