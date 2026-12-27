@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { exportCode } from "./exportCode.ts";
+import { buildXml, exportCode } from "./exportCode.ts";
 
 async function inflate(code: string): Promise<string> {
   const binary = atob(code.replaceAll("-", "+").replaceAll("_", "/"));
@@ -49,5 +49,24 @@ describe("exportCode", () => {
 
   it("returns an imported code as it was pasted, without whitespace", async () => {
     expect(await exportCode({ format: "code", text: "  eJw-_\n abc=\r\n" })).toBe("eJw-_abc=");
+  });
+});
+
+describe("buildXml", () => {
+  it("inflates a pasted code, whitespace and all, back to its XML", async () => {
+    const xml = `<PathOfBuilding2><Notes>${noise(5_000)}</Notes></PathOfBuilding2>`;
+    const code = await exportCode({ format: "xml", text: xml });
+
+    expect(
+      await buildXml({ format: "code", text: ` ${code.slice(0, 40)}\n${code.slice(40)} ` }),
+    ).toBe(xml);
+  });
+
+  it("returns XML as it is", async () => {
+    expect(await buildXml({ format: "xml", text: "<a/>" })).toBe("<a/>");
+  });
+
+  it("rejects a code that is not zlib", async () => {
+    await expect(buildXml({ format: "code", text: "bm90IHpsaWI=" })).rejects.toThrow();
   });
 });
