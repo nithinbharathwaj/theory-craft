@@ -7,6 +7,7 @@ publish = false
 
 [features]
 fuzzing = []
+oracle-fallback = []
 
 [dependencies]
 aho-corasick = { version = "1.1", default-features = false, features = ["std"] }

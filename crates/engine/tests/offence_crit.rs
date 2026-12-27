@@ -286,5 +286,5 @@ fn crit_matches_pob_at_every_stateful_l4_capture() {
     }
     println!("offence.crit: {passed} passed, {blocked} blocked");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!((passed, blocked), (75, 2));
+    assert_eq!((passed, blocked), (85, 2));
 }

@@ -10,15 +10,15 @@ mod common;
 
 use serde_json::Value;
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
-use tc_wasm::{BuildInput, calculate, calculation_json};
+use tc_wasm::{BuildInput, RustModParser, calculate, calculation_json};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
-use common::{DATA, build_xml, text};
+use common::{DATA, RULES, build_xml, text};
 
 /// What JavaScript receives for `input`: the result, or the thrown payload.
 fn reply(input: BuildInput<'_>, budget: &mut RequestBudget) -> String {
-    match calculate(&DATA, input, budget) {
+    match calculate(&DATA, DATA.oracle(), input, budget) {
         Ok(calculation) => calculation_json(&calculation),
         Err(error) => error.to_json(),
     }
@@ -106,4 +106,14 @@ fn calculate_out_of_budget_throws_budget_exceeded() {
         reply(BuildInput::Xml(&xml), budget),
         r#"{"source":"calc","error":{"kind":"BudgetExceeded","stage":"request","counter":"ScheduleSteps"}}"#
     );
+}
+
+#[test]
+fn calculate_with_our_parser_reproduces_the_oracle_result() {
+    let xml = build_xml(FIXTURE);
+    let parser = RustModParser::new(&RULES);
+    let budget = &mut RequestBudget::default();
+    let parsed = calculate(&DATA, &parser, BuildInput::Xml(&xml), budget).unwrap();
+    assert!(budget.used(Counter::ParsedLines) > 0);
+    assert_eq!(calculation_json(&parsed), json(BuildInput::Xml(&xml)));
 }

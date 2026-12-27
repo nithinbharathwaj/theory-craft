@@ -53,7 +53,9 @@ checks enforce it:
 
 ### 2. Licensing and notices
 
-- The repo is MIT: `Copyright (c) 2026 theory-craft contributors`.
+- The repo is under the Elastic License 2.0 (`Elastic-2.0`, source-available):
+  `Copyright (c) 2026 theory-craft contributors`. Versions before the change on 2026-12-25 were MIT
+  and remain available under it.
 - `NOTICE` contains four things:
   - PoB Community's MIT notice (`Copyright (c) 2016 David Gowor`), because the engine reproduces
     PoB's behaviour with reference to its source, and consumes its data and parser tables;
@@ -67,7 +69,8 @@ checks enforce it:
   link. **No ads, ever.** There are no accounts and no in-app payments.
 - Code that implements PoB-defined behaviour carries a behaviour reference comment
   (ADR-0001 §11).
-- `cargo-deny` allows only permissive licences, plus OFL for fonts.
+- `cargo-deny` allows only permissive licences, plus OFL for fonts, for dependencies. Our own
+  `publish = false` crates are skipped (`[licenses.private]`).
 
 ### 3. CI trust model and gates
 
