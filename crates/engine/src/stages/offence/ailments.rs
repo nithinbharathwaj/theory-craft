@@ -1,7 +1,8 @@
 //! Ailments (design note 0024): the enemy's ailment threshold, `offence.ailment_threshold`; per
 //! pass, the chance each ailment is inflicted, `offence.ailment_chances`, and what each damaging
 //! ailment deals, `offence.damaging_ailments`; then an attack's hands combined,
-//! `offence.combine_ailments`.
+//! `offence.combine_ailments`. The non-damaging ailments, knockback and stun are
+//! `non_damaging`'s.
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § ailment flags and thresholds
 // (lines 5311-5319) @ 868135ae
@@ -9,6 +10,7 @@
 mod chances;
 mod combine;
 mod damaging;
+mod non_damaging;
 mod source;
 mod stats;
 #[cfg(test)]
@@ -22,6 +24,7 @@ use tc_data::GameData;
 pub use chances::{AilmentChances, AilmentMode};
 pub use combine::CombineAilments;
 pub use damaging::DamagingAilments;
+pub use non_damaging::SecondaryChances;
 
 use super::mods::Mods;
 use super::speed::enemy_of;

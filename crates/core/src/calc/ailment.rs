@@ -5,6 +5,8 @@
 // 5461-5544), calcDamagingAilmentOutputs (lines 5546-5873), scaling threshold ailment chance
 // (lines 5966-6002) @ 868135ae
 
+pub mod non_damaging;
+
 use std::fmt;
 
 use super::hit_damage::DamageRange;

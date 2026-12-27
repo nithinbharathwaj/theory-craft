@@ -191,6 +191,8 @@ pub struct OffenceStages<'s> {
     pub combine_dps: &'s dyn Stage,
     /// The enemy's ailment threshold (`offence.ailment_threshold`).
     pub ailment_threshold: &'s dyn Stage,
+    /// The legacy and knockback chances, per pass (`offence.secondary_chances`).
+    pub secondary_chances: &'s dyn Stage,
     /// The chance of each ailment, per pass (`offence.ailment_chances`).
     pub ailment_chances: &'s dyn Stage,
     /// What each damaging ailment deals, per pass (`offence.damaging_ailments`).
@@ -242,7 +244,11 @@ impl<'s> OffenceStages<'s> {
         schedule.invoke(self.combine_dps, scope.clone(), budget)?;
         schedule.invoke(self.ailment_threshold, scope.clone(), budget)?;
         for pass in passes.passes() {
-            for stage in [self.ailment_chances, self.damaging_ailments] {
+            for stage in [
+                self.secondary_chances,
+                self.ailment_chances,
+                self.damaging_ailments,
+            ] {
                 schedule.invoke(stage, in_pass(pass), budget)?;
             }
         }
@@ -267,7 +273,7 @@ impl<'s> OffenceStages<'s> {
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
 
-    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 17] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 18] {
         [
             self.skill_data,
             self.costs,
@@ -282,6 +288,7 @@ impl<'s> OffenceStages<'s> {
             self.average_dps,
             self.combine_dps,
             self.ailment_threshold,
+            self.secondary_chances,
             self.ailment_chances,
             self.damaging_ailments,
             self.combine_ailments,
@@ -306,6 +313,7 @@ pub struct Offence<'d> {
     average_dps: average_dps::AverageDps,
     combine_dps: average_dps::CombineDps<'d>,
     ailment_threshold: ailments::AilmentThreshold,
+    secondary_chances: ailments::SecondaryChances,
     ailment_chances: ailments::AilmentChances,
     damaging_ailments: ailments::DamagingAilments,
     combine_ailments: ailments::CombineAilments,
@@ -334,6 +342,7 @@ impl<'d> Offence<'d> {
             average_dps: average_dps::AverageDps::new(config.pvp),
             combine_dps: average_dps::CombineDps::new(data),
             ailment_threshold: ailments::AilmentThreshold::new(data, env.enemy_level),
+            secondary_chances: ailments::SecondaryChances::new(),
             ailment_chances: ailments::AilmentChances::new(data, config.ailment_mode)?,
             damaging_ailments: ailments::DamagingAilments::new(
                 data,
@@ -362,6 +371,7 @@ impl<'d> Offence<'d> {
             average_dps: &self.average_dps,
             combine_dps: &self.combine_dps,
             ailment_threshold: &self.ailment_threshold,
+            secondary_chances: &self.secondary_chances,
             ailment_chances: &self.ailment_chances,
             damaging_ailments: &self.damaging_ailments,
             combine_ailments: &self.combine_ailments,
@@ -384,7 +394,7 @@ mod tests {
     use crate::test_data::DATA;
 
     #[test]
-    fn offence_lends_the_seventeen_stages_in_schedule_order() {
+    fn offence_lends_the_eighteen_stages_in_schedule_order() {
         let env = CalcEnv {
             buffs: BuffMode::Effective,
             class_id: 1,
@@ -407,6 +417,7 @@ mod tests {
             "offence.average_dps",
             "offence.combine_dps",
             "offence.ailment_threshold",
+            "offence.secondary_chances",
             "offence.ailment_chances",
             "offence.damaging_ailments",
             "offence.combine_ailments",

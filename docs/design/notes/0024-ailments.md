@@ -125,3 +125,42 @@ them changes no key M5-10 writes, so they report nothing. `WithIgniteDPS`, `Tota
   over `DamagingAilment` keeps one implementation, and M5-11 and M5-12 only lift a diagnostic.
 - Copying the pass cfg for the flat chances: PoB's copy shares its conditions, and a deep copy
   would drop the `CriticalStrike` that later ignite queries read.
+
+## 8. Non-damaging ailments, poise and stun (M5-13)
+
+Behaviour reference: `:5332-5338` (legacy chances), `:5875-5881` (knockback chance), `:5903-5963`
+(chill and freeze chances, poise buildup), `:5966-6009` (shock chance, exposure), `:6012-6017`
+(`ailmentMode`), `:6033-6303` (effects, knockback, stun, impale) and combine C `:6305-6327`.
+
+Four stages join offence; loop C now runs five per pass:
+
+| # | Stage | Runs | Writes |
+|---|---|---|---|
+| 1 | `offence.secondary_chances` | per pass, before `offence.ailment_chances` | the legacy chances at 0 and the knockback chances |
+| 2 | `offence.nondamaging_chances` | per pass, after `offence.ailment_chances` | chill and freeze chances, `chillMinimumThreshold`, `<Buildup><Type>Min`/`Max` and `<Buildup>BuildupAvg` for freeze, electrocute, heavy stun and pin, shock chances, exposure flags, `ailmentMode = CRIT` |
+| 3 | `offence.nondamaging_ailments` | per pass, after `offence.damaging_ailments` | chilling area, `FreezeDurationMod`, chill and shock chance, duration and effect, knockback chance and distance, stun threshold and duration |
+| 4 | `offence.combine_nondamaging` | once, attacks only, after `offence.combine_ailments` | the averaged hand stats |
+
+The knockback chance is read in stage 1 because PoB reads it before the flat chances set the pass
+cfg's `CriticalStrike` (§2); reading it later would count crit-only knockback mods on every hit.
+The shock and `ailmentMode` writes follow ignite's in PoB, but no key reads another between them,
+so stage 2 after `offence.ailment_chances` keeps every value.
+
+Data: `nonDamagingAilment` (associated type, default, duration, min and max per ailment) joins
+the dump's `constants.json`; the engine reads it with `Tables::member` and `member_type`, the
+`gameConstants` (`ChillEffectMultiplier`, `ShockChanceMultiplier`, `<Buildup>DamageScale`) with
+`Tables::constant` and the poise threshold from `monsterPoiseThresholdTable` by enemy level.
+
+Pure blocks in `tc_core::calc::ailment::non_damaging`: `NonDamagingAilment`, `Buildup`,
+`BuildupRate::per_damage`, `ailment_duration`, `chill_source_effect`, `stun_threshold_mod`,
+`StunDuration::average` and `SourceDamage::crit_weighted`. `AilmentSource` gains the
+after-mitigation range shock uses (`EffMult` times the stored range), the average source damage
+and the poise source.
+
+Unreachable at the pin, so not modelled and not reported: the freeze effect (`FreezeChanceOnHit`
+and `OnCrit` are always 0, so its body never runs) and impale (`ImpaleChance` is forced to 0).
+Combine C's `ImpaleModifier` uses `CHANCE`, which no hand writes, so it writes nothing.
+
+Tests: unit tests of each block and stage (`non_damaging/tests.rs`); the production comparison
+`crates/engine/tests/offence_nondamaging.rs` compares every key the four stages write, omission
+sensitive, on the trace.v2 fixtures whose inputs match.
