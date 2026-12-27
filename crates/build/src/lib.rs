@@ -12,6 +12,7 @@ mod limits;
 mod model;
 mod ops;
 pub mod pathing;
+mod spec_xml;
 mod xml;
 
 pub use code::{decode, encode};
@@ -22,6 +23,7 @@ pub use model::{
     SocketGroup, TreeVersion, VariantOverride, WeaponSet,
 };
 pub use ops::{Op, OpFault, Tree};
+pub use spec_xml::write_passive_spec;
 pub use xml::{Element, Node, parse};
 
 /// Why a build code or build XML was rejected.

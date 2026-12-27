@@ -3,8 +3,10 @@
 
 use std::collections::BTreeSet;
 
-use tc_build::pathing::{Paths, dealloc, set_variant};
-use tc_build::{BuildError, EffectId, NodeId, Op, OpFault, Tree};
+use tc_build::pathing::{Paths, dealloc, set_ascendancy, set_variant};
+use tc_build::{
+    AscendancyId, Build, BuildError, EffectId, NodeId, Op, OpFault, Tree, write_passive_spec,
+};
 use tc_core::RequestBudget;
 
 use crate::{BuildInput, Error, read_build};
@@ -12,7 +14,7 @@ use crate::{BuildInput, Error, read_build};
 const JEWEL_SOCKETS: &BTreeSet<NodeId> = &BTreeSet::new();
 
 /// A tree edit the tree screen asks for; node and effect ids are the passive tree's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TreeEdit {
     /// Allocates the node along its path.
     Alloc(u32),
@@ -25,6 +27,8 @@ pub enum TreeEdit {
         /// The variant.
         effect: u32,
     },
+    /// Gives the class the ascendancy of that internal id, or none.
+    SetAscendancy(Option<String>),
 }
 
 /// The ops that make `edit` to the build `input`, as `{"ops":[…]}` in `l6-ops.v1` form, within
@@ -36,30 +40,92 @@ pub enum TreeEdit {
 pub fn edit_json(
     tree: &Tree,
     input: BuildInput<'_>,
-    edit: TreeEdit,
+    edit: &TreeEdit,
     budget: &mut RequestBudget,
 ) -> Result<String, Error> {
     let build = read_build(input, budget)?;
-    let ops = match edit {
-        TreeEdit::Alloc(node) => {
-            Paths::new(&build, tree, JEWEL_SOCKETS, budget)?.alloc(NodeId(node))
-        }
-        TreeEdit::Dealloc(node) => dealloc(&build, tree, NodeId(node), JEWEL_SOCKETS, budget),
-        TreeEdit::SetVariant { node, effect } => set_variant(
-            &build,
-            tree,
-            NodeId(node),
-            EffectId(effect),
-            JEWEL_SOCKETS,
-            budget,
-        ),
-    }?;
+    let ops = ops(&build, tree, edit, budget)?;
     let ops = ops
         .iter()
         .map(op_json)
         .collect::<Option<Vec<String>>>()
         .ok_or(BuildError::InvalidOp(OpFault::Unmodelled))?;
     Ok(format!("{{\"ops\":[{}]}}", ops.join(",")))
+}
+
+fn ops(
+    build: &Build,
+    tree: &Tree,
+    edit: &TreeEdit,
+    budget: &mut RequestBudget,
+) -> Result<Vec<Op>, BuildError> {
+    match edit {
+        TreeEdit::Alloc(node) => {
+            Paths::new(build, tree, JEWEL_SOCKETS, budget)?.alloc(NodeId(*node))
+        }
+        TreeEdit::Dealloc(node) => dealloc(build, tree, NodeId(*node), JEWEL_SOCKETS, budget),
+        TreeEdit::SetVariant { node, effect } => set_variant(
+            build,
+            tree,
+            NodeId(*node),
+            EffectId(*effect),
+            JEWEL_SOCKETS,
+            budget,
+        ),
+        TreeEdit::SetAscendancy(id) => {
+            let id = id.as_ref().map(|id| AscendancyId(id.clone()));
+            set_ascendancy(build, tree, id.as_ref(), JEWEL_SOCKETS, budget)
+        }
+    }
+}
+
+/// The build XML `xml` with `edits` made in order, as `{"xml":…}`: each edit's ops applied with
+/// [`Build::apply`], and the active spec written back with [`write_passive_spec`], so every byte
+/// outside it stays as it was (design note 0019 §6). Within `budget`.
+///
+/// # Errors
+///
+/// [`Error::Build`] when the build is rejected, an edit is refused, the spec cannot be written
+/// back, or the budget runs out.
+pub fn edit_xml(
+    tree: &Tree,
+    xml: &str,
+    edits: &[TreeEdit],
+    budget: &mut RequestBudget,
+) -> Result<String, Error> {
+    let mut text = xml.as_bytes().to_vec();
+    for edit in edits {
+        let mut build = read_build(BuildInput::Xml(&utf8(&text)?), budget)?;
+        for op in ops(&build, tree, edit, budget)? {
+            build.apply(&op, tree, budget)?;
+        }
+        text = write_passive_spec(&text, &build.passive_spec, tree, budget)?;
+    }
+    Ok(format!("{{\"xml\":{}}}", crate::json::text(&utf8(&text)?)))
+}
+
+fn utf8(bytes: &[u8]) -> Result<String, Error> {
+    String::from_utf8(bytes.to_vec()).map_err(|_| Error::Build(BuildError::InvalidUtf8))
+}
+
+/// The variant of `node` on the build `input` after PoB2's load, as `{"variant":…}`: its chosen
+/// or inferred effect id, else `null`.
+///
+/// # Errors
+///
+/// As [`path_json`].
+pub fn variant_json(
+    tree: &Tree,
+    input: BuildInput<'_>,
+    node: u32,
+    budget: &mut RequestBudget,
+) -> Result<String, Error> {
+    let build = read_build(input, budget)?;
+    let paths = Paths::new(&build, tree, JEWEL_SOCKETS, budget)?;
+    let variant = paths
+        .variant(NodeId(node))
+        .map_or_else(|| "null".to_owned(), |effect| effect.0.to_string());
+    Ok(format!("{{\"variant\":{variant}}}"))
 }
 
 /// The nodes allocating `node` on the build `input` would allocate, `node` first, as
@@ -95,6 +161,11 @@ fn op_json(op: &Op) -> Option<String> {
             "{{\"op\":\"set_variant\",\"node_id\":{},\"effect_id\":{}}}",
             node.0, effect.0
         )),
+        Op::SetAscendancy(Some(id)) => Some(format!(
+            "{{\"op\":\"set_ascendancy\",\"ascendancy\":{}}}",
+            crate::json::text(&id.0)
+        )),
+        Op::SetAscendancy(None) => Some("{\"op\":\"set_ascendancy\"}".to_owned()),
         _ => None,
     }
 }

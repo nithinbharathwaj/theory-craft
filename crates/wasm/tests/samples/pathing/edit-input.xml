@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<!-- a comment the edit keeps -->
+	<Build level="1" targetVersion="0_1" className="Witch" ascendClassName="None"/>
+	<Tree activeSpec="1">
+		<Spec treeVersion="1_0" classInternalId="1" ascendClassId="0" ascendancyInternalId="" nodes="54447 ,">
+			<Overrides><VariantOverride nodeId="1" effectId="2"/></Overrides>
+			<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes=""/><AttributeOverride strNodes="" dexNodes="" intNodes=""/></Overrides>
+		</Spec>
+	</Tree>
+	<Notes>a &amp; b</Notes>
+</PathOfBuilding2>

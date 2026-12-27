@@ -133,7 +133,16 @@ pub enum OpFault {
 #[derive(Clone, Debug, Default)]
 pub struct Tree {
     pub(crate) nodes: BTreeMap<NodeId, TreeNode>,
-    pub(crate) ascendancy_starts: BTreeMap<(ClassId, AscendancyId), NodeId>,
+    pub(crate) ascendancies: BTreeMap<(ClassId, AscendancyId), AscendancyNode>,
+}
+
+/// What a saved spec and ops need of an ascendancy.
+#[derive(Clone, Debug)]
+pub(crate) struct AscendancyNode {
+    pub(crate) start: NodeId,
+    /// PoB's index of the ascendancy in its class, a spec's `ascendClassId`.
+    pub(crate) index: u32,
+    pub(crate) name: Box<str>,
 }
 
 #[derive(Clone, Debug)]
@@ -214,21 +223,36 @@ impl Tree {
                 (NodeId(node.id.get()), tree_node)
             })
             .collect();
-        let ascendancy_starts = data
+        let ascendancies = data
             .classes()
             .iter()
             .flat_map(|class| {
                 class.ascendancies.iter().filter_map(|ascendancy| {
                     let id = AscendancyId(ascendancy.internal_id.as_deref()?.to_owned());
-                    let start = NodeId(ascendancy.start_node?.get());
-                    Some(((ClassId(class.id), id), start))
+                    let node = AscendancyNode {
+                        start: NodeId(ascendancy.start_node?.get()),
+                        index: ascendancy.index,
+                        name: ascendancy.name.clone(),
+                    };
+                    Some(((ClassId(class.id), id), node))
                 })
             })
             .collect();
         Self {
             nodes,
-            ascendancy_starts,
+            ascendancies,
         }
+    }
+
+    /// The class's ascendancy `ascendancy`.
+    pub(crate) fn ascendancy(
+        &self,
+        class: ClassId,
+        ascendancy: &AscendancyId,
+    ) -> Result<&AscendancyNode, OpFault> {
+        self.ascendancies
+            .get(&(class, ascendancy.clone()))
+            .ok_or(OpFault::UnknownAscendancy)
     }
 
     /// The start node of the class's ascendancy `ascendancy`.
@@ -237,10 +261,7 @@ impl Tree {
         class: ClassId,
         ascendancy: &AscendancyId,
     ) -> Result<NodeId, OpFault> {
-        self.ascendancy_starts
-            .get(&(class, ascendancy.clone()))
-            .copied()
-            .ok_or(OpFault::UnknownAscendancy)
+        self.ascendancy(class, ascendancy).map(|a| a.start)
     }
 
     /// Swaps, in `modes`, the start of `spec`'s ascendancy for the start of `ascendancy`, as

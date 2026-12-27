@@ -162,6 +162,13 @@ impl<'t> Paths<'t> {
         self.modes.get(&id).copied().unwrap_or(0)
     }
 
+    /// The variant of `node` PoB2 holds after loading the build: its last valid override, else
+    /// the one its allocated requirement nodes agree on; `None` when it has neither.
+    #[must_use]
+    pub fn variant(&self, node: NodeId) -> Option<EffectId> {
+        self.choices.get(&node).copied()
+    }
+
     /// The number of nodes the path to `node` allocates: 0 for an allocated node, `None` for a
     /// node no path reaches. A distance does not imply that [`Self::alloc`] accepts the node.
     #[must_use]
@@ -576,6 +583,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use super::*;
+    use crate::ops::AscendancyNode;
     use crate::ops::tests::{node, requirement};
     use crate::{ClassId, Limits};
 
@@ -606,9 +614,14 @@ mod tests {
         ] {
             tree.nodes.insert(NodeId(id), node(role, linked));
         }
-        for (ascendancy, start) in [("A", 10), ("B", 30)] {
+        for (index, (ascendancy, start)) in (1..).zip([("A", 10), ("B", 30)]) {
             let key = (ClassId(1), AscendancyId(ascendancy.to_owned()));
-            tree.ascendancy_starts.insert(key, NodeId(start));
+            let node = AscendancyNode {
+                start: NodeId(start),
+                index,
+                name: ascendancy.into(),
+            };
+            tree.ascendancies.insert(key, node);
         }
         let nodes = &mut tree.nodes;
         nodes.get_mut(&NodeId(6)).unwrap().unlock_constraint = Box::new([NodeId(2)]);

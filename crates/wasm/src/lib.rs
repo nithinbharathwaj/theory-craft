@@ -6,7 +6,8 @@
 //! [`Error::to_json`] write it, and on `wasm32` the exported `Engine` class hands it to
 //! JavaScript as plain objects (design note 0005). [`tree_geometry_json`] writes the passive
 //! tree's node positions and edges for the tree renderer, [`tree_json`] the whole tree it
-//! draws, and [`edit_json`] and [`path_json`] the tree screen's pathing.
+//! draws, [`edit_json`], [`path_json`] and [`variant_json`] the tree screen's pathing, and
+//! [`edit_xml`] its edits.
 //!
 //! ```
 //! use tc_build::BuildError;
@@ -33,7 +34,7 @@ pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;
 pub use json::calculation_json;
-pub use pathing::{TreeEdit, edit_json, path_json};
+pub use pathing::{TreeEdit, edit_json, edit_xml, path_json, variant_json};
 pub use tree::{TREE_VERSION, tree_json};
 
 // The parser edge ADR-0005 §1 allows; this crate wires `RustModParser` as a `ModSource` once

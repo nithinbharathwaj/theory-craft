@@ -26,6 +26,7 @@
 
 use std::borrow::Cow;
 use std::mem::size_of;
+use std::ops::Range;
 
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
@@ -251,17 +252,24 @@ impl<'a> Tag<'a> {
 
 /// `key="value"` or `key='value'` pairs in a tag, with alphanumeric keys; other text is skipped.
 // Behaviour reference: runtime/lua/xml.lua parseAttribs @ 0ed218c5
-struct RawAttributes<'a> {
+pub(crate) struct RawAttributes<'a> {
     span: &'a [u8],
     pos: usize,
     /// Whether no closing `"` (index 0) or `'` (index 1) remains after `pos`.
     exhausted: [bool; 2],
 }
 
-impl<'a> Iterator for RawAttributes<'a> {
-    type Item = (&'a [u8], &'a [u8]);
+impl<'a> RawAttributes<'a> {
+    pub(crate) fn new(span: &'a [u8]) -> Self {
+        Self {
+            span,
+            pos: 0,
+            exhausted: [false; 2],
+        }
+    }
 
-    fn next(&mut self) -> Option<Self::Item> {
+    /// The next pair as the ranges of its key and its value in the span.
+    pub(crate) fn next_range(&mut self) -> Option<(Range<usize>, Range<usize>)> {
         let bytes = self.span;
         while self.pos < bytes.len() {
             let start = self.pos;
@@ -288,8 +296,7 @@ impl<'a> Iterator for RawAttributes<'a> {
             match bytes.get(value_start..)?.iter().position(|&b| b == quote) {
                 Some(len) => {
                     self.pos = value_start + len + 1;
-                    let key = self.span.get(start..start + key_len)?;
-                    return Some((key, self.span.get(value_start..value_start + len)?));
+                    return Some((start..start + key_len, value_start..value_start + len));
                 }
                 None => {
                     if let Some(flag) = self.exhausted.get_mut(slot) {
@@ -300,6 +307,105 @@ impl<'a> Iterator for RawAttributes<'a> {
         }
         None
     }
+}
+
+impl<'a> Iterator for RawAttributes<'a> {
+    type Item = (&'a [u8], &'a [u8]);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let (key, value) = self.next_range()?;
+        Some((self.span.get(key)?, self.span.get(value)?))
+    }
+}
+
+/// Where an element of the root sits in the input, as byte ranges, so it can be rewritten in
+/// place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ElementSpan {
+    /// The element name.
+    pub(crate) name: Range<usize>,
+    /// The index of the enclosing element's span; `None` for the root.
+    pub(crate) parent: Option<usize>,
+    /// The start or empty tag, from its `<` to past its `>`.
+    pub(crate) open: Range<usize>,
+    /// The raw attribute text of the start or empty tag.
+    pub(crate) attributes: Range<usize>,
+    /// Where the end tag starts; the end of `open` for an empty tag.
+    pub(crate) close: usize,
+    /// Past the end tag; the end of `open` for an empty tag.
+    pub(crate) end: usize,
+    /// Whether the element is an empty tag.
+    pub(crate) empty: bool,
+}
+
+/// The spans of the root and the elements in it, in document order, read with the tag grammar
+/// of [`parse`]; comments and CDATA sections are skipped where they stand. `None` for input
+/// that grammar would not read to the end of the root: markup that is not a tag, an
+/// unterminated comment, or unbalanced tags.
+pub(crate) fn element_spans(xml: &[u8]) -> Option<Vec<ElementSpan>> {
+    let mut spans: Vec<ElementSpan> = Vec::new();
+    let mut open: Vec<usize> = Vec::new();
+    let mut pos = 0;
+    while let Some(found) = xml.get(pos..)?.iter().position(|&b| b == b'<') {
+        let at = pos + found;
+        let markup = xml.get(at + 1..)?;
+        if let Some(comment) = markup.strip_prefix(b"!--") {
+            let (_, tail) = split_once(comment, b"-->")?;
+            pos = xml.len() - tail.len();
+            continue;
+        }
+        if let Some((_, tail)) = cdata_section(markup) {
+            pos = xml.len() - tail.len();
+            continue;
+        }
+        let tag = Tag::read(markup)?;
+        let tail = xml.len() - tag.tail.len();
+        let name_start = at + 1 + usize::from(matches!(markup.first(), Some(b'/' | b'?')));
+        let name = name_start..name_start + tag.name.len();
+        let attributes = name.end..name.end + tag.attributes.len();
+        match tag.kind {
+            TagKind::Instruction => {}
+            TagKind::Start | TagKind::Empty => {
+                let empty = tag.kind == TagKind::Empty;
+                spans.push(ElementSpan {
+                    name,
+                    parent: open.last().copied(),
+                    open: at..tail,
+                    attributes,
+                    close: tail,
+                    end: tail,
+                    empty,
+                });
+                if !empty {
+                    open.push(spans.len() - 1);
+                } else if open.is_empty() {
+                    return Some(spans);
+                }
+            }
+            TagKind::End => {
+                let span = spans.get_mut(open.pop()?)?;
+                if xml.get(span.name.clone())? != tag.name {
+                    return None;
+                }
+                span.close = at;
+                span.end = tail;
+                if open.is_empty() {
+                    return Some(spans);
+                }
+            }
+        }
+        pos = tail;
+    }
+    None
+}
+
+/// The value of attribute `key` in raw attribute text, as [`parse`] keeps it: the last
+/// occurrence, entity-decoded.
+pub(crate) fn raw_attribute(attributes: &[u8], key: &str) -> Option<String> {
+    RawAttributes::new(attributes)
+        .filter(|(k, _)| *k == key.as_bytes())
+        .last()
+        .and_then(|(_, value)| String::from_utf8(decode_entities(value)).ok())
 }
 
 /// The document's first top-level node, which must be an element.
@@ -518,11 +624,7 @@ impl<'l, 'x, 'b> TreeBuilder<'l, 'x, 'b> {
     /// value, and only kept values are checked for UTF-8.
     fn read_attributes(&mut self, span: &'x [u8]) -> Result<(), BuildError> {
         self.raw_attributes.clear();
-        let raw = RawAttributes {
-            span,
-            pos: 0,
-            exhausted: [false; 2],
-        };
+        let raw = RawAttributes::new(span);
         for (key, value) in raw {
             if let Some(slot) = self.raw_attributes.iter_mut().find(|(k, _)| *k == key) {
                 slot.1 = value;

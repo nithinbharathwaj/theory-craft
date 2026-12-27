@@ -3,15 +3,15 @@
 
 use std::collections::BTreeMap;
 
-use js_sys::{JSON, Map, Uint8Array};
+use js_sys::{Array, JSON, Map, Reflect, Uint8Array};
 use tc_build::Tree;
 use tc_core::RequestBudget;
 use tc_data::{GameData, Manifest};
 use wasm_bindgen::prelude::*;
 
 use crate::{
-    BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, path_json,
-    tree_geometry_json, tree_json,
+    BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, edit_xml, path_json,
+    tree_geometry_json, tree_json, variant_json,
 };
 
 #[wasm_bindgen]
@@ -173,12 +173,87 @@ impl Engine {
             Err(error) => Err(payload(&error)),
         }
     }
+
+    /// The variant `node` holds on build XML after PoB's load, chosen or inferred, for the
+    /// variant picker: `{variant}`, an effect id or `null`.
+    ///
+    /// # Errors
+    ///
+    /// As `allocPath`.
+    pub fn variant(&self, xml: &str, node: u32) -> Result<JsValue, JsValue> {
+        let budget = &mut RequestBudget::default();
+        match variant_json(&self.tree, BuildInput::Xml(xml), node, budget) {
+            Ok(json) => JSON::parse(&json),
+            Err(error) => Err(payload(&error)),
+        }
+    }
+
+    /// Build XML with tree edits made in order: `{xml}`, where only the active spec and the
+    /// `Build` element's `ascendClassName` differ. Each edit is `{kind: "alloc" | "dealloc",
+    /// node}`, `{kind: "setVariant", node, effect}` or `{kind: "setAscendancy", ascendancy}`
+    /// (an internal id, or `null` for none).
+    ///
+    /// # Errors
+    ///
+    /// As `allocPath`; an edit of another shape throws `{source: "build", error: {kind:
+    /// "InvalidOp", fault: "Unmodelled"}}`.
+    #[wasm_bindgen(js_name = editXml)]
+    pub fn edit_xml(
+        &self,
+        xml: &str,
+        #[wasm_bindgen(unchecked_param_type = "unknown[]")] edits: &JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let budget = &mut RequestBudget::default();
+        let edits = tree_edits(edits).ok_or_else(|| {
+            payload(&Error::Build(tc_build::BuildError::InvalidOp(
+                tc_build::OpFault::Unmodelled,
+            )))
+        })?;
+        match edit_xml(&self.tree, xml, &edits, budget) {
+            Ok(json) => JSON::parse(&json),
+            Err(error) => Err(payload(&error)),
+        }
+    }
+}
+
+/// The tree edits of a JavaScript array, or `None` when one is of another shape.
+fn tree_edits(edits: &JsValue) -> Option<Vec<TreeEdit>> {
+    let field = |edit: &JsValue, name: &str| Reflect::get(edit, &JsValue::from_str(name)).ok();
+    let id = |edit: &JsValue, name: &str| {
+        let value = field(edit, name)?.as_f64()?;
+        (value.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&value))
+            .then(|| format!("{value}").parse().ok())
+            .flatten()
+    };
+    if !Array::is_array(edits) {
+        return None;
+    }
+    Array::from(edits)
+        .iter()
+        .map(|edit| match field(&edit, "kind")?.as_string()?.as_str() {
+            "alloc" => Some(TreeEdit::Alloc(id(&edit, "node")?)),
+            "dealloc" => Some(TreeEdit::Dealloc(id(&edit, "node")?)),
+            "setVariant" => Some(TreeEdit::SetVariant {
+                node: id(&edit, "node")?,
+                effect: id(&edit, "effect")?,
+            }),
+            "setAscendancy" => {
+                let ascendancy = field(&edit, "ascendancy")?;
+                if ascendancy.is_null() {
+                    Some(TreeEdit::SetAscendancy(None))
+                } else {
+                    Some(TreeEdit::SetAscendancy(Some(ascendancy.as_string()?)))
+                }
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 impl Engine {
     fn edit(&self, xml: &str, edit: TreeEdit) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
-        match edit_json(&self.tree, BuildInput::Xml(xml), edit, budget) {
+        match edit_json(&self.tree, BuildInput::Xml(xml), &edit, budget) {
             Ok(json) => JSON::parse(&json),
             Err(error) => Err(payload(&error)),
         }

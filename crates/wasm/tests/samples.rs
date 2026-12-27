@@ -12,7 +12,10 @@ mod common;
 use tc_build::Tree;
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_data::GameData;
-use tc_wasm::{BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, path_json};
+use tc_wasm::{
+    BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, edit_xml, path_json,
+    variant_json,
+};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -42,7 +45,7 @@ fn xml_reply(xml: &str) -> String {
     reply(BuildInput::Xml(xml), &mut RequestBudget::default())
 }
 
-fn edit_reply(xml: &str, edit: TreeEdit) -> String {
+fn edit_reply(xml: &str, edit: &TreeEdit) -> String {
     let tree = Tree::new(&DATA);
     edit_json(
         &tree,
@@ -51,6 +54,51 @@ fn edit_reply(xml: &str, edit: TreeEdit) -> String {
         &mut RequestBudget::default(),
     )
     .unwrap_or_else(|error| error.to_json())
+}
+
+/// A build whose spec PoB reads despite odd saving: a space and a trailing comma in its node
+/// list, an invalid variant override, and repeated `Overrides` and `AttributeOverride` elements.
+const EDIT_INPUT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<!-- a comment the edit keeps -->
+	<Build level="1" targetVersion="0_1" className="Witch" ascendClassName="None"/>
+	<Tree activeSpec="1">
+		<Spec treeVersion="1_0" classInternalId="1" ascendClassId="0" ascendancyInternalId="" nodes="54447 ,">
+			<Overrides><VariantOverride nodeId="1" effectId="2"/></Overrides>
+			<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes=""/><AttributeOverride strNodes="" dexNodes="" intNodes=""/></Overrides>
+		</Spec>
+	</Tree>
+	<Notes>a &amp; b</Notes>
+</PathOfBuilding2>"#;
+
+/// The samples of the tree screen's edits.
+fn edit_samples(tree: &Tree) -> Vec<(&'static str, String)> {
+    vec![
+        ("pathing/edit-input.xml", EDIT_INPUT.to_owned()),
+        (
+            "pathing/edit-xml.json",
+            edit_xml(
+                tree,
+                EDIT_INPUT,
+                &[
+                    TreeEdit::SetAscendancy(Some("Witch2".to_owned())),
+                    TreeEdit::Alloc(44871),
+                ],
+                &mut RequestBudget::default(),
+            )
+            .unwrap_or_else(|error| error.to_json()),
+        ),
+        (
+            "pathing/variant.json",
+            variant_json(
+                tree,
+                BuildInput::Xml(&build_xml("tree-variant-inferred-duelist-l50")),
+                635,
+                &mut RequestBudget::default(),
+            )
+            .unwrap_or_else(|error| error.to_json()),
+        ),
+    ]
 }
 
 /// Each sample's file name and the payload it holds.
@@ -104,14 +152,17 @@ fn samples() -> Vec<(&'static str, String)> {
         ),
         (
             "pathing/ops.json",
-            edit_reply(&tree_build, TreeEdit::Alloc(4)),
+            edit_reply(&tree_build, &TreeEdit::Alloc(4)),
         ),
         ("pathing/path.json", path),
         (
             "pathing/error-invalid-op.json",
-            edit_reply(&tree_build, TreeEdit::Dealloc(4)),
+            edit_reply(&tree_build, &TreeEdit::Dealloc(4)),
         ),
     ]
+    .into_iter()
+    .chain(edit_samples(&tree))
+    .collect()
 }
 
 fn path(name: &str) -> String {

@@ -666,7 +666,7 @@ fn lua_u32(value: f64) -> Option<u32> {
 }
 
 /// The integer `1..=len` equal to `value`, if any: Lua's lookup of a list item by a number key.
-fn position(value: f64, len: usize) -> Option<usize> {
+pub(crate) fn position(value: f64, len: usize) -> Option<usize> {
     (1..=len).find(|&n| u32::try_from(n).is_ok_and(|n| f64::from(n).total_cmp(&value).is_eq()))
 }
 
