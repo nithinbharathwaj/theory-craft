@@ -10,6 +10,7 @@ import { Banner } from "../../ui/Banner.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { cx } from "../../ui/cx.ts";
 import glass from "../../ui/glass.module.css";
+import { SessionOnlyBanner } from "../library/SessionOnlyBanner.tsx";
 import styles from "./ImportPage.module.css";
 import { ImportSteps } from "./ImportSteps.tsx";
 import { LimitedSupportNotice } from "./LimitedSupportNotice.tsx";
@@ -120,6 +121,7 @@ export function ImportPage() {
       <p className={styles.subtitle}>
         Paste a Path of Building code or XML. Builds stay in this browser.
       </p>
+      <SessionOnlyBanner />
       <div className={cx(styles.panel, glass.glass, glass.ring)}>
         {shown !== undefined && (
           <div ref={errorRef} tabIndex={-1} className={styles.error}>
