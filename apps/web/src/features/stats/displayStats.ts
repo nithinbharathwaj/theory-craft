@@ -1,30 +1,60 @@
 import type { NumericOutputKey, Output } from "../../engine/contract.ts";
 
-export type StatColour =
-  | "life"
-  | "mana"
-  | "es"
-  | "spirit"
-  | "str"
-  | "dex"
-  | "int"
-  | "armour"
-  | "evasion"
-  | "fire"
-  | "cold"
-  | "lightning"
-  | "chaos";
+export const STAT_COLOURS = [
+  "life",
+  "mana",
+  "es",
+  "spirit",
+  "rage",
+  "str",
+  "dex",
+  "int",
+  "armour",
+  "evasion",
+  "physical",
+  "fire",
+  "cold",
+  "lightning",
+  "chaos",
+] as const;
+
+export type StatColour = (typeof STAT_COLOURS)[number];
+
+export type SkillFlag =
+  | "attack"
+  | "attackPvP"
+  | "brand"
+  | "channelRelease"
+  | "decayInteraction"
+  | "hit"
+  | "isPvP"
+  | "monsterExplode"
+  | "notAverage"
+  | "notAveragePvP"
+  | "removesDecay"
+  | "showAverage"
+  | "spell"
+  | "warcry";
+
+type NumberKey = {
+  [K in keyof Output]-?: Output[K] extends number | undefined ? K : never;
+}[keyof Output];
+type FlagKey = Exclude<keyof Output, NumberKey>;
 
 type Check = (value: number, output: Output) => boolean;
+type Warn = (value: number, output: Output) => string | undefined;
 
 export interface StatRowDef {
   readonly kind: "stat";
   readonly stat: NumericOutputKey;
   readonly label: string;
   readonly fmt: string;
+  readonly scale?: "pc" | "mod";
   readonly colour?: StatColour;
+  readonly flag?: SkillFlag;
   readonly cond?: Check;
-  readonly warn?: (value: number, output: Output) => string | undefined;
+  readonly warn?: Warn;
+  readonly overCapStat?: NumericOutputKey;
 }
 
 export interface ResistanceRowDef {
@@ -45,21 +75,81 @@ export interface StatGroup {
   readonly rows: readonly RowDef[];
 }
 
-const below = (key: NumericOutputKey): Check => {
+export const DOT_DPS_CAP = 35791394;
+
+type RowOptions = Omit<StatRowDef, "kind" | "stat" | "label" | "fmt">;
+
+function row(
+  stat: NumericOutputKey,
+  label: string,
+  fmt: string,
+  options: RowOptions = {},
+): StatRowDef {
+  return { kind: "stat", stat, label, fmt, ...options };
+}
+
+function tint(colour: StatColour | undefined): RowOptions {
+  return colour === undefined ? {} : { colour };
+}
+
+const always: Check = () => true;
+const positive: Check = (value) => value > 0;
+const belowHundred: Check = (value) => value < 100;
+const below = (key: NumberKey): Check => {
   return (value, output) => value < (output[key] ?? 0);
 };
-const belowHundred: Check = (value) => value < 100;
+const flagged = (key: FlagKey): Check => {
+  return (_, output) => output[key] === true;
+};
+const untriggered: Check = (_, output) => output.TriggerTime === undefined;
+const triggered: Check = (_, output) => (output.TriggerTime ?? 0) !== 0;
+
+function zero(output: Output, keys: readonly NumberKey[]): boolean {
+  return keys.every((key) => (output[key] ?? 0) === 0);
+}
+
+function beyondHits(...others: readonly NumberKey[]): Check {
+  return (value, output) => value !== output.TotalDPS && zero(output, others);
+}
+
+function dotCapped(message: string): Warn {
+  return (value) => (value >= DOT_DPS_CAP ? message : undefined);
+}
+
+function recovery(
+  stat: NumericOutputKey,
+  total: NumberKey,
+  [regen, recovered]: readonly [string, string],
+  colour?: StatColour,
+): StatRowDef[] {
+  return [
+    row(stat, regen, ".1f", {
+      ...tint(colour),
+      cond: (value, output) => (output[total] ?? 0) <= 0 && value !== 0,
+    }),
+    row(stat, recovered, ".1f", {
+      ...tint(colour),
+      cond: (value, output) => (output[total] ?? 0) > 0 && value !== 0,
+    }),
+  ];
+}
+
+function cost(
+  stat: NumericOutputKey,
+  label: string,
+  fmt: string,
+  hasCost: FlagKey,
+  colour?: StatColour,
+): StatRowDef {
+  return row(stat, label, fmt, { ...tint(colour), cond: flagged(hasCost) });
+}
 
 function required(attribute: "Str" | "Dex" | "Int", name: string, colour: StatColour): StatRowDef {
-  return {
-    kind: "stat",
-    stat: `Req${attribute}`,
-    label: `${name} Required`,
-    fmt: "d",
+  return row(`Req${attribute}`, `${name} Required`, "d", {
     colour,
     cond: (value, output) => value > (output[attribute] ?? 0),
     warn: () => `You do not meet the ${name} requirement.`,
-  };
+  });
 }
 
 type Element = "Fire" | "Cold" | "Lightning" | "Chaos";
@@ -82,96 +172,392 @@ function resistance(element: Element): ResistanceRowDef {
   };
 }
 
-export const M1_STAT_GROUPS: readonly StatGroup[] = [
+const castRate: Check = (value, output) =>
+  value > 0 && output.ChannelTime === undefined && (output.TriggerTime ?? 0) === 0;
+
+const totalDot: Check = (value, output) =>
+  output.showTotalDotDPS === true ||
+  (value !== output.TotalDot &&
+    value !== output.TotalPoisonDPS &&
+    value !== output.CausticGroundDPS &&
+    value !== (output.TotalIgniteDPS ?? output.IgniteDPS) &&
+    value !== output.BurningGroundDPS &&
+    value !== output.BleedDPS &&
+    value !== output.CorruptingBloodDPS);
+
+const combinedDps: Check = (value, output) =>
+  value !== (output.TotalDPS ?? 0) + (output.TotalDot ?? 0) &&
+  value !== output.WithImpaleDPS &&
+  (output.showTotalDotDPS === true ||
+    (value !== output.WithPoisonDPS &&
+      value !== output.WithIgniteDPS &&
+      value !== output.WithBleedDPS));
+
+const combinedAverage: Check = (value, output) =>
+  value !== output.AverageDamage &&
+  zero(output, ["TotalDot"]) &&
+  (value !== output.WithPoisonDPS ||
+    value !== output.WithIgniteDPS ||
+    value !== output.WithBleedDPS);
+
+const elementalMaxHitsEqual = (output: Output): boolean =>
+  output.LightningMaximumHitTaken === output.ColdMaximumHitTaken &&
+  output.LightningMaximumHitTaken === output.FireMaximumHitTaken;
+
+const OFFENCE: readonly StatRowDef[] = [
+  row("ActiveMinionLimit", "Active Minion Limit", "d"),
+  row("AverageHit", "Average Hit", ".1f"),
+  row("PvpAverageHit", "PvP Average Hit", ".1f", { flag: "isPvP" }),
+  row("AverageDamage", "Average Damage", ".1f", { flag: "attack" }),
+  row("AverageDamage", "Average Damage", ".1f", {
+    flag: "monsterExplode",
+    cond: (_, output) => output.HitChance !== 100,
+  }),
+  row("AverageBurstDamage", "Average Burst Damage", ".1f", {
+    cond: (value, output) => (output.AverageBurstHits ?? 0) > 1 && value > 0,
+  }),
+  row("PvpAverageDamage", "PvP Average Damage", ".1f", { flag: "attackPvP" }),
+  row("Speed", "Attack Rate", ".2f", { flag: "attack", cond: castRate }),
+  row("Speed", "Cast Rate", ".2f", { flag: "spell", cond: castRate }),
+  row("Speed", "Effective Trigger Rate", ".2f", { cond: triggered }),
+  row("WarcryCastTime", "Cast Time", ".2fs", { flag: "warcry" }),
+  row("ChannelTime", "Channel Time", ".2fs", { flag: "channelRelease", cond: untriggered }),
+  row("HitSpeed", "Hit Rate", ".2f", { cond: untriggered }),
+  row("ChannelTimeToTrigger", "Channel Time", ".2fs"),
+  row("TrapThrowingTime", "Trap Throwing Time", ".2fs"),
+  row("TrapCooldown", "Trap Cooldown", ".3fs"),
+  row("MineLayingTime", "Mine Throwing Time", ".2fs"),
+  row("TrapThrowCount", "Avg. Traps per Throw", ".2f"),
+  row("MineThrowCount", "Avg. Mines per Throw", ".2f"),
+  row("TotemPlacementTime", "Totem Placement Time", ".2fs", { cond: untriggered }),
+  row("FiringRate", "Firing Rate", ".2f", { cond: always }),
+  row("ReloadTime", "Reload Time", ".2fs", { cond: always }),
+  row("PreEffectiveCritChance", "Crit Chance", ".2f%%", { flag: "hit" }),
+  row("CritChance", "Effective Crit Chance", ".2f%%", {
+    flag: "hit",
+    cond: (value, output) => value !== output.PreEffectiveCritChance,
+  }),
+  row("CritBifurcates", "Crit Bifurcate Chance", ".2f%%", {
+    flag: "hit",
+    cond: (_, output) => (output.CritForks ?? 0) > 0,
+  }),
+  row("CritMultiplier", "Crit Multiplier", "d%%", {
+    scale: "pc",
+    cond: (_, output) => (output.CritChance ?? 0) > 0,
+  }),
+  row("HitChance", "Hit Chance", ".0f%%", { flag: "attack" }),
+  row("HitChance", "Hit Chance", ".0f%%", { cond: flagged("enemyHasSpellBlock") }),
+  row("AccuracyHitChanceUncapped", "Uncap. Hit Chance", ".0f%%", {
+    flag: "attack",
+    cond: (value) => value > 100,
+  }),
+  row("TotalDPS", "Hit DPS", ".1f", { flag: "notAverage" }),
+  row("PvpTotalDPS", "PvP Hit DPS", ".1f", { flag: "notAveragePvP" }),
+  row("TotalDPS", "Hit DPS", ".1f", { flag: "showAverage", cond: triggered }),
+  row("TotalDot", "DoT DPS", ".1f"),
+  row("WithDotDPS", "Total DPS inc. DoT", ".1f", {
+    flag: "notAverage",
+    cond: beyondHits("PoisonDPS", "IgniteDPS", "ImpaleDPS", "BleedDPS"),
+  }),
+  row("BleedDPS", "Bleed DPS", ".1f", { warn: dotCapped("Bleed DPS exceeds in game limit") }),
+  row("CorruptingBloodDPS", "Corrupting Blood DPS", ".1f", {
+    warn: dotCapped("Corrupting Blood DPS exceeds in game limit"),
+  }),
+  row("BleedDamage", "Total Damage per Bleed", ".1f", { flag: "showAverage" }),
+  row("WithBleedDPS", "Total DPS inc. Bleed", ".1f", {
+    flag: "notAverage",
+    cond: beyondHits("TotalDot", "PoisonDPS", "ImpaleDPS", "IgniteDPS"),
+  }),
+  row("IgniteDPS", "Ignite DPS", ".1f", { warn: dotCapped("Ignite DPS exceeds in game limit") }),
+  row("IgniteDamage", "Total Damage per Ignite", ".1f", { flag: "showAverage" }),
+  row("BurningGroundDPS", "Burning Ground DPS", ".1f", {
+    warn: dotCapped("Burning Ground DPS exceeds in game limit"),
+  }),
+  row("WithIgniteDPS", "Total DPS inc. Ignite", ".1f", {
+    flag: "notAverage",
+    cond: beyondHits("TotalDot", "PoisonDPS", "ImpaleDPS", "BleedDPS"),
+  }),
+  row("PoisonDPS", "Poison DPS", ".1f", { warn: dotCapped("Poison DPS exceeds in game limit") }),
+  row("CausticGroundDPS", "Caustic Ground DPS", ".1f", {
+    warn: dotCapped("Caustic Ground DPS exceeds in game limit"),
+  }),
+  row("PoisonDamage", "Total Damage per Poison", ".1f", { flag: "showAverage" }),
+  row("WithPoisonDPS", "Total DPS inc. Poison", ".1f", {
+    flag: "notAverage",
+    cond: beyondHits("TotalDot", "IgniteDPS", "ImpaleDPS", "BleedDPS"),
+  }),
+  row("DecayDPS", "Decay DPS", ".1f"),
+  row("DecayInflictedTotal", "Decay Inflicted/s", ".1f", {
+    flag: "decayInteraction",
+    cond: positive,
+  }),
+  row("DecayUptimeRatio", "Decay Uptime", "d%%", { flag: "removesDecay" }),
+  row("TotalDotDPS", "Total DoT DPS", ".1f", {
+    cond: totalDot,
+    warn: dotCapped("DoT DPS exceeds in game limit"),
+  }),
+  row("ImpaleDPS", "Impale Damage", ".1f", { flag: "showAverage" }),
+  row("WithImpaleDPS", "Damage inc. Impale", ".1f", {
+    flag: "showAverage",
+    cond: beyondHits("TotalDot", "IgniteDPS", "PoisonDPS", "BleedDPS"),
+  }),
+  row("ImpaleDPS", "Impale DPS", ".1f", { flag: "notAverage" }),
+  row("WithImpaleDPS", "Total DPS inc. Impale", ".1f", {
+    flag: "notAverage",
+    cond: beyondHits("TotalDot", "IgniteDPS", "PoisonDPS", "BleedDPS"),
+  }),
+  row("CullingDPS", "Culling DPS", ".1f", { cond: positive }),
+  row("ReservationDPS", "Reservation DPS", ".1f", { cond: positive }),
+  row("CombinedDPS", "Combined DPS", ".1f", { flag: "notAverage", cond: combinedDps }),
+  row("CombinedAvg", "Combined Total Damage", ".1f", {
+    flag: "showAverage",
+    cond: combinedAverage,
+  }),
+  row("ExplodeChance", "Total Explode Chance", ".0f%%"),
+  row("CombinedAvgToMonsterLife", "Enemy Life Equivalent", ".1f%%"),
+  row("Cooldown", "Skill Cooldown", ".3fs"),
+  row("SealCooldown", "Seal Gain Frequency", ".2fs"),
+  row("SealMax", "Max Number of Seals", "d"),
+  row("TimeMaxSeals", "Time to Gain Max Seals", ".2fs"),
+  row("AreaOfEffectRadiusMetres", "AoE Radius", ".1fm"),
+  row("BrandAttachmentRangeMetre", "Attachment Range", ".1fm", { flag: "brand" }),
+  row("BrandTicks", "Activations per Brand", "d", { flag: "brand" }),
+  cost("ManaCost", "Mana Cost", "d", "ManaHasCost", "mana"),
+  cost("ManaPercentCost", "Mana Cost", "d%%", "ManaPercentHasCost", "mana"),
+  cost("ManaPerSecondCost", "Mana Cost per second", ".2f", "ManaPerSecondHasCost", "mana"),
+  cost(
+    "ManaPercentPerSecondCost",
+    "Mana Cost per second",
+    ".2f%%",
+    "ManaPercentPerSecondHasCost",
+    "mana",
+  ),
+  cost("LifeCost", "Life Cost", "d", "LifeHasCost", "life"),
+  cost("LifePercentCost", "Life Cost", "d%%", "LifePercentHasCost", "life"),
+  cost("LifePerSecondCost", "Life Cost per second", ".2f", "LifePerSecondHasCost", "life"),
+  cost(
+    "LifePercentPerSecondCost",
+    "Life Cost per second",
+    ".2f%%",
+    "LifePercentPerSecondHasCost",
+    "life",
+  ),
+  cost("ESCost", "Energy Shield Cost", "d", "ESHasCost", "es"),
+  cost("ESPerSecondCost", "ES Cost per second", ".2f", "ESPerSecondHasCost", "es"),
+  cost("ESPercentPerSecondCost", "ES Cost per second", ".2f%%", "ESPercentPerSecondHasCost", "es"),
+  cost("WardCost", "Runic Ward Cost", "d", "WardHasCost"),
+  cost("WardPercentCost", "Runic Ward Cost", "d%%", "WardPercentHasCost"),
+  cost("WardPerSecondCost", "Runic Ward Cost / s", ".2f", "WardPerSecondHasCost"),
+  cost("RageCost", "Rage Cost", "d", "RageHasCost", "rage"),
+  cost("RagePerSecondCost", "Rage Cost per second", ".2f", "RagePerSecondHasCost", "rage"),
+  cost("SoulCost", "Soul Cost", "d", "SoulHasCost", "rage"),
+];
+
+const lowAccuracy: Warn = (value, output) =>
+  value < (output.Life ?? 0) ? "You do not have enough Accuracy for Precise Technique" : undefined;
+
+const EVADE_CHANCES = [
+  ["MeleeEvadeChance", "Melee Evade Chance"],
+  ["ProjectileEvadeChance", "Projectile Evade Chance"],
+  ["SpellEvadeChance", "Spell Evade Chance"],
+  ["SpellProjectileEvadeChance", "Spell Proj. Evade Chance"],
+] as const;
+
+const SPLIT_MAX_HITS = [
+  ["FireMaximumHitTaken", "Fire Max Hit", "fire"],
+  ["ColdMaximumHitTaken", "Cold Max Hit", "cold"],
+  ["LightningMaximumHitTaken", "Lightning Max Hit", "lightning"],
+] as const;
+
+export const STAT_GROUPS: readonly StatGroup[] = [
+  { id: "offence", title: "Offence", rows: OFFENCE },
   {
     id: "attributes",
     title: "Attributes",
     rows: [
-      { kind: "stat", stat: "Str", label: "Strength", fmt: "d", colour: "str" },
+      row("Str", "Strength", "d", { colour: "str" }),
       required("Str", "Strength", "str"),
-      { kind: "stat", stat: "Dex", label: "Dexterity", fmt: "d", colour: "dex" },
+      row("Dex", "Dexterity", "d", { colour: "dex" }),
       required("Dex", "Dexterity", "dex"),
-      { kind: "stat", stat: "Int", label: "Intelligence", fmt: "d", colour: "int" },
+      row("Int", "Intelligence", "d", { colour: "int" }),
       required("Int", "Intelligence", "int"),
+      row("Devotion", "Devotion", "d"),
+      row("Tribute", "Tribute", "d"),
     ],
   },
   {
-    id: "life-mana",
-    title: "Life and mana",
+    id: "hit-pool",
+    title: "Hit pool",
     rows: [
-      { kind: "stat", stat: "Life", label: "Total Life", fmt: "d", colour: "life" },
-      {
-        kind: "stat",
-        stat: "LifeUnreserved",
-        label: "Unreserved Life",
-        fmt: "d",
-        colour: "life",
-        cond: below("Life"),
-        warn: (value) => (value <= 0 ? "Your unreserved Life is below 1" : undefined),
-      },
-      {
-        kind: "stat",
-        stat: "LifeUnreservedPercent",
-        label: "Unreserved Life",
-        fmt: "d%%",
-        colour: "life",
-        cond: belowHundred,
-      },
-      { kind: "stat", stat: "Mana", label: "Total Mana", fmt: "d", colour: "mana" },
-      {
-        kind: "stat",
-        stat: "ManaUnreserved",
-        label: "Unreserved Mana",
-        fmt: "d",
-        colour: "mana",
-        cond: below("Mana"),
-        warn: (value) => (value < 0 ? "Your unreserved Mana is negative" : undefined),
-      },
-      {
-        kind: "stat",
-        stat: "ManaUnreservedPercent",
-        label: "Unreserved Mana",
-        fmt: "d%%",
-        colour: "mana",
-        cond: belowHundred,
-      },
+      row("TotalEHP", "Effective Hit Pool", ".0f"),
+      row("PvPTotalTakenHit", "PvP Hit Taken", ".1f", { flag: "isPvP" }),
+      row("PhysicalMaximumHitTaken", "Phys Max Hit", ".0f", { colour: "physical" }),
+      row("LightningMaximumHitTaken", "Elemental Max Hit", ".0f", {
+        colour: "lightning",
+        cond: (_, output) => elementalMaxHitsEqual(output),
+      }),
+      ...SPLIT_MAX_HITS.map(([stat, label, colour]) =>
+        row(stat, label, ".0f", { colour, cond: (_, output) => !elementalMaxHitsEqual(output) }),
+      ),
+      row("ChaosMaximumHitTaken", "Chaos Max Hit", ".0f", { colour: "chaos" }),
+    ],
+  },
+  {
+    id: "accuracy",
+    title: "Accuracy",
+    rows: [
+      row("MainHandAccuracy", "MH Accuracy", "d", {
+        cond: flagged("PreciseTechnique"),
+        warn: lowAccuracy,
+      }),
+      row("OffHandAccuracy", "OH Accuracy", "d", {
+        cond: flagged("PreciseTechnique"),
+        warn: lowAccuracy,
+      }),
+    ],
+  },
+  {
+    id: "nightguard",
+    title: "Nightguard",
+    rows: [
+      row("Nightguard", "Total Nightguard", "d", { colour: "chaos" }),
+      row("ReservedNightguard", "Reserved Nightguard", "d", { colour: "chaos" }),
     ],
   },
   {
     id: "spirit",
     title: "Spirit",
     rows: [
-      { kind: "stat", stat: "Spirit", label: "Total Spirit", fmt: "d", colour: "spirit" },
-      {
-        kind: "stat",
-        stat: "SpiritUnreserved",
-        label: "Unreserved Spirit",
-        fmt: "d",
+      row("Spirit", "Total Spirit", "d", { colour: "spirit" }),
+      row("SpiritUnreserved", "Unreserved Spirit", "d", {
         colour: "spirit",
         cond: below("Spirit"),
         warn: (value) => (value < 0 ? "Your unreserved Spirit is negative" : undefined),
-      },
-      {
-        kind: "stat",
-        stat: "SpiritUnreservedPercent",
-        label: "Unreserved Spirit",
-        fmt: "d%%",
+      }),
+      row("SpiritUnreservedPercent", "Unreserved Spirit", "d%%", {
         colour: "spirit",
         cond: belowHundred,
-      },
+      }),
+    ],
+  },
+  {
+    id: "life-mana",
+    title: "Life and mana",
+    rows: [
+      row("Life", "Total Life", "d", { colour: "life" }),
+      row("Spec:LifeInc", "%Inc Life", "d%%", {
+        colour: "life",
+        cond: (value, output) => value > 0 && (output.Life ?? 0) > 1,
+      }),
+      row("LifeUnreserved", "Unreserved Life", "d", {
+        colour: "life",
+        cond: below("Life"),
+        warn: (value) => (value <= 0 ? "Your unreserved Life is below 1" : undefined),
+      }),
+      row("LifeRecoverable", "Life Recoverable", "d", {
+        colour: "life",
+        cond: below("LifeUnreserved"),
+      }),
+      row("LifeUnreservedPercent", "Unreserved Life", "d%%", {
+        colour: "life",
+        cond: belowHundred,
+      }),
+      ...recovery("LifeRegenRecovery", "LifeRecovery", ["Life Regen", "Life Recovery"], "life"),
+      row("LifeLeechGainRate", "Life Leech/On Hit Rate", ".1f", { colour: "life" }),
+      row("LifeLeechGainPerHit", "Life Leech/Gain per Hit", ".1f", { colour: "life" }),
+      row("Mana", "Total Mana", "d", { colour: "mana" }),
+      row("Spec:ManaInc", "%Inc Mana from Tree", "d%%", { colour: "mana" }),
+      row("ManaUnreserved", "Unreserved Mana", "d", {
+        colour: "mana",
+        cond: below("Mana"),
+        warn: (value) => (value < 0 ? "Your unreserved Mana is negative" : undefined),
+      }),
+      row("ManaUnreservedPercent", "Unreserved Mana", "d%%", {
+        colour: "mana",
+        cond: belowHundred,
+      }),
+      ...recovery("ManaRegenRecovery", "ManaRecovery", ["Mana Regen", "Mana Recovery"], "mana"),
+      row("ManaLeechGainRate", "Mana Leech/On Hit Rate", ".1f", { colour: "mana" }),
+      row("ManaLeechGainPerHit", "Mana Leech/Gain per Hit", ".1f", { colour: "mana" }),
     ],
   },
   {
     id: "energy-shield",
     title: "Energy shield",
-    rows: [{ kind: "stat", stat: "EnergyShield", label: "Energy Shield", fmt: "d", colour: "es" }],
+    rows: [
+      row("EnergyShield", "Energy Shield", "d", { colour: "es" }),
+      row("EnergyShieldRecoveryCap", "Recoverable ES", "d", {
+        colour: "es",
+        cond: flagged("CappingES"),
+      }),
+      row("Spec:EnergyShieldInc", "%Inc ES from Tree", "d%%", { colour: "es" }),
+      ...recovery(
+        "EnergyShieldRegenRecovery",
+        "EnergyShieldRecovery",
+        ["ES Regen", "ES Recovery"],
+        "es",
+      ),
+      row("EnergyShieldLeechGainRate", "ES Leech/On Hit Rate", ".1f", { colour: "es" }),
+      row("EnergyShieldLeechGainPerHit", "ES Leech/Gain per Hit", ".1f", { colour: "es" }),
+      row("Ward", "Runic Ward", "d"),
+      ...recovery("WardRegenRecovery", "WardRecovery", ["Runic Ward Regen", "Runic Ward Recovery"]),
+      row("sharedGuardAbsorb", "Guard", "d"),
+    ],
+  },
+  {
+    id: "rage",
+    title: "Rage",
+    rows: [
+      row("Rage", "Rage", "d", { colour: "rage" }),
+      row("RageRegenRecovery", "Rage Regen", ".1f", { colour: "rage" }),
+    ],
+  },
+  {
+    id: "recovery",
+    title: "Recovery",
+    rows: [
+      row("TotalBuildDegen", "Total Degen", ".1f"),
+      row("TotalNetRegen", "Total Net Recovery", "+.1f"),
+      row("NetLifeRegen", "Net Life Recovery", "+.1f", { colour: "life" }),
+      row("NetManaRegen", "Net Mana Recovery", "+.1f", { colour: "mana" }),
+      row("NetWardRegen", "Net Runic Ward Recovery", "+.1f"),
+      row("NetEnergyShieldRegen", "Net ES Recovery", "+.1f", { colour: "es" }),
+    ],
   },
   {
     id: "defences",
     title: "Defences",
     rows: [
-      { kind: "stat", stat: "Evasion", label: "Evasion rating", fmt: "d", colour: "evasion" },
-      { kind: "stat", stat: "Armour", label: "Armour", fmt: "d", colour: "armour" },
+      row("Evasion", "Evasion rating", "d", { colour: "evasion" }),
+      row("Spec:EvasionInc", "%Inc Evasion from Tree", "d%%", { colour: "evasion" }),
+      row("EvadeChance", "Evade Chance", "d%%", {
+        colour: "evasion",
+        cond: (value, output) => value > 0 && output.noSplitEvade === true,
+      }),
+      ...EVADE_CHANCES.map(([stat, label]) =>
+        row(stat, label, "d%%", {
+          colour: "evasion",
+          cond: (value, output) => value > 0 && output.splitEvade === true,
+        }),
+      ),
+      row("DeflectionRating", "Deflection Rating", "d", { colour: "evasion" }),
+      row("DeflectChance", "Deflect Chance", "d%%", { colour: "evasion" }),
+      row("Armour", "Armour", "d", { colour: "armour" }),
+      row("Spec:ArmourInc", "%Inc Armour from Tree", "d%%"),
+      row("PhysicalDamageReduction", "Phys. Damage Reduction", "d%%", { cond: always }),
+      row("EffectiveBlockChance", "Block Chance", ".3f%%", { overCapStat: "BlockChanceOverCap" }),
+      row("EffectiveSpellBlockChance", "Spell Block Chance", ".3f%%", {
+        overCapStat: "SpellBlockChanceOverCap",
+      }),
+      row("AttackDodgeChance", "Attack Dodge Chance", "d%%", {
+        overCapStat: "AttackDodgeChanceOverCap",
+      }),
+      row("SpellDodgeChance", "Spell Dodge Chance", "d%%", {
+        overCapStat: "SpellDodgeChanceOverCap",
+      }),
+      row("EffectiveSpellSuppressionChance", "Spell Suppression Chance", ".2f%%", {
+        overCapStat: "SpellSuppressionChanceOverCap",
+      }),
     ],
   },
   {
@@ -184,22 +570,59 @@ export const M1_STAT_GROUPS: readonly StatGroup[] = [
       { ...resistance("Chaos"), immune: (output: Output) => output.ChaosInoculation === true },
     ],
   },
+  {
+    id: "other",
+    title: "Other",
+    rows: [
+      row("EffectiveMovementSpeedMod", "Movement Speed Modifier", "+.1f%%", {
+        scale: "mod",
+        cond: always,
+      }),
+      row("MovementSpeedWhileUsingSkill", "Skill Movement Speed", "+.1f%%", {
+        scale: "mod",
+        cond: always,
+      }),
+      row("PresenceRadiusMetres", "Presence Radius", ".1fm"),
+      row("FullDPS", "Full DPS", ".1f"),
+      row("FullDotDPS", "Full Dot DPS", ".1f", {
+        cond: (value) => value >= DOT_DPS_CAP,
+        warn: () => "Full Dot DPS exceeds in game limit",
+      }),
+    ],
+  },
 ];
 
-/** Report whether a stat row is shown: the stat exists and passes its `cond`, or is non-zero when it has none. */
-export function isShown(row: StatRowDef, output: Output): boolean {
-  const value = output[row.stat];
-  if (value === undefined) return false;
-  return row.cond === undefined ? value !== 0 : row.cond(value, output);
+function passes(def: StatRowDef, value: number, output: Output): boolean {
+  return def.flag === undefined && (def.cond === undefined || def.cond(value, output));
 }
 
-/** Return the display label of an M1 stat, or of the resistance it is the cap or over-cap of. */
+/** Report whether a stat row is shown: the stat exists and passes its `cond`, or is non-zero when it has none. */
+export function isShown(def: StatRowDef, output: Output): boolean {
+  const value = output[def.stat];
+  if (value === undefined) return false;
+  return passes(def, value, output) && (def.cond !== undefined || value !== 0);
+}
+
+export function rowWarning(def: StatRowDef, output: Output): string | undefined {
+  const value = output[def.stat];
+  if (value === undefined || def.warn === undefined || !passes(def, value, output)) {
+    return undefined;
+  }
+  return def.warn(value, output);
+}
+
+export function collectWarnings(groups: readonly StatGroup[], output: Output): string[] {
+  const warnings = groups.flatMap((group) =>
+    group.rows.flatMap((def) => (def.kind === "stat" ? (rowWarning(def, output) ?? []) : [])),
+  );
+  return [...new Set(warnings)];
+}
+
+/** Return the display label of a stat, or of the row it is the cap or over-cap of. */
 export function statLabel(key: NumericOutputKey): string | undefined {
-  for (const row of M1_STAT_GROUPS.flatMap((group) => group.rows)) {
-    if (row.stat === key) return row.label;
-    if (row.kind === "resistance" && (row.overCapStat === key || row.missingStat === key)) {
-      return row.label;
-    }
+  for (const def of STAT_GROUPS.flatMap((group) => group.rows)) {
+    if (def.stat === key || def.overCapStat === key) return def.label;
+    if (def.kind === "resistance" && def.missingStat === key) return def.label;
   }
   return undefined;
 }

@@ -18,6 +18,7 @@ mod capture;
 mod diagnostics;
 mod embedded;
 mod error;
+mod explain;
 mod ids;
 mod projection;
 mod schedule;
@@ -36,13 +37,14 @@ pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
 pub use embedded::{EmbeddedHook, embedded_hook};
 pub use error::{CalcError, InvalidBuild, ScheduleProblem};
+pub use explain::{Contribution, ContributionKind, Term};
 pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,
     SkillRef, StageId,
 };
 pub use schedule::{Envs, Schedule, Scope, Step};
 pub use stage::{Stage, StageCtx};
-pub use stages::{perform, setup};
+pub use stages::{offence, perform, setup};
 pub use state::{EffectState, SkillState, State, SupportState};
 pub use stats::StatStore;
 pub use tc_core::stats::{HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};

@@ -1,7 +1,7 @@
 import type { NumericOutputKey, Output } from "../../engine/contract.ts";
 import { formatStat } from "../../lib/format/formatStat.ts";
 import { typeset } from "../../lib/format/typography.ts";
-import { type ResistanceRowDef, type StatRowDef, isShown } from "./displayStats.ts";
+import { type ResistanceRowDef, type StatRowDef, isShown, rowWarning } from "./displayStats.ts";
 
 export const NOT_CALCULATED = "—";
 
@@ -9,6 +9,7 @@ export interface ShownStat {
   readonly kind: "stat";
   readonly def: StatRowDef;
   readonly value: string;
+  readonly overCap: string | undefined;
   readonly warning: string | undefined;
 }
 
@@ -16,12 +17,18 @@ export interface ShownStat {
 export function shownStat(def: StatRowDef, output: Output): ShownStat | undefined {
   const raw = output[def.stat];
   if (raw === undefined || !isShown(def, output)) return undefined;
-  const formatted = formatStat({ fmt: def.fmt }, raw);
+  const overCap = def.overCapStat === undefined ? undefined : output[def.overCapStat];
+  const formatted = formatStat(
+    { fmt: def.fmt, pc: def.scale === "pc", mod: def.scale === "mod" },
+    raw,
+    overCap,
+  );
   return {
     kind: "stat",
     def,
     value: formatted === undefined ? NOT_CALCULATED : typeset(formatted.value),
-    warning: def.warn?.(raw, output),
+    overCap: formatted?.overCap,
+    warning: rowWarning(def, output),
   };
 }
 
