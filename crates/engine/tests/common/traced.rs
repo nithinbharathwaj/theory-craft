@@ -7,9 +7,10 @@ use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
 use tc_crosscheck::attribution::parse_trace_captures;
 use tc_crosscheck::injected::checkpoint_with;
+use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances, SpeedMods};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::testkit::Checkpoint;
-use tc_engine::{CalcEnv, Envs};
+use tc_engine::{ActorRef, CalcEnv, Envs, PassEnv, PassKind, Progress, Schedule};
 
 use super::DATA;
 
@@ -71,4 +72,42 @@ pub fn player_entries(id: &str) -> Vec<Checkpoint> {
         })
         .map(|instance| checkpoint_with(&bytes, &instance.key, &DATA).unwrap())
         .collect()
+}
+
+/// The envs after running the setup schedule and then the perform stages for the main skill
+/// setup chose, on the build `xml`, parsing mod lines with the oracle.
+pub fn run_perform_xml(xml: &str) -> Envs {
+    let budget = &mut RequestBudget::default();
+    let build = Build::from_xml(xml.as_bytes(), &Limits::default(), budget).unwrap();
+    let setup = resolve(&build, &DATA, budget).unwrap();
+    let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
+    let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
+    let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
+    let (resistances, base_defences) = (Resistances::new(&DATA), BaseDefences::new());
+    let speed = SpeedMods::new(&DATA);
+    let perform = PerformStages {
+        attributes: &attributes,
+        pools: &pools,
+        resistances: &resistances,
+        base_defences: &base_defences,
+        speed: &speed,
+    };
+    let mut envs = Envs::new(new_state(&DATA, budget).unwrap());
+    let mut schedule = Schedule::new();
+    let mut progress = Progress::new();
+    schedule
+        .begin_pass(PassKind::Main, PassEnv::Main, budget)
+        .unwrap();
+    stages.push(&mut schedule, budget).unwrap();
+    schedule
+        .run_pending(&mut progress, &mut envs, budget)
+        .unwrap();
+    let main = envs.get(PassEnv::Main).main_skill(ActorRef::Player);
+    let main = main.unwrap().unwrap().clone();
+    perform.push(&mut schedule, &main, budget).unwrap();
+    schedule.end_pass(budget).unwrap();
+    schedule
+        .run_pending(&mut progress, &mut envs, budget)
+        .unwrap();
+    envs
 }

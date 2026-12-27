@@ -10,9 +10,12 @@ use std::fs;
 use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
 use tc_core::canon::{CanonKey, CanonValue};
-use tc_core::model::Modifier;
+use tc_core::model::{Modifier, VarId};
 use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances, SpeedMods};
-use tc_engine::{OutStat, State, calculate_with};
+use tc_engine::{
+    ActorRef, CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId, State,
+    calculate_with,
+};
 
 use common::DATA;
 use common::stage::{modifier, number, stats, unsupported};
@@ -26,6 +29,23 @@ const SPEEDS: [OutStat; 3] = [
 
 fn run(mods: Vec<Modifier>) -> State {
     common::stage::run(&[&SpeedMods::new(&DATA)], mods)
+}
+
+/// A stage that sets the player's `Combat` condition, as the config does.
+struct InCombat;
+
+impl Stage for InCombat {
+    fn id(&self) -> StageId {
+        StageId::new("combat")
+    }
+
+    fn writes(&self) -> &'static [OutFamily] {
+        &[]
+    }
+
+    fn run(&self, ctx: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
+        ctx.set_condition(ActorRef::Player, VarId::from_pob("Combat"), true)
+    }
 }
 
 fn flag(name: &str) -> Modifier {
@@ -92,6 +112,42 @@ fn movement_speed_override_wins_and_cannot_be_below_base_floors_at_one() {
         number("MovementSpeed", "INC", -50.0),
     ]);
     assert_eq!(stats(&floored, SPEEDS)[1], Some(1.0));
+    let both = run(vec![
+        number("MovementSpeed", "OVERRIDE", 0.5),
+        flag("MovementSpeedCannotBeBelowBase"),
+        flag("MovementSpeedEqualHighestLinkedPlayers"),
+    ]);
+    assert_eq!(
+        stats(&both, SPEEDS)[1],
+        Some(1.0),
+        "the floor applies to an override"
+    );
+    assert_eq!(
+        unsupported(&both),
+        Vec::<&str>::new(),
+        "an override never reads the party"
+    );
+}
+
+#[test]
+fn a_flag_granted_speed_buff_in_combat_reports_charges_misc_buffs() {
+    for name in [
+        "Onslaught",
+        "Adrenaline",
+        "HerEmbrace",
+        "Elusive",
+        "Chill",
+        "Freeze",
+    ] {
+        let state = common::stage::run(&[&InCombat, &SpeedMods::new(&DATA)], vec![flag(name)]);
+        assert_eq!(
+            unsupported(&state),
+            ["perform.charges_misc_buffs"],
+            "{name}"
+        );
+        let out_of_combat = run(vec![flag(name)]);
+        assert_eq!(unsupported(&out_of_combat), Vec::<&str>::new(), "{name}");
+    }
 }
 
 #[test]

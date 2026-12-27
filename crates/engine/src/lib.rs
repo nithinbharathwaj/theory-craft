@@ -20,6 +20,7 @@ mod diagnostics;
 mod embedded;
 mod error;
 mod ids;
+mod loadout;
 mod offence_call;
 mod pipeline;
 mod projection;

@@ -125,6 +125,17 @@ impl Db {
         ctx.query(|world, budget| world.flag(self.store, &cfg, &names, budget))
     }
 
+    /// `modDB:Flag(cfg, name)`.
+    pub(super) fn flag_cfg(
+        self,
+        ctx: &mut StageCtx<'_>,
+        cfg: &QueryCfg,
+        name: &str,
+    ) -> Result<bool, CalcError> {
+        let names = [ModName::from_pob(name)];
+        ctx.query(|world, budget| world.flag(self.store, cfg, &names, budget))
+    }
+
     /// `modDB:HasMod(kind, nil, name)`.
     pub(super) fn has_mod(
         self,

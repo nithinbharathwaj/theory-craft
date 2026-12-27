@@ -1,6 +1,7 @@
 //! Checkpoint instances: what `Schedule::run_captured` captures, and, for every row of
-//! `meta/checkpoint_map.toml`, the match between PoB's capture instances on the M1 slice fixtures
-//! and the instances of the M1 perform steps (docs/design/crosscheck.md §7.3).
+//! `meta/checkpoint_map.toml`, the match between PoB's capture instances on the M1 slice and
+//! pass-validation fixtures and the instances of production's schedule (docs/design/crosscheck.md
+//! §7.3).
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -11,20 +12,21 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::canon::{self, CanonValue};
 use tc_crosscheck::attribution::{
-    CheckpointMap, Instance, InstanceKey, Row, Side, parse_instances, parse_trace_captures,
+    CheckpointMap, Instance, InstanceKey, Side, parse_instances, parse_trace_captures,
 };
 use tc_engine::perform::{DEFAULT_MAIN_SKILL, PerformStages};
-use tc_engine::setup::{SetupStages, new_state, resolve};
+use tc_engine::setup::resolve;
 use tc_engine::{
     ActorRef, CalcEnv, CalcError, Capture, Envs, InvocationId, OutFamily, OutStat, PassEnv,
-    PassKind, Schedule, Stage, StageCtx, StageId, State, Step, instances_json,
+    PassKind, Pipeline, Schedule, Stage, StageCtx, StageId, State, Step, instances_json,
 };
 use tc_moddb::Precision;
 
-use common::{DATA, WITCH, Xml};
+use common::DATA;
 
 /// A stage that sets the player's `Str` to `value`, or does nothing.
 struct Stub {
@@ -153,10 +155,8 @@ fn read_toml(rel: &str) -> toml::Table {
     toml::from_str(&fs::read_to_string(root().join(rel)).unwrap()).unwrap()
 }
 
-/// The fixtures of the M1 slices, each checked to have no skill, so that PoB's main skill is
-/// the default one; a fixture whose tree grants a skill, which PoB makes the main skill, is
-/// left out.
-fn m1_fixtures() -> BTreeSet<String> {
+/// The fixtures of the M1 slices and the pass-validation fixtures.
+fn fixtures() -> BTreeSet<String> {
     let dir = root().join("tests/crosscheck/fixtures-inventory/slices");
     let mut fixtures = BTreeSet::new();
     for entry in fs::read_dir(dir).unwrap() {
@@ -174,15 +174,12 @@ fn m1_fixtures() -> BTreeSet<String> {
                 .map(|id| id.as_str().unwrap().to_owned()),
         );
     }
-    fixtures.retain(|id| {
-        let fixture = read_toml(&format!("tests/crosscheck/fixtures/L4/{id}.toml"));
-        let skills = fixture.get("skills").and_then(toml::Value::as_array);
-        assert!(skills.is_none_or(Vec::is_empty), "{id} has a skill");
-        let mechanics = fixture.get("mechanics").and_then(toml::Value::as_array);
-        let granted = toml::Value::from("tree.granted_skills");
-        !mechanics.is_some_and(|mechanics| mechanics.contains(&granted))
-    });
     assert!(fixtures.len() >= 20, "{} M1 fixtures", fixtures.len());
+    let golden = fs::read_dir(root().join("tests/crosscheck/golden/L4")).unwrap();
+    let names = golden.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+    let passes: Vec<String> = names.filter(|name| name.starts_with("pass-")).collect();
+    assert_eq!(passes.len(), 4, "{passes:?}");
+    fixtures.extend(passes);
     fixtures
 }
 
@@ -215,12 +212,14 @@ fn every_mapped(from: &[Instance], from_side: &Side, to_side: &Side, to: &[Insta
 }
 
 /// The stages the schedule runs before the first step of `checkpoint` and after the previous
-/// checkpoint of the same pass.
+/// checkpoint of the same pass, each once, in the order they first run.
 fn stages_before(schedule: &Schedule<'_>, checkpoint: &str) -> Vec<String> {
-    let mut since = Vec::new();
+    let mut since: Vec<String> = Vec::new();
     for step in schedule.steps() {
         match step {
-            Step::Run { id, .. } => since.push(id.stage.name().to_owned()),
+            Step::Run { id, .. } if !since.iter().any(|stage| stage == id.stage.name()) => {
+                since.push(id.stage.name().to_owned());
+            }
             Step::Checkpoint { instance } if instance.checkpoint.name() == checkpoint => {
                 return since;
             }
@@ -231,64 +230,60 @@ fn stages_before(schedule: &Schedule<'_>, checkpoint: &str) -> Vec<String> {
     panic!("no {checkpoint} step")
 }
 
-/// The M1 main pass as one request builds it: the setup steps of `setup`, then the perform steps
-/// of `stages`.
-fn m1_schedule<'s>(
-    setup: &'s SetupStages<'s>,
-    stages: &PerformStages<'s>,
-    main: &tc_engine::SkillRef,
-    budget: &mut RequestBudget,
-) -> Schedule<'s> {
-    let mut schedule = Schedule::new();
-    schedule
-        .begin_pass(PassKind::Main, PassEnv::Main, budget)
-        .unwrap();
-    setup.push(&mut schedule, budget).unwrap();
-    stages.push(&mut schedule, main, budget).unwrap();
-    schedule.end_pass(budget).unwrap();
-    schedule
+/// Our instances of fixture `id` as production runs it, the schedule's stages before each row's
+/// checkpoint, and whether the main skill is disabled.
+fn production(id: &str, map: &CheckpointMap) -> (Vec<Instance>, Vec<Vec<String>>, bool) {
+    let budget = &mut RequestBudget::default();
+    let xml = fs::read(root().join(format!("tests/crosscheck/golden/L4/{id}/build.xml")));
+    let build = Build::from_xml(&xml.unwrap(), &Limits::default(), budget).unwrap();
+    let resolved = resolve(&build, &DATA, budget).unwrap();
+    let env = CalcEnv::new(&build, &DATA, &resolved).unwrap();
+    let pipeline = Pipeline::new(&build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
+    let run = pipeline.run(budget).unwrap();
+    let rows = map.rows().iter();
+    let stages = rows.map(|row| stages_before(&run.schedule, row.ours.point.as_str()));
+    let state = run.envs.get(PassEnv::Main);
+    let main = state.main_skill(ActorRef::Player).unwrap().unwrap();
+    let disabled = state.skill_calc(main).unwrap().flags.contains("disable");
+    (
+        instances(run.captures.as_slice()),
+        stages.collect(),
+        disabled,
+    )
 }
 
 #[test]
-fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_key() {
+fn every_mapped_pob_instance_on_the_m1_and_pass_fixtures_has_our_instance_with_the_same_key() {
     let map = CheckpointMap::from_toml(
         &fs::read_to_string(root().join("tests/crosscheck/meta/checkpoint_map.toml")).unwrap(),
     )
     .unwrap();
-    assert!(!map.rows().is_empty());
-    let budget = &mut RequestBudget::default();
-    let build = Xml {
-        spec: &format!(r#"{WITCH} nodes="""#),
-        ..Xml::default()
-    }
-    .build();
-    let resolved = resolve(&build, &DATA, budget).unwrap();
-    let env = CalcEnv::new(&build, &DATA, &resolved).unwrap();
-    let setup = SetupStages::new(&build, &DATA, &resolved, &env, DATA.oracle());
-    let mut state = new_state(&DATA, budget).unwrap();
-    let id = tc_engine::SkillId::new(DEFAULT_MAIN_SKILL).unwrap();
-    let main = state.add_skill(ActorRef::Player, id, budget).unwrap();
-    let stages = stages(&STUBS);
-    let schedule = m1_schedule(&setup, &stages, &main, budget);
-    let mut budget = RequestBudget::default();
-    let captures = schedule
-        .run_captured(&mut Envs::new(state), &mut budget)
-        .unwrap();
-    let ours = instances(captures.as_slice());
-    for Row {
-        ours: side, stages, ..
-    } in map.rows()
-    {
-        let stages: Vec<String> = stages.iter().map(ToString::to_string).collect();
-        assert_eq!(stages_before(&schedule, side.point.as_str()), stages);
-    }
-    for id in m1_fixtures() {
+    let points: Vec<&str> = map
+        .rows()
+        .iter()
+        .map(|row| row.ours.point.as_str())
+        .collect();
+    assert_eq!(points, ["AfterDefence", "AfterOffence"]);
+    let want: Vec<Vec<String>> = (map.rows().iter())
+        .map(|row| row.stages.iter().map(ToString::to_string).collect())
+        .collect();
+    let mut disabled_skills = 0;
+    for id in fixtures() {
+        let (ours, stages, disabled) = production(&id, &map);
+        if disabled {
+            disabled_skills += 1;
+            assert_eq!(stages[0], want[0], "{id}");
+            assert_eq!(stages[1], ["offence.skill_data"], "{id}");
+        } else {
+            assert_eq!(stages, want, "{id}");
+        }
         let trace = fs::read(root().join(format!("tests/crosscheck/golden/L4/{id}/trace.json")));
         let pob = parse_trace_captures(&trace.unwrap()).unwrap();
         for row in map.rows() {
             let matched = every_mapped(&pob, &row.pob, &row.ours, &ours);
-            assert!(matched > 0, "{id}: no PoB instance at {}", row.pob.point);
+            assert_eq!(matched, 1, "{id}: PoB instances at {}", row.pob.point);
             every_mapped(&ours, &row.ours, &row.pob, &pob);
         }
     }
+    assert!(disabled_skills > 0);
 }

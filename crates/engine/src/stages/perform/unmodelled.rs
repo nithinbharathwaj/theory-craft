@@ -5,7 +5,7 @@
 // Behaviour reference: CalcPerform.lua doActorMisc (lines 584-861), doActorCharges
 // (lines 862-1016), calcs.perform § banners, warcry power, brands, totems, minions, loot, flasks
 // and charms (lines 1193-1862), buffs, auras, curses and enemy ailments (lines 1863-3451)
-// @ 0ed218c5
+// @ 0ed218c5; the skill buff loop is CalcPerform.lua lines 2343-2360 @ 868135ae
 
 use std::slice;
 
@@ -16,10 +16,10 @@ use tc_core::model::{
 };
 
 use super::db::Db;
-use crate::{CalcError, DiagnosticKind, StageCtx};
+use crate::{ActorRef, CalcError, DiagnosticKind, StageCtx};
 
 /// The `Unsupported` mechanic a read of an unmodelled variable reports.
-const MECHANIC: &str = "perform.charges_misc_buffs";
+pub(super) const MECHANIC: &str = "perform.charges_misc_buffs";
 
 /// How a rule names variables: one name, or every name with a prefix or a suffix, for the names
 /// PoB builds from a buff's, aura's or curse's name.
@@ -28,6 +28,7 @@ enum Rule {
     Exact(&'static str),
     Prefix(&'static str),
     Suffix(&'static str),
+    Affixes(&'static str, &'static str),
 }
 
 impl Rule {
@@ -36,16 +37,18 @@ impl Rule {
             Self::Exact(name) => var == name,
             Self::Prefix(prefix) => var.starts_with(prefix),
             Self::Suffix(suffix) => var.ends_with(suffix),
+            Self::Affixes(prefix, suffix) => var.starts_with(prefix) && var.ends_with(suffix),
         }
     }
 }
 
 /// The conditions those steps set, on the actor or its enemy: `Using<flask or charm base>` among
-/// them.
-const CONDITIONS: [Rule; 21] = [
+/// them, every such base's name ending in `Flask` or `Charm`.
+const CONDITIONS: [Rule; 22] = [
     Rule::Exact("HaveCompanion"),
     Rule::Exact("OnlyMinion"),
-    Rule::Prefix("Using"),
+    Rule::Affixes("Using", "Flask"),
+    Rule::Affixes("Using", "Charm"),
     Rule::Exact("Fortified"),
     Rule::Exact("HaveMaximumFortification"),
     Rule::Exact("HerEmbrace"),
@@ -347,6 +350,50 @@ pub(super) fn report_reads(
         ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
     }
     Ok(())
+}
+
+/// Reports [`MECHANIC`] unsupported when one of the player's active skills has a buff, an aura,
+/// a curse or another effect, which `calcs.perform` would apply.
+pub(super) fn report_skill_buffs(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
+    if db.actor != ActorRef::Player {
+        return Ok(());
+    }
+    let state = ctx.state();
+    let skills = (state.effects().iter().map(|effect| &effect.skill)).chain(state.default_skill());
+    if skills.into_iter().any(|skill| !skill.buffs.is_empty()) {
+        ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
+    }
+    Ok(())
+}
+
+pub(super) fn reads_in_own_tags(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    stat: &str,
+) -> Result<bool, CalcError> {
+    let condition = |name: &str| !NOT_SET.contains(&name) && matches(name, &CONDITIONS);
+    let multiplier = |name: &str| !NOT_SET.contains(&name) && matches(name, &MULTIPLIERS);
+    let reads = Reads {
+        condition: &condition,
+        multiplier: &multiplier,
+        output: &is_output,
+    };
+    let store = ctx.state().mod_db(actor)?;
+    ctx.query(|world, budget| {
+        for (name, bucket) in world.buckets(store)? {
+            budget.charge_iter(Counter::ModEvals, 1)?;
+            if !matches!(name, ModName::Stat(name) if name.pob_name() == stat) {
+                continue;
+            }
+            for modifier in bucket {
+                budget.charge_iter(Counter::ModEvals, 1)?;
+                if modifier.tags.iter().any(|tag| reads.tag(&tag.kind)) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    })
 }
 
 /// Whether `name` is an output of [`OUTPUTS`], which a step before `calcs.defence` writes.

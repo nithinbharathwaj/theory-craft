@@ -10,6 +10,7 @@ mod attributes;
 mod base_defences;
 mod charms;
 mod db;
+mod enemy_modifiers;
 mod pools;
 mod resistances;
 mod speed;

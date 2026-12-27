@@ -20,6 +20,7 @@ use tc_core::stats::ValueKind;
 use tc_moddb::{Precision, QueryCfg, SkillCfg, StoreClass, StoreId};
 
 use crate::calc_env::whole_u32;
+use crate::loadout::{Loadout, LoadoutItem};
 use crate::offence::{BuffMode, PassList};
 use crate::{
     ActorRef, CalcEnv, CalcError, Hand, HandStat, InputValue, InvocationId, OffenceConfig, OutStat,
@@ -300,6 +301,29 @@ pub struct Injected {
     skill: Option<SkillRef>,
     env: Option<EnvCheckpoint>,
     locals: Vec<(Box<str>, f64)>,
+}
+
+/// Gives `actor` the equipped items `items`, each its slot's base name (such as `Weapon 2`),
+/// its base's type, whether its base is a weapon and a weapon's base mods' accuracy, as gear
+/// setup does.
+///
+/// # Errors
+///
+/// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
+pub fn set_loadout(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    items: &[(&'static str, &str, bool, Option<f64>)],
+) -> Result<(), CalcError> {
+    let items = items
+        .iter()
+        .map(|&(slot, kind, weapon, accuracy)| LoadoutItem {
+            slot,
+            kind: kind.into(),
+            weapon,
+            accuracy,
+        });
+    ctx.set_loadout(actor, Loadout::new(items.collect()))
 }
 
 /// Builds the state of `checkpoint`, whose stores round with `precision`: each actor with its

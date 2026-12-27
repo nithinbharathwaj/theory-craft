@@ -8,7 +8,7 @@ use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 
 use crate::perform::PerformStages;
-use crate::pipeline::{main_skill, run_main_pass};
+use crate::pipeline::{MainPass, main_skill};
 use crate::setup::{SetupStages, resolve};
 use crate::{ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, Pipeline};
 
@@ -97,8 +97,12 @@ pub fn calculate_with(
     let resolved = resolve(build, data, budget)?;
     let env = CalcEnv::new(build, data, &resolved)?;
     let setup = SetupStages::new(build, data, &resolved, &env, source);
-    let run = run_main_pass(&setup, data, budget, |schedule, state, budget| {
-        perform.push(schedule, &main_skill(state)?, budget)
-    })?;
+    let mut pass = MainPass::begin(&setup, data, budget)?;
+    let main = main_skill(pass.state())?;
+    pass.run(
+        |schedule, budget| perform.push(schedule, &main, budget),
+        budget,
+    )?;
+    let run = pass.finish(budget)?;
     Calculation::of(run.envs, run.captures, budget)
 }
