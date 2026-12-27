@@ -11,6 +11,11 @@ element = ["Fire", "Cold", "Lightning", "Chaos"]
 pool = ["Life", "Mana", "Spirit"]
 damage = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
 leech = ["Life", "Mana", "EnergyShield"]
+cost = [
+  "Mana", "Life", "ES", "Ward", "Soul", "Rage", "ManaPercent", "LifePercent", "WardPercent",
+  "ManaPerSecond", "LifePerSecond", "WardPerSecond", "ManaPercentPerSecond",
+  "LifePercentPerSecond", "ESPerSecond", "ESPercentPerSecond",
+]
 
 # Mod stat names and condition or multiplier variables that engine code names as constants,
 # such as `StatId::LIFE` and `VarId::FULL_LIFE`. Templates expand as for stats. Every other name
@@ -51,6 +56,40 @@ numbers = [
   "Str", "Dex", "Int", "LowestAttribute", "TotalAttr", "Devotion", "Tribute",
   "PresenceRadius", "PresenceRadiusMetres", "PresenceMod",
   "SurroundedRadius", "SurroundedRadiusMetres", "SurroundedMod",
+]
+
+# Behaviour reference: CalcPerform.lua calcs.perform § warcry power (lines 1458-1466) @ 868135ae
+[[family]]
+name = "Warcry"
+scope = "actor"
+numbers = ["WarcryPower"]
+
+# Behaviour reference: CalcPerform.lua doActorMisc @ 868135ae
+[[family]]
+name = "MiscBuffs"
+scope = "actor"
+numbers = [
+  "FortificationStacks", "ElusiveEffectMod", "RageEffect", "Rage", "MaximumRage",
+  "InherentRageLossDelay", "InherentRageLoss",
+]
+
+# Behaviour reference: CalcPerform.lua doActorCharges @ 868135ae
+[[family]]
+name = "Charges"
+scope = "actor"
+numbers = [
+  "PowerChargesMin", "PowerChargesMax", "PowerChargesDuration",
+  "FrenzyChargesMin", "FrenzyChargesMax", "FrenzyChargesDuration",
+  "EnduranceChargesMin", "EnduranceChargesMax", "EnduranceChargesDuration",
+  "SiphoningChargesMax", "ChallengerChargesMax", "BlitzChargesMax", "InspirationChargesMax",
+  "CrabBarriersMax", "BrutalChargesMin", "BrutalChargesMax", "AbsorptionChargesMin",
+  "AbsorptionChargesMax", "AfflictionChargesMin", "AfflictionChargesMax", "BloodChargesMax",
+  "SpiritChargesMax",
+  "PowerCharges", "FrenzyCharges", "EnduranceCharges", "SiphoningCharges", "ChallengerCharges",
+  "BlitzCharges", "InspirationCharges", "GhostShrouds", "BrutalCharges", "AbsorptionCharges",
+  "AfflictionCharges", "BloodCharges", "SpiritCharges", "CrabBarriers",
+  "RemovablePowerCharges", "RemovableFrenzyCharges", "RemovableEnduranceCharges",
+  "TotalCharges", "RemovableTotalCharges",
 ]
 
 # Behaviour reference: CalcDefence.lua calcs.doActorLifeManaSpirit,
@@ -119,10 +158,13 @@ numbers = [
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
   "{damage}EffMult", "DpsMultiplier", "Repeats", "AverageBurstHits", "Speed", "CastRate", "Time",
-  "Cooldown",
+  "Cooldown", "AccuracyHitChanceUncapped", "TriggerTime", "HitTime", "HitSpeed", "BrandTicks",
+  "ChannelTime", "ChannelSpeed", "TotemActionSpeed", "FiringRate", "BoltCount",
+  "EffectiveBoltCount", "ChanceToNotConsumeAmmo", "ChanceToReloadInstantly", "TotalFiringTime",
+  "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
-  "CritBifurcates",
+  "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
@@ -167,10 +209,13 @@ numbers = [
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
   "{damage}EffMult", "DpsMultiplier", "Repeats", "AverageBurstHits", "Speed", "CastRate", "Time",
-  "Cooldown",
+  "Cooldown", "AccuracyHitChanceUncapped", "TriggerTime", "HitTime", "HitSpeed", "BrandTicks",
+  "ChannelTime", "ChannelSpeed", "TotemActionSpeed", "FiringRate", "BoltCount",
+  "EffectiveBoltCount", "ChanceToNotConsumeAmmo", "ChanceToReloadInstantly", "TotalFiringTime",
+  "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
-  "CritBifurcates",
+  "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
@@ -186,27 +231,105 @@ numbers = [
   "EnemyLifeRegen", "EnemyManaRegen", "EnemyEnergyShieldRegen",
 ]
 
+# Behaviour reference: CalcPerform.lua calcs.actionSpeedMod (lines 1231-1253); CalcDefence.lua
+# calcs.defence § Action Speed (line 801), § move speed (lines 1892-1897) @ 868135ae
+[[family]]
+name = "SpeedMods"
+scope = "actor"
+numbers = ["ActionSpeedMod", "MovementSpeedMod", "EffectiveMovementSpeedMod"]
+
 # Behaviour reference: CalcOffence.lua calcs.offence § skill data (lines 670-2343) @ 868135ae
 [[family]]
 name = "OffenceSkill"
 scope = "actor"
-numbers = ["AreaOfEffectMod", "ArmourBreakPerHit"]
+numbers = [
+  "AreaOfEffectMod", "ArmourBreakPerHit", "ActiveTrapLimit", "ActiveMineLimit", "RepeatCount",
+  "ActiveMinionLimit", "SummonedMinionsPerCast",
+  "ChainMax", "TerrainChain", "Chain", "ChainRemaining",
+  "ProjectileCount", "BounceCount", "SplitCount", "ForkCountMax", "ForkedCount", "ForkRemaining",
+  "PierceCount", "PiercedCount", "ProjectileSpeedMod", "TwoAdditionalProjectiles",
+  "WeaponRange", "WeaponRangeMetre", "StrikeTargets",
+  "AreaOfEffectRadius", "AreaOfEffectRadiusMetres", "AreaOfEffectModSecondary",
+  "AreaOfEffectRadiusSecondary", "AreaOfEffectRadiusSecondaryMetres",
+  "AuraEffectMod", "SpiritReservedMod", "CurseEffectMod", "CurseDelayBase", "CurseDelay",
+  "MarkEffectMod", "PerfectTiming", "LinkEffectMod", "IceCrystalLife",
+  "EffectiveCooldown", "StoredUses", "WarcryCastTime",
+  "DurationMod", "Duration", "DurationSecondary", "DurationTertiary", "AuraDuration",
+  "ReserveDuration", "SoulGainPreventionDuration", "TotemDurationMod", "TotemDuration",
+  "DurationUptime", "DurationSecondaryUptime", "DurationTertiaryUptime", "AuraDurationUptime",
+  "DetonationTime",
+]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § a disabled skill (lines 692-696) @ 868135ae
+[[family]]
+name = "CombinedDps"
+scope = "actor"
+numbers = ["CombinedDPS"]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § costs (lines 2344-2582) @ 868135ae
 [[family]]
 name = "OffenceCosts"
 scope = "actor"
-numbers = ["ManaCostPayablePool"]
+numbers = [
+  "{cost}Cost", "ManaCostRaw", "ManaPercentCostRaw", "ManaPerSecondCostRaw",
+  "ManaPercentPerSecondCostRaw", "ManaCostPayablePool",
+]
+flags = ["{cost}HasCost"]
 
-# Behaviour reference: CalcOffence.lua calcs.offence § speed and its combination
-# (lines 2840-3492) @ 868135ae
+# Behaviour reference: CalcOffence.lua calcs.offence § configure damage passes
+# (lines 2666-2750), speed and its combination (lines 2840-3492) @ 868135ae
 [[family]]
 name = "OffenceSpeed"
 scope = "actor"
 numbers = [
-  "HitTime", "HitSpeed", "ChannelTime", "ChannelSpeed", "QuantityMultiplier",
-  "MovementSpeedWhileUsingSkill", "MovementSpeedWhileUsingSkillPercent", "SustainableTrauma",
+  "QuantityMultiplier", "MovementSpeedWhileUsingSkill", "MovementSpeedWhileUsingSkillPercent",
+  "SustainableTrauma",
 ]
+flags = ["enemyHasSpellBlock", "PreciseTechnique"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § reservation DPS multiplier (line 4270)
+# @ 868135ae
+[[family]]
+name = "OffenceHitDamage"
+scope = "actor"
+numbers = ["ReservationDpsMultiplier"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § the warcry and exert defaults, Ruthless,
+# Ancestral Boost cooldowns and empowered and boosted attack uptime (lines 3581-3961) @ 868135ae
+[[family]]
+name = "OffenceHandBuffs"
+scope = "actor"
+numbers = [
+  "OffensiveWarcryEffect", "MaxOffensiveWarcryEffect", "TheoreticalOffensiveWarcryEffect",
+  "TheoreticalMaxOffensiveWarcryEffect", "RallyingHitEffect", "AilmentWarcryEffect",
+  "GlobalWarcryUptimeRatio", "FistOfWarCooldown", "AncestralCallCooldown",
+  "ExertedAttackUptimeRatio", "ExertedAttackAvgDmg", "ExertedAttackHitEffect",
+  "ExertedAttackMaxHitEffect", "BoostedAttackUptimeRatio",
+]
+flags = ["ExertedAttackUptimeRatioCalculated"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § double and triple damage, the DPS
+# multiplier and culling (lines 4199-4268) @ 868135ae
+[[family]]
+name = "OffenceDamageEffects"
+scope = "actor"
+numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § cost per second of skills with an upfront
+# cost (lines 6569-6610) @ 868135ae; its other per-second costs are in OffenceCosts
+[[family]]
+name = "OffencePerSecondCosts"
+scope = "actor"
+numbers = ["SoulPerSecondCost", "RagePerSecondCost", "WardPercentPerSecondCost"]
+flags = ["SoulPerSecondHasCost", "RagePerSecondHasCost", "WardPercentPerSecondHasCost"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § average damage and DPS, burst damage
+# (lines 4800-4817) @ 868135ae
+[[family]]
+name = "OffenceDps"
+scope = "actor"
+numbers = ["AverageBurstDamage"]
+flags = ["ShowBurst"]
 
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a

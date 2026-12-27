@@ -7,11 +7,18 @@ use tc_build::{ConfigSet, ConfigValue};
 use tc_data::{ConfigDefaults, ConfigInput};
 
 use crate::{
-    ActorRef, CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId,
+    ActorRef, CalcError, DiagnosticKind, InputUse, InvocationId, OFFENCE_INPUTS, OutFamily, Stage,
+    StageCtx, StageId,
 };
 
-/// The inputs `setup.character` reads, which the snapshot need not match.
-const READ_INPUTS: [&str; 1] = ["resistancePenalty"];
+/// Whether a stage reads the input `name` and no config mod depends on it, so the snapshot need
+/// not match it. Not the enemy level: the default boss option's mods depend on it.
+fn read_by_stages(name: &str) -> bool {
+    name == "resistancePenalty"
+        || OFFENCE_INPUTS
+            .iter()
+            .any(|&(input, used)| input == name && used == InputUse::Read)
+}
 
 /// Adds the default config's mods to the actor, and reports `config.options` once, on the player,
 /// when the saved config differs from the default the snapshot was taken with.
@@ -60,7 +67,7 @@ impl Config<'_> {
         let input_differs = saved
             .inputs
             .iter()
-            .filter(|(name, _)| !READ_INPUTS.contains(&name.as_str()))
+            .filter(|(name, _)| !read_by_stages(name))
             .any(|(name, value)| {
                 let default = self.defaults.inputs.get(name.as_str());
                 !default.is_some_and(|default| same(value, default))

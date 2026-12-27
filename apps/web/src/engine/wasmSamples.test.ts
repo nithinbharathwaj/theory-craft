@@ -10,7 +10,7 @@ import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 
 const SAMPLES = new URL("../../../../crates/wasm/tests/samples/", import.meta.url);
 const ENGINE_SOURCE = new URL("../../../../crates/engine/src/", import.meta.url);
-const BARE_MECHANICS = ["items", "skills", "party"];
+const BARE_MECHANICS = ["skills", "party"];
 
 const IN_EVERY_BUILD: readonly NumericOutputKey[] = [
   "Str",
@@ -77,6 +77,14 @@ describe("engine contract samples", () => {
   it("result-clean has every stat the sidebar shows for an empty build", () => {
     const raw = RawCalculationSchema.parse(sample("result-clean.json"));
     expect(IN_EVERY_BUILD.filter((key) => typeof raw.output[key] !== "number")).toEqual([]);
+  });
+
+  it("result-clean maps the default attack's main-hand accuracy and no off-hand row", () => {
+    const raw = RawCalculationSchema.parse(sample("result-clean.json"));
+    expect(raw.output.OffHand).toEqual({ $t: "empty" });
+    const result = toCalcResult(raw, 1);
+    expect(typeof result.output.MainHandAccuracy).toBe("number");
+    expect(result.output.OffHandAccuracy).toBeUndefined();
   });
 
   it.each<[string, string, readonly (string | number)[]]>([

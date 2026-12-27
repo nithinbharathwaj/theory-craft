@@ -3,6 +3,7 @@
 //! (docs/design/notes/0010-offence-framework.md §7.4, §7.5).
 
 use tc_core::calc::conversion::ConversionMatrix;
+use tc_core::calc::dps::HitAverages;
 use tc_core::model::{ModValue, Modifier, VarId};
 use tc_core::stats::{Hand, HandStat, OutStat};
 use tc_moddb::{QueryCfg, StoreId, World};
@@ -346,6 +347,15 @@ impl StageCtx<'_> {
         Ok(())
     }
 
+    /// `actor`'s weapon range in `hand`, once a stage has set it.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn weapon_range(&self, actor: ActorRef, hand: Hand) -> Result<Option<f64>, CalcError> {
+        self.state.weapon_range(actor, hand)
+    }
+
     /// Stores the main hand's accuracy for `actor`'s off hand.
     ///
     /// # Errors
@@ -358,6 +368,21 @@ impl StageCtx<'_> {
     ) -> Result<(), CalcError> {
         let call = self.state.offence_call_mut(actor, self.budget)?;
         call.set_main_hand_accuracy(accuracy);
+        Ok(())
+    }
+
+    /// Stores the hit averages of `actor`'s current pass.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
+    pub fn set_hit_averages(
+        &mut self,
+        actor: ActorRef,
+        averages: HitAverages,
+    ) -> Result<(), CalcError> {
+        let call = self.state.offence_call_mut(actor, self.budget)?;
+        call.set_hit_averages(averages);
         Ok(())
     }
 
@@ -403,6 +428,20 @@ impl StageCtx<'_> {
             Some(hand) => self.set_hand_stat(at.actor, hand, stat, value),
             None => self.set_stat(at.actor, twin(stat)?, value),
         }
+    }
+
+    /// Sets `actor`'s weapon range in `hand`, `actor.weaponRange1` or `weaponRange2`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn set_weapon_range(
+        &mut self,
+        actor: ActorRef,
+        hand: Hand,
+        range: f64,
+    ) -> Result<(), CalcError> {
+        self.state.set_weapon_range(actor, hand, range)
     }
 }
 

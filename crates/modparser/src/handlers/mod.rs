@@ -287,6 +287,35 @@ pub(crate) fn bound_special(bindings: &[Binding], part: &str) -> &'static dyn Sp
     }
 }
 
+/// The handler tasks of `specialModList` functions (design note 0007 §7.4), each with the index
+/// of its last `parser_sections.toml` section.
+const SPECIAL_GROUPS: [(&str, usize); 13] = [
+    ("M2-11 explode_keystones", 2),
+    ("M2-12 masteries", 7),
+    ("M2-13 ascendancy_a", 19),
+    ("M2-14 ascendancy_b", 36),
+    ("M2-15 ascendancy_c", 51),
+    ("M2-16 item_skill", 58),
+    ("M2-17 extra_skill_conversion_crit", 61),
+    ("M2-18 ailments", 63),
+    ("M2-19 bleed_poison_deflection", 68),
+    ("M2-20 buffs", 69),
+    ("M2-21 traps_minions", 74),
+    ("M2-22 projectiles_defences", 78),
+    ("M2-23 remaining", 91),
+];
+
+/// The handler task of a `specialModList` function defined in the `parser_sections.toml`
+/// section of index `section`; `M2-23 remaining` for one defined outside every section.
+#[must_use]
+pub fn handler_group(section: Option<usize>) -> &'static str {
+    let remaining = ("M2-23 remaining", 0);
+    let (task, _) = section
+        .and_then(|index| SPECIAL_GROUPS.iter().find(|&&(_, last)| index <= last))
+        .unwrap_or(&remaining);
+    task
+}
+
 /// The fingerprint of the globals every binding is written against (design note 0007 §7.3).
 const GLOBALS: &str = "a69fadc20efea797";
 

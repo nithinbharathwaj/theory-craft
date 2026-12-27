@@ -15,7 +15,6 @@ use tc_moddb::{KindFilter, QueryCfg};
 
 use super::db::Db;
 use super::unmodelled;
-use crate::stages::setup::new_mod::set_source;
 use crate::stages::setup::tree::{node_effect, node_mod_list};
 use crate::{CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId};
 
@@ -77,7 +76,7 @@ impl Stage for Keystones<'_> {
         let db = Db::of(ctx, invocation)?;
         if self.merge == KeystoneMerge::AfterBuffs {
             // Only here: PoB has set the unmodelled state by this merge, not by the first.
-            unmodelled::report_reads(ctx, db, &["Keystone"])?;
+            unmodelled::report_reads_before_charges(ctx, db, &["Keystone"])?;
         }
         for Listed { name, source } in listed(ctx, db)? {
             if ctx.state().keystones().contains(&name) {
@@ -100,7 +99,7 @@ impl Stage for Keystones<'_> {
             }
             for mut modifier in mods {
                 if let Some(source) = &from_elsewhere {
-                    set_source(&mut modifier, source.as_str());
+                    modifier.set_source(source.as_str());
                 }
                 ctx.add_mod(db.actor, modifier)?;
             }

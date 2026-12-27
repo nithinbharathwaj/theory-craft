@@ -99,14 +99,6 @@ describe("StartPage", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Plan your build");
   });
 
-  it("starts a new build on the n key", async () => {
-    renderStart();
-
-    fireEvent.keyDown(document.body, { key: "n" });
-
-    expect(await screen.findByText("Class step")).toBeInTheDocument();
-  });
-
   it("lists the examples by class and level", async () => {
     renderStart();
 

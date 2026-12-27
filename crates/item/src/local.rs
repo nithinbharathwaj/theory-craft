@@ -61,6 +61,9 @@ pub struct WeaponData {
     pub total_dps: f64,
     /// Values `WeaponData` mods set for keys other than the stats above, by key.
     pub extra: BTreeMap<Box<str>, ModValue>,
+    /// The item's `baseModList:Sum("BASE", nil, "Accuracy")`: its untagged `Accuracy` base mods
+    /// without flags, or `None` when one of those mods has a tag.
+    pub base_accuracy: Option<f64>,
 }
 
 /// An armour's defences: PoB's `armourData`. A defence an `ArmourData` mod clears is `None`.
@@ -99,7 +102,7 @@ pub struct ArmourData {
 struct SlotMods<'a>(Vec<&'a Modifier>);
 
 /// The `type` and `num` of a raw slot tag such as `InSlot`.
-fn slot_tag(tag: &Tag) -> Option<(&str, Option<f64>)> {
+pub(crate) fn slot_tag(tag: &Tag) -> Option<(&str, Option<f64>)> {
     let TagKind::Unknown(raw) = &tag.kind else {
         return None;
     };
@@ -128,19 +131,25 @@ impl<'a> SlotMods<'a> {
                 _ => true,
             })
         };
-        let mods = lines
+        Self(Self::all(lines, scaled).filter(in_slot).collect())
+    }
+
+    fn all(lines: &'a [ModLine], scaled: &'a [Modifier]) -> impl Iterator<Item = &'a Modifier> {
+        lines
             .iter()
             .filter(|line| {
-                line.active
+                line.copies > 0
                     && line.extra.is_none()
                     && !line.flags.contains(&LineFlag::Disabled)
                     && !line.flags.contains(&LineFlag::Bonded)
             })
-            .flat_map(|line| line.mods.iter())
+            .flat_map(|line| {
+                let copies = usize::try_from(line.copies).unwrap_or(0);
+                line.mods
+                    .iter()
+                    .flat_map(move |m| std::iter::repeat_n(m, copies))
+            })
             .chain(scaled)
-            .filter(in_slot)
-            .collect();
-        Self(mods)
     }
 
     /// PoB's `calcLocal` for a numeric type: the sum of the values of the mods named `name` of
@@ -268,6 +277,7 @@ fn weapon(
         crit_chance: Some(crit_chance),
         total_dps: 0.0,
         extra: BTreeMap::new(),
+        base_accuracy: None,
     };
     for (key, value) in slot.list("WeaponData") {
         data.set(&key, value);
@@ -277,6 +287,21 @@ fn weapon(
         .iter()
         .fold(0.0, |total, hit| total + hit.dps.unwrap_or(0.0));
     data
+}
+
+fn base_accuracy(lines: &[ModLine], scaled: &[Modifier]) -> Option<f64> {
+    let name = ModName::from_pob("Accuracy");
+    SlotMods::all(lines, scaled)
+        .filter(|m| {
+            m.name == name
+                && m.kind == ModKind::Base
+                && m.flags.is_empty()
+                && m.keyword_flags.is_empty()
+        })
+        .try_fold(0.0, |sum, m| match (&m.value, m.tags.is_empty()) {
+            (ModValue::Number(value), true) => Some(sum + value),
+            _ => None,
+        })
 }
 
 /// The armour data of an armour `base`.
@@ -424,7 +449,7 @@ impl ArmourData {
 }
 
 /// Names of the items PoB takes the energy shield off.
-const NO_ENERGY_SHIELD: [&str; 5] = [
+pub(crate) const NO_ENERGY_SHIELD: [&str; 5] = [
     "Tabula Rasa, Simple Robe",
     "Skin of the Loyal, Simple Robe",
     "Skin of the Lords, Simple Robe",
@@ -447,7 +472,10 @@ pub(crate) fn augment_effects(lines: &[ModLine]) -> Effects {
 /// The copies of the rune lines' mods at their [`ModLine::rune_effect`], as `ScaleAddMod` adds
 /// them: of each selected line with mods, disabled ones too, but of a bonded line only a
 /// disabled one, which PoB adds to the item's own mods for want of a bonded list.
-fn scaled_rune_mods(lines: &[ModLine], precision: &Precision) -> Result<Vec<Modifier>, ItemError> {
+pub(crate) fn scaled_rune_mods(
+    lines: &[ModLine],
+    precision: &Precision,
+) -> Result<Vec<Modifier>, ItemError> {
     let mut scaled = Vec::new();
     for line in lines {
         let Some(effect) = line.rune_effect else {
@@ -483,10 +511,9 @@ pub(crate) fn local_data(
     let scaled = scaled_rune_mods(lines, precision)?;
     if let Some(weapon_base) = &base.weapon {
         let slot = SlotMods::of(lines, &scaled, Some(1.0));
-        return Ok((
-            Some(weapon(&slot, weapon_base, &base.kind, name, quality)),
-            None,
-        ));
+        let mut data = weapon(&slot, weapon_base, &base.kind, name, quality);
+        data.base_accuracy = base_accuracy(lines, &scaled);
+        return Ok((Some(data), None));
     }
     let slot = SlotMods::of(lines, &scaled, None);
     let armour = base.armour.as_ref().map(|armour_base| {

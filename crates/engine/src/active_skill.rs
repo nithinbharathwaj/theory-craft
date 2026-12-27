@@ -3,9 +3,10 @@
 
 use std::collections::BTreeSet;
 
-use tc_core::model::{KeywordFlags, LuaTable, ModFlags, Modifier, SkillTypeId};
+use tc_core::model::{EffectType, GlobalEffectTag, KeywordFlags, ModFlags, Modifier, SkillTypeId};
+use tc_data::{GameData, Gem, Skill};
 
-use crate::SkillRef;
+use crate::{CalcError, SkillRef};
 
 /// An active skill's flags, PoB's `skillFlags`: the names it holds as true.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -66,11 +67,11 @@ pub enum DisableReason {
 #[non_exhaustive]
 pub struct SkillBuff {
     /// The `GlobalEffect` tag's `effectType`, such as `Buff` or `Debuff`.
-    pub effect_type: Box<str>,
+    pub effect_type: EffectType,
     /// The tag's `effectName`, else the skill's name.
     pub name: Box<str>,
     /// The `GlobalEffect` tag of the mod that made the buff, whose fields configure it.
-    pub tag: LuaTable,
+    pub tag: GlobalEffectTag,
     /// Whether that mod came from the active skill itself, PoB's `activeSkillBuff`.
     pub from_active_skill: bool,
     /// The buff's mods, a `BASE` or `INC` mod with the same parameters as an earlier one added
@@ -118,10 +119,7 @@ impl ActiveSkill {
                     .mods
                     .iter()
                     .map(|m| size_of::<Modifier>() + m.heap_bytes());
-                size_of::<SkillBuff>()
-                    + buff.name.len()
-                    + buff.effect_type.len()
-                    + mods.sum::<usize>()
+                size_of::<SkillBuff>() + buff.name.len() + mods.sum::<usize>()
             })
             .sum();
         buffs
@@ -130,4 +128,28 @@ impl ActiveSkill {
             + std::mem::size_of_val(&*self.supports)
             + flags
     }
+}
+
+/// The gem part of a skill cfg, `cfg.skillGem`: the gem's name, tags and the base flags of the
+/// first stat set of its granted effect, which is `skill` when `skill` is that effect.
+///
+/// # Errors
+///
+/// [`CalcError::SkillData`] when the gem's granted effect record does not decode.
+pub fn gem_cfg(data: &GameData, gem: &Gem, skill: &Skill) -> Result<tc_moddb::Gem, CalcError> {
+    let mut of_gem = tc_moddb::Gem::default();
+    of_gem.name = gem.name.clone();
+    of_gem.tags = gem.tags.iter().cloned().collect();
+    let primary = if *gem.granted_effect == *skill.id {
+        None
+    } else {
+        data.skill(&gem.granted_effect)
+            .map_err(CalcError::SkillData)?
+    };
+    let primary = primary.as_ref().unwrap_or(skill);
+    of_gem.base_flags = primary
+        .stat_sets
+        .first()
+        .map(|set| set.base_flags.iter().cloned().collect::<BTreeSet<_>>());
+    Ok(of_gem)
 }

@@ -1,0 +1,24 @@
+# Crit (PLAN M3-13, design note 0010 §3): loop B's crit stage, per pass.
+# The dual wields: the off hand's keys.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-13-off-hand"
+mode = ["injected"]
+fixtures = [
+  "pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-alternating-warrior-l50",
+  "port-attacks-dual-wield-double-warrior-l50",
+]
+actors = ["player"]
+keys = [
+  "/OffHand/BonusCritDotMultiplier", "/OffHand/CritChance", "/OffHand/CritEffect",
+  "/OffHand/CritMultiplier", "/OffHand/PreBifurcateCritChance", "/OffHand/PreEffectiveCritChance",
+  "/OffHand/PreEffectiveCritMultiplier", "/OffHand/ScaledDamageEffect",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.crit"
+exit = ["offence.damage_effects"]
+pass = "main"
+hand = "off-hand"
