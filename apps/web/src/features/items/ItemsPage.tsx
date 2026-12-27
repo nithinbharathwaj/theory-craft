@@ -1,5 +1,5 @@
 import { ClipboardPaste, Plus } from "lucide-react";
-import { type RefObject, useId, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Navigate, useParams } from "react-router";
 
 import { mechanicMessage } from "../../engine/mechanics.ts";
@@ -21,11 +21,13 @@ import { PageTitle } from "../../ui/PageTitle.tsx";
 import { Skeleton } from "../../ui/Skeleton.tsx";
 import { OpeningBuild } from "../build/BuildPage.tsx";
 import layout from "../build/BuildPage.module.css";
+import { isTextField } from "../start/pastedBuild.ts";
 import { StatsSidebar } from "../stats/StatsSidebar.tsx";
 import { ItemCard, itemName } from "./ItemCard.tsx";
 import { slotLabel } from "./itemArt.tsx";
 import { ItemList, type ListedItem } from "./ItemList.tsx";
 import styles from "./Items.module.css";
+import { PasteDialog } from "./PasteDialog.tsx";
 import { type SlotContent, SlotGrid } from "./SlotGrid.tsx";
 import { useBuildXml } from "./useBuildXml.ts";
 import { type ItemEditor, useItemEditor } from "./useItemEditor.ts";
@@ -258,9 +260,11 @@ function Detail({
 interface ItemsBodyProps {
   readonly items: BuildItems;
   readonly editor: ItemEditor;
+  readonly pasted: string | undefined;
+  readonly onPaste: (text: string | undefined) => void;
 }
 
-function ItemsBody({ items, editor }: ItemsBodyProps) {
+function ItemsBody({ items, editor, pasted, onPaste }: ItemsBodyProps) {
   const reads = useItemReads(useMemo(() => items.items.map((item) => item.text), [items]));
   const [selection, setSelection] = useState<Selection>();
   const [preview, setPreview] = useState<number>();
@@ -304,7 +308,15 @@ function ItemsBody({ items, editor }: ItemsBodyProps) {
         {items.items.length === 0 ? (
           <section className={cx(styles.all, styles.emptyState)} aria-label="All items">
             <strong>No items yet</strong>
-            <p className="caption">This build has no items.</p>
+            <p className="caption">Paste an item copied from the game or from trade.</p>
+            <Button
+              variant="primary"
+              onClick={() => {
+                onPaste("");
+              }}
+            >
+              Paste item
+            </Button>
           </section>
         ) : (
           <ItemList
@@ -337,6 +349,23 @@ function ItemsBody({ items, editor }: ItemsBodyProps) {
           headingRef={heading}
         />
       </div>
+      {pasted !== undefined && (
+        <PasteDialog
+          initialText={pasted}
+          slots={built.slots}
+          defaultSlot={
+            selection?.kind === "slot"
+              ? selection.slot
+              : selection?.kind === "item"
+                ? built.slotOf.get(selection.id)
+                : undefined
+          }
+          onAdd={(text, slot) => editor.edit({ kind: "add", text, slot })}
+          onClose={() => {
+            onPaste(undefined);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -349,6 +378,21 @@ function ItemsScreen({ build }: { readonly build: LoadedBuild }) {
   const xml = state.kind === "ready" ? state.xml : "";
   const items = useMemo(() => (xml === "" ? undefined : readable(xml)), [xml]);
   const editor = useItemEditor(build.id);
+  const [pasted, setPasted] = useState<string>();
+  const readableItems = items !== undefined;
+
+  useEffect(() => {
+    if (!readableItems) return undefined;
+    const onPaste = (event: ClipboardEvent) => {
+      if (isTextField(event.target) || document.querySelector("dialog[open]") !== null) return;
+      event.preventDefault();
+      setPasted(event.clipboardData?.getData("text") ?? "");
+    };
+    document.addEventListener("paste", onPaste);
+    return () => {
+      document.removeEventListener("paste", onPaste);
+    };
+  }, [readableItems]);
   const ignored = build.result.diagnostics.some(
     (diagnostic) => diagnostic.message === ITEMS_IGNORED,
   );
@@ -379,10 +423,12 @@ function ItemsScreen({ build }: { readonly build: LoadedBuild }) {
           </label>
         )}
         <Button
-          variant="ghost"
-          disabled
-          aria-describedby={unavailableId}
+          variant="secondary"
+          disabled={items === undefined}
           icon={<ClipboardPaste size={16} strokeWidth={1.5} aria-hidden="true" />}
+          onClick={() => {
+            setPasted("");
+          }}
         >
           Paste item
         </Button>
@@ -405,7 +451,13 @@ function ItemsScreen({ build }: { readonly build: LoadedBuild }) {
         <Banner tone="error" title={failedTitle(undefined)} />
       )}
       {items !== undefined && (
-        <ItemsBody key={items.activeSet ?? 0} items={items} editor={editor} />
+        <ItemsBody
+          key={items.activeSet ?? 0}
+          items={items}
+          editor={editor}
+          pasted={pasted}
+          onPaste={setPasted}
+        />
       )}
     </section>
   );
