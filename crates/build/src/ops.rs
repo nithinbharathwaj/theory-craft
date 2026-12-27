@@ -345,6 +345,7 @@ fn mode(set: Option<&WeaponSet>) -> u8 {
         None => 0,
         Some(WeaponSet::First) => 1,
         Some(WeaponSet::Second) => 2,
+        Some(WeaponSet::Third) => 3,
     }
 }
 
@@ -362,7 +363,7 @@ fn connected(
         .filter(|id| tree.node(**id).is_ok_and(|node| node.free))
         .copied()
         .collect();
-    for set in 0..=2 {
+    for set in 0..=3 {
         let passable = |id: &NodeId| modes.get(id).is_some_and(|&m| m == 0 || m == set);
         let mut reached: BTreeSet<NodeId> = modes
             .keys()
@@ -605,6 +606,12 @@ mod tests {
         for (list, extra, id, fault) in cases {
             refused(build(list, extra, ""), &Op::Dealloc(NodeId(id)), fault);
         }
+    }
+
+    #[test]
+    fn dealloc_refuses_a_node_a_third_weapon_set_node_depends_on() {
+        let b = build("1,2,4", r#"<WeaponSet3 nodes="2,4"/>"#, "");
+        refused(b, &Op::Dealloc(NodeId(2)), OpFault::HasDependents);
     }
 
     #[test]
