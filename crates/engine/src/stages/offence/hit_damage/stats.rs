@@ -5,7 +5,7 @@ use tc_core::stats::HandStat;
 
 /// The stats of one damage type.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct TypeStats {
+pub(in crate::stages::offence) struct TypeStats {
     pub(super) min_base: HandStat,
     pub(super) max_base: HandStat,
     pub(super) summed_min_base: HandStat,
@@ -14,20 +14,20 @@ pub(super) struct TypeStats {
     pub(super) stored_crit: RangeStats,
     pub(super) stored_hit: RangeStats,
     pub(super) eff_mult: HandStat,
-    pub(super) crit: RangeStats,
-    pub(super) hit: RangeStats,
+    pub(in crate::stages::offence) crit: RangeStats,
+    pub(in crate::stages::offence) hit: RangeStats,
 }
 
 /// The range and average of one inner pass.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct RangeStats {
-    pub(super) min: HandStat,
-    pub(super) max: HandStat,
-    pub(super) average: HandStat,
+pub(in crate::stages::offence) struct RangeStats {
+    pub(in crate::stages::offence) min: HandStat,
+    pub(in crate::stages::offence) max: HandStat,
+    pub(in crate::stages::offence) average: HandStat,
 }
 
 /// The stats of `kind`.
-pub(super) const fn type_stats(kind: DamageType) -> TypeStats {
+pub(in crate::stages::offence) const fn type_stats(kind: DamageType) -> TypeStats {
     match kind {
         DamageType::Physical => PHYSICAL,
         DamageType::Lightning => LIGHTNING,

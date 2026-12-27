@@ -33,7 +33,7 @@ impl Stage for Stub {
     }
 }
 
-const STUBS: [Stub; 13] = [
+const STUBS: [Stub; 14] = [
     Stub("offence.skill_data"),
     Stub("offence.costs"),
     Stub("offence.conversion"),
@@ -44,12 +44,13 @@ const STUBS: [Stub; 13] = [
     Stub("offence.crit"),
     Stub("offence.damage_effects"),
     Stub("offence.hit_damage"),
+    Stub("offence.leech"),
     Stub("offence.average_dps"),
     Stub("offence.combine_dps"),
     Stub("offence.per_second_costs"),
 ];
 
-fn stages(stubs: &[Stub; 13]) -> OffenceStages<'_> {
+fn stages(stubs: &[Stub; 14]) -> OffenceStages<'_> {
     OffenceStages {
         skill_data: &stubs[0],
         costs: &stubs[1],
@@ -61,9 +62,10 @@ fn stages(stubs: &[Stub; 13]) -> OffenceStages<'_> {
         crit: &stubs[7],
         damage_effects: &stubs[8],
         hit_damage: &stubs[9],
-        average_dps: &stubs[10],
-        combine_dps: &stubs[11],
-        per_second_costs: &stubs[12],
+        leech: &stubs[10],
+        average_dps: &stubs[11],
+        combine_dps: &stubs[12],
+        per_second_costs: &stubs[13],
     }
 }
 
@@ -115,11 +117,13 @@ fn dual_wield_runs_each_loop_hand_by_hand_between_skill_level_stages() {
         "offence.crit|player|BoneshatterPlayer|MainHand|main|1",
         "offence.damage_effects|player|BoneshatterPlayer|MainHand|main|1",
         "offence.hit_damage|player|BoneshatterPlayer|MainHand|main|1",
+        "offence.leech|player|BoneshatterPlayer|MainHand|main|1",
         "offence.average_dps|player|BoneshatterPlayer|MainHand|main|1",
         "offence.hand_buffs|player|BoneshatterPlayer|OffHand|main|1",
         "offence.crit|player|BoneshatterPlayer|OffHand|main|1",
         "offence.damage_effects|player|BoneshatterPlayer|OffHand|main|1",
         "offence.hit_damage|player|BoneshatterPlayer|OffHand|main|1",
+        "offence.leech|player|BoneshatterPlayer|OffHand|main|1",
         "offence.average_dps|player|BoneshatterPlayer|OffHand|main|1",
         "offence.combine_dps|player|BoneshatterPlayer|-|main|1",
         "offence.per_second_costs|player|BoneshatterPlayer|-|main|1",
@@ -142,6 +146,7 @@ fn a_spell_runs_each_loop_once_with_no_hand() {
         "offence.crit|player|FireballPlayer|-|main|1",
         "offence.damage_effects|player|FireballPlayer|-|main|1",
         "offence.hit_damage|player|FireballPlayer|-|main|1",
+        "offence.leech|player|FireballPlayer|-|main|1",
         "offence.average_dps|player|FireballPlayer|-|main|1",
         "offence.combine_dps|player|FireballPlayer|-|main|1",
         "offence.per_second_costs|player|FireballPlayer|-|main|1",

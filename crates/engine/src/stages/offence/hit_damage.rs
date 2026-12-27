@@ -9,7 +9,7 @@
 
 mod enemy;
 mod names;
-mod stats;
+pub(super) mod stats;
 #[cfg(test)]
 mod tests;
 
