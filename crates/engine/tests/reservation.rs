@@ -69,12 +69,12 @@ const SYNTHETIC: [(&str, &str); 6] = [
         r##"{"#1":{"slotName":"Weapon 1","type":"SlotName"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":10}"##,
     ),
     (
-        "10% increased Reservation Efficiency while Fortified",
-        r##"{"#1":{"type":"Condition","var":"Fortified"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":10}"##,
+        "10% increased Reservation Efficiency while Shocked",
+        r##"{"#1":{"type":"Condition","var":"Shocked"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":10}"##,
     ),
     (
-        "Skills have 10% increased Reservation Efficiency while Fortified",
-        r##"{"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"type":"Condition","var":"Fortified"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":10}}}"##,
+        "Skills have 10% increased Reservation Efficiency while Shocked",
+        r##"{"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"type":"Condition","var":"Shocked"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":10}}}"##,
     ),
     (
         "Skills have 10% increased Reservation Efficiency on Low Life",
@@ -339,11 +339,11 @@ fn reservation_mod_reading_an_unmodelled_condition_is_reported() {
     let cases = [
         (
             "on the actor",
-            "10% increased Reservation Efficiency while Fortified",
+            "10% increased Reservation Efficiency while Shocked",
         ),
         (
             "on the skill's mod list",
-            "Skills have 10% increased Reservation Efficiency while Fortified",
+            "Skills have 10% increased Reservation Efficiency while Shocked",
         ),
     ];
     for (name, line) in cases {
