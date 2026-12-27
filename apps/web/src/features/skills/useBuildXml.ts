@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { BuildText } from "../../engine/contract.ts";
-import { BuildCodeError, buildXml } from "../../lib/build/buildXml.ts";
+import { buildXml } from "../../lib/library/exportCode.ts";
 
 export type XmlState =
   | { readonly kind: "loading" }
@@ -19,8 +19,7 @@ export function useBuildXml(input: BuildText): XmlState {
       (xml) => {
         if (current) setDecoded({ code: input.text, state: { kind: "ready", xml } });
       },
-      (err: unknown) => {
-        if (!(err instanceof BuildCodeError)) globalThis.reportError(err);
+      () => {
         if (current) setDecoded({ code: input.text, state: { kind: "failed" } });
       },
     );
