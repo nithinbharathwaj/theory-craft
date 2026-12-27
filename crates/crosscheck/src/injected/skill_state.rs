@@ -5,11 +5,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use tc_core::calc::damage::DamageType;
-use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{KeywordFlags, ModFlags, ModValue, SkillTypeId, VarId};
 use tc_data::GameData;
 use tc_engine::testkit::{CfgCheckpoint, SkillCalcCheckpoint};
-use tc_engine::{Hand, SkillData, SkillFlags, WeaponSource, gem_cfg};
+use tc_engine::{Hand, SkillData, SkillFlags, SupportGem, WeaponSource, gem_cfg};
 use tc_moddb::SkillCfg;
 
 use super::{Pool, table};
@@ -27,14 +27,17 @@ const CFG_FIELDS: [&str; 8] = [
     "skillCond",
 ];
 
+/// The weapons of a capture's actor, `weaponDataN`, and its weapon ranges, `weaponRangeN`.
+pub(super) type Weapons = ([Option<WeaponSource>; 2], [Option<f64>; 2]);
+
 /// The skill state `skill` of a capture, with its `refs`: the skill's calc, and each hand's
-/// weapon.
+/// weapon and weapon range.
 pub(super) fn decode(
     skill: &CanonValue,
     refs: &BTreeMap<String, String>,
     pool: &Pool<'_>,
     data: &GameData,
-) -> Result<(SkillCalcCheckpoint, [Option<WeaponSource>; 2]), Error> {
+) -> Result<(SkillCalcCheckpoint, Weapons), Error> {
     let entries = table(skill);
     let field = |name: &str| entries.get(&key(name)).unwrap_or(&CanonValue::Empty);
     let cfg_value = field("cfg");
@@ -42,6 +45,7 @@ pub(super) fn decode(
     let skill_cond = table(cfg_value).remove(&key("skillCond"));
     let mut hands = [None, None];
     let mut weapons = [None, None];
+    let mut ranges = [None, None];
     for (name, hand) in table(field("weapons")) {
         let hand_ref = Hand::ALL
             .into_iter()
@@ -49,21 +53,29 @@ pub(super) fn decode(
             .ok_or_else(|| Error::invalid("weapon hand", &format!("{name:?}")))?;
         let slot = usize::from(hand_ref == Hand::OffHand);
         let parts = table(&hand);
-        let path = format!("/skill/weapons/{}/cfg", hand_ref.pob_name());
-        let hand_cfg = parts.get(&key("cfg")).unwrap_or(&CanonValue::Empty);
-        let mut hand_cfg = self::cfg(hand_cfg, refs, &path, data)?;
-        hand_cfg.conditions = inherited(refs, pool, &path, skill_cond.as_ref())?;
-        let weapon = parts.get(&key("data")).unwrap_or(&CanonValue::Empty);
-        hands[slot] = Some(hand_cfg);
-        weapons[slot] = Some(self::weapon(weapon)?);
+        if let Some(hand_cfg) = parts.get(&key("cfg")) {
+            let path = format!("/skill/weapons/{}/cfg", hand_ref.pob_name());
+            let mut hand_cfg = self::cfg(hand_cfg, refs, &path, data)?;
+            hand_cfg.conditions = inherited(refs, pool, &path, skill_cond.as_ref())?;
+            hands[slot] = Some(hand_cfg);
+        }
+        if let Some(weapon) = parts.get(&key("data")) {
+            weapons[slot] = Some(self::weapon(weapon)?);
+        }
+        ranges[slot] = match parts.get(&key("range")) {
+            None => None,
+            Some(CanonValue::Number(range)) => Some(*range),
+            Some(_) => return Err(Error::invalid("weapon range", hand_ref.pob_name())),
+        };
     }
     let calc = SkillCalcCheckpoint {
         flags: flags(field("flags"))?,
         data: skill_data(field("data"))?,
         cfg,
         hands,
+        supports: supports(field("supports"), refs, data)?,
     };
-    Ok((calc, weapons))
+    Ok((calc, (weapons, ranges)))
 }
 
 fn key(name: &str) -> CanonKey {
@@ -251,6 +263,57 @@ fn bits(value: Option<&CanonValue>, field: &'static str) -> Result<u64, Error> {
         }
         Some(_) => Err(Error::invalid(field, "not flag bits")),
     }
+}
+
+/// The supports `supportList`, in list order: each support's level and quality, its granted
+/// effect from its `skill:` reference and its colour from its `gem:` reference's first granted
+/// effect.
+fn supports(
+    value: &CanonValue,
+    refs: &BTreeMap<String, String>,
+    data: &GameData,
+) -> Result<Box<[SupportGem]>, Error> {
+    let entries = table(value);
+    let mut supports = Vec::with_capacity(entries.len());
+    for (index, support) in (1..).zip(entries) {
+        let at = format!("/skill/supports/#{index}");
+        if support.0
+            != CanonKey::Int(IntKey::try_from(index).map_err(|_| Error::invalid("support", &at))?)
+        {
+            return Err(Error::invalid("support index", &at));
+        }
+        let fields = table(&support.1);
+        let number = |name: &str| match fields.get(&key(name)) {
+            None => Ok(None),
+            Some(CanonValue::Number(n)) => Ok(Some(*n)),
+            Some(_) => Err(Error::invalid("support number", &format!("{at}/{name}"))),
+        };
+        let reference = |name: &str, kind: &str| {
+            let target = refs.get(&format!("{at}/{name}"))?;
+            target.strip_prefix(kind)?.strip_prefix(':')
+        };
+        let skill =
+            reference("skill", "skill").ok_or_else(|| Error::invalid("support skill", &at))?;
+        let colour = match reference("gem", "gem") {
+            None => None,
+            Some(id) => {
+                let gem = data
+                    .gem(id)
+                    .ok_or_else(|| Error::invalid("support gem", id))?;
+                let granted = data.skill(&gem.granted_effect).ok().flatten();
+                granted
+                    .ok_or_else(|| Error::invalid("support gem skill", id))?
+                    .colour
+            }
+        };
+        supports.push(SupportGem {
+            skill: skill.into(),
+            colour,
+            level: number("level")?.ok_or_else(|| Error::invalid("support level", &at))?,
+            quality: number("quality")?,
+        });
+    }
+    Ok(supports.into_boxed_slice())
 }
 
 /// A weapon's data: its typed keys, and every other key as it is.
