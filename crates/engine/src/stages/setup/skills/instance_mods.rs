@@ -269,6 +269,7 @@ fn instantiate(
         flags: template.flags,
         keyword_flags: template.keyword_flags,
         source: Some(source.clone()),
+        source_slot: None,
         tags: template.tags.iter().chain(added).cloned().collect(),
         hidden_tags: HiddenTags::default(),
         source_slot: None,
