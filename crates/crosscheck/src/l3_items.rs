@@ -21,8 +21,7 @@ use tc_core::model::{ModValue, Modifier};
 use tc_core::{ModSource, RequestBudget, canon};
 use tc_data::{GameData, OracleModSource};
 use tc_item::{
-    AffixCatalog, AffixRange, ArmourData, BaseCatalog, DamageType, HighPrecision, IdSet, Item,
-    ItemData, Limits, ModLine, Section, StatOrder, WeaponData,
+    AffixRange, ArmourData, DamageType, IdSet, Item, ItemData, Limits, ModLine, Section, WeaponData,
 };
 
 use crate::Error;
@@ -236,14 +235,7 @@ pub fn score_repo(root: &Path, data: &GameData) -> Result<Scores, Error> {
         fs::read_to_string(&path).map_err(|e| Error::io(format!("reading {}", path.display()), e))
     };
     let oracle = oracle(&read(PARSE_TABLE)?)?;
-    let items = ItemData {
-        bases: BaseCatalog::new(data.item_bases()),
-        scalability: data.mod_scalability(),
-        precision: HighPrecision::from_table(data.high_precision_mods()),
-        stat_order: StatOrder::new(data.item_mods()),
-        affixes: AffixCatalog::new(data.item_mods()),
-        runes: tc_item::RuneCatalog::new(data.runes()),
-    };
+    let items = ItemData::new(data);
     score(&read(CORPUS)?, &items, &oracle)
 }
 
@@ -635,6 +627,7 @@ mod tests {
     use super::*;
     use tc_core::ParseResult;
     use tc_data::{ItemBase, ModScalability};
+    use tc_item::{AffixCatalog, BaseCatalog, HighPrecision, StatOrder};
 
     fn bases() -> Vec<ItemBase> {
         serde_json::from_str(r#"[{"id":"Belt1","name":"Fine Belt","req":{},"type":"Belt"}]"#)
