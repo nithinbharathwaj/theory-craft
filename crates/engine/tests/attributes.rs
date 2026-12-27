@@ -11,7 +11,7 @@ use std::num::NonZeroU32;
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_core::model::{Modifier, VarId};
+use tc_core::model::{Modifier, Source, VarId};
 use tc_engine::perform::Attributes;
 use tc_engine::setup::new_state;
 use tc_engine::{
@@ -802,4 +802,39 @@ fn warcry_power_is_written_before_the_attributes_read_it() {
         assert_eq!(stat(&state, OutStat::WarcryPower), Some(power));
         assert_eq!(stat(&state, OutStat::Str), Some(power));
     }
+}
+
+#[test]
+fn enemy_modifier_mods_are_added_to_the_enemy_with_their_source_or_the_wrappers() {
+    let nested = |name: &str, source: &str| {
+        let inner = format!(
+            r#"{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":-10{source}}}"#
+        );
+        let mut wrapper = modifier(
+            "EnemyModifier",
+            "LIST",
+            &format!(r#"{{"mod":{inner}}}"#),
+            "",
+        );
+        wrapper.source = Some(Source::new("Tree:7"));
+        wrapper
+    };
+    let state = run(Given {
+        player: vec![
+            nested("FireResist", ""),
+            nested("ColdResist", r#","source":"Item:1""#),
+        ],
+        ..Given::default()
+    });
+    let enemy = |name| common::stage::mods(&state, ActorRef::Enemy, name).unwrap();
+    assert!(
+        enemy("FireResist").contains("Tree:7"),
+        "{}",
+        enemy("FireResist")
+    );
+    assert!(
+        enemy("ColdResist").contains("Item:1"),
+        "{}",
+        enemy("ColdResist")
+    );
 }

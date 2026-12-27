@@ -11,6 +11,7 @@ mod base_defences;
 mod charges;
 mod charms;
 mod db;
+mod enemy_modifiers;
 mod keystones;
 mod misc;
 mod pools;

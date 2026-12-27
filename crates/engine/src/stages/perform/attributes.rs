@@ -15,6 +15,7 @@ use tc_data::GameData;
 
 use super::charms;
 use super::db::Db;
+use super::enemy_modifiers;
 use super::unmodelled;
 use super::warcry;
 use crate::explain::{Term, TermNames};
@@ -26,7 +27,7 @@ use crate::{CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageI
 const ID: StageId = StageId::new("perform.attributes");
 
 /// Every mod stat name the stage reads, its conditions' included.
-const READS: [&str; 38] = [
+const READS: [&str; 39] = [
     "Str",
     "Dex",
     "Int",
@@ -51,6 +52,7 @@ const READS: [&str; 38] = [
     "WarcryPower",
     "CryWolfMinimumPower",
     "WarcryInfinitePower",
+    "EnemyModifier",
     "EnemyScorchChance",
     "IgniteCanScorch",
     "EnemyBrittleChance",
@@ -100,6 +102,7 @@ impl Stage for Attributes<'_> {
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
         warcry::warcry_power(ctx, db)?;
+        enemy_modifiers::apply(ctx, db)?;
         charms::empty_charms(ctx, db)?;
         unmodelled::report_reads(ctx, db, &READS)?;
         let undecided = conditions::before_attributes(ctx, db)?;
