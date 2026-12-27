@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tc_core::model::{
     ActorConditionTag, ActorLink, HiddenTags, ModTemplate, ModValue, Modifier, Source, TableKey,
-    Tag, TagKind, TemplateValue,
+    Tag, TagKind, TemplateValue, VarId,
 };
 use tc_data::{Instance, MapPart, Scale, Skill, StatMap, StatMapping, StatSet};
 
@@ -98,7 +98,7 @@ fn add_base_mods(
 ) -> Result<(), CalcError> {
     sink.charge(set.base_mods.len())?;
     for modifier in &set.base_mods {
-        if !only_globals || modifier.tags.iter().any(is_global_effect) {
+        if !only_globals || modifier.tags.iter().any(Tag::is_global_effect) {
             sink.add(modifier.clone())?;
         }
     }
@@ -226,15 +226,17 @@ fn scaled(scale: Scale, value: f64, scalar: f64) -> f64 {
 }
 
 /// The `scalar` of the first of the template's tags that has one: PoB's charge-effect variable
-/// on a `Multiplier` or `MultiplierThreshold` tag, which the tag model keeps raw.
-fn scalar_var(template: &ModTemplate) -> Option<&str> {
-    template.tags.iter().find_map(|tag| match &tag.kind {
-        TagKind::Unknown(raw) => match raw.table.get(&TableKey::Str("scalar".into())) {
-            Some(ModValue::Str(var)) => Some(&**var),
+/// on a `Multiplier` or `MultiplierThreshold` tag.
+fn scalar_var(template: &ModTemplate) -> Option<&'static str> {
+    template
+        .tags
+        .iter()
+        .find_map(|tag| match &tag.kind {
+            TagKind::Multiplier(tag) => tag.scalar.as_ref(),
+            TagKind::MultiplierThreshold(tag) => tag.scalar.as_ref(),
             _ => None,
-        },
-        _ => None,
-    })
+        })
+        .map(VarId::pob_name)
 }
 
 /// `mergeLevelMod`: the template as a mod with `value` in place of its value, the source
@@ -267,6 +269,7 @@ fn instantiate(
         flags: template.flags,
         keyword_flags: template.keyword_flags,
         source: Some(source.clone()),
+        source_slot: None,
         tags: template.tags.iter().chain(added).cloned().collect(),
         hidden_tags: HiddenTags::default(),
     })
@@ -287,19 +290,12 @@ fn parent_absent_tag() -> Tag {
 
 /// `isGlobalEffect`: whether a mod of the part has a `GlobalEffect` tag.
 fn part_is_global(part: &MapPart) -> bool {
-    let tags_global = |template: &ModTemplate| template.tags.iter().any(is_global_effect);
+    let tags_global = |template: &ModTemplate| template.tags.iter().any(Tag::is_global_effect);
     match part {
         MapPart::Mod(template) => tags_global(template),
         MapPart::Group { mods, .. } => mods.iter().any(tags_global),
         MapPart::Invalid { .. } => false,
     }
-}
-
-/// Whether `tag` is PoB's `GlobalEffect`, which the tag model keeps raw.
-pub(super) fn is_global_effect(tag: &Tag) -> bool {
-    matches!(&tag.kind, TagKind::Unknown(raw)
-        if raw.table.get(&TableKey::Str("type".into()))
-            == Some(&ModValue::Str("GlobalEffect".into())))
 }
 
 #[cfg(test)]

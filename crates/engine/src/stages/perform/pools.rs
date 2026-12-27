@@ -3,16 +3,18 @@
 
 // Behaviour reference: CalcDefence.lua calcs.doActorLifeManaSpirit (lines 74-125),
 // calcs.doActorLifeManaSpiritReservation (lines 177-345) @ 0ed218c5; skills' reservation
-// (lines 196-335) @ 868135ae
+// (lines 196-335), CalcPerform.lua calcs.perform § the enemy's doActorMisc after the player's
+// pools (line 3611) @ 868135ae
 
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::pool::{PoolMods, Reservation, positive_or};
 use tc_core::calc::reservation::{PerPool, Pool as PoolId};
-use tc_core::model::{ModKind, ModName, VarId};
+use tc_core::model::{ActorLink, ModKind, ModName, VarId};
 use tc_data::GameData;
 use tc_moddb::StoreId;
 
 use super::db::Db;
+use super::enemy_modifiers;
 use super::reservation::{self, Reserving, Types};
 use super::unmodelled::{self, Reads};
 use crate::explain::{Term, TermNames};
@@ -80,7 +82,10 @@ impl Stage for Pools<'_> {
         for ((pool, maximum), id) in POOLS.iter().zip(maxima).zip(PoolId::ALL) {
             reserve(ctx, db, pool, maximum, *reservations.get(id), threshold)?;
         }
-        Ok(())
+        match ctx.state().resolve(db.actor, ActorLink::Enemy) {
+            Some(enemy) => enemy_modifiers::apply_again(ctx, enemy),
+            None => Ok(()),
+        }
     }
 }
 
@@ -305,12 +310,12 @@ const OWN_CONDITIONS: [&str; 4] = ["FullLife", "LowLife", "LowMana", "LowSpirit"
 /// of a reserving skill's mod list or of the actor that its reservation reads, reads a variable
 /// the steps before the defences set ([`unmodelled`]).
 fn report_reads(ctx: &mut StageCtx<'_>, db: Db, skills: &[Reserving]) -> Result<(), CalcError> {
-    let mut unmodelled = unmodelled::reads_unmodelled(ctx, db.store(), &READS)?;
+    let mut unmodelled = unmodelled::store_reads_unmodelled(ctx, db.store(), &READS)?;
     for store in reservation_stores(db, skills) {
         if unmodelled {
             break;
         }
-        unmodelled = unmodelled::reads_unmodelled(ctx, store, &reservation::READS)?;
+        unmodelled = unmodelled::store_reads_unmodelled(ctx, store, &reservation::READS)?;
     }
     unmodelled::report_if(ctx, unmodelled)
 }
@@ -341,7 +346,14 @@ fn report_feedback(ctx: &mut StageCtx<'_>, db: Db, skills: &[Reserving]) -> Resu
                 .take(earlier)
                 .any(|pool| pool.maximum.pob_name() == name);
             let before = OutStat::from_pob(name).is_some_and(|stat| {
-                matches!(stat.family(), OutFamily::Attributes | OutFamily::Charms)
+                matches!(
+                    stat.family(),
+                    OutFamily::Attributes
+                        | OutFamily::Charms
+                        | OutFamily::Charges
+                        | OutFamily::Warcry
+                        | OutFamily::MiscBuffs
+                )
             });
             !earlier_pool && !before && !unmodelled::is_output(name)
         }

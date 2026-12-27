@@ -1,15 +1,14 @@
 //! Mods built as PoB's `NewMod` builds them (`ModTools.lua` `createMod`), and the tags setup puts
 //! on them.
 
-// Behaviour reference: src/Modules/ModTools.lua modLib.createMod, modLib.setSource @ 0ed218c5
+// Behaviour reference: src/Modules/ModTools.lua modLib.createMod, modLib.setSource @ 0ed218c5;
+// modLib.compareModParams (lines 144-157) @ 868135ae
 
 use tc_core::model::{
-    ActorConditionTag, ActorLink, Amount, ConditionTag, KeywordFlags, Limit, LimitMode, LuaTable,
-    ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number,
-    OneOrList, OutputName, PerStatTag, PercentStatTag, SkillTypeId, SkillTypeTag, Source, TableKey,
-    Tag, TagKind, VarId,
+    ActorConditionTag, ActorLink, Amount, ConditionTag, KeywordFlags, Limit, LimitMode, ModFlags,
+    ModKind, ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList,
+    OutputName, PerStatTag, PercentStatTag, SkillTypeId, SkillTypeTag, Source, Tag, TagKind, VarId,
 };
-use tc_core::model::{Fallback, RawTag};
 
 /// A mod under construction: `NewMod(name, type, value, source, flags, keywordFlags, tags...)`.
 pub(in crate::stages) struct NewMod(Modifier);
@@ -26,6 +25,7 @@ impl NewMod {
             source: None,
             tags: Box::new([]),
             hidden_tags: Default::default(),
+            source_slot: None,
         })
     }
 
@@ -44,18 +44,18 @@ impl NewMod {
         self
     }
 
-    pub(super) fn flags(mut self, flags: ModFlags) -> Self {
+    pub(in crate::stages) fn flags(mut self, flags: ModFlags) -> Self {
         self.0.flags = flags;
         self
     }
 
-    pub(super) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
+    pub(in crate::stages) fn keyword_flags(mut self, flags: KeywordFlags) -> Self {
         self.0.keyword_flags = flags;
         self
     }
 
     /// Appends tags, in order.
-    pub(super) fn tags(mut self, tags: impl IntoIterator<Item = TagKind>) -> Self {
+    pub(in crate::stages) fn tags(mut self, tags: impl IntoIterator<Item = TagKind>) -> Self {
         let mut all = Vec::from(std::mem::take(&mut self.0.tags));
         all.extend(tags.into_iter().map(|kind| Tag {
             kind,
@@ -66,7 +66,7 @@ impl NewMod {
         self
     }
 
-    pub(super) fn tag(self, tag: TagKind) -> Self {
+    pub(in crate::stages) fn tag(self, tag: TagKind) -> Self {
         self.tags([tag])
     }
 
@@ -96,28 +96,12 @@ impl From<ModValue> for Value {
     }
 }
 
-/// `modLib.setSource`: sets the mod's source, and that of the mod nested in its value, if any.
-pub(in crate::stages) fn set_source(modifier: &mut Modifier, source: &str) {
-    modifier.source = Some(Source::new(source));
-    if let ModValue::Table(table) = &mut modifier.value
-        && let Some(mut nested) = table.set_nested_mod(None)
-    {
-        nested.source = Some(Source::new(source));
-        table.set_nested_mod(Some(nested));
-    }
-}
-
-/// A Lua string value.
-pub(super) fn text(value: &str) -> ModValue {
-    ModValue::Str(value.into())
-}
-
 fn var(name: &str) -> VarId {
     VarId::from_pob(name)
 }
 
 /// `{ type = "Condition", var = name }`.
-pub(super) fn condition(name: &str) -> TagKind {
+pub(in crate::stages) fn condition(name: &str) -> TagKind {
     TagKind::Condition(ConditionTag {
         actor: None,
         vars: OneOrList::One(var(name)),
@@ -148,7 +132,7 @@ pub(super) fn actor_condition(actor: ActorLink, names: &[&str]) -> TagKind {
 }
 
 /// `{ type = "Multiplier", var = name }`; its builder methods add the optional fields.
-pub(super) fn multiplier(name: &str) -> Multiplier {
+pub(in crate::stages) fn multiplier(name: &str) -> Multiplier {
     Multiplier(MultiplierTag {
         actor: None,
         limit_actor: None,
@@ -158,19 +142,20 @@ pub(super) fn multiplier(name: &str) -> Multiplier {
         limit: None,
         invert: false,
         base: None,
+        scalar: None,
     })
 }
 
 /// A `Multiplier` tag under construction.
-pub(super) struct Multiplier(MultiplierTag);
+pub(in crate::stages) struct Multiplier(MultiplierTag);
 
 impl Multiplier {
-    pub(super) fn base(mut self, base: f64) -> Self {
+    pub(in crate::stages) fn base(mut self, base: f64) -> Self {
         self.0.base = Some(Number::Value(base));
         self
     }
 
-    pub(super) fn limit(mut self, limit: f64) -> Self {
+    pub(in crate::stages) fn limit(mut self, limit: f64) -> Self {
         self.0.limit = Some(Limit {
             amount: Amount::Value(Number::Value(limit)),
             mode: LimitMode::Cap,
@@ -204,6 +189,7 @@ pub(super) fn multiplier_threshold(name: &str, threshold: f64) -> TagKind {
         threshold: Amount::Value(Number::Value(threshold)),
         upper: false,
         equals: false,
+        scalar: None,
     }))
 }
 
@@ -231,6 +217,15 @@ pub(super) fn percent_stat(stat: &str, percent: f64) -> TagKind {
     }))
 }
 
+/// `modLib.compareModParams`: the same name, type, flags, keyword flags and tags.
+pub(in crate::stages) fn same_params(a: &Modifier, b: &Modifier) -> bool {
+    a.name == b.name
+        && a.kind == b.kind
+        && a.flags == b.flags
+        && a.keyword_flags == b.keyword_flags
+        && a.tags == b.tags
+}
+
 /// `{ type = "SkillType", skillType = id }`.
 pub(super) fn skill_type(id: SkillTypeId) -> TagKind {
     TagKind::SkillType(SkillTypeTag {
@@ -244,18 +239,5 @@ pub(super) fn not_skill_type(id: SkillTypeId) -> TagKind {
     TagKind::SkillType(SkillTypeTag {
         types: Some(OneOrList::One(id)),
         neg: true,
-    })
-}
-
-/// A tag the model keeps raw, such as `IgnoreCond`, from its fields.
-pub(super) fn raw(fields: &[(&str, ModValue)]) -> TagKind {
-    let mut table = LuaTable::new();
-    for (key, value) in fields {
-        let inserted = table.insert(TableKey::Str((*key).into()), value.clone());
-        debug_assert!(inserted.is_ok(), "only a nested mod is keyed `mod`");
-    }
-    TagKind::Unknown(RawTag {
-        table,
-        reason: Fallback::Deferred,
     })
 }

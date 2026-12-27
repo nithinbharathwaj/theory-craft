@@ -14,6 +14,7 @@ use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
 use crate::ids::{by_hand, by_hand_mut};
+use crate::loadout::Loadout;
 use crate::offence_call::OffenceCall;
 use crate::skill_calc::SkillCalc;
 use crate::skill_reservation::ReservationInputs;
@@ -28,7 +29,11 @@ struct Actor {
     mod_db: StoreId,
     stats: StatStore,
     weapons: [Option<WeaponSource>; 2],
+    weapon_ranges: [Option<f64>; 2],
+    loadout: Loadout,
+    applied_enemy_modifiers: Vec<Modifier>,
     offence: Option<Box<OffenceCall>>,
+    main_skill: Option<SkillRef>,
 }
 
 /// One active skill.
@@ -181,7 +186,11 @@ impl State {
             mod_db,
             stats,
             weapons: [None, None],
+            weapon_ranges: [None, None],
+            loadout: Loadout::default(),
+            applied_enemy_modifiers: Vec::new(),
             offence: None,
+            main_skill: None,
         };
         self.actors.push(entry, budget)?;
         Ok(chain)
@@ -298,6 +307,15 @@ impl State {
         Ok(by_hand(&self.entry(actor)?.weapons, hand).as_ref())
     }
 
+    /// `actor`'s weapon range in `hand`, `actor.weaponRange1` or `weaponRange2`, once set.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn weapon_range(&self, actor: ActorRef, hand: Hand) -> Result<Option<f64>, CalcError> {
+        Ok(*by_hand(&self.entry(actor)?.weapon_ranges, hand))
+    }
+
     /// `actor`'s current offence call, once a stage has written to it.
     ///
     /// # Errors
@@ -305,6 +323,15 @@ impl State {
     /// [`CalcError::UnknownActor`].
     pub fn offence_call(&self, actor: ActorRef) -> Result<Option<&OffenceCall>, CalcError> {
         Ok(self.entry(actor)?.offence.as_deref())
+    }
+
+    /// `actor`'s main skill, PoB's `actor.mainSkill`, once setup has chosen it.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn main_skill(&self, actor: ActorRef) -> Result<Option<&SkillRef>, CalcError> {
+        Ok(self.entry(actor)?.main_skill.as_ref())
     }
 
     /// Every skill of the state, in the order they were added.
@@ -421,6 +448,22 @@ impl State {
         Ok(request(held)?.unwrap_or(false))
     }
 
+    /// The value of multiplier `var` of `actor`, as `actor.modDB.multipliers` holds it, 0 when
+    /// unset. Outside every request, so it charges no budget.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`]; [`CalcError::ModDb`] when a stored value is not a number.
+    pub fn multiplier(&self, actor: ActorRef, var: &VarId) -> Result<f64, CalcError> {
+        let store = self.mod_db(actor)?;
+        let cfg = QueryCfg::default();
+        let lookup = ModLookup::VarsOnly;
+        let held = self
+            .world
+            .multiplier(store, var, &cfg, lookup, &mut RequestBudget::default());
+        request(held)
+    }
+
     /// The diagnostics reported so far, in the order they were reported.
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
@@ -428,7 +471,6 @@ impl State {
     }
 
     /// The world's handle of `actor`.
-    #[cfg(feature = "testkit")]
     pub(crate) fn actor_id(&self, actor: ActorRef) -> Result<ActorId, CalcError> {
         Ok(self.entry(actor)?.id)
     }
@@ -480,6 +522,52 @@ impl State {
         let entry = self.entry_mut(actor)?;
         budget.reserve_bytes(weapon.as_ref().map_or(0, WeaponSource::heap_bytes))?;
         *by_hand_mut(&mut entry.weapons, hand) = weapon;
+        Ok(())
+    }
+
+    pub(crate) fn loadout(&self, actor: ActorRef) -> Result<&Loadout, CalcError> {
+        Ok(&self.entry(actor)?.loadout)
+    }
+
+    pub(crate) fn set_loadout(
+        &mut self,
+        actor: ActorRef,
+        loadout: Loadout,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let entry = self.entry_mut(actor)?;
+        budget.reserve_bytes(loadout.heap_bytes())?;
+        entry.loadout = loadout;
+        Ok(())
+    }
+
+    pub(crate) fn applied_enemy_modifiers(
+        &self,
+        actor: ActorRef,
+    ) -> Result<&[Modifier], CalcError> {
+        Ok(&self.entry(actor)?.applied_enemy_modifiers)
+    }
+
+    pub(crate) fn set_applied_enemy_modifiers(
+        &mut self,
+        actor: ActorRef,
+        applied: Vec<Modifier>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let entry = self.entry_mut(actor)?;
+        let bytes = applied.iter().map(Modifier::heap_bytes).sum::<usize>();
+        budget.reserve_bytes(bytes.saturating_add(std::mem::size_of_val(applied.as_slice())))?;
+        entry.applied_enemy_modifiers = applied;
+        Ok(())
+    }
+
+    pub(crate) fn set_weapon_range(
+        &mut self,
+        actor: ActorRef,
+        hand: Hand,
+        range: f64,
+    ) -> Result<(), CalcError> {
+        *by_hand_mut(&mut self.entry_mut(actor)?.weapon_ranges, hand) = Some(range);
         Ok(())
     }
 
@@ -566,6 +654,16 @@ impl State {
 
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
         self.alt_quality = alt_quality;
+    }
+
+    pub(crate) fn set_main_skill(
+        &mut self,
+        actor: ActorRef,
+        skill: SkillRef,
+    ) -> Result<(), CalcError> {
+        self.skill(&skill)?;
+        self.entry_mut(actor)?.main_skill = Some(skill);
+        Ok(())
     }
 
     pub(crate) fn add_keystone(

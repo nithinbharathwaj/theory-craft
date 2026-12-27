@@ -59,18 +59,26 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
     let stubs = [
         Stub("perform.keystones", None),
         Stub("perform.attributes", None),
+        Stub("perform.buffs", None),
         Stub("perform.keystones_after_buffs", None),
+        Stub("perform.charges", None),
+        Stub("perform.misc_buffs", None),
         Stub("defence.pools", None),
         Stub("defence.resists", None),
-        Stub("defence.base_defences", Some(3.0)),
+        Stub("defence.base_defences", None),
+        Stub("defence.speed", Some(3.0)),
     ];
     let perform = PerformStages {
         keystones: &stubs[0],
         attributes: &stubs[1],
-        keystones_after_buffs: &stubs[2],
-        pools: &stubs[3],
-        resistances: &stubs[4],
-        base_defences: &stubs[5],
+        buffs: &stubs[2],
+        keystones_after_buffs: &stubs[3],
+        charges: &stubs[4],
+        misc_buffs: &stubs[5],
+        pools: &stubs[6],
+        resistances: &stubs[7],
+        base_defences: &stubs[8],
+        speed: &stubs[9],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();
@@ -178,18 +186,26 @@ impl Stage for ReservationMore {
 fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits() {
     let stubs = [
         Stub("perform.keystones", None),
+        Stub("perform.buffs", None),
         Stub("perform.keystones_after_buffs", None),
+        Stub("perform.charges", None),
+        Stub("perform.misc_buffs", None),
         Stub("defence.pools", None),
         Stub("defence.resists", None),
         Stub("defence.base_defences", None),
+        Stub("defence.speed", None),
     ];
     let perform = PerformStages {
         keystones: &stubs[0],
         attributes: &ReservationMore,
-        keystones_after_buffs: &stubs[1],
-        pools: &stubs[2],
-        resistances: &stubs[3],
-        base_defences: &stubs[4],
+        buffs: &stubs[1],
+        keystones_after_buffs: &stubs[2],
+        charges: &stubs[3],
+        misc_buffs: &stubs[4],
+        pools: &stubs[5],
+        resistances: &stubs[6],
+        base_defences: &stubs[7],
+        speed: &stubs[8],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();

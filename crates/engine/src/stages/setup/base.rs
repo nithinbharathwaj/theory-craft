@@ -4,14 +4,15 @@
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initModDB (lines 26-111), calcs.initEnv
 // (lines 968-985, 1044-1046) @ 868135ae
 
-use tc_core::model::{ActorLink, ModFlags, ModKind, VarId};
+use tc_core::model::{ActorLink, ModFlags, ModKind, TagKind, VarId};
 use tc_data::Class;
 
 use super::new_mod::{
     NewMod, actor_condition, condition, multiplier, multiplier_threshold, not_condition,
-    percent_stat, raw, text,
+    percent_stat,
 };
 use super::tables::{CHARACTER, GAME, Tables};
+use crate::calc_env::whole_u32;
 use crate::{CalcError, InvocationId, OutFamily, Stage, StageCtx, StageId};
 
 /// Stage 1: the class's base attributes (`CalcSetup.lua:977-979`).
@@ -153,10 +154,9 @@ impl BaseMods<'_> {
                         .actor(ActorLink::Enemy)
                         .into(),
                 ),
-            NewMod::flag("Condition:Burning")
-                .tags([raw(&[("type", text("IgnoreCond"))]), condition("Ignited")]),
+            NewMod::flag("Condition:Burning").tags([TagKind::IgnoreCond, condition("Ignited")]),
             NewMod::flag("Condition:Poisoned").tags([
-                raw(&[("type", text("IgnoreCond"))]),
+                TagKind::IgnoreCond,
                 multiplier_threshold("PoisonStack", 1.0),
             ]),
             NewMod::base("ShockBase", game("BaseShockMagnitude")?)
@@ -245,7 +245,7 @@ impl Stage for Level<'_> {
 /// Stage 6: the enemy's own mods (`CalcSetup.lua:1050-1051`), at the config tab's enemy level.
 #[derive(Debug)]
 pub(super) struct Enemy<'d> {
-    pub(super) level: u32,
+    pub(super) level: f64,
     pub(super) tables: Tables<'d>,
 }
 
@@ -259,7 +259,12 @@ impl Stage for Enemy<'_> {
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
-        let accuracy = self.tables.entry("monsterAccuracyTable", self.level)?;
+        let table = "monsterAccuracyTable";
+        let level = whole_u32(self.level).ok_or(CalcError::MissingData {
+            table,
+            key: "[index]",
+        })?;
+        let accuracy = self.tables.entry(table, level)?;
         for modifier in [
             NewMod::base("Accuracy", accuracy),
             NewMod::flag("Condition:AgainstDamageOverTime")

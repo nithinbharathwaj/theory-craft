@@ -11,6 +11,7 @@
 // parseMod sets on the first tag of an `EnemyModifier`'s mod (line 7001) @ 0ed218c5
 
 use crate::model::tag::TagKind;
+use crate::model::tag::effect::GlobalEffectTag;
 use crate::model::tag::fields::{Misfit, Reader, Writer, required};
 use crate::model::tag::gear::{ItemConditionTag, SocketedInTag};
 use crate::model::tag::scale::{DistanceRampTag, LimitTag};
@@ -229,6 +230,8 @@ pub struct MultiplierTag {
     pub invert: bool,
     /// `base`: added after scaling.
     pub base: Option<Number>,
+    /// `scalar`: a multiplier the skill data names, which PoB's `EvalMod` does not read.
+    pub scalar: Option<VarId>,
 }
 
 /// `MultiplierThreshold`: the mod applies while a multiplier is at least (or, with `upper`, at
@@ -247,6 +250,8 @@ pub struct MultiplierThresholdTag {
     pub upper: bool,
     /// `equals`: the multiplier must equal the threshold.
     pub equals: bool,
+    /// `scalar`: a multiplier the skill data names, which PoB's `EvalMod` does not read.
+    pub scalar: Option<VarId>,
 }
 
 impl ConditionTag {
@@ -296,6 +301,7 @@ impl MultiplierTag {
             limit: fields.limit()?,
             invert: fields.switch("invert")?,
             base: fields.number("base")?,
+            scalar: fields.name("scalar", VarId::from_pob)?,
         })
     }
 
@@ -309,6 +315,7 @@ impl MultiplierTag {
         fields.limit(self.limit.as_ref());
         fields.switch("invert", self.invert);
         fields.number("base", self.base.as_ref());
+        fields.name("scalar", self.scalar.as_ref().map(VarId::pob_name));
         fields.finish()
     }
 }
@@ -322,6 +329,7 @@ impl MultiplierThresholdTag {
             threshold: required(fields.amount("threshold", "thresholdVar")?, "threshold")?,
             upper: fields.switch("upper")?,
             equals: fields.switch("equals")?,
+            scalar: fields.name("scalar", VarId::from_pob)?,
         })
     }
 
@@ -333,6 +341,7 @@ impl MultiplierThresholdTag {
         fields.amount("threshold", "thresholdVar", Some(&self.threshold));
         fields.switch("upper", self.upper);
         fields.switch("equals", self.equals);
+        fields.name("scalar", self.scalar.as_ref().map(VarId::pob_name));
         fields.finish()
     }
 }
@@ -538,6 +547,10 @@ pub(super) fn decode(kind: &str, table: &LuaTable) -> Option<Result<TagKind, Mis
             exact(table, ItemConditionTag::read).map(|t| TagKind::ItemCondition(Box::new(t)))
         }
         "Global" => exact(table, |_| Ok(())).map(|()| TagKind::Global),
+        "GlobalEffect" => {
+            exact(table, GlobalEffectTag::read).map(|t| TagKind::GlobalEffect(Box::new(t)))
+        }
+        "IgnoreCond" => exact(table, |_| Ok(())).map(|()| TagKind::IgnoreCond),
         _ => return None,
     })
 }
@@ -567,6 +580,8 @@ pub(super) fn encode(kind: &TagKind) -> LuaTable {
         TagKind::SocketedIn(tag) => tag.write(),
         TagKind::ItemCondition(tag) => tag.write(),
         TagKind::Global => Writer::new("Global").finish(),
+        TagKind::GlobalEffect(tag) => tag.write(),
+        TagKind::IgnoreCond => Writer::new("IgnoreCond").finish(),
         TagKind::Unknown(raw) => raw.table.clone(),
     }
 }

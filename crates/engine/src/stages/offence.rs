@@ -10,18 +10,64 @@
 // (lines 2666-2750), the per-pass loops (lines 2845, 3581) and the hand combination
 // (lines 3327, 4962) @ 868135ae
 
-mod conversion;
+pub mod average_dps;
+pub mod conversion;
+pub mod costs;
+pub mod crit;
+pub mod damage_effects;
+pub mod hand_buffs;
+pub mod hit_damage;
+pub(crate) mod mods;
+pub mod pass_list;
+pub mod per_second_costs;
+pub mod skill_data;
+pub mod speed;
 
 use std::fmt;
 
 use tc_core::budget::RequestBudget;
 
-use crate::{CalcError, CheckpointId, Hand, Schedule, Scope, SkillFlags, Stage};
+use tc_data::GameData;
 
-pub use self::conversion::{CONVERSION_ORDER, conversion_table};
+use crate::{CalcEnv, CalcError, CheckpointId, Hand, Schedule, Scope, SkillFlags, Stage};
+
+pub use self::conversion::{CONVERSION_ORDER, Conversion};
 
 /// The checkpoint after offence, per actor: PoB's `calcs.offence` exit.
 pub const AFTER_OFFENCE: CheckpointId = CheckpointId::new("AfterOffence");
+
+/// PoB's buff mode: whether buffs, combat and the enemy's effects count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BuffMode {
+    /// `UNBUFFED`.
+    Unbuffed,
+    /// `BUFFED`.
+    Buffed,
+    /// `COMBAT`.
+    Combat,
+    /// `EFFECTIVE`, the mode of every calculation outside the calcs tab.
+    Effective,
+}
+
+impl BuffMode {
+    /// `env.mode_buffs`.
+    #[must_use]
+    pub const fn has_buffs(self) -> bool {
+        !matches!(self, Self::Unbuffed)
+    }
+
+    /// `env.mode_combat`.
+    #[must_use]
+    pub const fn in_combat(self) -> bool {
+        matches!(self, Self::Combat | Self::Effective)
+    }
+
+    /// `env.mode_effective`.
+    #[must_use]
+    pub const fn is_effective(self) -> bool {
+        matches!(self, Self::Effective)
+    }
+}
 
 /// The hands an attack attacks with: PoB's `weapon1Attack` and `weapon2Attack` flags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -141,6 +187,8 @@ pub struct OffenceStages<'s> {
     pub average_dps: &'s dyn Stage,
     /// The crit, damage and DPS of both hands combined (`offence.combine_dps`).
     pub combine_dps: &'s dyn Stage,
+    /// The cost per second of each upfront cost (`offence.per_second_costs`).
+    pub per_second_costs: &'s dyn Stage,
 }
 
 impl<'s> OffenceStages<'s> {
@@ -182,10 +230,27 @@ impl<'s> OffenceStages<'s> {
             }
         }
         schedule.invoke(self.combine_dps, scope.clone(), budget)?;
+        schedule.invoke(self.per_second_costs, scope.clone(), budget)?;
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 12] {
+    /// Appends offence for a disabled skill to the open pass of `schedule`: only the skill data
+    /// stage, which stops at the disabled skill, then [`AFTER_OFFENCE`].
+    ///
+    /// # Errors
+    ///
+    /// As [`push`](Self::push).
+    pub fn push_disabled(
+        &self,
+        schedule: &mut Schedule<'s>,
+        scope: &Scope,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        schedule.invoke(self.skill_data, scope.clone(), budget)?;
+        schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
+    }
+
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 13] {
         [
             self.skill_data,
             self.costs,
@@ -199,7 +264,72 @@ impl<'s> OffenceStages<'s> {
             self.hit_damage,
             self.average_dps,
             self.combine_dps,
+            self.per_second_costs,
         ]
+    }
+}
+
+/// The offence stages of one calculation, built from the game data and the env.
+#[derive(Debug)]
+pub struct Offence<'d> {
+    skill_data: skill_data::SkillStats<'d>,
+    costs: costs::Costs<'d>,
+    conversion: Conversion,
+    pass_list: pass_list::ConfigurePasses<'d>,
+    hit_chance_speed: speed::HitChanceSpeed<'d>,
+    combine_speed: speed::CombineSpeed<'d>,
+    hand_buffs: hand_buffs::HandBuffs<'d>,
+    crit: crit::Crit,
+    damage_effects: damage_effects::DamageEffects,
+    hit_damage: hit_damage::HitDamage<'d>,
+    average_dps: average_dps::AverageDps,
+    combine_dps: average_dps::CombineDps<'d>,
+    per_second_costs: per_second_costs::PerSecondCosts,
+}
+
+impl<'d> Offence<'d> {
+    /// The stages reading `data`, in `env`'s buff mode, class and config.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when the data lacks a constant or table a stage reads.
+    pub fn new(data: &'d GameData, env: &CalcEnv) -> Result<Self, CalcError> {
+        let (mode, config) = (env.buffs, &env.offence);
+        Ok(Self {
+            skill_data: skill_data::SkillStats::new(data),
+            costs: costs::Costs::new(data),
+            conversion: Conversion,
+            pass_list: pass_list::ConfigurePasses::new(data, env.class_id),
+            hit_chance_speed: speed::HitChanceSpeed::new(data, mode),
+            combine_speed: speed::CombineSpeed::new(data, config.speed_repeat),
+            hand_buffs: hand_buffs::HandBuffs::new(data, mode, config.ruthless)?,
+            crit: crit::Crit::new(data, mode, config.crit_repeat)?,
+            damage_effects: damage_effects::DamageEffects::new(data, mode)?,
+            hit_damage: hit_damage::HitDamage::new(data, mode, config.hit_damage)?,
+            average_dps: average_dps::AverageDps::new(config.pvp),
+            combine_dps: average_dps::CombineDps::new(data),
+            per_second_costs: per_second_costs::PerSecondCosts,
+        })
+    }
+
+    /// The stages, lent in schedule order.
+    #[must_use]
+    pub fn stages(&self) -> OffenceStages<'_> {
+        OffenceStages {
+            skill_data: &self.skill_data,
+            costs: &self.costs,
+            conversion: &self.conversion,
+            pass_list: &self.pass_list,
+            hit_chance_speed: &self.hit_chance_speed,
+            combine_speed: &self.combine_speed,
+            hand_buffs: &self.hand_buffs,
+            crit: &self.crit,
+            damage_effects: &self.damage_effects,
+            hit_damage: &self.hit_damage,
+            average_dps: &self.average_dps,
+            combine_dps: &self.combine_dps,
+            per_second_costs: &self.per_second_costs,
+        }
     }
 }
 
@@ -213,6 +343,36 @@ impl fmt::Debug for OffenceStages<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::OffenceConfig;
+    use crate::test_data::DATA;
+
+    #[test]
+    fn offence_lends_the_thirteen_stages_in_schedule_order() {
+        let env = CalcEnv {
+            buffs: BuffMode::Effective,
+            class_id: 1,
+            enemy_level: 82.0,
+            offence: OffenceConfig::from_inputs(|_| None),
+        };
+        let offence = Offence::new(&DATA, &env).unwrap();
+        let ids = offence.stages().in_order().map(|stage| stage.id().name());
+        let want = [
+            "offence.skill_data",
+            "offence.costs",
+            "offence.conversion",
+            "offence.pass_list",
+            "offence.hit_chance_speed",
+            "offence.combine_speed",
+            "offence.hand_buffs",
+            "offence.crit",
+            "offence.damage_effects",
+            "offence.hit_damage",
+            "offence.average_dps",
+            "offence.combine_dps",
+            "offence.per_second_costs",
+        ];
+        assert_eq!(ids, want);
+    }
 
     #[test]
     fn a_non_attack_has_one_skill_pass_and_no_hand_table() {

@@ -1,11 +1,13 @@
-//! The attribute stage, `perform.attributes`: the empty charm slots `calcs.perform` counts just
-//! before it, then the conditions, attributes, attribute bonuses and buff radii PoB's
-//! `doActorAttribsConditions` gives one actor (design note 0004).
+//! The attribute stage, `perform.attributes`: the warcry power (design note 0021) and empty charm
+//! slots `calcs.perform` sets before it, then the conditions, attributes, attribute bonuses and
+//! buff radii PoB's `doActorAttribsConditions` gives one actor (design note 0004).
 
-// Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 264-530),
+// Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 264-530; conditions
+// 473-628 @ 868135ae),
 // calculateAttributes (lines 233-262), calcBuffRadius (lines 203-232) @ 0ed218c5
 
 mod conditions;
+mod loadout;
 
 use std::f64::consts::PI;
 
@@ -15,7 +17,9 @@ use tc_data::GameData;
 
 use super::charms;
 use super::db::Db;
+use super::enemy_modifiers;
 use super::unmodelled;
+use super::warcry;
 use crate::explain::{Term, TermNames};
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
@@ -25,7 +29,7 @@ use crate::{CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageI
 const ID: StageId = StageId::new("perform.attributes");
 
 /// Every mod stat name the stage reads, its conditions' included.
-const READS: [&str; 35] = [
+const READS: [&str; 39] = [
     "Str",
     "Dex",
     "Int",
@@ -47,6 +51,10 @@ const READS: [&str; 35] = [
     "SurroundedArea",
     "SurroundedMinimum",
     "CharmLimit",
+    "WarcryPower",
+    "CryWolfMinimumPower",
+    "WarcryInfinitePower",
+    "EnemyModifier",
     "EnemyScorchChance",
     "IgniteCanScorch",
     "EnemyBrittleChance",
@@ -71,6 +79,7 @@ const ATTRIBUTE_EVALUATIONS: usize = 2;
 /// The attribute stage of one calculation, reading PoB's `data.misc` from the game data.
 #[derive(Debug)]
 pub struct Attributes<'d> {
+    data: &'d GameData,
     tables: Tables<'d>,
 }
 
@@ -79,6 +88,7 @@ impl<'d> Attributes<'d> {
     #[must_use]
     pub fn new(data: &'d GameData) -> Self {
         Self {
+            data,
             tables: Tables::new(data),
         }
     }
@@ -90,14 +100,17 @@ impl Stage for Attributes<'_> {
     }
 
     fn writes(&self) -> &'static [OutFamily] {
-        &[OutFamily::Charms, OutFamily::Attributes]
+        &[OutFamily::Warcry, OutFamily::Charms, OutFamily::Attributes]
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
+        warcry::warcry_power(ctx, db)?;
+        enemy_modifiers::apply(ctx, db.actor)?;
         charms::empty_charms(ctx, db)?;
         unmodelled::report_reads(ctx, db, &READS)?;
-        let undecided = conditions::before_attributes(ctx, db)?;
+        let main = invocation.skill.as_ref();
+        let undecided = conditions::before_attributes(ctx, db, self.data, main)?;
         let mut attributes = Values::default();
         for _ in 0..ATTRIBUTE_EVALUATIONS {
             attributes = evaluate(ctx, db)?;

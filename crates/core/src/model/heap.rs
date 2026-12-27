@@ -8,9 +8,9 @@ use std::mem::size_of;
 
 use super::{
     ActorConditionTag, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag, Fallback,
-    FnRef, GlobalLimit, ItemConditionTag, ItemSearch, JewelFunc, JewelFuncStage, Limit, LimitTag,
-    ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList,
-    OutputName, PerStatTag, PercentStatTag, RampPoint, RawTag, SkillIdTag, SkillNameTag,
+    FnRef, GlobalEffectTag, GlobalLimit, ItemConditionTag, ItemSearch, JewelFunc, JewelFuncStage,
+    Limit, LimitTag, ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number,
+    OneOrList, OutputName, PerStatTag, PercentStatTag, RampPoint, RawTag, SkillIdTag, SkillNameTag,
     SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, StatAmount, StatId, StatThresholdTag,
     TableKey, Tag, TagKind, VarId,
 };
@@ -66,6 +66,10 @@ impl Heap for Modifier {
             source,
             slice(&self.tags),
             self.hidden_tags.heap(),
+            self.source_slot.as_ref().map_or(0, |slot| {
+                size_of::<super::SourceSlot>()
+                    .saturating_add(slot.name.as_ref().map_or(0, |name| name.len()))
+            }),
         ])
     }
 }
@@ -164,7 +168,8 @@ impl Heap for TagKind {
             Self::SkillPart(tag) => tag.heap(),
             Self::SlotName(tag) | Self::GemTag(tag) | Self::MonsterTag(tag) => tag.heap(),
             Self::BaseFlag(tag) => tag.heap(),
-            Self::ModFlagOr(_) | Self::KeywordFlagAnd(_) | Self::Global => 0,
+            Self::ModFlagOr(_) | Self::KeywordFlagAnd(_) | Self::Global | Self::IgnoreCond => 0,
+            Self::GlobalEffect(tag) => boxed(&**tag),
             Self::Limit(tag) => tag.heap(),
             Self::DistanceRamp(tag) => tag.heap(),
             Self::SocketedIn(tag) => boxed(&**tag),
@@ -229,6 +234,22 @@ impl Heap for Limit {
     }
 }
 
+impl Heap for GlobalEffectTag {
+    fn heap(&self) -> usize {
+        let stack =
+            (self.stack.as_ref()).map_or(0, |s| s.var.heap().saturating_add(s.limit.heap()));
+        [
+            self.effect_name.heap(),
+            self.cond.heap(),
+            self.enemy_cond.heap(),
+            self.mod_cond.heap(),
+            stack,
+        ]
+        .into_iter()
+        .fold(0, usize::saturating_add)
+    }
+}
+
 impl Heap for ConditionTag {
     fn heap(&self) -> usize {
         self.vars.heap()
@@ -249,13 +270,14 @@ impl Heap for MultiplierTag {
             self.div_var.heap(),
             self.limit.heap(),
             self.base.heap(),
+            self.scalar.heap(),
         ])
     }
 }
 
 impl Heap for MultiplierThresholdTag {
     fn heap(&self) -> usize {
-        self.vars.heap().saturating_add(self.threshold.heap())
+        sum([self.vars.heap(), self.threshold.heap(), self.scalar.heap()])
     }
 }
 
