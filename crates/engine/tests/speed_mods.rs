@@ -10,12 +10,16 @@ use std::fs;
 use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
 use tc_core::canon::{CanonKey, CanonValue};
-use tc_core::model::Modifier;
+use tc_core::model::{Modifier, VarId};
 use tc_engine::offence::BuffMode;
 use tc_engine::perform::{
-    Attributes, BaseDefences, Buffs, PerformStages, Pools, Resistances, SpeedMods,
+    Attributes, BaseDefences, Buffs, Charges, KeystoneMerge, Keystones, MiscBuffs, PerformStages,
+    Pools, Resistances, SpeedMods,
 };
-use tc_engine::{OutStat, State, calculate_with};
+use tc_engine::{
+    ActorRef, CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId, State,
+    calculate_with,
+};
 
 use common::DATA;
 use common::stage::{modifier, number, stats, unsupported};
@@ -29,6 +33,23 @@ const SPEEDS: [OutStat; 3] = [
 
 fn run(mods: Vec<Modifier>) -> State {
     common::stage::run(&[&SpeedMods::new(&DATA)], mods)
+}
+
+/// A stage that sets the player's `Combat` condition, as the config does.
+struct InCombat;
+
+impl Stage for InCombat {
+    fn id(&self) -> StageId {
+        StageId::new("combat")
+    }
+
+    fn writes(&self) -> &'static [OutFamily] {
+        &[]
+    }
+
+    fn run(&self, ctx: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
+        ctx.set_condition(ActorRef::Player, VarId::from_pob("Combat"), true)
+    }
 }
 
 fn flag(name: &str) -> Modifier {
@@ -95,6 +116,42 @@ fn movement_speed_override_wins_and_cannot_be_below_base_floors_at_one() {
         number("MovementSpeed", "INC", -50.0),
     ]);
     assert_eq!(stats(&floored, SPEEDS)[1], Some(1.0));
+    let both = run(vec![
+        number("MovementSpeed", "OVERRIDE", 0.5),
+        flag("MovementSpeedCannotBeBelowBase"),
+        flag("MovementSpeedEqualHighestLinkedPlayers"),
+    ]);
+    assert_eq!(
+        stats(&both, SPEEDS)[1],
+        Some(1.0),
+        "the floor applies to an override"
+    );
+    assert_eq!(
+        unsupported(&both),
+        Vec::<&str>::new(),
+        "an override never reads the party"
+    );
+}
+
+#[test]
+fn a_flag_granted_speed_buff_in_combat_reports_charges_misc_buffs() {
+    for name in [
+        "Onslaught",
+        "Adrenaline",
+        "HerEmbrace",
+        "Elusive",
+        "Chill",
+        "Freeze",
+    ] {
+        let state = common::stage::run(&[&InCombat, &SpeedMods::new(&DATA)], vec![flag(name)]);
+        assert_eq!(
+            unsupported(&state),
+            ["perform.charges_misc_buffs"],
+            "{name}"
+        );
+        let out_of_combat = run(vec![flag(name)]);
+        assert_eq!(unsupported(&out_of_combat), Vec::<&str>::new(), "{name}");
+    }
 }
 
 #[test]
@@ -108,10 +165,11 @@ fn movement_speed_equal_to_linked_players_reports_party() {
 fn speed_mods_match_every_l4_golden_after_the_perform_stages() {
     let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
     let (resistances, base_defences) = (Resistances::new(&DATA), BaseDefences::new());
-    let (speed, buffs) = (
-        SpeedMods::new(&DATA),
-        Buffs::new(&DATA, BuffMode::Effective),
-    );
+    let speed = SpeedMods::new(&DATA);
+    let keystones = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::Start);
+    let after_buffs = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::AfterBuffs);
+    let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
+    let buffs = Buffs::new(&DATA, BuffMode::Effective);
     let mut checked = 0;
     for entry in fs::read_dir(golden()).unwrap() {
         let dir = entry.unwrap().path();
@@ -121,8 +179,12 @@ fn speed_mods_match_every_l4_golden_after_the_perform_stages() {
         let budget = &mut RequestBudget::default();
         let build = Build::from_xml(&xml, &Limits::default(), budget).unwrap();
         let perform = PerformStages {
+            keystones: &keystones,
             attributes: &attributes,
             buffs: &buffs,
+            keystones_after_buffs: &after_buffs,
+            charges: &charges,
+            misc_buffs: &misc_buffs,
             pools: &pools,
             resistances: &resistances,
             base_defences: &base_defences,

@@ -14,6 +14,7 @@ use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
 use crate::ids::{by_hand, by_hand_mut};
+use crate::loadout::Loadout;
 use crate::offence_call::OffenceCall;
 use crate::skill_calc::SkillCalc;
 use crate::weapon::WeaponSource;
@@ -28,6 +29,8 @@ struct Actor {
     stats: StatStore,
     weapons: [Option<WeaponSource>; 2],
     weapon_ranges: [Option<f64>; 2],
+    loadout: Loadout,
+    applied_enemy_modifiers: Vec<Modifier>,
     offence: Option<Box<OffenceCall>>,
     main_skill: Option<SkillRef>,
 }
@@ -107,6 +110,7 @@ pub struct State {
     effects: BudgetedVec<EffectState>,
     default_skill: Option<ActiveSkill>,
     alt_quality: AltQuality,
+    keystones: BudgetedVec<Box<str>>,
     diagnostics: BudgetedVec<Diagnostic>,
 }
 
@@ -122,6 +126,7 @@ impl State {
             effects: BudgetedVec::new(),
             default_skill: None,
             alt_quality: AltQuality::Without,
+            keystones: BudgetedVec::new(),
             diagnostics: BudgetedVec::new(),
         }
     }
@@ -179,6 +184,8 @@ impl State {
             stats,
             weapons: [None, None],
             weapon_ranges: [None, None],
+            loadout: Loadout::default(),
+            applied_enemy_modifiers: Vec::new(),
             offence: None,
             main_skill: None,
         };
@@ -358,6 +365,13 @@ impl State {
         self.alt_quality
     }
 
+    /// The keystones whose mods the player's ModDb has merged, PoB's `env.keystonesAdded`, in
+    /// merge order.
+    #[must_use]
+    pub fn keystones(&self) -> &[Box<str>] {
+        self.keystones.as_slice()
+    }
+
     /// The main ModDb of `actor`.
     ///
     /// # Errors
@@ -496,6 +510,42 @@ impl State {
         Ok(())
     }
 
+    pub(crate) fn loadout(&self, actor: ActorRef) -> Result<&Loadout, CalcError> {
+        Ok(&self.entry(actor)?.loadout)
+    }
+
+    pub(crate) fn set_loadout(
+        &mut self,
+        actor: ActorRef,
+        loadout: Loadout,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let entry = self.entry_mut(actor)?;
+        budget.reserve_bytes(loadout.heap_bytes())?;
+        entry.loadout = loadout;
+        Ok(())
+    }
+
+    pub(crate) fn applied_enemy_modifiers(
+        &self,
+        actor: ActorRef,
+    ) -> Result<&[Modifier], CalcError> {
+        Ok(&self.entry(actor)?.applied_enemy_modifiers)
+    }
+
+    pub(crate) fn set_applied_enemy_modifiers(
+        &mut self,
+        actor: ActorRef,
+        applied: Vec<Modifier>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let entry = self.entry_mut(actor)?;
+        let bytes = applied.iter().map(Modifier::heap_bytes).sum::<usize>();
+        budget.reserve_bytes(bytes.saturating_add(std::mem::size_of_val(applied.as_slice())))?;
+        entry.applied_enemy_modifiers = applied;
+        Ok(())
+    }
+
     pub(crate) fn set_weapon_range(
         &mut self,
         actor: ActorRef,
@@ -515,13 +565,8 @@ impl State {
         stat: tc_core::stats::HandStat,
         value: f64,
     ) -> Result<(), CalcError> {
-        let entry = self.entry(actor)?;
-        let Some(skill) = entry
-            .offence
-            .as_ref()
-            .and_then(|call| call.skill())
-            .cloned()
-        else {
+        let call = self.entry(actor)?.offence.as_deref();
+        let Some(skill) = call.and_then(OffenceCall::skill).cloned() else {
             return Ok(());
         };
         let name = OutputName::from_pob(stat.pob_name());
@@ -606,6 +651,14 @@ impl State {
         Ok(())
     }
 
+    pub(crate) fn add_keystone(
+        &mut self,
+        name: Box<str>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        Ok(self.keystones.push(name, budget)?)
+    }
+
     pub(crate) fn report(
         &mut self,
         diagnostic: Diagnostic,
@@ -631,7 +684,7 @@ impl State {
 
 /// A store error from a state operation outside every stage; running out of budget stays
 /// [`CalcError::BudgetExceeded`].
-fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
+pub(crate) fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
     result.map_err(|source| match source {
         tc_moddb::Error::BudgetExceeded(exceeded) => CalcError::BudgetExceeded(exceeded),
         source => CalcError::ModDb {
