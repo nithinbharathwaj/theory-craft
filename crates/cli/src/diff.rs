@@ -21,7 +21,9 @@ use tc_crosscheck::l4::{self, Applicability, Golden, Policy, Slice};
 use tc_crosscheck::records::{Actor, Assertion, ItemId, RecordKey, Status};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
-use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances};
+use tc_engine::perform::{
+    Attributes, BaseDefences, KeystoneMerge, Keystones, PerformStages, Pools, Resistances,
+};
 use tc_engine::{Stage, calculate_with, instances_json};
 
 use crate::calc::BuildInput;
@@ -331,8 +333,12 @@ fn our_instances(
         crate::l4::BUILD_CAP,
     )?;
     let (attributes, pools, resistances, base_defences) = perform_stages(data);
+    let keystones = Keystones::new(data, mod_source(data), KeystoneMerge::Start);
+    let after_buffs = Keystones::new(data, mod_source(data), KeystoneMerge::AfterBuffs);
     let perform = PerformStages {
+        keystones: &keystones,
         attributes: &attributes,
+        keystones_after_buffs: &after_buffs,
         pools: &pools,
         resistances: &resistances,
         base_defences: &base_defences,
