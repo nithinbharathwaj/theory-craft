@@ -23,7 +23,7 @@ One stage, `perform.attributes` (`perform::Attributes`), in `PerformStages`' att
 `perform.attributes|player|MeleeUnarmedPlayer|-|main|1`, the first perform step after setup. It
 declares `OutFamily::Attributes` and `OutFamily::Charms` and writes, in PoB's order:
 
-0. `WarcryPower` (note 0021), then `EmptyCharms`, which `calcs.perform` writes just before (§6);
+0. `EmptyCharms`, which `calcs.perform` writes just before (§6);
 1. conditions `OffHandIsEmpty`, `Unarmed` and `Unencumbered` (§3);
 2. **two evaluations** of the attributes (`ATTRIBUTE_EVALUATIONS`): each writes `Str`, `Dex` and
    `Int` (`max(round(calcLib.val), 0)`), each before the next is read, so `PerStat` tags see it;
@@ -43,9 +43,9 @@ PoB repeats only `calculateAttributes`, and the checkpoint map row's stage list 
 captures no call between the attributes and `calcs.defence`, although `perform` runs more in
 that window: attribute requirements (`:1884`), heralds, auras, buffs and curses (`:1988` on),
 `doActorCharges` (`:2946`, `:3260`, `:3376`), guard buffs (`:3111`), `doActorMisc` (`:3261`,
-`:3377`) and the non-damaging ailments (`:3267`). M1 models none of them; M5-04 adds
-`doActorCharges` and `doActorMisc` for the player (note 0021). They write no attribute key, and
-the later stages that read what the others would add carry the diagnostics for them.
+`:3377`) and the non-damaging ailments (`:3267`). M1 models none of them. They write no attribute
+key, and the M1-19 and M1-20 stages, which read what they would add, carry the diagnostics for
+them.
 
 ## 3. Conditions the stage cannot decide yet
 
@@ -143,8 +143,7 @@ PoB computes in a one-off golden run of that tree.
   flasks and charms (`CalcPerform.lua:1193-1862`), then `doActorCharges`, `doActorMisc`, the
   buffs, auras and curses, and the enemy's ailments (`:2946-3377`); they set conditions and
   multipliers such as `UsingFlask`, `Fortified`, the charge counts and `AffectedBy<buff>`.
-  M5-04 models warcry power, `doActorCharges` and `doActorMisc` (note 0021). Modelling the rest
-  needs skills, items and config M1 does not have, so the stage scans instead, as
+  Modelling them needs skills, items and config M1 does not have, so the stage scans instead, as
   §3 does: when a mod named as one the stage reads has a `Condition`, `ActorCondition`,
   `Multiplier` or `MultiplierThreshold` tag (nested mods included) that reads one of those
   variables, or a `PerStat`, `PercentStat` or `StatThreshold` tag that reads (through

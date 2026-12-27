@@ -1,6 +1,6 @@
-//! The attribute stage, `perform.attributes`: the warcry power (design note 0021) and empty charm
-//! slots `calcs.perform` sets before it, then the conditions, attributes, attribute bonuses and
-//! buff radii PoB's `doActorAttribsConditions` gives one actor (design note 0004).
+//! The attribute stage, `perform.attributes`: the empty charm slots `calcs.perform` counts just
+//! before it, then the conditions, attributes, attribute bonuses and buff radii PoB's
+//! `doActorAttribsConditions` gives one actor (design note 0004).
 
 // Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 264-530),
 // calculateAttributes (lines 233-262), calcBuffRadius (lines 203-232) @ 0ed218c5
