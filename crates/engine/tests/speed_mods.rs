@@ -11,7 +11,10 @@ use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::Modifier;
-use tc_engine::perform::{Attributes, BaseDefences, PerformStages, Pools, Resistances, SpeedMods};
+use tc_engine::perform::{
+    Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MiscBuffs, PerformStages, Pools,
+    Resistances, SpeedMods,
+};
 use tc_engine::{OutStat, State, calculate_with};
 
 use common::DATA;
@@ -106,6 +109,9 @@ fn speed_mods_match_every_l4_golden_after_the_perform_stages() {
     let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
     let (resistances, base_defences) = (Resistances::new(&DATA), BaseDefences::new());
     let speed = SpeedMods::new(&DATA);
+    let keystones = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::Start);
+    let after_buffs = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::AfterBuffs);
+    let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
     let mut checked = 0;
     for entry in fs::read_dir(golden()).unwrap() {
         let dir = entry.unwrap().path();
@@ -115,7 +121,11 @@ fn speed_mods_match_every_l4_golden_after_the_perform_stages() {
         let budget = &mut RequestBudget::default();
         let build = Build::from_xml(&xml, &Limits::default(), budget).unwrap();
         let perform = PerformStages {
+            keystones: &keystones,
             attributes: &attributes,
+            keystones_after_buffs: &after_buffs,
+            charges: &charges,
+            misc_buffs: &misc_buffs,
             pools: &pools,
             resistances: &resistances,
             base_defences: &base_defences,

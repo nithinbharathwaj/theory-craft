@@ -107,6 +107,7 @@ pub struct State {
     effects: BudgetedVec<EffectState>,
     default_skill: Option<ActiveSkill>,
     alt_quality: AltQuality,
+    keystones: BudgetedVec<Box<str>>,
     diagnostics: BudgetedVec<Diagnostic>,
 }
 
@@ -122,6 +123,7 @@ impl State {
             effects: BudgetedVec::new(),
             default_skill: None,
             alt_quality: AltQuality::Without,
+            keystones: BudgetedVec::new(),
             diagnostics: BudgetedVec::new(),
         }
     }
@@ -358,6 +360,13 @@ impl State {
         self.alt_quality
     }
 
+    /// The keystones whose mods the player's ModDb has merged, PoB's `env.keystonesAdded`, in
+    /// merge order.
+    #[must_use]
+    pub fn keystones(&self) -> &[Box<str>] {
+        self.keystones.as_slice()
+    }
+
     /// The main ModDb of `actor`.
     ///
     /// # Errors
@@ -515,13 +524,8 @@ impl State {
         stat: tc_core::stats::HandStat,
         value: f64,
     ) -> Result<(), CalcError> {
-        let entry = self.entry(actor)?;
-        let Some(skill) = entry
-            .offence
-            .as_ref()
-            .and_then(|call| call.skill())
-            .cloned()
-        else {
+        let call = self.entry(actor)?.offence.as_deref();
+        let Some(skill) = call.and_then(OffenceCall::skill).cloned() else {
             return Ok(());
         };
         let name = OutputName::from_pob(stat.pob_name());
@@ -604,6 +608,14 @@ impl State {
         self.skill(&skill)?;
         self.entry_mut(actor)?.main_skill = Some(skill);
         Ok(())
+    }
+
+    pub(crate) fn add_keystone(
+        &mut self,
+        name: Box<str>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        Ok(self.keystones.push(name, budget)?)
     }
 
     pub(crate) fn report(

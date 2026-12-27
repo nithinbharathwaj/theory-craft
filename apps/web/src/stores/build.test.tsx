@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { EngineClient } from "../engine/Engine.ts";
 import { EngineError } from "../engine/EngineError.ts";
 import type {
+  Breakdown,
   BuildText,
   CalcResult,
   ClassInfo,
@@ -875,5 +876,70 @@ describe("createBuildStore ascendancy", () => {
     await expect(store.getState().setAscendancy("n1", "Ranger1")).rejects.toBe(refused);
     expect(calculated).toHaveLength(1);
     expect(store.getState().build).toMatchObject({ character: { ascendancyName: "Infernalist" } });
+  });
+});
+
+describe("createBuildStore explain", () => {
+  const BREAKDOWN: Breakdown = [
+    { term: "Value", kind: "Base", value: 12, source: "Base", sourceName: null, tags: [] },
+  ];
+
+  async function imported(engine: EngineClient) {
+    const store = createBuildStore({ engine, newId: () => "b1" });
+    const build = await store.getState().importBuild(BUILD);
+    if (build === undefined) throw new Error("import dropped");
+    return { store, build };
+  }
+
+  it("asks the engine once per build and stat and returns the cached breakdown", async () => {
+    const calls: string[] = [];
+    const { store, build } = await imported(
+      fakeEngine({
+        explain: (input, stat) => {
+          calls.push(`${input.text}:${stat}`);
+          return Promise.resolve(BREAKDOWN);
+        },
+      }),
+    );
+
+    await expect(store.getState().explain(build, "Life")).resolves.toBe(BREAKDOWN);
+    await store.getState().explain(build, "Life");
+    await store.getState().explain(build, "Mana");
+
+    expect(calls).toEqual(["eJw:Life", "eJw:Mana"]);
+  });
+
+  it("asks again for a recalculated build", async () => {
+    let calls = 0;
+    const { store, build } = await imported(
+      fakeEngine({
+        explain: () => {
+          calls += 1;
+          return Promise.resolve(BREAKDOWN);
+        },
+      }),
+    );
+    const next = await store.getState().importBuild(BUILD);
+    if (next === undefined) throw new Error("import dropped");
+
+    await store.getState().explain(build, "Life");
+    await store.getState().explain(next, "Life");
+
+    expect(calls).toBe(2);
+  });
+
+  it("forgets a failed breakdown so the next call retries", async () => {
+    let calls = 0;
+    const { store, build } = await imported(
+      fakeEngine({
+        explain: () => {
+          calls += 1;
+          return calls === 1 ? Promise.reject(CRASHED) : Promise.resolve(BREAKDOWN);
+        },
+      }),
+    );
+
+    await expect(store.getState().explain(build, "Life")).rejects.toBe(CRASHED);
+    await expect(store.getState().explain(build, "Life")).resolves.toBe(BREAKDOWN);
   });
 });
