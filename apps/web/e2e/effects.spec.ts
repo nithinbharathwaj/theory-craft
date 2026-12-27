@@ -107,6 +107,23 @@ async function createWitch(page: Page): Promise<void> {
   await expect(heading(page, "Witch build")).toBeFocused();
 }
 
+const CONFIG_CHANGES = [
+  ["Elemental Resistance penalty:", "Act 1 (0%)"],
+  ["Ailment calculation mode:", "Crits Only"],
+  ["Cooldown calculation mode:", "Average"],
+  ["Is the enemy a Boss?", "No"],
+] as const;
+
+async function openConfig(page: Page): Promise<Locator> {
+  await createWitch(page);
+  await page
+    .getByRole("navigation", { name: "Build sections" })
+    .getByRole("link", { name: "Config" })
+    .click();
+  await expect(heading(page, "Configuration")).toBeFocused();
+  return page.getByRole("button", { name: "General" });
+}
+
 const SCREENS: readonly Screen[] = [
   {
     name: "start",
@@ -160,6 +177,45 @@ const SCREENS: readonly Screen[] = [
       await page.getByRole("menuitem", { name: "Monk, level 50, custom modifiers" }).click();
       await expect(heading(page, "Imported build")).toBeVisible();
       return calculated(page, "1 warning");
+    },
+  },
+  {
+    name: "config default",
+    open: openConfig,
+  },
+  {
+    name: "config changed only",
+    open: async (page) => {
+      const panel = await openConfig(page);
+      for (const [label, choice] of CONFIG_CHANGES) {
+        await page.getByRole("combobox", { name: label }).selectOption({ label: choice });
+      }
+      await page.getByRole("checkbox", { name: "Changed only" }).check();
+      await expect(page.getByText("4 options changed from the defaults")).toBeVisible();
+      return panel;
+    },
+  },
+  {
+    name: "config show all",
+    open: async (page) => {
+      const panel = await openConfig(page);
+      await page.getByRole("checkbox", { name: "Show all options" }).check();
+      return panel;
+    },
+  },
+  {
+    name: "config errors",
+    open: async (page) => {
+      await openConfig(page);
+      await page.getByRole("textbox", { name: "Enemy Level:" }).fill("-5");
+      return page.getByText("Enter a whole number from 0 to 9999999.");
+    },
+  },
+  {
+    name: "config narrow",
+    open: async (page) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      return openConfig(page);
     },
   },
   {

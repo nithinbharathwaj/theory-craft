@@ -72,14 +72,16 @@ test.describe("config screen", () => {
     await expectAxeClean(page);
   });
 
-  test("show all options reveals the rest dimmed, and search narrows them", async ({ page }) => {
+  test("search finds options whose relevance is unknown, and says when none match", async ({
+    page,
+  }) => {
     await openWitchConfig(page);
 
-    await page.getByRole("checkbox", { name: "Show all options" }).check();
     await page.getByRole("searchbox", { name: "Find an option" }).fill("shocked");
 
+    await expect(page.getByRole("checkbox", { name: "Are you Shocked?" })).toBeVisible();
     await expect(page.getByRole("checkbox", { name: "Is the enemy Shocked?" })).toBeVisible();
-    await expect(page.getByText("May not affect this build").first()).toBeVisible();
+    await page.getByRole("checkbox", { name: "Show all options" }).check();
     await expectAxeClean(page);
 
     await page.getByRole("searchbox", { name: "Find an option" }).fill("no such option");
