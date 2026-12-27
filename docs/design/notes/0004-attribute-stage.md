@@ -8,8 +8,8 @@
 ## 1. Behaviour reference (PoB @ 0ed218c5)
 
 `calcs.perform` calls `doActorAttribsConditions(env, env.player)` (`CalcPerform.lua:1863`) after
-the keystones, the minion setup and the flasks and charms, none of which M1 sets up (setup reports
-`items`, `skills` and `tree.keystones`). The function (`:264-530`) sets loadout and main-skill
+the keystones, the minion setup and the flasks and charms. M1 sets up neither minions nor flasks
+and charms (setup reports `items` and `skills`); keystones are design note 0018. The function (`:264-530`) sets loadout and main-skill
 conditions, then `calculateAttributes` (`:233-262`), `TotalAttr`, `Devotion` and `Tribute`, the
 attribute bonuses, `calcBuffRadius` (`:203-232`) for Presence and Surrounded, and the
 `EnemyInPresence` and `Surrounded` conditions. No later code writes the attribute outputs. Done
@@ -20,10 +20,11 @@ is slice `M1-18`: `Str`, `Dex`, `Int`, `LowestAttribute`, `TotalAttr` and both r
 ## 2. Stage
 
 One stage, `perform.attributes` (`perform::Attributes`), in `PerformStages`' attributes slot:
-`perform.attributes|player|MeleeUnarmedPlayer|-|main|1`, the first perform step after setup. It
+`perform.attributes|player|MeleeUnarmedPlayer|-|main|1`, the perform step after
+`perform.keystones` (design note 0018). It
 declares `OutFamily::Attributes` and `OutFamily::Charms` and writes, in PoB's order:
 
-0. `EmptyCharms`, which `calcs.perform` writes just before (§6);
+0. `WarcryPower` (note 0021), then `EmptyCharms`, which `calcs.perform` writes just before (§6);
 1. conditions `OffHandIsEmpty`, `Unarmed` and `Unencumbered` (§3);
 2. **two evaluations** of the attributes (`ATTRIBUTE_EVALUATIONS`): each writes `Str`, `Dex` and
    `Int` (`max(round(calcLib.val), 0)`), each before the next is read, so `PerStat` tags see it;
@@ -43,9 +44,9 @@ PoB repeats only `calculateAttributes`, and the checkpoint map row's stage list 
 captures no call between the attributes and `calcs.defence`, although `perform` runs more in
 that window: attribute requirements (`:1884`), heralds, auras, buffs and curses (`:1988` on),
 `doActorCharges` (`:2946`, `:3260`, `:3376`), guard buffs (`:3111`), `doActorMisc` (`:3261`,
-`:3377`) and the non-damaging ailments (`:3267`). M1 models none of them. They write no attribute
-key, and the M1-19 and M1-20 stages, which read what they would add, carry the diagnostics for
-them.
+`:3377`) and the non-damaging ailments (`:3267`). M1 models none of them; M5-04 adds
+`doActorCharges` and `doActorMisc` for the player (note 0021). They write no attribute key, and
+the later stages that read what the others would add carry the diagnostics for them.
 
 ## 3. Conditions the stage cannot decide yet
 
@@ -143,7 +144,8 @@ PoB computes in a one-off golden run of that tree.
   flasks and charms (`CalcPerform.lua:1193-1862`), then `doActorCharges`, `doActorMisc`, the
   buffs, auras and curses, and the enemy's ailments (`:2946-3377`); they set conditions and
   multipliers such as `UsingFlask`, `Fortified`, the charge counts and `AffectedBy<buff>`.
-  Modelling them needs skills, items and config M1 does not have, so the stage scans instead, as
+  M5-04 models warcry power, `doActorCharges` and `doActorMisc` (note 0021). Modelling the rest
+  needs skills, items and config M1 does not have, so the stage scans instead, as
   §3 does: when a mod named as one the stage reads has a `Condition`, `ActorCondition`,
   `Multiplier` or `MultiplierThreshold` tag (nested mods included) that reads one of those
   variables, or a `PerStat`, `PercentStat` or `StatThreshold` tag that reads (through
@@ -214,7 +216,7 @@ PoB's `defence.exit` on the keys of those slices and of `M1-18` and `M1-19`.
   Acolyte of Chayula with doubled Chaos Resistance (a `MORE` mod under a multiplier with a
   global limit), its raised maximum and Life converted to Energy Shield, at a level where
   rounding the converted share changes the Energy Shield. Keystones (Iron Reflexes, Scarred
-  Faith's `CappingES`, Eldritch Battery) are reported as `tree.keystones` by setup, and PoB
+  Faith's `CappingES`, Eldritch Battery) are merged in `perform` (design note 0018). PoB
   finds no path to the totems' maximum resistance nodes (they carry the Oracle's frame), so
   those paths, resistance conversion (Smith of Kitava) and a pool conversion are covered by the
   unit tests only.
