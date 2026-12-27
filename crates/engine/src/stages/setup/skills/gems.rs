@@ -36,6 +36,8 @@ pub struct GemInstance<'d> {
     pub corrupted: bool,
     /// The level corruption adds.
     pub corrupt_level: f64,
+    /// The stage count chosen for a skill with stages.
+    pub skill_stage_count: Option<f64>,
     /// The stat set chosen for each of the gem's skills, by skill id.
     pub stat_sets: Vec<(Box<str>, f64)>,
     /// Whether a passive tree node grants the gem.
@@ -80,6 +82,7 @@ impl<'d> GemInstance<'d> {
             enable_global: saved.enable_global,
             corrupted: saved.corrupted,
             corrupt_level: saved.corrupt_level,
+            skill_stage_count: saved.skill_stage_count,
             stat_sets: saved
                 .stat_sets
                 .iter()
@@ -109,6 +112,7 @@ impl<'d> GemInstance<'d> {
             enable_global: [true, true],
             corrupted: false,
             corrupt_level: 0.0,
+            skill_stage_count: None,
             stat_sets: Vec::new(),
             from_tree: true,
             from_item: false,
