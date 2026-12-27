@@ -13,7 +13,6 @@ const VERTEX = `
 in vec2 aPosition;
 in vec2 aNormal;
 in float aState;
-
 uniform mat3 uProjectionMatrix;
 uniform mat3 uWorldTransformMatrix;
 uniform mat3 uTransformMatrix;
@@ -25,9 +24,7 @@ uniform vec4 uAllocated;
 uniform vec4 uPreview;
 uniform vec4 uRemoval;
 uniform vec4 uDimmed;
-
 out vec4 vColor;
-
 void main() {
   int state = int(aState + 0.5);
   float width = state == 0 ? uWidths.x : state == 1 ? uWidths.y : state == 2 ? uWidths.z
@@ -44,7 +41,6 @@ void main() {
 const FRAGMENT = `
 in vec4 vColor;
 out vec4 finalColor;
-
 void main() {
   finalColor = vColor;
 }

@@ -158,7 +158,7 @@ export class TreeController {
     const glow = app.renderer.generateTexture({ target: drawEffectGlow(), resolution: 1 });
     this.#textures.set("glow", glow);
     this.#sprites = deps.model.nodes.map((n) => {
-      const node = this.#nodeSprite(n.kind, n.position);
+      const node = this.#placed(this.#texture(n.kind, false), n.position);
       (n.kind === "centreArt" ? effects : nodes).addChild(node);
       if (n.kind === "centreArt") node.alpha = NUMBER["effect.tree.centreArtAlpha"];
       const effect = n.hasEffectArt ? this.#placed(glow, n.position) : undefined;
@@ -227,10 +227,6 @@ export class TreeController {
     sprite.eventMode = "none";
     sprite.visible = false;
     return sprite;
-  }
-
-  #nodeSprite(kind: NodeKind, position: Point): Sprite {
-    return this.#placed(this.#texture(kind, false), position);
   }
 
   #zoomLimits(): ZoomLimits {
