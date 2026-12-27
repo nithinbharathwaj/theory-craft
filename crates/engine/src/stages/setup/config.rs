@@ -6,8 +6,10 @@
 
 mod options;
 mod rules;
+mod state;
 mod tab;
 
+pub use state::{ConfigState, Coverage};
 pub(in crate::stages) use tab::ConfigTab;
 
 use tc_build::strip_escapes;

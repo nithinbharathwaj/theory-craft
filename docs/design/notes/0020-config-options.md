@@ -18,10 +18,14 @@ rule types, and `options.rs` holds the data.
 - **Applying.** An option needs an `apply`. A check box applies when set. A list or text applies
   its input. A number applies its input, else its placeholder; `count` skips a zero in either,
   while `countAllowZero`, `integer` and `float` apply it. A `false` input counts as unset.
-- **`enemyIsBoss`.** When the walk reaches it, `None`, `Boss`, `Pinnacle` and `Uber` overwrite the
-  placeholders of the four enemy resists, `enemyLevel`, `enemyArmour` and `enemyEvasion`, saved
-  ones included. Saved inputs still win. The level placeholder is 82 for Pinnacle and Uber, else
-  the character level.
+- **`enemyIsBoss`.** When the walk reaches it, any value sets `enemySpeed` 700,
+  `enemyCritChance` 5 and `enemyCritDamage` (`monsterConstants`), and `None`, `Boss`, `Pinnacle`
+  and `Uber` overwrite the placeholders of the four enemy resists, `enemyLevel`, the five enemy
+  damages, the penetrations, `enemyArmour` and `enemyEvasion`, saved ones included. Saved inputs
+  still win. The level placeholder is 82 for Pinnacle and Uber, else the character level; the
+  damages and defences are read at the enemy level, at least 82 for Pinnacle and Uber. Only the
+  resists, armour and evasion have an `apply`; the others are direct reads, and the config state
+  reports them (design note 0005 §3).
 - **Enemy level.** A positive input, else a positive placeholder (after the preset), else the
   character level; capped at `misc.MaxEnemyLevel`. A result that is not a whole number is
   reported, and the engine uses 82.

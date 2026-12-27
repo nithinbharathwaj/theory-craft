@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use tc_build::{Build, ConfigSet, ConfigValue};
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
+use tc_core::calc::pob_math::helpers::round;
 use tc_core::calc::pob_math::lua;
 use tc_data::{ConfigDefaults, ConfigEntry, ConfigInput, ConfigOption, Control, GameData};
 
@@ -18,7 +19,9 @@ use super::rules::{DirectRead, Reacts};
 use crate::CalcError;
 
 /// The option whose value sets the enemy's boss placeholders.
-const BOSS_OPTION: &str = "enemyIsBoss";
+pub(super) const BOSS_OPTION: &str = "enemyIsBoss";
+
+pub(super) const BOSS_PRESETS: [&str; 3] = ["None", "Boss", "Pinnacle"];
 
 /// The level a Guardian/Pinnacle or Uber boss is at least at.
 const PINNACLE_LEVEL: u32 = 82;
@@ -57,6 +60,7 @@ pub(in crate::stages) struct ConfigTab<'d> {
     applied: Box<[Applied<'d>]>,
     enemy_level: u32,
     unread: bool,
+    set: Set<'d>,
 }
 
 impl<'d> ConfigTab<'d> {
@@ -94,12 +98,14 @@ impl<'d> ConfigTab<'d> {
         let mut set = Set::new(&options, saved);
         let applied = walk(&options, &mut set, &mut boss)?;
         let enemy_level = set.enemy_level(level, max);
+        let unread = enemy_level.is_none()
+            || boss.unsupported
+            || set.unread_differs(&options, saved, tables)?;
         Ok(Self {
             applied: applied.into(),
             enemy_level: enemy_level.unwrap_or(PINNACLE_LEVEL),
-            unread: enemy_level.is_none()
-                || boss.unsupported
-                || set.unread_differs(&options, saved, tables)?,
+            unread,
+            set,
         })
     }
 
@@ -116,14 +122,28 @@ impl<'d> ConfigTab<'d> {
     pub(in crate::stages) fn unread(&self) -> bool {
         self.unread
     }
+
+    pub(super) fn defaults(&self) -> &BTreeMap<&'d str, ConfigInput> {
+        &self.set.defaults
+    }
+
+    pub(super) fn placeholders(&self) -> &BTreeMap<&'d str, f64> {
+        &self.set.placeholders
+    }
+
+    pub(super) fn unknown_placeholders(&self) -> &BTreeSet<&'d str> {
+        &self.set.unknown
+    }
 }
 
 /// A config set's inputs and placeholders, by option variable.
+#[derive(Clone, Debug)]
 struct Set<'d> {
     vars: BTreeSet<&'d str>,
     defaults: BTreeMap<&'d str, ConfigInput>,
     inputs: BTreeMap<&'d str, ConfigInput>,
     placeholders: BTreeMap<&'d str, f64>,
+    unknown: BTreeSet<&'d str>,
 }
 
 impl<'d> Set<'d> {
@@ -158,6 +178,7 @@ impl<'d> Set<'d> {
             defaults,
             inputs,
             placeholders,
+            unknown: BTreeSet::new(),
         }
     }
 
@@ -239,9 +260,66 @@ impl<'d> Set<'d> {
         let Some(&var) = self.vars.get(var) else {
             return;
         };
+        self.unknown.remove(var);
         replace(&mut self.placeholders, var, value);
     }
+
+    fn unknown(&mut self, vars: &[&str]) {
+        for &var in vars {
+            if let Some(&var) = self.vars.get(var) {
+                self.unknown.insert(var);
+            }
+        }
+    }
 }
+
+struct Preset {
+    resist: Option<f64>,
+    pinnacle: bool,
+    dps_mult: &'static str,
+    pen: Option<&'static str>,
+    chaos_divisor: f64,
+}
+
+impl Preset {
+    fn of(value: &str) -> Option<Self> {
+        let (resist, pinnacle, dps_mult, pen, chaos_divisor) = match value {
+            "None" => (None, false, "normalEnemyDPSMult", None, 2.5),
+            "Boss" => (Some(30.0), false, "stdBossDPSMult", None, 2.5),
+            "Pinnacle" => (
+                Some(50.0),
+                true,
+                "pinnacleBossDPSMult",
+                Some("pinnacleBossPen"),
+                2.5,
+            ),
+            "Uber" => (
+                Some(50.0),
+                true,
+                "uberBossDPSMult",
+                Some("uberBossPen"),
+                4.0,
+            ),
+            _ => return None,
+        };
+        Some(Self {
+            resist,
+            pinnacle,
+            dps_mult,
+            pen,
+            chaos_divisor,
+        })
+    }
+}
+
+const DAMAGES: [&str; 4] = [
+    "enemyPhysicalDamage",
+    "enemyLightningDamage",
+    "enemyColdDamage",
+    "enemyFireDamage",
+];
+const PENS: [&str; 3] = ["enemyLightningPen", "enemyColdPen", "enemyFirePen"];
+const DEFENCES: [&str; 2] = ["enemyArmour", "enemyEvasion"];
 
 /// The placeholders `enemyIsBoss` sets for the options after it.
 struct Boss<'s> {
@@ -258,31 +336,62 @@ impl Boss<'_> {
         value: &ConfigInput,
         set: &mut Set<'_>,
     ) -> Result<(), CalcError> {
-        let ConfigInput::Text(preset) = value else {
+        let crit_damage = self
+            .tables
+            .constant("monsterConstants", "base_critical_hit_damage_bonus")?;
+        set.set_placeholder("enemySpeed", Some(700.0));
+        set.set_placeholder("enemyCritChance", Some(5.0));
+        set.set_placeholder("enemyCritDamage", Some(crit_damage));
+        let ConfigInput::Text(name) = value else {
             return Ok(());
         };
-        let (resist, pinnacle) = match &**preset {
-            "None" => (None, false),
-            "Boss" => (Some(30.0), false),
-            "Pinnacle" | "Uber" => (Some(50.0), true),
-            _ => return Ok(()),
+        let Some(preset) = Preset::of(name) else {
+            return Ok(());
         };
         for var in ["enemyLightningResist", "enemyColdResist", "enemyFireResist"] {
-            set.set_placeholder(var, resist);
+            set.set_placeholder(var, preset.resist);
         }
-        set.set_placeholder("enemyChaosResist", resist.map(|_| 0.0));
-        let level = if pinnacle {
+        set.set_placeholder("enemyChaosResist", preset.resist.map(|_| 0.0));
+        let level = if preset.pinnacle {
             f64::from(PINNACLE_LEVEL)
         } else {
             f64::from(self.level)
         };
         set.set_placeholder("enemyLevel", Some(level));
+        match preset.pen {
+            Some(pen) => {
+                let pen = self.tables.constant("misc", pen)?;
+                for var in PENS {
+                    set.set_placeholder(var, Some(pen));
+                }
+            }
+            None => {
+                for var in PENS.iter().chain(&["enemyPhysicalOverwhelm"]) {
+                    set.set_placeholder(var, None);
+                }
+            }
+        }
         let Some(level) = set.enemy_level(self.level, self.max) else {
             self.unsupported = true;
+            set.unknown(&[&DAMAGES[..], &["enemyChaosDamage"], &DEFENCES].concat());
             return Ok(());
         };
-        let defences = if pinnacle {
-            self.pinnacle_defences(preset, level.max(PINNACLE_LEVEL))
+        let level = if preset.pinnacle {
+            level.max(PINNACLE_LEVEL)
+        } else {
+            level
+        };
+        let mult = self.tables.constant("misc", preset.dps_mult)?;
+        let damage = round(self.tables.entry("monsterDamageTable", level)? * 1.5 * mult);
+        for var in DAMAGES {
+            set.set_placeholder(var, Some(damage));
+        }
+        set.set_placeholder(
+            "enemyChaosDamage",
+            Some(round(damage / preset.chaos_divisor)),
+        );
+        let defences = if preset.pinnacle {
+            self.pinnacle_defences(name, level)
         } else {
             Some([
                 self.tables.entry("monsterArmourTable", level)?,
@@ -291,6 +400,7 @@ impl Boss<'_> {
         };
         let Some([armour, evasion]) = defences else {
             self.unsupported = true;
+            set.unknown(&DEFENCES);
             return Ok(());
         };
         set.set_placeholder("enemyArmour", Some(armour));
@@ -333,7 +443,7 @@ fn replace<'d, T>(map: &mut BTreeMap<&'d str, T>, var: &'d str, value: Option<T>
     };
 }
 
-fn input(value: &ConfigValue) -> ConfigInput {
+pub(super) fn input(value: &ConfigValue) -> ConfigInput {
     match value {
         ConfigValue::Number(number) => ConfigInput::Number(*number),
         ConfigValue::Text(text) => ConfigInput::Text(text.as_str().into()),

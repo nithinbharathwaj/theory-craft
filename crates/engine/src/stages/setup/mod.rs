@@ -14,6 +14,7 @@ mod tree;
 mod variants;
 mod walk;
 
+pub use config::{ConfigState, Coverage};
 pub use resolve::{AllocatedNode, Notables, Setup, resolve};
 pub use skills::{GemInstance, Group, SkillSetup};
 
@@ -30,7 +31,9 @@ use self::custom_mods::CustomMods;
 use self::skills::SkillsStage;
 use self::tables::Tables;
 use self::tree::Tree;
-use crate::{ActorRef, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State};
+use crate::{
+    ActorRef, CalcError, CheckpointId, Envs, PassEnv, PassKind, Schedule, Scope, Stage, State,
+};
 
 /// The checkpoint after setup, per actor: the ModDb `calcs.perform` starts from.
 pub const SETUP_MOD_DB: CheckpointId = CheckpointId::new("SetupModDb");
@@ -63,6 +66,35 @@ pub fn new_state(data: &GameData, budget: &mut RequestBudget) -> Result<State, C
         state.link(from, link, to, budget)?;
     }
     Ok(state)
+}
+
+/// The config tab of `build` on `data` as PoB's config screen reads it after setup, with mod
+/// lines parsed by `source`.
+///
+/// # Errors
+///
+/// As [`resolve`], and the first error of a setup stage.
+pub fn config_state(
+    build: &Build,
+    data: &GameData,
+    source: &dyn ModSource,
+    budget: &mut RequestBudget,
+) -> Result<ConfigState, CalcError> {
+    let setup = resolve(build, data, budget)?;
+    let stages = SetupStages::new(build, data, &setup, source);
+    let schedule = stages.schedule(budget)?;
+    let mut envs = Envs::new(new_state(data, budget)?);
+    schedule.run(&mut envs, budget)?;
+    let effects = envs.get(PassEnv::Main).effects();
+    let skill_types = effects
+        .iter()
+        .flat_map(|effect| effect.skill.types.iter().copied());
+    Ok(setup.config().state(
+        data.config_options(),
+        &build.config,
+        data.config_defaults(),
+        skill_types,
+    ))
 }
 
 /// The setup stages of one build, which its schedule borrows.
