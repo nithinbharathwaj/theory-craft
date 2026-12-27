@@ -4,7 +4,9 @@
 // Behaviour reference: Modules/ModParser.lua grantedExtraSkill (lines 2224-2231),
 // triggerExtraSkill (lines 2233-2246), triggeredSkillVariant (lines 2248-2253), extraSupport
 // (lines 2254-2288) and specialModList (lines 3671-3680, 3687, 3690, 3696, 3697, 3700, 3701,
-// 3708, 3709) @ 868135ae
+// 3708, 3709, 3711, 3713, 3727, 3730, 3734, 3738, 3743, 3748, 3753, 3758, 3763, 3767, 3770-3779,
+// 3781, 3785, 3788, 3791, 3794, 3797, 3800, 3805, 3827-3829, 3831, 3834, 3838, 3839, 3852-3854)
+// @ 868135ae
 
 use tc_core::ParseResult;
 use tc_core::canon::CanonValue;
@@ -12,19 +14,96 @@ use tc_core::model::{
     HiddenTags, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier,
 };
 
-use super::combinators::Field::{Str, Table};
+use super::combinators::Field::{Arg as Param, Bool, Camel, Concat, Str, Strs, Table, ToNumber};
 use super::combinators::Source::Cap;
 use super::combinators::{
-    Mods, TagLit, extra_skill, field, fields, list_mod, lit, num, skill_type, stat, table,
+    Mods, Num, Stat, TagLit, cap, convert, extra_skill, field, fields, flag, gain_as, list_mod,
+    lit, num, per, skill_type, stat, stat_between, stat_upper, table, while_,
 };
 use super::{Arg, Args, Binding, HandlerCx, HandlerError, SpecialHandler};
 use crate::tag::lua_tag;
+
+/// `{ type = "Condition", var = "{Hand}Attack" }`.
+const HAND_ATTACK: TagLit = while_("{Hand}Attack");
+
+/// `{ type = "Condition", var = "CriticalStrike", neg = true }`.
+const NOT_CRITICAL: TagLit = table(&[
+    ("type", Str("Condition")),
+    ("var", Str("CriticalStrike")),
+    ("neg", Bool(true)),
+]);
+
+/// `{ type = "SkillName", skillNameList = { "Spectral Shield Throw", "Shield Crush" },
+/// includeTransfigured = true }`.
+const SHIELD_SKILLS: TagLit = table(&[
+    ("type", Str("SkillName")),
+    (
+        "skillNameList",
+        Strs(&["Spectral Shield Throw", "Shield Crush"]),
+    ),
+    ("includeTransfigured", Bool(true)),
+]);
+
+/// `{ type = "SkillName", skillNameList = { "Dominating Blow", "Absolution" },
+/// includeTransfigured = true }`.
+const DOMINATING_BLOW_OR_ABSOLUTION: TagLit = table(&[
+    ("type", Str("SkillName")),
+    ("skillNameList", Strs(&["Dominating Blow", "Absolution"])),
+    ("includeTransfigured", Bool(true)),
+]);
 
 /// `{ type = "SkillId", skillId = "BloodbarrierPlayer" }`.
 const BLOOD_BARRIER: TagLit = table(&[
     ("type", Str("SkillId")),
     ("skillId", Str("BloodbarrierPlayer")),
 ]);
+
+/// `mod(from .. "DamageGainAs" .. element, "BASE", num)` for lightning, cold and fire, in that
+/// order.
+const fn each_element(from: &'static str) -> [Stat; 3] {
+    [
+        gain_as(from, "Lightning", num()),
+        gain_as(from, "Cold", num()),
+        gain_as(from, "Fire", num()),
+    ]
+}
+
+/// [`each_element`] of physical damage with the mod flags `flags`.
+const fn each_element_with(flags: ModFlags) -> Mods<3> {
+    let [lightning, cold, fire] = each_element("Physical");
+    Mods([lightning.flags(flags), cold.flags(flags), fire.flags(flags)])
+}
+
+/// [`each_element`] of physical damage with the tags `tags`, behind a `nil` when `gapped`.
+const fn each_element_tagged(tags: &'static [TagLit], gapped: bool) -> Mods<3> {
+    let [lightning, cold, fire] = each_element("Physical");
+    if gapped {
+        Mods([
+            lightning.tags(tags).gapped(),
+            cold.tags(tags).gapped(),
+            fire.tags(tags).gapped(),
+        ])
+    } else {
+        Mods([lightning.tags(tags), cold.tags(tags), fire.tags(tags)])
+    }
+}
+
+/// `{ flag(name), mod("Improved" .. name, "MAX", value) }`.
+const fn applies_at(name: &'static str, improved: &'static str, value: Num) -> Mods<2> {
+    Mods([flag(name), stat(improved).max(value)])
+}
+
+/// `{ mod(name, "BASE", value, 0, 0, tag) }`.
+const fn skill_conversion(name: &'static str, value: Num, tag: TagLit) -> Mods<1> {
+    Mods([stat(name).base(value).tag(tag)])
+}
+
+/// `mod("EnemyModifier", "LIST", { mod = convert(from, to, num, tags…) })`.
+const fn enemy_conversion(tags: &'static [TagLit]) -> Mods<1> {
+    Mods([convert(Cap(2), Cap(3), num())
+        .tags(tags)
+        .inside("EnemyModifier")])
+}
 
 /// `{ mod("LinkedSupport", "LIST", { targetSlotName = "Weapon 1" }) }`.
 const LINKED_TO_WEAPON: Mods<1> =
@@ -33,6 +112,17 @@ const LINKED_TO_WEAPON: Mods<1> =
 /// `{ mod("LinkedSupport", "LIST", { targetSlotName = "Body Armour" }) }`.
 const LINKED_TO_BODY_ARMOUR: Mods<1> =
     Mods([stat("LinkedSupport").list(field(Table(&[("targetSlotName", Str("Body Armour"))])))]);
+
+/// The tags of the added lightning damage of shield crush and spectral shield throw.
+const SHIELD_ADDED_TAGS: &[TagLit] = &[
+    while_("OffHandAttack"),
+    table(&[
+        ("type", Str("PerStat")),
+        ("stat", Str("EnergyShieldOnWeapon 2")),
+        ("div", Param(Cap(3))),
+    ]),
+    SHIELD_SKILLS,
+];
 
 /// `triggerExtraSkill(skill, nil, { onCrit = true })`.
 const TRIGGERED_ON_CRIT: TriggerExtraSkill = TriggerExtraSkill {
@@ -123,6 +213,351 @@ pub(super) const BINDINGS: &[Binding] = &[
         &Mods([stat("ElementalPenetrationMinimum")
             .base(num().neg())
             .keyword(KeywordFlags::HIT)]),
+    ),
+    Binding::special(
+        "^increases and reductions to minion damage also affects? you at (%d+)%% of their value$",
+        "5a0170a93472963d",
+        &applies_at(
+            "MinionDamageAppliesToPlayer",
+            "ImprovedMinionDamageAppliesToPlayer",
+            num(),
+        ),
+    ),
+    Binding::special(
+        "^increases and reductions to minion damage also affect dominating blow and absolution at (%d+)%% of their value$",
+        "142d00b98904e53c",
+        &Mods([
+            flag("MinionDamageAppliesToPlayer").tag(DOMINATING_BLOW_OR_ABSOLUTION),
+            stat("ImprovedMinionDamageAppliesToPlayer")
+                .max(num())
+                .tag(DOMINATING_BLOW_OR_ABSOLUTION),
+        ]),
+    ),
+    Binding::special(
+        "^increases and reductions to cast speed apply to attack speed at (%d+)%% of their value$",
+        "6ed79c9294d2ab8d",
+        &applies_at(
+            "CastSpeedAppliesToAttacks",
+            "ImprovedCastSpeedAppliesToAttacks",
+            num(),
+        ),
+    ),
+    Binding::special(
+        "^increases and reductions to cast speed apply to attack speed$",
+        "ff7768d928b6eee1",
+        &applies_at(
+            "CastSpeedAppliesToAttacks",
+            "ImprovedCastSpeedAppliesToAttacks",
+            lit(100.0),
+        ),
+    ),
+    Binding::special(
+        "^increases and reductions to spell damage also apply to attacks at (%d+)%% of their value$",
+        "f9b4c1b68a185577",
+        &applies_at(
+            "SpellDamageAppliesToAttacks",
+            "ImprovedSpellDamageAppliesToAttacks",
+            num(),
+        ),
+    ),
+    Binding::special(
+        "^increases and reductions to maximum mana also apply to shock effect at (%d+)%% of their value$",
+        "950448f09bda1007",
+        &applies_at(
+            "ManaAppliesToShockEffect",
+            "ImprovedManaAppliesToShockEffect",
+            num(),
+        ),
+    ),
+    Binding::special(
+        "^increases and reductions to armour also apply to energy shield recharge rate at (%d+)%% of their value$",
+        "effc353cd18807f1",
+        &applies_at(
+            "ArmourAppliesToEnergyShieldRecharge",
+            "ImprovedArmourAppliesToEnergyShieldRecharge",
+            num(),
+        ),
+    ),
+    Binding::special(
+        "^modifiers to maximum (%a+) resistance also [ga][rp][ap][nl][ty] ?t?o? maximum (%a+) and (%a+) resistances?$",
+        "08d6c16f93bf01ae",
+        &Mods([
+            stat_between(Cap(1), "MaxResConvertTo", Cap(2)).base(lit(100.0)),
+            stat_between(Cap(1), "MaxResConvertTo", Cap(3)).base(lit(100.0)),
+        ]),
+    ),
+    Binding::special(
+        "^modifiers to (%a+) resistance also [ga][rp][ap][nl][ty] ?t?o? (%a+) and (%a+) resistances? at (%d+)%% of their value$",
+        "e8d15ad2104950c1",
+        &Mods([
+            stat_between(Cap(1), "ResConvertTo", Cap(2)).base(field(ToNumber(Cap(4)))),
+            stat_between(Cap(1), "ResConvertTo", Cap(3)).base(field(ToNumber(Cap(4)))),
+        ]),
+    ),
+    Binding::special(
+        "^gain (%d+)%% of bow physical damage as extra damage of each element$",
+        "5c9cb44ab06bd161",
+        &each_element_with(ModFlags::BOW),
+    ),
+    Binding::special(
+        "^gain (%d+)%% of weapon physical damage as extra damage of each element$",
+        "daa4c03be9c3c135",
+        &each_element_with(ModFlags::WEAPON),
+    ),
+    Binding::special(
+        "^attacks with this weapon gain (%d+)%% of physical damage as extra damage of each element$",
+        "4d4e226ea4e234f4",
+        &each_element_tagged(&[HAND_ATTACK, skill_type("Attack")], true),
+    ),
+    Binding::special(
+        "^gain (%d+)%% of physical damage as extra damage of each element per spirit charge$",
+        "54c0be1ad7f5e1fc",
+        &each_element_tagged(&[per("SpiritCharge").tag()], false),
+    ),
+    Binding::special(
+        "^gain (%d+)%% of damage as extra damage of all elements$",
+        "8f9d9645943bfc00",
+        &Mods(each_element("")),
+    ),
+    Binding::special(
+        "^attacks with this weapon have added (%a+) damage equal to (%d+)%% to (%d+)%% of maximum (%a+)$",
+        "17d1b38364b13dda",
+        &Mods([
+            stat_upper("", Cap(1), "Min").base(lit(1.0)).tags(&[
+                table(&[
+                    ("type", Str("PercentStat")),
+                    ("stat", Str("Mana")),
+                    ("percent", Param(Cap(2))),
+                ]),
+                HAND_ATTACK,
+                skill_type("Attack"),
+            ]),
+            stat_upper("", Cap(1), "Max").base(lit(1.0)).tags(&[
+                table(&[
+                    ("type", Str("PercentStat")),
+                    ("stat", Str("Mana")),
+                    ("percent", Param(Cap(3))),
+                ]),
+                HAND_ATTACK,
+                skill_type("Attack"),
+            ]),
+        ]),
+    ),
+    Binding::special(
+        "^convert (%d+)%% of (%a+) damage of (%a+) skills to (%a+) damage$",
+        "da49491d1c5796cb",
+        &skill_type_conversion,
+    ),
+    Binding::special(
+        "^gain (%d+)%% of weapon physical damage as extra damage of an? r?a?n?d?o?m? ?element$",
+        "0822e75c2ff65ee6",
+        &Mods([gain_as("Physical", "Random", num()).flags(ModFlags::WEAPON)]),
+    ),
+    Binding::special(
+        "^gain (%d+)%% of physical damage as extra damage of a random element$",
+        "ce3ef3292c46b633",
+        &Mods([gain_as("Physical", "Random", num())]),
+    ),
+    Binding::special(
+        "^(%d+)%% chance for hits to deal (%d+)%% of physical damage as extra damage of a random element$",
+        "0ac2bfdf1f80fedb",
+        &random_element_chance,
+    ),
+    Binding::special(
+        "^gain (%d+)%% of physical damage as a random element if you've cast (.-) in the past (%d+) seconds$",
+        "edb2c4ff0aa62eaa",
+        &Mods([gain_as("Physical", "Random", num()).tag(table(&[
+            ("type", Str("Condition")),
+            ("var", Concat(&[Str("SelfCast"), Camel(Cap(2))])),
+        ]))]),
+    ),
+    Binding::special(
+        "^gain (%d+)%% of physical damage as extra damage of a random element while you are ignited$",
+        "695454aa97fb8839",
+        &Mods([gain_as("Physical", "Random", num()).tag(while_("Ignited"))]),
+    ),
+    Binding::special(
+        "^(%d+)%% of physical damage from hits with this weapon is converted to a random element$",
+        "e8bdb5c45f1c2b31",
+        &Mods([stat("PhysicalDamageConvertToRandom").base(num())]),
+    ),
+    Binding::special(
+        "^(%d+)%% of physical damage converted to a random element$",
+        "9e0eef074661c13f",
+        &Mods([stat("PhysicalDamageConvertToRandom").base(num())]),
+    ),
+    Binding::special(
+        "^nearby enemies convert (%d+)%% of their (%a+) damage to (%a+)$",
+        "88220cfd6ee29547",
+        &enemy_conversion(&[]),
+    ),
+    Binding::special(
+        "^enemies ignited by you have (%d+)%% of (%a+) damage they deal converted to (%a+)$",
+        "95470d188bf31e50",
+        &enemy_conversion(&[while_("Ignited")]),
+    ),
+    Binding::special(
+        "^enemies shocked by you have (%d+)%% of (%a+) damage they deal converted to (%a+)$",
+        "0b77b2f00bda0ac6",
+        &enemy_conversion(&[while_("Shocked")]),
+    ),
+    Binding::special(
+        "^shield crush and spectral shield throw gains (%d+) to (%d+) added lightning damage per (%d+) energy shield on shield$",
+        "0db65c1ca348af49",
+        &Mods([
+            stat("LightningMin").base(cap(1)).tags(SHIELD_ADDED_TAGS),
+            stat("LightningMax").base(cap(2)).tags(SHIELD_ADDED_TAGS),
+        ]),
+    ),
+    Binding::special(
+        "^(%d+)%% of shield crush and spectral shield throw physical damage converted to lightning damage$",
+        "0adfeaf4ebb7f321",
+        &skill_conversion(
+            "SkillPhysicalDamageConvertToLightning",
+            num(),
+            SHIELD_SKILLS,
+        ),
+    ),
+    Binding::special(
+        "^(%d+)%% of exsanguinate and reap physical damage converted to fire damage$",
+        "20c3b0cab8d26a8a",
+        &skill_conversion(
+            "SkillPhysicalDamageConvertToFire",
+            num(),
+            table(&[
+                ("type", Str("SkillName")),
+                ("skillNameList", Strs(&["Exsanguinate", "Reap"])),
+                ("includeTransfigured", Bool(true)),
+            ]),
+        ),
+    ),
+    Binding::special(
+        "^%-(%d+)%% of toxic rain physical damage converted to chaos damage$",
+        "e7a5f5d51ce0cfba",
+        &skill_conversion(
+            "SkillPhysicalDamageConvertToChaos",
+            num().neg(),
+            table(&[
+                ("type", Str("SkillName")),
+                ("skillName", Str("Toxic Rain")),
+                ("includeTransfigured", Bool(true)),
+            ]),
+        ),
+    ),
+    Binding::special(
+        "^cobra lash and venom gyre have %-(%d+)%% of physical damage converted to chaos damage$",
+        "27d3f1d551b26ba7",
+        &skill_conversion(
+            "SkillPhysicalDamageConvertToChaos",
+            num().neg(),
+            table(&[
+                ("type", Str("SkillName")),
+                ("skillNameList", Strs(&["Cobra Lash", "Venom Gyre"])),
+            ]),
+        ),
+    ),
+    Binding::special(
+        "^(%d+)%% of consecrated path and purifying flame fire damage converted to chaos damage$",
+        "a47f7823511a3b29",
+        &skill_conversion(
+            "SkillFireDamageConvertToChaos",
+            num(),
+            table(&[
+                ("type", Str("SkillName")),
+                (
+                    "skillNameList",
+                    Strs(&["Consecrated Path", "Purifying Flame"]),
+                ),
+                ("includeTransfigured", Bool(true)),
+            ]),
+        ),
+    ),
+    Binding::special(
+        "^(%d+)%% of manabond and stormbind lightning damage converted to cold damage$",
+        "0f32eb92c6ee0c95",
+        &skill_conversion(
+            "SkillLightningDamageConvertToCold",
+            num(),
+            table(&[
+                ("type", Str("SkillName")),
+                ("skillNameList", Strs(&["Manabond", "Stormbind"])),
+                ("includeTransfigured", Bool(true)),
+            ]),
+        ),
+    ),
+    Binding::special(
+        "^convert (%d+)%% of requirements to (%a+)$",
+        "cea0ffdd0d7b9093",
+        &Mods([
+            flag("AttributeRequirementsConverted"),
+            stat_upper("AttributeRequirementsConvertedTo", Cap(2), "").base(cap(1)),
+        ]),
+    ),
+    Binding::special(
+        "^barrage and frenzy have (%d+)%% increased critical hit chance per endurance charge$",
+        "fed7581e8d7d1653",
+        &Mods([stat("CritChance").inc(num()).tags(&[
+            per("EnduranceCharge").tag(),
+            table(&[
+                ("type", Str("SkillName")),
+                ("skillNameList", Strs(&["Barrage", "Frenzy"])),
+                ("includeTransfigured", Bool(true)),
+            ]),
+        ])]),
+    ),
+    Binding::special(
+        "^%+(%d+)%% to critical damage bonus per power charge$",
+        "24b260d2c67a69be",
+        &Mods([stat("CritMultiplier")
+            .inc(num())
+            .tag(per("PowerCharge").tag())]),
+    ),
+    Binding::special(
+        "^non%-critical hits deal (%d+)%% damage$",
+        "bc483582cf685920",
+        &non_critical_damage,
+    ),
+    Binding::special(
+        "^non%-critical hits deal (%d+)%% less damage$",
+        "bb00a9c2d6893aba",
+        &Mods([stat("Damage")
+            .more(num().neg())
+            .flags(ModFlags::HIT)
+            .tag(NOT_CRITICAL)]),
+    ),
+    Binding::special(
+        "^critical hits penetrate (%d+)%% of enemy elemental resistances while affected by zealotry$",
+        "781c84b49b395acf",
+        &Mods([stat("ElementalPenetration")
+            .base(num())
+            .tags(&[while_("CriticalStrike"), while_("AffectedByZealotry")])]),
+    ),
+    Binding::special(
+        "^([%+%-]%d+)%% to critical damage bonus if you've shattered an enemy recently$",
+        "a9ced7f94d1da993",
+        &Mods([stat("CritMultiplier")
+            .base(num())
+            .tag(while_("ShatteredEnemyRecently"))]),
+    ),
+    Binding::special(
+        "^(%d+)%% chance to gain a flask charge when you deal a critical hit$",
+        "6faacc65d6abbeaa",
+        &Mods([stat("FlaskChargeOnCritChance").base(num())]),
+    ),
+    Binding::special(
+        "^hits have (%d+)%% increased critical hit chance against you$",
+        "d2655236445fb3a3",
+        &Mods([stat("EnemyCritChance").inc(num())]),
+    ),
+    Binding::special(
+        "^hits have (%d+)%% reduced critical hit chance against you$",
+        "d147947258d42fb8",
+        &Mods([stat("EnemyCritChance").inc(num().neg())]),
+    ),
+    Binding::special(
+        "^stuns from critical hits have (%d+)%% increased duration$",
+        "78f76e7945dbadf4",
+        &Mods([stat("EnemyStunDurationOnCrit").inc(num())]),
     ),
 ];
 
@@ -387,6 +822,48 @@ fn corrupted_blood(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResul
         mods: Some(mods),
         extra: None,
     })
+}
+
+/// `function(num, _, fromDmg, skillType, toDmg)`: the conversion with the mod flags
+/// `ModFlag[firstToUpper(skillType)]`, none for a name `ModFlag` lacks.
+fn skill_type_conversion(
+    args: &Args<'_>,
+    cx: &mut HandlerCx<'_>,
+) -> Result<ParseResult, HandlerError> {
+    let Arg::Text(skill_type) = args.cap(3) else {
+        return Err(HandlerError::Lua);
+    };
+    let mut skill_type = utf8(skill_type)?.to_owned();
+    if let Some(first) = skill_type.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    let mod_flags = cx.tables.enums.get("ModFlag").ok_or(HandlerError::Lua)?;
+    let flags = (mod_flags.get(skill_type.as_str()))
+        .map_or(ModFlags::empty(), |&bits| ModFlags::from_bits_retain(bits));
+    Mods([convert(Cap(2), Cap(4), num()).flags(flags)]).apply(args, cx)
+}
+
+/// `function(num, _, physPercent)`: `PhysicalDamageGainAsRandom` of `num * physPercent / 100`.
+fn random_element_chance(
+    args: &Args<'_>,
+    cx: &mut HandlerCx<'_>,
+) -> Result<ParseResult, HandlerError> {
+    let chance = args.first().to_number().ok_or(HandlerError::Lua)?;
+    let percent = args.cap(2).to_number().ok_or(HandlerError::Lua)?;
+    Mods([gain_as("Physical", "Random", lit(chance * percent / 100.0))]).apply(args, cx)
+}
+
+/// `{ mod("Damage", "MORE", -100 + num, nil, ModFlag.Hit, NOT_CRITICAL) }`.
+fn non_critical_damage(
+    args: &Args<'_>,
+    cx: &mut HandlerCx<'_>,
+) -> Result<ParseResult, HandlerError> {
+    let num = args.first().to_number().ok_or(HandlerError::Lua)?;
+    Mods([stat("Damage")
+        .more(lit(-100.0 + num))
+        .flags(ModFlags::HIT)
+        .tag(NOT_CRITICAL)])
+    .apply(args, cx)
 }
 
 #[cfg(test)]
@@ -750,5 +1227,63 @@ mod tests {
         assert_eq!(got, want);
         let raised = answer("corrupted blood", &["1.1.5", "2"]);
         assert!(matches!(raised, Err(HandlerError::Lua)), "{raised:?}");
+    }
+
+    #[test]
+    fn skill_type_conversion_flags_by_mod_flag_name_or_none_and_raises_without_the_table() {
+        let flags = |skill_type| {
+            let captures = ["50", "physical", skill_type, "fire"];
+            let mods = answer("skills to (%a+) damage", &captures).unwrap();
+            let mods = mods.mods.unwrap();
+            (mods[0].name.to_pob(), mods[0].flags)
+        };
+        let name = "PhysicalDamageConvertToFire".to_owned();
+        assert_eq!(
+            flags("attack"),
+            (name.clone(), ModFlags::from_bits_retain(1))
+        );
+        assert_eq!(flags("minion"), (name, ModFlags::empty()));
+        let captures = ["50", "physical", "attack", "fire"];
+        let got = answer_with(
+            &ParserTables::default(),
+            "skills to (%a+) damage",
+            &captures,
+        );
+        assert!(matches!(got, Err(HandlerError::Lua)), "{got:?}");
+    }
+
+    #[test]
+    fn computed_values_follow_lua_arithmetic_on_the_captures() {
+        let random = answer("chance for hits to deal", &["25", "30"]).unwrap();
+        let want = pob(
+            r#"[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageGainAsRandom",
+            "type":"BASE","value":7.5}]"#,
+        );
+        assert_eq!(random.mods, Some(want));
+        let non_critical = answer("hits deal (%d+)%% damage", &["70"]).unwrap();
+        let want = pob(
+            r##"[{"flags":4,"keywordFlags":0,"name":"Damage","type":"MORE",
+            "value":-30,"#1":{"type":"Condition","var":"CriticalStrike","neg":true}}]"##,
+        );
+        assert_eq!(non_critical.mods, Some(want));
+    }
+
+    #[test]
+    fn weapon_gain_of_each_element_hides_its_tags_behind_a_nil_slot() {
+        let got = answer("attacks with this weapon gain", &["50"]).unwrap();
+        let mods = got.mods.unwrap();
+        let tags = r##""#2":{"type":"Condition","var":"{Hand}Attack"},"#3":{"type":"SkillType","skillType":1}"##;
+        let want = pob(&format!(
+            r#"[
+            {{"flags":0,"keywordFlags":0,"name":"PhysicalDamageGainAsLightning","type":"BASE",
+             "value":50,{tags}}},
+            {{"flags":0,"keywordFlags":0,"name":"PhysicalDamageGainAsCold","type":"BASE",
+             "value":50,{tags}}},
+            {{"flags":0,"keywordFlags":0,"name":"PhysicalDamageGainAsFire","type":"BASE",
+             "value":50,{tags}}}
+        ]"#
+        ));
+        assert_eq!(mods, want);
+        assert!(mods.iter().all(|m| m.visible().is_empty() && m.is_gapped()));
     }
 }

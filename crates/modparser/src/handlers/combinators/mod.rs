@@ -347,14 +347,15 @@ pub(crate) fn skill_type_tag(name: &str, tables: &ParserTables) -> Result<Tag, H
         .ok_or(HandlerError::Unrepresentable)
 }
 
-/// A mod's name: a literal, `prefix .. firstToUpper(x) .. suffix`, a string field or
-/// `firstToUpper(a) .. infix .. firstToUpper(b)`.
+/// A mod's name: a literal, `prefix .. firstToUpper(x) .. suffix`, a string field,
+/// `firstToUpper(a) .. infix .. firstToUpper(b)` or `from .. "DamageGainAs" .. to`.
 #[derive(Clone, Copy, Debug)]
 enum Name {
     Fixed(&'static str),
     Upper(&'static str, Source, &'static str),
     Field(Field),
     Between(Source, &'static str, Source),
+    GainAs(&'static str, &'static str),
 }
 
 /// A mod name awaiting its type and value.
@@ -380,9 +381,19 @@ pub(crate) const fn stat_field(name: Field) -> StatName {
     StatName(Name::Field(name))
 }
 
+/// `mod(firstToUpper(first) .. infix .. firstToUpper(second), …)`.
+pub(crate) const fn stat_between(first: Source, infix: &'static str, second: Source) -> StatName {
+    StatName(Name::Between(first, infix, second))
+}
+
 /// `mod(firstToUpper(from) .. "DamageConvertTo" .. firstToUpper(to), "BASE", pct)`.
 pub(crate) const fn convert(from: Source, to: Source, pct: Num) -> Stat {
-    StatName(Name::Between(from, "DamageConvertTo", to)).base(pct)
+    stat_between(from, "DamageConvertTo", to).base(pct)
+}
+
+/// `mod(from .. "DamageGainAs" .. to, "BASE", pct)`.
+pub(crate) const fn gain_as(from: &'static str, to: &'static str, pct: Num) -> Stat {
+    StatName(Name::GainAs(from, to)).base(pct)
 }
 
 /// `flag(name)`: `mod(name, "FLAG", true)`.
@@ -411,6 +422,7 @@ impl StatName {
             wrapper_fields: &[],
             wrapper_flags: ModFlags::empty(),
             source: None,
+            gapped: false,
         }
     }
 
@@ -487,6 +499,8 @@ pub(crate) struct Stat {
     wrapper_flags: ModFlags,
     /// The source string PoB's `mod` takes before the flags.
     source: Option<&'static str>,
+    /// Whether a `nil` before the tags leaves tag slot 1 empty.
+    gapped: bool,
 }
 
 impl Stat {
@@ -556,6 +570,15 @@ impl Stat {
         }
     }
 
+    /// With a `nil` before the tags: `mod(name, type, value, nil, tags…)` leaves tag slot 1
+    /// empty, so the tags sit behind the gap.
+    pub(crate) const fn gapped(self) -> Self {
+        Self {
+            gapped: true,
+            ..self
+        }
+    }
+
     /// With the wrapper's mod flags `flags`: `mod(wrapper, "LIST", { mod = … }, nil, flags, …)`.
     pub(crate) const fn wrapper_flags(self, flags: ModFlags) -> Self {
         Self {
@@ -565,7 +588,7 @@ impl Stat {
     }
 
     fn build(self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<Modifier, HandlerError> {
-        let tags = (self.tag.iter().chain(self.tags))
+        let tags: Vec<Tag> = (self.tag.iter().chain(self.tags))
             .map(|tag| tag.tag(args, cx.tables))
             .collect::<Result<_, _>>()?;
         let name = match self.name {
@@ -592,17 +615,27 @@ impl Stat {
                 let name = upper(first, infix)? + &upper(second, "")?;
                 ModName::intern(&name, cx.budget)?
             }
+            Name::GainAs(from, to) => ModName::from_pob(&format!("{from}DamageGainAs{to}")),
         };
-        let modifier = Modifier {
+        let mut modifier = Modifier {
             name,
             kind: self.kind,
             value: self.value.value(args, cx.tables)?,
             flags: self.flags,
             keyword_flags: self.keyword_flags,
             source: self.source.map(ModSource::new),
-            tags,
+            tags: Box::default(),
             hidden_tags: HiddenTags::default(),
         };
+        if self.gapped {
+            modifier.set_slots(
+                std::iter::once(None)
+                    .chain(tags.into_iter().map(Some))
+                    .collect(),
+            );
+        } else {
+            modifier.tags = tags.into();
+        }
         let Some(wrapper) = self.inside else {
             return Ok(modifier);
         };
@@ -1223,6 +1256,28 @@ mod tests {
              "#1":{"type":"Multiplier","var":"Rage","actor":"enemy","limitTotal":true}}
         ]"##);
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn gain_as_between_and_gapped_name_mods_and_hide_tags_behind_a_nil_slot() {
+        const TAGS: &[TagLit] = &[while_("Ignited"), global()];
+        let handler = Mods([
+            gain_as("Physical", "Cold", num()),
+            gain_as("", "Fire", num()).tags(TAGS).gapped(),
+            stat_between(Source::Cap(2), "ResConvertTo", Source::Cap(3)).base(num()),
+            stat("Life").base(num()).gapped(),
+        ]);
+        let got = special(&handler, &["7", "fire", "Cold"]).unwrap();
+        let want = pob(r##"[
+            {"flags":0,"keywordFlags":0,"name":"PhysicalDamageGainAsCold","type":"BASE","value":7},
+            {"flags":0,"keywordFlags":0,"name":"DamageGainAsFire","type":"BASE","value":7,
+             "#2":{"type":"Condition","var":"Ignited"},"#3":{"type":"Global"}},
+            {"flags":0,"keywordFlags":0,"name":"FireResConvertToCold","type":"BASE","value":7},
+            {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":7}
+        ]"##);
+        assert_eq!(got, want);
+        assert!(got[1].is_gapped() && got[1].visible().is_empty());
+        assert!(!got[3].is_gapped());
     }
 
     #[test]

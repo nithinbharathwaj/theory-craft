@@ -192,7 +192,7 @@ impl Modifier {
     }
 
     /// Stores `slots` as the visible tags and the hidden slots after them.
-    fn set_slots(&mut self, mut slots: Vec<Option<Tag>>) {
+    pub fn set_slots(&mut self, mut slots: Vec<Option<Tag>>) {
         while slots.last().is_some_and(Option::is_none) {
             slots.pop();
         }
