@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use tc_core::budget::{BudgetedVec, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
-use tc_core::model::{ActorLink, OutputName, VarId};
+use tc_core::model::{ActorLink, Modifier, OutputName, VarId};
 use tc_core::stats::OutStat;
 use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
@@ -106,6 +106,7 @@ pub struct State {
     effects: BudgetedVec<EffectState>,
     default_skill: Option<ActiveSkill>,
     alt_quality: AltQuality,
+    keystones: BudgetedVec<Box<str>>,
     diagnostics: BudgetedVec<Diagnostic>,
 }
 
@@ -121,6 +122,7 @@ impl State {
             effects: BudgetedVec::new(),
             default_skill: None,
             alt_quality: AltQuality::Without,
+            keystones: BudgetedVec::new(),
             diagnostics: BudgetedVec::new(),
         }
     }
@@ -317,6 +319,15 @@ impl State {
         self.skills.as_slice()
     }
 
+    /// The mods of the mod list of `skill`, in insertion order.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownSkill`] when `skill` comes from another state.
+    pub fn skill_mods(&self, skill: &SkillRef) -> Result<&[Modifier], CalcError> {
+        request(self.world.list_mods(self.skill(skill)?.mod_list))
+    }
+
     /// The player's active effects as skill setup records them, in PoB's `activeSkillList`
     /// order.
     #[must_use]
@@ -336,6 +347,13 @@ impl State {
     #[must_use]
     pub fn alt_quality(&self) -> AltQuality {
         self.alt_quality
+    }
+
+    /// The keystones whose mods the player's ModDb has merged, PoB's `env.keystonesAdded`, in
+    /// merge order.
+    #[must_use]
+    pub fn keystones(&self) -> &[Box<str>] {
+        self.keystones.as_slice()
     }
 
     /// The main ModDb of `actor`.
@@ -480,13 +498,8 @@ impl State {
         stat: tc_core::stats::HandStat,
         value: f64,
     ) -> Result<(), CalcError> {
-        let entry = self.entry(actor)?;
-        let Some(skill) = entry
-            .offence
-            .as_ref()
-            .and_then(|call| call.skill())
-            .cloned()
-        else {
+        let call = self.entry(actor)?.offence.as_deref();
+        let Some(skill) = call.and_then(OffenceCall::skill).cloned() else {
             return Ok(());
         };
         let name = OutputName::from_pob(stat.pob_name());
@@ -561,6 +574,14 @@ impl State {
         self.alt_quality = alt_quality;
     }
 
+    pub(crate) fn add_keystone(
+        &mut self,
+        name: Box<str>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        Ok(self.keystones.push(name, budget)?)
+    }
+
     pub(crate) fn report(
         &mut self,
         diagnostic: Diagnostic,
@@ -586,7 +607,7 @@ impl State {
 
 /// A store error from a state operation outside every stage; running out of budget stays
 /// [`CalcError::BudgetExceeded`].
-fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
+pub(crate) fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
     result.map_err(|source| match source {
         tc_moddb::Error::BudgetExceeded(exceeded) => CalcError::BudgetExceeded(exceeded),
         source => CalcError::ModDb {
@@ -599,7 +620,7 @@ fn request<T>(result: Result<T, tc_moddb::Error>) -> Result<T, CalcError> {
 #[cfg(test)]
 mod tests {
     use tc_core::canon;
-    use tc_core::model::{ModKind, ModName, Modifier};
+    use tc_core::model::{ModKind, ModName};
 
     use super::*;
 
