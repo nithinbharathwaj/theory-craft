@@ -6,10 +6,12 @@ use tc_core::model::{ActorLink, ModKind, ModValue, Modifier, VarId};
 use tc_moddb::{Precision, QueryCfg};
 
 use super::*;
+use crate::stages::offence::BuffMode;
 use crate::stages::setup::new_mod::{NewMod, condition};
 use crate::test_data::DATA;
 use crate::{
-    ActorRef, Hand, HandStat, PassKind, SkillCalc, SkillData, SkillFlags, SkillId, SkillRef, State,
+    ActorRef, DiagnosticKind, Hand, HandStat, PassKind, SkillCalc, SkillData, SkillFlags, SkillId,
+    SkillRef, State,
 };
 
 const PLAYER: ActorRef = ActorRef::Player;
@@ -17,6 +19,10 @@ const ENEMY: ActorRef = ActorRef::Enemy;
 
 fn modifier(name: &str, kind: ModKind, value: f64) -> Modifier {
     NewMod::new(name, kind, value).build()
+}
+
+fn flag(name: &str) -> Modifier {
+    NewMod::new(name, ModKind::Flag, true).build()
 }
 
 struct Rig {
@@ -130,6 +136,31 @@ impl Rig {
         self
     }
 
+    fn damaging(&mut self, mode: BuffMode) -> &mut Self {
+        let resists = tc_core::calc::damage::DamageTypeMap::from_fn(|_| None);
+        let stage = DamagingAilments::new(&DATA, mode, resists).unwrap();
+        self.run_stage(&stage, None).unwrap();
+        self
+    }
+
+    /// Whether the skill's mods hold the flag `name`, queried with a plain cfg.
+    fn skill_flag(&mut self, name: &str) -> bool {
+        let (stage, skill) = (AilmentThreshold::new(&DATA, 1.0), self.skill.clone());
+        let invocation = InvocationId {
+            stage: ID,
+            actor: PLAYER,
+            skill: Some(skill.clone()),
+            hand: None,
+            pass: PassKind::Main,
+            occurrence: NonZeroU32::MIN,
+        };
+        let mut ctx = StageCtx::new(&mut self.state, &mut self.budget, &stage, &invocation);
+        let mods = Mods::skill(&ctx, &skill).unwrap();
+        let cfg = QueryCfg::table();
+        mods.flag(&mut ctx, CfgSel::Given(&cfg), &one(name))
+            .unwrap()
+    }
+
     fn stat(&self, stat: OutStat) -> Option<f64> {
         self.state.stats(PLAYER).unwrap().get(stat)
     }
@@ -140,6 +171,16 @@ impl Rig {
             .unwrap()
             .flags
             .contains(name)
+    }
+
+    fn mechanics(&self) -> Vec<&'static str> {
+        let kinds = self.state.diagnostics().iter().map(|d| &d.kind);
+        kinds
+            .filter_map(|kind| match kind {
+                DiagnosticKind::Unsupported { mechanic } => Some(*mechanic),
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -240,4 +281,132 @@ fn ignite_chance_caps_at_100_and_crit_mode_zeroes_every_chance_on_hit() {
     assert_eq!(rig.stat(OutStat::IgniteChanceOnHit), Some(0.0));
     assert_eq!(rig.stat(OutStat::BleedChanceOnHit), Some(0.0));
     assert_eq!(rig.stat(OutStat::BleedChanceOnCrit), Some(20.0));
+}
+
+/// The spell with a 5% chance to ignite on hit and on crit.
+fn igniting() -> Rig {
+    let mut rig = Rig::spell();
+    for stat in [
+        OutStat::BleedChanceOnHit,
+        OutStat::BleedChanceOnCrit,
+        OutStat::PoisonChanceOnHit,
+        OutStat::PoisonChanceOnCrit,
+    ] {
+        rig.out(stat, 0.0);
+    }
+    rig.out(OutStat::IgniteChanceOnHit, 5.0)
+        .out(OutStat::IgniteChanceOnCrit, 5.0);
+    rig
+}
+
+#[test]
+fn a_single_ignite_deals_a_fifth_of_its_rolled_damage_per_second() {
+    let mut rig = igniting();
+    rig.damaging(BuffMode::Effective);
+    let stacks = 100.0 / 100.0 * (0.05 * (1.0 - 0.1) + 0.05 * 0.1) * 1.0 * 5.0 * 2.0;
+    let crit = 100.0 * (1.0 - (1.0 - 10.0 / 100.0));
+    let from_hit = 5.0 * (1.0 - crit / 100.0);
+    let from_crit = 5.0 * crit / 100.0;
+    let rolled = 150.0 * from_hit / (from_hit + from_crit) + 225.0 * from_crit / 5.0;
+    let dps = rolled * 0.2 * stacks;
+    for (stat, want) in [
+        (OutStat::IgniteChancePerHit, 5.0),
+        (OutStat::IgniteStacksMax, 1.0),
+        (OutStat::IgniteDuration, 5.0),
+        (OutStat::IgniteStackPotential, stacks),
+        (OutStat::IgniteRollAverage, 50.0),
+        (OutStat::IgniteMagnitudeEffect, 1.0),
+        (OutStat::IgniteEffMult, 1.0),
+        (OutStat::IgniteChance, 5.0),
+        (OutStat::IgniteDPS, dps),
+        (OutStat::IgniteDamage, dps * 5.0),
+    ] {
+        assert_eq!(rig.stat(stat), Some(want), "{stat:?}");
+    }
+    assert!(rig.has_flag("ignite"));
+    assert_eq!(rig.stat(OutStat::TotalIgniteDPS), None);
+    assert!(rig.skill_flag("Condition:SingleIgnite"));
+    assert!(rig.mechanics().is_empty());
+}
+
+#[test]
+fn a_stacking_ignite_writes_its_stacks_and_totals_and_is_not_single() {
+    let mut rig = igniting();
+    rig.skill_mod(flag("IgniteCanStack"))
+        .skill_mod(modifier("IgniteStacks", ModKind::Base, 3.0))
+        .out(OutStat::IgniteChanceOnHit, 50.0)
+        .out(OutStat::IgniteChanceOnCrit, 50.0)
+        .damaging(BuffMode::Effective);
+    let stacks = 0.5 * 5.0 * 2.0;
+    assert_eq!(rig.stat(OutStat::IgniteStacksMax), Some(4.0));
+    assert_eq!(rig.stat(OutStat::IgniteStackPotential), Some(stacks / 4.0));
+    let roll = (stacks - (4.0 - 1.0) / 2.0) / (stacks + 1.0) * 100.0;
+    assert_eq!(rig.stat(OutStat::IgniteRollAverage), Some(roll));
+    let dps = rig.stat(OutStat::IgniteDPS).unwrap();
+    assert_eq!(rig.stat(OutStat::TotalIgniteDPS), Some(dps));
+    assert_eq!(rig.stat(OutStat::IgniteDamage), Some(dps * 5.0));
+    assert!(rig.has_flag("igniteCanStack"));
+    assert!(!rig.skill_flag("Condition:SingleIgnite"));
+}
+
+#[test]
+fn the_enemys_fire_resistance_and_damage_taken_over_time_count_only_in_effective_mode() {
+    let mut effective = igniting();
+    effective
+        .enemy_mod(modifier("FireResist", ModKind::Base, 40.0))
+        .enemy_mod(modifier("DamageTakenOverTime", ModKind::Inc, 10.0))
+        .enemy_mod(modifier("ElementalDamageTaken", ModKind::More, 50.0))
+        .damaging(BuffMode::Effective);
+    let mult = (1.0 - 40.0 / 100.0) * (1.0 + 10.0 / 100.0) * 1.5;
+    assert_eq!(effective.stat(OutStat::IgniteEffMult), Some(mult));
+    let mut combat = igniting();
+    combat
+        .enemy_mod(modifier("FireResist", ModKind::Base, 40.0))
+        .damaging(BuffMode::Combat);
+    assert_eq!(combat.stat(OutStat::IgniteEffMult), None);
+    let unmitigated = combat.stat(OutStat::IgniteDPS).unwrap();
+    assert_eq!(effective.stat(OutStat::IgniteDPS), Some(unmitigated * mult));
+}
+
+#[test]
+fn ignite_dps_as_burning_ground_takes_the_larger_percent_of_one_ignite() {
+    let mut rig = igniting();
+    rig.skill_mod(modifier("IgniteDpsAsBurningGround", ModKind::Max, 30.0))
+        .enemy_mod(modifier("IgniteDpsAsBurningGround", ModKind::Max, 60.0))
+        .damaging(BuffMode::Effective);
+    let one =
+        rig.stat(OutStat::IgniteDPS).unwrap() / rig.stat(OutStat::IgniteStackPotential).unwrap();
+    let ground = rig.stat(OutStat::BurningGroundDPS).unwrap();
+    assert!(
+        (ground - one * 0.6).abs() <= 1e-12 * ground,
+        "{ground} vs {}",
+        one * 0.6
+    );
+    assert_eq!(
+        rig.state
+            .stats(PLAYER)
+            .unwrap()
+            .flag(OutStat::BurningGroundFromIgnite),
+        Some(true)
+    );
+}
+
+#[test]
+fn a_skill_that_cannot_deal_fire_or_damage_over_time_does_not_ignite() {
+    for blocker in ["DealNoFire", "DealNoDamage", "DealNoDamageOverTime"] {
+        let mut rig = igniting();
+        rig.skill_mod(flag(blocker)).damaging(BuffMode::Effective);
+        assert_eq!(rig.stat(OutStat::IgniteDPS), None, "{blocker}");
+        assert!(!rig.has_flag("ignite"), "{blocker}");
+    }
+}
+
+#[test]
+fn bleed_and_poison_with_a_chance_report_their_mechanics_and_deal_nothing() {
+    let mut rig = igniting();
+    rig.out(OutStat::BleedChanceOnCrit, 10.0)
+        .out(OutStat::PoisonChanceOnHit, 10.0)
+        .damaging(BuffMode::Effective);
+    assert_eq!(rig.mechanics(), [damaging::BLEED, damaging::POISON]);
+    assert_eq!(rig.stat(OutStat::BleedDPS), None);
 }

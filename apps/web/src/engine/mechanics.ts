@@ -31,12 +31,14 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Fist of War, Ancestral Call and other Ancestral Boost effects aren't calculated yet.",
     "offence.armour_break_below_zero":
       "Breaking enemy armour below zero to its lowest value isn't calculated yet.",
+    "offence.bleed": "Bleeding isn't calculated yet.",
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "offence.corpse_explosion": "Corpse and enemy explosion damage isn't calculated yet.",
     "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
     "offence.per_second_cost_rate":
       "Costs per second of traps, mines, totems and fully unleashed seals aren't calculated yet.",
+    "offence.poison": "Poison isn't calculated yet.",
     "offence.pvp": "PvP damage scaling isn't calculated yet.",
     "offence.skill_mod_conversion":
       "Some effects that convert or add to a skill's modifiers aren't calculated yet.",

@@ -7,6 +7,7 @@
 // (lines 5311-5319) @ 868135ae
 
 mod chances;
+mod damaging;
 mod source;
 mod stats;
 #[cfg(test)]
@@ -16,6 +17,7 @@ use tc_core::model::ModName;
 use tc_data::GameData;
 
 pub use chances::{AilmentChances, AilmentMode};
+pub use damaging::DamagingAilments;
 
 use super::mods::Mods;
 use super::speed::enemy_of;
