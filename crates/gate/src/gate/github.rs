@@ -67,6 +67,8 @@ pub trait Api {
     fn patch(&self, path: &str, fields: &[(&str, &str)]) -> Result<()>;
     /// `PUT <path>` with the JSON `body`.
     fn put(&self, path: &str, body: &serde_json::Value) -> Result<()>;
+    /// `POST <path>` with the JSON `body`, returning the response body.
+    fn create(&self, path: &str, body: &serde_json::Value) -> Result<Vec<u8>>;
 }
 
 /// The API through the `gh` command line, authenticated by its `GH_TOKEN`.
@@ -111,13 +113,22 @@ impl Api for GhCli {
     }
 
     fn put(&self, path: &str, body: &serde_json::Value) -> Result<()> {
-        let body = serde_json::to_vec(body).context("serialising the request body")?;
-        let mut command = Command::new("gh");
-        let args = ["api", "--method", "PUT", path, "--input", "-"];
-        command.args(args).stderr(Stdio::inherit());
-        let what = format!("gh api {path}");
-        stdout_capped_with_input(&mut command, &body, &what, RESPONSE_CAP).map(drop)
+        send_json("PUT", path, body).map(drop)
     }
+
+    fn create(&self, path: &str, body: &serde_json::Value) -> Result<Vec<u8>> {
+        send_json("POST", path, body)
+    }
+}
+
+/// `gh api --method <method> <path>` with the JSON `body` on stdin, returning the response body.
+fn send_json(method: &str, path: &str, body: &serde_json::Value) -> Result<Vec<u8>> {
+    let body = serde_json::to_vec(body).context("serialising the request body")?;
+    let mut command = Command::new("gh");
+    let args = ["api", "--method", method, path, "--input", "-"];
+    command.args(args).stderr(Stdio::inherit());
+    let what = format!("gh api {path}");
+    stdout_capped_with_input(&mut command, &body, &what, RESPONSE_CAP)
 }
 
 /// `gh api --method <method> <path>` with each field as a `--raw-field`.
@@ -363,6 +374,8 @@ pub(crate) mod tests {
         pub(crate) posts: RefCell<Vec<Post>>,
         pub(crate) patches: RefCell<Vec<Post>>,
         pub(crate) puts: RefCell<Vec<(String, serde_json::Value)>>,
+        /// Every JSON POST; each answers with `responses` at its path, else `{}`.
+        pub(crate) creates: RefCell<Vec<(String, serde_json::Value)>>,
     }
 
     fn record(log: &RefCell<Vec<Post>>, path: &str, fields: &[(&str, &str)]) {
@@ -417,6 +430,18 @@ pub(crate) mod tests {
         fn put(&self, path: &str, body: &serde_json::Value) -> Result<()> {
             self.puts.borrow_mut().push((path.to_owned(), body.clone()));
             Ok(())
+        }
+
+        fn create(&self, path: &str, body: &serde_json::Value) -> Result<Vec<u8>> {
+            ensure!(!self.broken.contains(path), "connection reset: {path}");
+            self.creates
+                .borrow_mut()
+                .push((path.to_owned(), body.clone()));
+            Ok(self
+                .responses
+                .get(path)
+                .cloned()
+                .unwrap_or_else(|| b"{}".to_vec()))
         }
     }
 
