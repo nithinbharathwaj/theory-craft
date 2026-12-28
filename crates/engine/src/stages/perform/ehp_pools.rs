@@ -4,6 +4,7 @@
 use std::slice;
 
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
+use tc_core::calc::hit_pools::life_hit_pool;
 use tc_core::calc::pob_math::lua;
 use tc_core::model::{ModKind, ModName};
 
@@ -254,10 +255,7 @@ fn life_pools(ctx: &mut StageCtx<'_>, db: Db) -> Result<Life, CalcError> {
     let below_half = db.sum(ctx, ModKind::Base, "LifeLossBelowHalfPrevented")?;
     let prevented_below_half = (1.0 - prevented / 100.0) * below_half;
     let portion = lua::min(life * 0.5 / recoverable, 1.0);
-    let half = life * 0.5;
-    let above_low = lua::max(recoverable - half, 0.0);
-    let hit_pool = above_low / (1.0 - prevented / 100.0)
-        + lua::min(recoverable, half) / (1.0 - below_half / 100.0) / (1.0 - prevented / 100.0);
+    let hit_pool = life_hit_pool(recoverable, life, prevented, below_half);
     let written = [
         (OutStat::PreventedLifeLoss, prevented),
         (OutStat::PreventedLifeLossBelowHalf, prevented_below_half),
