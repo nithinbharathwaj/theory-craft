@@ -11,6 +11,12 @@
 // (lines 3327, 4962) @ 868135ae
 
 mod conversion;
+pub mod costs;
+pub mod crit;
+pub(crate) mod mods;
+pub mod pass_list;
+pub mod skill_data;
+pub mod speed;
 
 use std::fmt;
 

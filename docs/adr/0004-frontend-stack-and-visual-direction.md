@@ -113,20 +113,22 @@ PoE2 mood, modern execution:
      - "Path of Exile 2" appears only descriptively ("a build planner for Path of Exile 2"), never
        in the product name, icon or title lockup.
      - GGG's UI frames are not used as our brand chrome.
-  3. **Assets stay outside the MIT code.**
+  3. **Assets stay outside the licensed code.**
      - Game images are never committed to the source tree.
-     - `tc-datagen assets` builds them from the pinned PoB checkout (`TreeData/0_5`: 29 `.dds.zst`
-       atlases (66 MB) plus 90 PNG (19 MB); `Data/Skills` gem icons: 26 MB `.dds.zst`; `src/Assets`:
-       98 PNG UI images). The steps are:
-       1. zstd → DDS;
-       2. BC1/BC7 → RGBA;
-       3. WebP atlases at two scales, plus `assets-manifest.json` with sprite rects taken from
-          `tree.json` `ddsCoords`.
-     - The output is a separate, content-addressed package, `theory-craft-assets-pob-<sha8>.tar.zst`,
-       with its own `NOTICE-ASSETS.md`. It is published as a GitHub Release asset.
+     - `cargo xtask assets` builds them from the pinned PoB checkout (amended 2026-12-25, see
+       [Amendment: asset package source](#amendment-asset-package-source)): the passive tree's WebP
+       atlases with the sprite rectangles of `tree.lua` `spriteCoords`, and its connector PNGs,
+       at the **data pin's** tree version (`1_0` at `868135ae`); the `Data/Skills` gem icon arrays
+       (BC1 and RGBA8 `.dds.zst`); and the 96 `src/Assets` PNG UI images. The steps are:
+       1. zstd → DDS, then BC1/BC7/RGBA8 → RGBA, for the gem icons;
+       2. WebP at two scales (tree and gems) or lossless at one (UI images), plus
+          `assets-manifest.json` with every sprite's rectangle.
+     - The output is a separate, content-addressed package,
+       `theory-craft-assets-pob-<sha8>-<sha12>.tar.zst` (the pin's commit and the archive's own
+       sha256), with its own `NOTICE-ASSETS.md`. It is published as a GitHub Release asset.
      - `apps/web/assets.lock.json` pins the package by sha256. `pnpm assets:fetch` downloads and
        verifies it, both at build time and in CI (cached).
-     - The deployed site serves the assets under `<base path>/assets/pob-<sha8>/`, with
+     - The deployed site serves the assets under `<base path>/assets/pob-<sha8>-<sha12>/`, with
        content-addressed file names (`<name>.<sha256-16>.webp`). URLs are always built from the
        configured base path. We make no promise about cache headers, because GitHub Pages does not
        let us set them; content addressing makes stale caches harmless.
@@ -139,8 +141,8 @@ PoE2 mood, modern execution:
      - **No ads, ever.** This is a firm user decision (2026-12-09), not a deferral. The only
        monetisation surface is the "Support the project" link.
      - Accounts and in-app payments are out of scope and are not designed.
-     - `NOTICE-ASSETS.md` states that the assets are GGG's and are used in a free fan tool. The MIT
-       code licence is unchanged.
+     - `NOTICE-ASSETS.md` states that the assets are GGG's and are used in a free fan tool. The code
+       licence is unchanged.
 
 - **Fallback rendering.** Without the asset package, the UI renders procedural glyphs by node kind
   (small, notable, keystone, mastery, socket, ascendancy) and generic item and gem placeholders. So:
@@ -177,6 +179,34 @@ PoB's breakdown strings are not reused. The calcs panel renders our own structur
 ModDB `tabulate` results (base, increased, more, override, with sources). That data is typed and can
 be tested.
 
+## Amendment: asset package source
+
+2026-12-25, with PLAN M4-01.
+
+- The package is built from the **data pin** (`harness/pob.lock.toml`), not from the class art lock:
+  the renderer draws the engine's tree, so its art must come from the same tree version. At
+  `868135ae` that is `1_0`, which PoB publishes as WebP atlases plus `tree.lua` `spriteCoords`
+  instead of `tree.json` and DDS texture arrays. The `0_5` sources named before are not used.
+- The command is `cargo xtask assets`, like `cargo xtask class-art`; the decoding and packing live
+  in `tc-datagen` (`tc_datagen::assets`).
+- The sprite tables come from `tree.lua` and `SkillAssets.lua`, which are generated, literal-only Lua.
+  They are read as data by a reader that accepts only `return` and nested tables of strings, numbers
+  and booleans, and fails on anything else. This does not reopen ADR-0002's rejected alternative:
+  that rejection is about game data with load-time derived values and evaluated constructors, which
+  these image tables do not have.
+- Every step after reading uses integer arithmetic, so the archive's sha256 is the same on every
+  platform. `apps/web/assets.lock.json` pins it, and the `assets` workflow rebuilds and checks it
+  before it publishes the release `assets-pob-<sha8>-<sha12>`.
+- The package is named by its own sha256 as well as the pin: release tags are protected from being
+  moved or deleted, so a package whose bytes change at the same pin (a codec bump, an encoder change)
+  must get a new tag, archive and served directory. The archive holds plain files with no directory,
+  so its sha256 does not depend on that name.
+- `NOTICE-ASSETS.md` also carries Path of Building's MIT notice, because the tree atlases are
+  redistributed from its repository.
+- Class art keeps its own lock and pipeline ([class-art.md](../design/ui/class-art.md)) until a
+  later change moves it into the package.
+- Details: [asset-package.md](../design/ui/asset-package.md).
+
 ## Consequences
 
 - The Engine interface is the only seam between the UI and Rust. UI work can proceed against fixture
@@ -190,8 +220,8 @@ be tested.
 ## Rejected alternatives
 
 - **git-lfs for game assets.** Public-fork LFS bandwidth quotas apply, and every pin bump adds about
-  100 MB of history. It would also blur the line between the MIT code and the game art.
-- **Committing transcoded assets to the main repo.** It mixes non-MIT content into the source tree.
+  100 MB of history. It would also blur the line between the licensed code and the game art.
+- **Committing transcoded assets to the main repo.** It mixes content outside the code licence into the source tree.
 - **Dedicated CDN now.** It needs an account, a cost and an owner. GitHub Release assets as the source,
   served from Pages with content-addressed names, are enough. A CDN can sit in front later without
   design changes.

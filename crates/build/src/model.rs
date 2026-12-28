@@ -8,7 +8,7 @@
 //! a node list, and skips config entries it cannot read. It fails closed, with a [`BuildError`]
 //! and never a guess, where PoB2 itself fails or its result is not modelled: an unknown or
 //! unsupported passive tree version, a missing field PoB2 cannot load without, a repeated
-//! section, or a feature not covered yet (jewel sockets, mastery effects, legacy tree URLs).
+//! section, or a feature not covered yet (jewel sockets, legacy tree URLs).
 
 use std::collections::BTreeMap;
 use std::mem::size_of;
@@ -332,6 +332,8 @@ pub enum WeaponSet {
     First,
     /// Weapon set 2.
     Second,
+    /// Weapon set 3.
+    Third,
 }
 
 /// A passive spec: the tree version, class, ascendancy and allocated nodes.
@@ -430,11 +432,6 @@ fn passive_spec(spec: &Element, budget: &mut RequestBudget) -> Result<PassiveSpe
         id => Some(AscendancyId(owned(id, budget)?)),
     };
     let nodes = node_list(spec, SPEC, "nodes", budget)?;
-    if attr(spec, "masteryEffects").is_some_and(|m| !m.is_empty()) {
-        return Err(BuildError::Unsupported {
-            feature: "mastery effects",
-        });
-    }
     let mut out = PassiveSpec {
         tree_version,
         class,
@@ -478,7 +475,8 @@ fn read_weapon_set(
     let set = match suffix.bytes().next() {
         Some(b'1') => Some(WeaponSet::First),
         Some(b'2') => Some(WeaponSet::Second),
-        Some(b'3'..=b'9') => {
+        Some(b'3') => Some(WeaponSet::Third),
+        Some(b'4'..=b'9') => {
             return Err(BuildError::Unsupported {
                 feature: "weapon set",
             });
@@ -612,7 +610,7 @@ fn node_list(
 /// Makes room in `vec` for `additional` more items, growing it to at least twice its capacity
 /// and reserving the whole new buffer from `budget` first, since the old one lives until it is
 /// copied.
-fn reserve_items<T>(
+pub(crate) fn reserve_items<T>(
     vec: &mut Vec<T>,
     additional: usize,
     budget: &mut RequestBudget,
@@ -628,14 +626,14 @@ fn reserve_items<T>(
 }
 
 /// Copies `text`, reserving its bytes from `budget` first.
-fn owned(text: &str, budget: &mut RequestBudget) -> Result<String, BuildError> {
+pub(crate) fn owned(text: &str, budget: &mut RequestBudget) -> Result<String, BuildError> {
     budget.reserve_bytes(text.len())?;
     Ok(text.to_owned())
 }
 
 /// Lua's `tonumber` on an optional attribute: `None` where Lua gives nil, including for a
 /// missing attribute.
-fn lua_number(text: Option<&str>) -> Option<f64> {
+pub(crate) fn lua_number(text: Option<&str>) -> Option<f64> {
     text.and_then(|text| tonumber(Scalar::String(text.as_bytes())))
 }
 
@@ -659,6 +657,6 @@ fn position(value: f64, len: usize) -> Option<usize> {
 }
 
 /// Lua's `%s`: space, tab, line feed, vertical tab, form feed and carriage return.
-fn is_lua_space(c: char) -> bool {
+pub(crate) fn is_lua_space(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
 }

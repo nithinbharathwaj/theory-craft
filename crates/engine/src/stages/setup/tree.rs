@@ -15,9 +15,9 @@ use tc_build::{Element, Node as XmlNode};
 use tc_core::ModSource;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber, tostring};
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, Tag, TagKind, VarId, VarSet};
-use tc_data::{AltQuality, NodeKind};
+use tc_data::{AltQuality, Node, NodeId, NodeKind};
 
-use super::new_mod::{NewMod, condition, set_source};
+use super::new_mod::{NewMod, condition};
 use super::walk::{Walk, walk};
 use super::{AllocatedNode, Setup};
 use crate::{
@@ -94,8 +94,7 @@ impl Stage for Tree<'_> {
             let Some(mods) = self.node_mods(ctx, allocated)? else {
                 continue;
             };
-            let keystone = (allocated.node.kind == NodeKind::Keystone).then_some("tree.keystones");
-            for mechanic in keystone.into_iter().chain(mods.iter().filter_map(effect)) {
+            for mechanic in mods.iter().filter_map(node_effect) {
                 if !reported.contains(&mechanic) {
                     reported.push(mechanic);
                     ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
@@ -125,25 +124,16 @@ impl<'d> Tree<'d> {
         let mut mods = if node.kind == NodeKind::Keystone {
             allocated.keystone_mod.into_iter().cloned().collect()
         } else {
-            let mut mods = match walk(ctx, self.source, allocated.stats)? {
-                Walk::Mods(mods) => mods,
-                Walk::NotInSource(line) => {
-                    ctx.diagnose(DiagnosticKind::ModLine {
-                        origin: LineOrigin::TreeNode {
-                            node: node.id.get(),
-                        },
-                        line,
-                        problem: LineProblem::NotInSource,
-                    })?;
-                    return Ok(None);
-                }
+            let stats = StatLines {
+                node,
+                stats: allocated.stats,
+                source: allocated.source,
             };
-            let source = format!("Tree:{}", allocated.source.get());
-            for modifier in &mut mods {
-                set_source(modifier, &source);
-            }
+            let Some(mut mods) = stats.mods(ctx, self.source)? else {
+                return Ok(None);
+            };
             if std::ptr::eq(allocated.stats, &*node.stats) {
-                mods.extend(node.mods.iter().filter(|m| is_connected_flag(m)).cloned());
+                mods.extend(connected_flags(node));
             }
             mods
         };
@@ -165,10 +155,65 @@ impl<'d> Tree<'d> {
     }
 }
 
+pub(in crate::stages) fn node_mod_list(
+    ctx: &mut StageCtx<'_>,
+    source: &dyn ModSource,
+    node: &Node,
+) -> Result<Option<Vec<Modifier>>, CalcError> {
+    let stats = StatLines {
+        node,
+        stats: &node.stats,
+        source: node.id,
+    };
+    let Some(mut mods) = stats.mods(ctx, source)? else {
+        return Ok(None);
+    };
+    mods.extend(connected_flags(node));
+    Ok(Some(mods))
+}
+
+struct StatLines<'n> {
+    node: &'n Node,
+    stats: &'n [Box<str>],
+    source: NodeId,
+}
+
+impl StatLines<'_> {
+    fn mods(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        source: &dyn ModSource,
+    ) -> Result<Option<Vec<Modifier>>, CalcError> {
+        let mut mods = match walk(ctx, source, self.stats)? {
+            Walk::Mods(mods) => mods,
+            Walk::NotInSource(line) => {
+                ctx.diagnose(DiagnosticKind::ModLine {
+                    origin: LineOrigin::TreeNode {
+                        node: self.node.id.get(),
+                    },
+                    line,
+                    problem: LineProblem::NotInSource,
+                })?;
+                return Ok(None);
+            }
+        };
+        let source = format!("Tree:{}", self.source.get());
+        for modifier in &mut mods {
+            modifier.set_source(&source);
+        }
+        Ok(Some(mods))
+    }
+}
+
 /// A `Condition:ConnectedTo<Class>Start` flag, which the tree adds to a node next to a class
 /// start after parsing its stats.
-fn is_connected_flag(modifier: &Modifier) -> bool {
-    matches!(&modifier.name, ModName::Condition(var) if var.pob_name().starts_with("ConnectedTo"))
+fn connected_flags(node: &Node) -> impl Iterator<Item = Modifier> {
+    node.mods
+        .iter()
+        .filter(|modifier| {
+            matches!(&modifier.name, ModName::Condition(var) if var.pob_name().starts_with("ConnectedTo"))
+        })
+        .cloned()
 }
 
 /// Whether `modifier` sets the `GemlingQuality` flag of PoB's `nodesModsList:Flag(nil, ...)`,
@@ -183,7 +228,7 @@ fn is_gemling_quality(modifier: &Modifier) -> bool {
 }
 
 /// The mechanic `modifier` needs, if the engine does not model it.
-fn effect(modifier: &Modifier) -> Option<&'static str> {
+pub(in crate::stages) fn node_effect(modifier: &Modifier) -> Option<&'static str> {
     let ModName::Stat(stat) = &modifier.name else {
         return None;
     };
@@ -228,12 +273,12 @@ fn set_weapon_set(modifier: &mut Modifier, mode: Option<u8>) {
 }
 
 /// Lua's `tonumber` on an optional attribute: `None` where Lua gives nil.
-fn lua_number(text: Option<&str>) -> Option<f64> {
+pub(super) fn lua_number(text: Option<&str>) -> Option<f64> {
     text.and_then(|text| tonumber(Scalar::String(text.as_bytes())))
 }
 
 /// The value of `element`'s attribute `name`.
-fn attr<'e>(element: &'e Element, name: &str) -> Option<&'e str> {
+pub(super) fn attr<'e>(element: &'e Element, name: &str) -> Option<&'e str> {
     element
         .attributes
         .iter()
@@ -259,13 +304,18 @@ pub(super) fn weapon_set(items: Option<&Element>) -> f64 {
     let Some(items) = items else {
         return 1.0;
     };
+    active_item_set(items).map_or_else(|| load_weapon_set(items), load_weapon_set)
+}
+
+/// The item set PoB activates at load: the `ItemSet` the `activeItemSet` attribute names, else
+/// the first one; `None` when there is no item set.
+pub(super) fn active_item_set(items: &Element) -> Option<&Element> {
     let sets = item_sets(items);
     let active = lua_number(attr(items, "activeItemSet")).unwrap_or(1.0);
-    let set = sets
-        .by_id
+    sets.by_id
         .get(&key(active))
-        .or_else(|| sets.by_id.get(&sets.first?));
-    set.map_or_else(|| load_weapon_set(items), |set| load_weapon_set(set))
+        .or_else(|| sets.by_id.get(&sets.first?))
+        .copied()
 }
 
 /// The item sets `ItemsTab:Load` creates: by id, a later set replacing an earlier one with its
@@ -304,7 +354,7 @@ fn item_sets(items: &Element) -> ItemSets<'_> {
 }
 
 /// A Lua number as a table key: `-0` and `0` are one key.
-fn key(number: f64) -> u64 {
+pub(super) fn key(number: f64) -> u64 {
     if number == 0.0 { 0.0_f64 } else { number }.to_bits()
 }
 

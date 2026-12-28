@@ -8,7 +8,7 @@ the art is missing, and how it is credited.
 The art is Grinding Gear Games' property. It is **never committed** to this repository: the build
 fetches it from Path of Building at the pinned commit, checks it, and converts it. This follows
 [ADR 0004](../../adr/0004-frontend-stack-and-visual-direction.md) (game art may be reused; credit,
-no implied officialness, assets outside the MIT code).
+no implied officialness, assets outside the licensed code).
 
 ## Source
 
@@ -230,8 +230,10 @@ at its pin, and moving the art is a separate change to `art.lock.json`. This mat
 bump replaces the old `data/pob-<sha8>/` directory, and because newer tree versions (`1_0` and
 later) no longer publish `tree.json` or the DDS texture array, only WebP files; moving the art past
 `0_5` needs a new source format, which is M4-01 work. Until then the art stays at
-`0ed218c5`, whatever the data pin is. The asset package of M4-01 keeps this split: its pin is the
-art lock's, and the app takes the art directory from the build, not from the engine.
+`0ed218c5`, whatever the data pin is. The asset package of M4-01 is built from the data pin
+instead, because the tree art must match the engine's tree version
+([asset-package.md](asset-package.md#pin)); class art stays on its own lock until it moves into
+the package. Either way the app takes the art directory from the build, not from the engine.
 
 ## How the app loads it
 
@@ -276,7 +278,7 @@ endorsed by Grinding Gear Games.", appears wherever class art is shown.
 | Class and ascendancy steps, under the grid (asset mode only) | "Art © Grinding Gear Games. theory-craft is a fan-made tool, not affiliated with or endorsed by Grinding Gear Games." and the link "About" | `caption`, `text.muted` |
 | About → Credits → Grinding Gear Games | "Path of Exile 2 and its game art are the property of Grinding Gear Games. Game art shown in theory-craft (class and ascendancy art, passive tree, gem and slot images) comes from the files published by Path of Building and is used in a free fan tool. theory-craft is not affiliated with or endorsed by Grinding Gear Games." | as today |
 | About → Version → Game art | "Class art pob-0ed218c5 · loaded" / "Not loaded (simplified graphics)" | as today |
-| `public/art/pob-<sha8>/NOTICE-ASSETS.md` | The About credit, the source repository and commit, and "These images are not covered by theory-craft's MIT licence." | Markdown |
+| `public/art/pob-<sha8>/NOTICE-ASSETS.md` | The About credit, the source repository and commit, and "These images are not covered by theory-craft's licence." | Markdown |
 
 The credit lines sit in normal page flow below the content, never over the art and never as a
 watermark on it.
