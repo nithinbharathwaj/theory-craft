@@ -346,6 +346,19 @@ mod tests {
     }
 
     #[test]
+    fn matches_compares_strings_exactly_and_never_as_numbers() {
+        let rule = Some(Rule {
+            ulps: u64::MAX,
+            rel: Some(1.0),
+        });
+        let text = |s: &str| CanonValue::Str(s.into());
+        assert!(matches(&text("Cannot chain"), &text("Cannot chain"), rule));
+        assert!(!matches(&text("Cannot chain"), &text("cannot chain"), rule));
+        assert!(!matches(&text("0"), &CanonValue::Number(0.0), rule));
+        assert!(!matches(&CanonValue::Number(0.0), &text("0"), None));
+    }
+
+    #[test]
     fn applicable_rejects_bad_and_repeated_paths() {
         assert!(Applicable::new(&["Life"], &[], &[]).is_err());
         assert!(Applicable::new(&["/Life"], &["/Life"], &[]).is_err());
