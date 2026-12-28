@@ -817,7 +817,11 @@ issue = "M5-06"
 reason = "The damage reduction cap and the spell dodge cap of the mitigation sections of calcs.defence (CalcDefence.lua:1617, :1879)"
 
 [[mapping]]
-entries = ["mod_name:ManaRegenerationRecoversWard", "mod_name:WardRegen"]
+entries = [
+  "mod_name:EnergyShieldRegen",
+  "mod_name:ManaRegenerationRecoversWard",
+  "mod_name:WardRegen",
+]
 status = "deferred"
 issue = "M5-07"
 reason = "Regeneration and recharge of calcs.defence § Regeneration and § Energy Shield Recharge (CalcDefence.lua:1669-1874), which no stage models yet"
@@ -857,6 +861,8 @@ entries = [
   "mod_name:Condition:HaveCrimsonDance",
   "mod_name:Condition:HaveZealot'sOath",
   "mod_name:ElementalEquilibriumLegacy",
+  "mod_name:ExtraFireExposure",
+  "mod_name:ExtraLightningExposure",
   "mod_name:MirageArcherDuration",
   "mod_name:MirageArcherMaxCount",
   "mod_name:SacredWispsMaxCount",
@@ -881,3 +887,20 @@ entries = ["mod_name:ExertAttackIncrease"]
 status = "deferred"
 issue = "M4-06"
 reason = "Read only by the Calcs panel breakdowns (CalcSections.lua:480, :487); no calculation reads it"
+
+[[mapping]]
+entries = [
+  "mod_name:ColdExposureChance",
+  "mod_name:ExposureMin",
+  "mod_name:FireExposureChance",
+  "mod_name:LightningExposureChance",
+]
+status = "deferred"
+issue = "M5-03"
+reason = "Exposure the player inflicts and its minimum, read as <element>ExposureChance and ExposureMin by the debuff processing of calcs.perform (CalcPerform.lua:389, :3728) and calcs.offence (CalcOffence.lua:6006)"
+
+[[mapping]]
+entries = ["mod_name:DotMultiplier"]
+status = "deferred"
+issue = "M5-14"
+reason = "The damage over time multiplier of the skill and ailment DoT sections of calcs.offence (CalcOffence.lua:6362, :6399, :6492)"
