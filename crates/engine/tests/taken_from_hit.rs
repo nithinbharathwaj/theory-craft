@@ -198,6 +198,26 @@ fn impale_adds_its_stored_physical_damage_by_the_enemys_attack_impale_chance() {
 }
 
 #[test]
+fn impale_is_reduced_by_armour_against_its_own_stored_damage() {
+    let enemy = vec![attack_mod("ImpaleChance", 40.0)];
+    let state = run_case(vec![number("Armour", "BASE", 2000.0)], enemy);
+    let damage = stat(&state, OutStat::PhysicalTakenDamage);
+    let reflect = stat(&state, OutStat::PhysicalTakenReflect);
+    let base = stat(&state, OutStat::PhysicalBaseTakenHitMult);
+    let armour = stat(&state, OutStat::PhysicalEffectiveAppliedArmour);
+    let max = stat(&state, OutStat::PhysicalDamageReductionMax);
+    assert!(armour > 0.0 && base < 1.0);
+    let stored = damage * 0.1;
+    let reduction = armour_reduction(armour, stored, ARMOUR_RATIO).min(max);
+    let chance = 40.0 * 0.5;
+    let impale = stored * (1.0 - reduction / 100.0) * chance / 100.0 * 5.0 * reflect;
+    assert_eq!(
+        stat(&state, OutStat::PhysicalTakenHit),
+        damage * base + impale
+    );
+}
+
+#[test]
 fn impale_avoid_chance_caps_at_100_and_is_100_when_immune() {
     let state = run_case(vec![number("AvoidImpale", "BASE", 150.0)], vec![]);
     assert_eq!(stat(&state, OutStat::ImpaleAvoidChance), 100.0);
