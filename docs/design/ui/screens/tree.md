@@ -146,8 +146,9 @@ When the canvas (`role="application"`, `aria-label="Passive tree"`) has focus:
 Asset mode uses the tree atlases and connector PNGs listed in
 [tree-style.md §9](../tree-style.md#9-asset-mode-mapping). The tooltip header art
 (`*passiveheader{left,middle,right}.png`) lives in PoB's `src/Assets/`, not in `TreeData/0_5`.
-**M4-01 needs to add those PNGs to the asset package**, together with the item header and separator
-PNGs used by [items.md](items.md). Without them, the fallback header is used.
+The asset package holds them, with the item header and separator PNGs used by
+[items.md](items.md), as `ui/<name>` ([asset-package.md](../asset-package.md)). Without them, the
+fallback header is used.
 
 ## Playwright screenshots
 

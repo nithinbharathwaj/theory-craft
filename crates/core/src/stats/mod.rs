@@ -30,7 +30,7 @@ pub use generated::{
     Hand, HandStat, OutFamily, OutStat, PREFIXES, SkillDpsEntry, SkillDpsIdentity,
 };
 pub(crate) use generated::{OUT_STAT_NAMES, STAT_ID_NAMES, VAR_ID_NAMES, stat_id, var_id};
-pub use projection::{OutValue, Projection};
+pub use projection::{Label, OutValue, Projection};
 
 impl fmt::Display for OutFamily {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -45,6 +45,8 @@ pub enum ValueKind {
     Number,
     /// A Lua boolean.
     Bool,
+    /// A Lua number or string, such as PoB's `ChainMaxString`: a count, or a text in its place.
+    Label,
 }
 
 /// Whether a table prefix admits paths that PoB does not write (crosscheck §5.1).
