@@ -73,13 +73,40 @@ leaking into the next, and a round without a minion leaves none.
 |---|---|---|---|
 | `perform.minion_skills` | player | after `perform.keystones`, before the per-perform skill lists' users | `reset_minion` (§3); for the main skill's minion, its skills through the setup skill builder (the parent's supports, level by `levelRequirement`, stat set by `resolveStatSetIndex`, `damageEffectiveness` from `minionDamageEffectiveness`, flags `minion`, `minionSkill`, `haveMinion`), its main skill |
 | `perform.minion_mod_db` | minion | right after | `initMinionModDB` (`:1278-1385`) |
-| `perform.attributes` | player | existing | gains two steps before its attribute step: enemy modifiers for player, **then minion, then enemy** (`:1487-1491`), then the minion counts (`:1507-1675`, child module `attributes/minion_counts.rs`); the three multipliers leave `unmodelled.rs` |
+| `perform.attributes` | player | existing | gains two steps before its attribute step: enemy modifiers for player, **then minion, then enemy** (`:1487-1491`), then the minion counts with Umbral Well and `OnlyMinion` (§4.1, child module `attributes/minion_counts.rs`) |
 | `perform.minion_attributes` | minion | right after `perform.attributes` | `MinionModifier` mods of the main skill and keystones, or for a hostile minion copies of the player's `EnemyModifier` mods (`:2122-2138`), then **only** the attribute and condition step of `doActorAttribsConditions` (`:2139`), the function `perform.attributes` already runs, without its enemy modifiers, counts, warcry power or charms |
 | `perform.buffs` | player | existing | also merges the minion's buffs and adds them to the minion (§5) |
 | `perform.charges`, `perform.misc_buffs` | minion | after the player's | the existing stages |
 | defence stages, `AfterDefence` | minion | after the player's offence | the existing stages and checkpoint on the minion |
 | `triggers` | minion | then | note 0029 |
 | offence stages, `AfterOffence` | minion | then | the offence stages with the minion's own pass list (note 0015 §4) |
+
+### 4.1 Minion counts and Umbral Well (`attributes/minion_counts.rs`)
+
+PoB writes these inside its loop over the player's skills (`CalcPerform.lua:1507-1675`), so the
+module walks `activeSkillList` in order and, per skill with a minion that has a `limit`, writes
+in this order:
+
+1. the limit output, twice as PoB does (`:1579-1586`: the summed limit, then the floored limit
+   with `ActiveMinionLimit`, each `max` with the previous value);
+2. once per limit name, `Multiplier:SummonedMinion` and `Multiplier:MinionPresenceCount` on the
+   player (`Combat` condition), and the name joins the seen list;
+3. **Umbral Well** (`:1592-1620`), when the player has the `UmbralWell` flag and the skill's
+   `UmbralWellBuffValue` (its mod list, the player main skill's cfg) is above 0:
+   `DealNoDamage` on that skill's minion ModDB, which is the minion actor when the skill is the
+   main skill (other skills' minions are not actors, §3, and nothing we output reads their
+   flag); the skill's info message "Disabled by Umbral Well" (display only); then, by the gem's
+   `variantId`, the INC mods on the player with value `buffValue × count` (`count` from
+   `getActiveSkillCount`), PoB's source string and the `GlobalEffect` `Buff` tag: Warrior attack
+   `Damage`, Sniper `ProjectileSpeed`, Cleric `EnergyShieldRecharge`, Arsonist `AreaOfEffect`,
+   Storm Mage spell `Damage`, Frost Mage `EnergyShield`, Brute `EnemyHeavyStunBuildup`, Reaver
+   `Speed`, `WarcrySpeed`, `TotemPlacementSpeed`, `ReloadSpeed`. The variant table is code, as
+   in PoB; `variantId` joins the gem data if the dump lacks it.
+
+Then, for every skill, the persistent and undead type counts and their multipliers. After the
+loop, `OnlyMinion` is set on the player when exactly one limit name was seen (`:1673-1675`).
+`SummonedMinion`, `MinionPresenceCount`, `PersistentMinionTypes`, `PersistentUndeadMinionTypes`
+and `OnlyMinion` leave (or never join) `unmodelled.rs`.
 
 **Instance keys.** `perform.*` minion invocations carry the **player's** main skill
 (`perform.exit|minion|RaiseZombiePlayer|-|…`). Defence, `buildDefenceEstimations`, triggers and
@@ -142,7 +169,9 @@ Rows `defence.exit|minion` → `AfterDefence|minion`, `offence.exit|minion` →
   skills' levels, stat sets and flags; a minion skill's mod list after a second perform holds no
   mod of the first.
 - **Stage:** enemy modifiers in the order player, minion, enemy; the minion counts before the
-  player's attribute step; `perform.minion_attributes` applies no enemy modifier.
+  player's attribute step; `perform.minion_attributes` applies no enemy modifier; the counts'
+  writes in PoB's order (limit, multipliers, Umbral Well per skill); each Umbral Well variant;
+  `OnlyMinion` with one and two limit names.
 - **Production:** every key of `actors.minion` on `pass-minion-enemy-witch-l50` and the new
   fixtures, omission sensitive; the player's minion counts; no `actors.minion` on a build whose
   main skill has no minion.
@@ -170,7 +199,7 @@ while it drains).
 | `m5-15a-minion-model` | `tc-build` fields of §2; `GameData::minion`; monster table accessors | `datagen-minions-costs` | build round trips |
 | `m5-15b-minion-spec` | `MinionSpec` in `setup.skills`, damage fixup, actor level | `m5-15a` | units of §9 |
 | `m5-15c-minion-actor` | `reset_minion`, `perform.minion_skills`, the builder callable per actor | `m5-15b` | skill-list test on `pass-minion-enemy-witch-l50`; reset tests |
-| `m5-15d-minion-mod-db` | `perform.minion_mod_db`, enemy-modifier order, `attributes/minion_counts.rs`, `unmodelled` update | `m5-15c` | minion life and resistances against the golden |
+| `m5-15d-minion-mod-db` | `perform.minion_mod_db`, enemy-modifier order, `attributes/minion_counts.rs` with Umbral Well and `OnlyMinion` (§4.1), `unmodelled` update | `m5-15c` | minion life and resistances against the golden; Umbral Well and `OnlyMinion` fixtures below; units for write order and each variant |
 | `m5-16a-minion-perform` | `perform.minion_attributes`, minion charges and misc; §5 buffs | `m5-15d` | buff-to-minion fixture |
 | `m5-16b-minion-passes` | minion defence, `triggers` and offence in the pipeline; checkpoint rows; lifts | `m5-16a` | instance test; production test |
 | `m5-16c-minion-output` | `Calculation::minion_output`, `l4-oracle` answer, judge (protected), wasm | `m5-16b` | judge unit; answer schema |
@@ -183,8 +212,13 @@ New fixtures (M5-27, control variants generated): `minion-zombie-l20-witch-l50` 
 gem), `minion-zombie-supported-witch-l50` (a minion damage support), `minion-skeleton-aura-witch-l50`
 (an aura affecting the minion), `minion-player-str-witch-l90` (`StrengthAddedToMinions` from an
 ascendancy), `minion-two-skills-witch-l50` (a second minion skill: `minion.other_minion_buffs`
-stays silent without buffs), `minion-undead-types-witch-l50` (two persistent undead minion skills:
-`PersistentUndeadMinionTypes`).
+stays silent without buffs; two limit names, so no `OnlyMinion`), `minion-undead-types-witch-l50`
+(two persistent undead minion skills: `PersistentUndeadMinionTypes`),
+`minion-umbral-well-skeletons-witch-l50` (Umbral Well, main skill a Skeletal Warrior skill with a
+Skeletal Sniper skill beside it: `DealNoDamage` on the minion actor and both INC buffs on the
+player), `minion-umbral-well-spell-main-witch-l50` (Umbral Well with Storm Mage skeletons, main
+skill a player spell: the spell `Damage` buff reaches it). `minion-zombie-l20-witch-l50` (one limit
+name) covers `OnlyMinion`.
 
 ## 12. Changes from 868135ae
 
