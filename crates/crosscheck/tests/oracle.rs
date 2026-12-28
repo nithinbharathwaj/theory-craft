@@ -1,5 +1,6 @@
 //! PLAN M1-13: through oracle mode's `ModSource`, every M1 mod line resolves, and the committed
-//! oracle parse table holds exactly those lines besides the L1 corpus's synthetic ones.
+//! oracle parse table holds exactly those lines and the fixture items' lines besides the L1
+//! corpus's synthetic ones.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -7,10 +8,14 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
+use tc_build::{Build, Limits, Node};
 use tc_core::{ModSource, ParseResult, RequestBudget};
-use tc_crosscheck::data;
+use tc_crosscheck::{Error, data};
 use tc_data::{GameData, OracleOrigin, UnsupportedLine};
+use tc_item::ItemData;
+use tc_modparser::RustModParser;
 
 /// Lua's `%s` class: the ASCII whitespace PoB trims custom-mod lines by.
 const LUA_SPACE: [char; 6] = [' ', '\t', '\n', '\x0b', '\x0c', '\r'];
@@ -24,10 +29,15 @@ fn toml(path: &str) -> toml::Table {
 }
 
 /// The committed data directory of the pin.
-fn committed() -> GameData {
+fn committed_dir() -> PathBuf {
     let lock = toml("harness/pob.lock.toml");
     let commit = lock["commit"].as_str().unwrap();
-    data::load_dir(&root().join("data").join(format!("pob-{}", &commit[..8]))).unwrap()
+    root().join("data").join(format!("pob-{}", &commit[..8]))
+}
+
+/// The committed data of the pin.
+fn committed() -> GameData {
+    data::load_dir(&committed_dir()).unwrap()
 }
 
 /// Resolves `line`, which must be in the table, and remembers it.
@@ -58,6 +68,73 @@ fn resolve_stats(source: &dyn ModSource, stats: &[Box<str>], seen: &mut BTreeSet
         }
         i = next;
     }
+}
+
+/// Passes each line to `source` and remembers it.
+struct Recording<'s> {
+    source: &'s dyn ModSource,
+    seen: Mutex<BTreeSet<String>>,
+}
+
+impl ModSource for Recording<'_> {
+    fn parse(
+        &self,
+        line: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        self.seen.lock().unwrap().insert(line.to_owned());
+        self.source.parse(line, budget)
+    }
+}
+
+/// The ids of the active L4 fixtures.
+fn active_fixtures() -> Vec<String> {
+    let inventory = toml("tests/crosscheck/fixtures-inventory/fixtures.toml");
+    inventory["fixture"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| {
+            entry["level"].as_str() == Some("L4") && entry["status"].as_str() == Some("active")
+        })
+        .map(|entry| entry["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Reads the text of every item each active L4 fixture's saved build holds, as the engine does,
+/// and gives the lines that asks `source` for.
+fn item_lines(data: &GameData, source: &dyn ModSource) -> BTreeSet<String> {
+    let items = ItemData::new(data);
+    let recording = Recording {
+        source,
+        seen: Mutex::new(BTreeSet::new()),
+    };
+    for id in active_fixtures() {
+        let path = root().join(format!("tests/crosscheck/golden/L4/{id}/build.xml"));
+        let budget = &mut RequestBudget::default();
+        let build = Build::from_xml(&fs::read(path).unwrap(), &Limits::default(), budget).unwrap();
+        let Some(saved) = &build.items else {
+            continue;
+        };
+        for item in saved.children.iter().filter_map(|child| match child {
+            Node::Element(item) if item.name == "Item" => Some(item),
+            _ => None,
+        }) {
+            let text = item.children.iter().rev().find_map(|child| match child {
+                Node::Text(text) => Some(text.as_str()),
+                Node::Element(_) => None,
+            });
+            if let Some(text) = text {
+                let limits = tc_item::Limits::default();
+                let parsed = tc_item::parse(text, &items, &recording, &limits, budget);
+                assert!(
+                    matches!(parsed, Ok(_) | Err(tc_item::ItemError::NoBase)),
+                    "{id}"
+                );
+            }
+        }
+    }
+    recording.seen.into_inner().unwrap()
 }
 
 /// The non-blank custom-mod lines of the active L4 fixtures, trimmed as PoB's `ConfigTab` trims
@@ -104,6 +181,7 @@ fn mod_source_resolves_every_tree_and_fixture_line_and_the_table_holds_no_other_
     for line in &fixtures {
         resolve(source, line, &mut seen);
     }
+    seen.extend(item_lines(&data, source));
     for (line, origin) in data.oracle().origins() {
         let walked = matches!(origin, OracleOrigin::Tree | OracleOrigin::Fixture);
         assert_eq!(seen.contains(line), walked, "{line:?} is {origin:?}");
@@ -117,4 +195,15 @@ fn mod_source_line_not_in_the_table_is_unsupported() {
     let answer = data::mod_source(&data).parse(line, &mut RequestBudget::default());
     assert_eq!(answer.unwrap(), None);
     assert_eq!(data.oracle().lookup(line), Err(UnsupportedLine));
+}
+
+#[test]
+fn load_rules_gives_a_cold_parser_that_answers_a_tree_line_as_pob() {
+    let data = committed();
+    let rules = data::load_rules(&committed_dir(), &data).unwrap();
+    let line = "+.5 to Strength";
+    let got = RustModParser::new(&rules).parse(line, &mut RequestBudget::default());
+    assert_eq!(got.unwrap().as_ref(), data.oracle().lookup(line).ok());
+    let missing = data::load_rules(Path::new("/nonexistent"), &data);
+    assert!(matches!(missing, Err(Error::Io { .. })), "{missing:?}");
 }
