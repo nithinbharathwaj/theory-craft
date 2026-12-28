@@ -857,6 +857,27 @@ entries = [
   "mod_name:Condition:HaveCrimsonDance",
   "mod_name:Condition:HaveZealot'sOath",
   "mod_name:ElementalEquilibriumLegacy",
+  "mod_name:MirageArcherDuration",
+  "mod_name:MirageArcherMaxCount",
+  "mod_name:SacredWispsMaxCount",
 ]
 status = "non_mechanic"
 reason = "PoB's parser produces these names, but no code at the pin reads them, so they change no output"
+
+[[mapping]]
+entries = ["mod_name:MinimumFortification"]
+status = "deferred"
+issue = "M5-04"
+reason = "Minimum fortification, which perform.misc_buffs applies (CalcPerform.lua:802), with no fixture case yet"
+
+[[mapping]]
+entries = ["mod_name:ChecksHighestDamage", "mod_name:ShockMinimum"]
+status = "deferred"
+issue = "M5-13"
+reason = "Non-damaging ailment magnitude from the highest damage type and the shock minimum, read by the ailment section of calcs.perform (CalcPerform.lua:3557-3578)"
+
+[[mapping]]
+entries = ["mod_name:ExertAttackIncrease"]
+status = "deferred"
+issue = "M4-06"
+reason = "Read only by the Calcs panel breakdowns (CalcSections.lua:480, :487); no calculation reads it"
