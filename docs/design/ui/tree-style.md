@@ -231,6 +231,10 @@ the class start at LOD2.
 
 ## 9. Asset-mode mapping
 
+The asset package is built from the data pin's tree version, `1_0`, whose sources are listed in
+[asset-package.md](asset-package.md#tree-mapping-at-1_0). The `0_5` sources below are kept for the
+layer each element feeds.
+
 | Element | Source in the asset package (from `TreeData/0_5`) |
 |---|---|
 | Background | `ascendancy-background_4008` → `BGTree` |
