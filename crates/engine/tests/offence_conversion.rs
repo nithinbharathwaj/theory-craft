@@ -224,11 +224,7 @@ fn the_entry_states_table_gives_each_pass_its_summed_base_damage() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
-    assert!(
-        undecoded.iter().all(|err| err.contains("sourceSlot")),
-        "{undecoded:#?}"
-    );
-    assert_eq!(undecoded.len(), 14, "{undecoded:#?}");
+    assert!(undecoded.is_empty(), "{undecoded:#?}");
     let total: usize = compared.iter().map(|(_, exits)| exits).sum();
-    assert_eq!((compared.len(), total), (34, 63), "{compared:#?}");
+    assert_eq!((compared.len(), total), (48, 77), "{compared:#?}");
 }
