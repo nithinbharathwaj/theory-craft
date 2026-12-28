@@ -1,6 +1,6 @@
 //! The mitigation stage, `defence.mitigation`: each damage type's damage reduction and its
 //! maximum, the recovery on block and suppression, and the chances to avoid damage
-//! (design note 0028).
+//! (design note 0031).
 
 // Behaviour reference: CalcDefence.lua calcs.defence § Damage Reduction (lines 1875-1890),
 // § recovery on block and damage avoidances (lines 1915-1939) @ 868135ae

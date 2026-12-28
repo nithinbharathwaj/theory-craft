@@ -1,4 +1,4 @@
-# Block, deflection and mitigation stages (PLAN M5-06, design note 0028): the effective block
+# Block, deflection and mitigation stages (PLAN M5-06, design note 0031): the effective block
 # chances and block effect, damage reduction per type with its maxima, recovery on block and
 # damage avoidance, on the block fixtures, the damage reduction fixture and the Tactician's lowered
 # physical maximum, with controls at the defaults. PoB writes DamageTakenOnBlock only while the
