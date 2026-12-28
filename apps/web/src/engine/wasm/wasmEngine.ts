@@ -8,6 +8,7 @@ import {
   BreakdownSchema,
   type BuildText,
   type CalcResult,
+  type Comparison,
   type EngineImpl,
   type EngineInfo,
   type NumericOutputKey,
@@ -26,7 +27,12 @@ import {
 } from "../contract.ts";
 import { DEFAULT_LOAD_TIMEOUT_MS } from "../client.ts";
 import { dataUrl } from "../dataUrl.ts";
-import { RawCalculationSchema, RawEngineErrorSchema } from "../wasmPayload.ts";
+import {
+  type RawCalculation,
+  RawCalculationSchema,
+  RawComparisonSchema,
+  RawEngineErrorSchema,
+} from "../wasmPayload.ts";
 
 /** Half the client's load timeout; the other half is kept for compiling and instantiating the module. */
 export const LOAD_FETCH_BUDGET_MS = DEFAULT_LOAD_TIMEOUT_MS / 2;
@@ -46,6 +52,7 @@ export interface WasmCalculator {
   spec(xml: string): unknown;
   explainXml(xml: string, stat: string): unknown;
   explainCode(code: string, stat: string): unknown;
+  diffXml(base: string, candidate: string): unknown;
 }
 
 export type DataFiles = ReadonlyMap<string, Uint8Array>;
@@ -315,6 +322,15 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
     }
   };
 
+  const adapt = (raw: RawCalculation, started: number): Reply<CalcResult> => {
+    try {
+      return { ok: true, value: toCalcResult(raw, Math.max(0, deps.now() - started)) };
+    } catch (err: unknown) {
+      if (err instanceof z.ZodError) return violation("calculation output", err);
+      throw err;
+    }
+  };
+
   const calculateBuild = (engine: WasmCalculator, build: BuildText): Reply<unknown> => {
     const text = build.text.trim();
     return run(() =>
@@ -342,12 +358,20 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
       if (!ran.ok) return ran;
       const raw = RawCalculationSchema.safeParse(ran.value);
       if (!raw.success) return violation("calculation", raw.error);
-      try {
-        return { ok: true, value: toCalcResult(raw.data, Math.max(0, deps.now() - started)) };
-      } catch (err: unknown) {
-        if (err instanceof z.ZodError) return violation("calculation output", err);
-        throw err;
-      }
+      return adapt(raw.data, started);
+    },
+    async diff(base: string, candidate: string): Promise<Reply<Comparison>> {
+      const reply = await loaded();
+      if (!reply.ok) return reply;
+      const { engine } = reply.value;
+      const started = deps.now();
+      const ran = run(() => engine.diffXml(base, candidate));
+      if (!ran.ok) return ran;
+      const raw = RawComparisonSchema.safeParse(ran.value);
+      if (!raw.success) return violation("comparison", raw.error);
+      const { deltas, ...calculation } = raw.data;
+      const result = adapt(calculation, started);
+      return result.ok ? { ok: true, value: { deltas, result: result.value } } : result;
     },
     async tree(): Promise<Reply<unknown>> {
       const reply = await loaded();

@@ -136,6 +136,7 @@ export function fakeEngine(
       | "editXml"
       | "treeVariant"
       | "treeSpec"
+      | "diff"
     >
   > = {},
 ): EngineClient {
@@ -151,6 +152,7 @@ export function fakeEngine(
     editXml: (xml) => Promise.resolve({ xml }),
     treeVariant: () => Promise.resolve({ variant: null }),
     treeSpec: () => Promise.resolve({ classId: 1, ascendancy: null }),
+    diff: () => Promise.resolve({ deltas: [], result: CALC_RESULT }),
     explain: () => Promise.resolve(null),
     dispose: () => undefined,
     ...overrides,

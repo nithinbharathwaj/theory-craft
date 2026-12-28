@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AllocatedNodeSchema, EngineErrorPayloadSchema } from "./contract.ts";
+import { AllocatedNodeSchema, EngineErrorPayloadSchema, StatDeltaSchema } from "./contract.ts";
 
 export const FloatMarkerSchema = z.strictObject({ $f: z.enum(["-0", "inf", "-inf", "nan"]) });
 
@@ -69,6 +69,10 @@ export const RawCalculationSchema = z.strictObject({
 });
 
 export type RawCalculation = z.infer<typeof RawCalculationSchema>;
+
+export const RawComparisonSchema = RawCalculationSchema.extend({
+  deltas: z.array(StatDeltaSchema),
+});
 
 export const RawEngineErrorSchema = EngineErrorPayloadSchema;
 

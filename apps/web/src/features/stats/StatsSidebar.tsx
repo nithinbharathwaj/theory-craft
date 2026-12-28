@@ -14,10 +14,12 @@ import { StatGroupSection } from "./StatGroupSection.tsx";
 import styles from "./StatsSidebar.module.css";
 import { STAT_GROUPS, collectWarnings } from "./displayStats.ts";
 import type { KpiHistory } from "./kpiHistory.ts";
+import type { RowDelta } from "./statDeltas.ts";
 
 interface StatsSidebarProps {
   readonly result: CalcResult | undefined;
   readonly history: KpiHistory;
+  readonly preview?: readonly RowDelta[] | undefined;
 }
 
 const SKELETON_ROWS = 6;
@@ -101,7 +103,7 @@ function LimitedSupport({ unparsed }: { readonly unparsed: number }) {
   );
 }
 
-export function StatsSidebar({ result, history }: StatsSidebarProps) {
+export function StatsSidebar({ result, history, preview }: StatsSidebarProps) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
   return (
@@ -134,7 +136,11 @@ export function StatsSidebar({ result, history }: StatsSidebarProps) {
         )}
       </header>
       <StatsBody id={bodyId} open={open} busy={result === undefined}>
-        {result === undefined ? <LoadingStats /> : <Stats result={result} history={history} />}
+        {result === undefined ? (
+          <LoadingStats />
+        ) : (
+          <Stats result={result} history={history} preview={preview} />
+        )}
       </StatsBody>
       <footer className={cx(styles.footer, "caption", !open && styles.collapsed)}>
         {result !== undefined && <FooterNote result={result} />}
@@ -171,8 +177,15 @@ function issues(result: CalcResult): string[] {
   return [...new Set([...engine, ...collectWarnings(STAT_GROUPS, result.output)])];
 }
 
-function Stats({ result, history }: { readonly result: CalcResult; readonly history: KpiHistory }) {
+interface StatsProps {
+  readonly result: CalcResult;
+  readonly history: KpiHistory;
+  readonly preview: readonly RowDelta[] | undefined;
+}
+
+function Stats({ result, history, preview }: StatsProps) {
   const warnings = issues(result);
+  const deltas = new Map(preview?.map((delta) => [delta.def, delta]));
   return (
     <>
       <KpiGrid output={result.output} history={history} className={cx(styles.kpis)} />
@@ -189,7 +202,7 @@ function Stats({ result, history }: { readonly result: CalcResult; readonly hist
         </Banner>
       )}
       {STAT_GROUPS.map((group) => (
-        <StatGroupSection key={group.id} group={group} output={result.output} />
+        <StatGroupSection key={group.id} group={group} output={result.output} deltas={deltas} />
       ))}
     </>
   );

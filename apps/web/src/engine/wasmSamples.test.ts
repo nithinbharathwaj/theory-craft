@@ -15,7 +15,7 @@ import {
   TreeXmlSchema,
 } from "./contract.ts";
 import { MECHANIC_MESSAGES } from "./mechanics.ts";
-import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
+import { RawCalculationSchema, RawComparisonSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 
 const SAMPLES = new URL("../../../../crates/wasm/tests/samples/", import.meta.url);
 const ENGINE_SOURCE = new URL("../../../../crates/engine/src/", import.meta.url);
@@ -92,6 +92,13 @@ describe("engine contract samples", () => {
     } else {
       throw new Error(`${name} is neither result-*.json nor error-*.json; classify it`);
     }
+  });
+
+  it("diff/result parses, and its deltas name stats of its output", () => {
+    const { deltas, ...raw } = RawComparisonSchema.parse(sample("diff/result.json"));
+    expect(CalcResultSchema.safeParse(toCalcResult(raw, 1)).success).toBe(true);
+    expect(deltas.length).toBeGreaterThan(0);
+    expect(deltas.filter(({ stat, compare }) => raw.output[stat] !== compare)).toEqual([]);
   });
 
   it("result-clean has every stat the sidebar shows for an empty build", () => {

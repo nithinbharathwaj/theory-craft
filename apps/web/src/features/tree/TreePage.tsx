@@ -8,9 +8,11 @@ import { Button } from "../../ui/Button.tsx";
 import { PageTitle } from "../../ui/PageTitle.tsx";
 import type { KpiHistory } from "../stats/kpiHistory.ts";
 import { StatsSidebar } from "../stats/StatsSidebar.tsx";
+import { rowDeltas } from "../stats/statDeltas.ts";
+import { NUMBER } from "../../styles/tokens.ts";
 import { AllocatedNodeList } from "./AllocatedNodeList.tsx";
 import { type AscendancyFailure, AscendancySelect } from "./AscendancySelect.tsx";
-import { type HoverPreview, NodeTooltip } from "./NodeTooltip.tsx";
+import { type DiffPreview, type HoverPreview, NodeTooltip } from "./NodeTooltip.tsx";
 import type { Point, TreeModel, TreeNode } from "./render/model.ts";
 import type { TreeHover } from "./render/TreeController.ts";
 import { type CreateTreeRenderer, TreeCanvas } from "./TreeCanvas.tsx";
@@ -117,6 +119,48 @@ function useHoverPreview(
   return loaded?.node === hovered && loaded.build === build ? loaded.preview : PENDING;
 }
 
+interface LoadedDiff {
+  readonly node: number;
+  readonly build: LoadedBuild;
+  readonly diff: DiffPreview;
+}
+
+const DIFF_PENDING: DiffPreview = { status: "pending" };
+
+function useHoverDiff(
+  build: LoadedBuild,
+  allocated: ReadonlySet<number>,
+  hovered: number | undefined,
+): DiffPreview | undefined {
+  const previewDiff = useBuildStore((s) => s.previewDiff);
+  const [loaded, setLoaded] = useState<LoadedDiff | undefined>(undefined);
+  useEffect(() => {
+    if (hovered === undefined) return;
+    let current = true;
+    const show = (diff: DiffPreview) => {
+      if (current) setLoaded({ node: hovered, build, diff });
+    };
+    const timer = setTimeout(() => {
+      const kind = allocated.has(hovered) ? "dealloc" : "alloc";
+      previewDiff(build.id, { kind, node: hovered }).then(
+        ({ deltas, result }) => {
+          show({ status: "ready", rows: rowDeltas(deltas, build.result.output, result.output) });
+        },
+        (error: unknown) => {
+          reportUnexpected(error);
+          show({ status: "failed" });
+        },
+      );
+    }, NUMBER["motion.tree.hoverDebounceMs"]);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [build, allocated, hovered, previewDiff]);
+  if (hovered === undefined) return undefined;
+  return loaded?.node === hovered && loaded.build === build ? loaded.diff : DIFF_PENDING;
+}
+
 function viewPreview(preview: HoverPreview | undefined): TreePreview {
   if (preview?.status === "path") return { kind: "path", nodes: new Set(preview.nodes) };
   if (preview?.status === "removal") return { kind: "removal", nodes: new Set(preview.nodes) };
@@ -153,6 +197,7 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
   const [picker, setPicker] = useState<Picker | null>(null);
   const [failure, setFailure] = useState<EditFailure | undefined>(undefined);
   const preview = useHoverPreview(build, allocated, hover?.node);
+  const diff = useHoverDiff(build, allocated, hover?.node);
   const nodes = useMemo(
     () =>
       new Map<number, TreeNode>(
@@ -229,7 +274,11 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
   );
   return (
     <div className={styles.layout}>
-      <StatsSidebar result={build.result} history={history} />
+      <StatsSidebar
+        result={build.result}
+        history={history}
+        preview={diff?.status === "ready" ? diff.rows : undefined}
+      />
       <div className={styles.stage}>
         <PageTitle className="visually-hidden" documentTitle="Passive tree · theory-craft">
           Passive tree
@@ -284,6 +333,7 @@ export function TreeScreen({ build, history, create }: TreeScreenProps) {
                   allocated={allocated.has(hover.node)}
                   weaponSet={weaponSets.get(hover.node)}
                   preview={preview}
+                  diff={diff}
                 />
               )}
             <AscendancySelect build={build} onFailure={ascendancyFailed} />

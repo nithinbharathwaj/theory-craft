@@ -1,4 +1,5 @@
 import { TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { cx } from "../../ui/cx.ts";
 import styles from "./StatsSidebar.module.css";
@@ -66,7 +67,13 @@ export function ResistanceMeter({
   );
 }
 
-export function ResistanceRow({ row }: { readonly row: ShownResistance }) {
+export function ResistanceRow({
+  row,
+  extra,
+}: {
+  readonly row: ShownResistance;
+  readonly extra?: ReactNode;
+}) {
   const issue = problem(row);
   return (
     <div className={cx(styles.row, styles.resistance)}>
@@ -85,6 +92,7 @@ export function ResistanceRow({ row }: { readonly row: ShownResistance }) {
         {row.suffix !== undefined && <span className={styles.overCap}> {row.suffix}</span>}
         {issue !== undefined && <span className="visually-hidden">, {issue}</span>}
       </dd>
+      {extra}
     </div>
   );
 }

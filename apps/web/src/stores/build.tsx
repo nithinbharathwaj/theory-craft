@@ -8,6 +8,7 @@ import type {
   BuildText,
   CalcResult,
   ClassInfo,
+  Comparison,
   ConfigSection,
   EngineInfo,
   NumericOutputKey,
@@ -90,6 +91,7 @@ export interface BuildState {
   ) => Promise<LoadedBuild | undefined>;
   readonly editTree: (id: string, ...edits: TreeChange[]) => Promise<LoadedBuild | undefined>;
   readonly previewTreeEdit: (id: string, edit: TreeEdit) => Promise<TreeOps>;
+  readonly previewDiff: (id: string, ...edits: TreeChange[]) => Promise<Comparison>;
   readonly treePath: (id: string, node: number) => Promise<TreePath>;
   readonly treeSpec: (id: string) => Promise<TreeSpec>;
   readonly variantOf: (id: string, node: number) => Promise<number | null>;
@@ -319,6 +321,10 @@ export function createBuildStore({
       editBuild: (id, change) => enqueue(() => edit(id, change)),
       editTree: (id, ...edits) => enqueue(() => edit(id, (xml) => editXml(xml, edits))),
       previewTreeEdit: async (id, change) => engine.editTree(await openXml(id), change),
+      previewDiff: async (id, ...changes) => {
+        const xml = await openXml(id);
+        return engine.diff(xml, await editXml(xml, changes));
+      },
       treePath: async (id, node) => engine.treePath(await openXml(id), node),
       treeSpec: async (id) => engine.treeSpec(await openXml(id)),
       variantOf: async (id, node) => (await engine.treeVariant(await openXml(id), node)).variant,

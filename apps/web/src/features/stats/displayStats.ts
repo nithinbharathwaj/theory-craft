@@ -56,6 +56,8 @@ export interface StatRowDef {
   readonly warn?: Warn;
   readonly overCapStat?: NumericOutputKey;
   readonly zeroIsNegative?: true;
+  readonly lowerIsBetter?: true;
+  readonly compPercent?: true;
 }
 
 export interface ResistanceRowDef {
@@ -142,12 +144,18 @@ function cost(
   hasCost: FlagKey,
   colour?: StatColour,
 ): StatRowDef {
-  return row(stat, label, fmt, { ...tint(colour), cond: flagged(hasCost) });
+  return row(stat, label, fmt, {
+    ...tint(colour),
+    cond: flagged(hasCost),
+    compPercent: true,
+    lowerIsBetter: true,
+  });
 }
 
 function required(attribute: "Str" | "Dex" | "Int", name: string, colour: StatColour): StatRowDef {
   return row(`Req${attribute}`, `${name} Required`, "d", {
     colour,
+    lowerIsBetter: true,
     cond: (value, output) => value > (output[attribute] ?? 0),
     warn: () => `You do not meet the ${name} requirement.`,
   });
@@ -207,32 +215,51 @@ const elementalMaxHitsEqual = (output: Output): boolean =>
 
 const OFFENCE: readonly StatRowDef[] = [
   row("ActiveMinionLimit", "Active Minion Limit", "d"),
-  row("AverageHit", "Average Hit", ".1f"),
-  row("PvpAverageHit", "PvP Average Hit", ".1f", { flag: "isPvP" }),
-  row("AverageDamage", "Average Damage", ".1f", { flag: "attack" }),
+  row("AverageHit", "Average Hit", ".1f", { compPercent: true }),
+  row("PvpAverageHit", "PvP Average Hit", ".1f", { compPercent: true, flag: "isPvP" }),
+  row("AverageDamage", "Average Damage", ".1f", { compPercent: true, flag: "attack" }),
   row("AverageDamage", "Average Damage", ".1f", {
+    compPercent: true,
     flag: "monsterExplode",
     cond: (_, output) => output.HitChance !== 100,
   }),
   row("AverageBurstDamage", "Average Burst Damage", ".1f", {
+    compPercent: true,
     cond: (value, output) => (output.AverageBurstHits ?? 0) > 1 && value > 0,
   }),
-  row("PvpAverageDamage", "PvP Average Damage", ".1f", { flag: "attackPvP" }),
-  row("Speed", "Attack Rate", ".2f", { flag: "attack", cond: castRate }),
-  row("Speed", "Cast Rate", ".2f", { flag: "spell", cond: castRate }),
-  row("Speed", "Effective Trigger Rate", ".2f", { cond: triggered }),
-  row("WarcryCastTime", "Cast Time", ".2fs", { flag: "warcry" }),
-  row("ChannelTime", "Channel Time", ".2fs", { flag: "channelRelease", cond: untriggered }),
-  row("HitSpeed", "Hit Rate", ".2f", { cond: untriggered }),
-  row("ChannelTimeToTrigger", "Channel Time", ".2fs"),
-  row("TrapThrowingTime", "Trap Throwing Time", ".2fs"),
-  row("TrapCooldown", "Trap Cooldown", ".3fs"),
-  row("MineLayingTime", "Mine Throwing Time", ".2fs"),
+  row("PvpAverageDamage", "PvP Average Damage", ".1f", { compPercent: true, flag: "attackPvP" }),
+  row("Speed", "Attack Rate", ".2f", { compPercent: true, flag: "attack", cond: castRate }),
+  row("Speed", "Cast Rate", ".2f", { compPercent: true, flag: "spell", cond: castRate }),
+  row("Speed", "Effective Trigger Rate", ".2f", { compPercent: true, cond: triggered }),
+  row("WarcryCastTime", "Cast Time", ".2fs", {
+    lowerIsBetter: true,
+    compPercent: true,
+    flag: "warcry",
+  }),
+  row("ChannelTime", "Channel Time", ".2fs", {
+    lowerIsBetter: true,
+    compPercent: true,
+    flag: "channelRelease",
+    cond: untriggered,
+  }),
+  row("HitSpeed", "Hit Rate", ".2f", { compPercent: true, cond: untriggered }),
+  row("ChannelTimeToTrigger", "Channel Time", ".2fs", { lowerIsBetter: true, compPercent: true }),
+  row("TrapThrowingTime", "Trap Throwing Time", ".2fs", { lowerIsBetter: true, compPercent: true }),
+  row("TrapCooldown", "Trap Cooldown", ".3fs", { lowerIsBetter: true }),
+  row("MineLayingTime", "Mine Throwing Time", ".2fs", { lowerIsBetter: true, compPercent: true }),
   row("TrapThrowCount", "Avg. Traps per Throw", ".2f"),
   row("MineThrowCount", "Avg. Mines per Throw", ".2f"),
-  row("TotemPlacementTime", "Totem Placement Time", ".2fs", { cond: untriggered }),
-  row("FiringRate", "Firing Rate", ".2f", { cond: always }),
-  row("ReloadTime", "Reload Time", ".2fs", { cond: always }),
+  row("TotemPlacementTime", "Totem Placement Time", ".2fs", {
+    lowerIsBetter: true,
+    compPercent: true,
+    cond: untriggered,
+  }),
+  row("FiringRate", "Firing Rate", ".2f", { compPercent: true, cond: always }),
+  row("ReloadTime", "Reload Time", ".2fs", {
+    lowerIsBetter: true,
+    compPercent: true,
+    cond: always,
+  }),
   row("PreEffectiveCritChance", "Crit Chance", ".2f%%", { flag: "hit" }),
   row("CritChance", "Effective Crit Chance", ".2f%%", {
     flag: "hit",
@@ -252,74 +279,99 @@ const OFFENCE: readonly StatRowDef[] = [
     flag: "attack",
     cond: (value) => value > 100,
   }),
-  row("TotalDPS", "Hit DPS", ".1f", { flag: "notAverage" }),
-  row("PvpTotalDPS", "PvP Hit DPS", ".1f", { flag: "notAveragePvP" }),
-  row("TotalDPS", "Hit DPS", ".1f", { flag: "showAverage", cond: triggered }),
-  row("TotalDot", "DoT DPS", ".1f"),
+  row("TotalDPS", "Hit DPS", ".1f", { compPercent: true, flag: "notAverage" }),
+  row("PvpTotalDPS", "PvP Hit DPS", ".1f", { compPercent: true, flag: "notAveragePvP" }),
+  row("TotalDPS", "Hit DPS", ".1f", { compPercent: true, flag: "showAverage", cond: triggered }),
+  row("TotalDot", "DoT DPS", ".1f", { compPercent: true }),
   row("WithDotDPS", "Total DPS inc. DoT", ".1f", {
+    compPercent: true,
     flag: "notAverage",
     cond: beyondHits("PoisonDPS", "IgniteDPS", "ImpaleDPS", "BleedDPS"),
   }),
-  row("BleedDPS", "Bleed DPS", ".1f", { warn: dotCapped("Bleed DPS exceeds in game limit") }),
+  row("BleedDPS", "Bleed DPS", ".1f", {
+    compPercent: true,
+    warn: dotCapped("Bleed DPS exceeds in game limit"),
+  }),
   row("CorruptingBloodDPS", "Corrupting Blood DPS", ".1f", {
+    compPercent: true,
     warn: dotCapped("Corrupting Blood DPS exceeds in game limit"),
   }),
-  row("BleedDamage", "Total Damage per Bleed", ".1f", { flag: "showAverage" }),
+  row("BleedDamage", "Total Damage per Bleed", ".1f", { compPercent: true, flag: "showAverage" }),
   row("WithBleedDPS", "Total DPS inc. Bleed", ".1f", {
+    compPercent: true,
     flag: "notAverage",
     cond: beyondHits("TotalDot", "PoisonDPS", "ImpaleDPS", "IgniteDPS"),
   }),
-  row("IgniteDPS", "Ignite DPS", ".1f", { warn: dotCapped("Ignite DPS exceeds in game limit") }),
-  row("IgniteDamage", "Total Damage per Ignite", ".1f", { flag: "showAverage" }),
+  row("IgniteDPS", "Ignite DPS", ".1f", {
+    compPercent: true,
+    warn: dotCapped("Ignite DPS exceeds in game limit"),
+  }),
+  row("IgniteDamage", "Total Damage per Ignite", ".1f", { compPercent: true, flag: "showAverage" }),
   row("BurningGroundDPS", "Burning Ground DPS", ".1f", {
+    compPercent: true,
     warn: dotCapped("Burning Ground DPS exceeds in game limit"),
   }),
   row("WithIgniteDPS", "Total DPS inc. Ignite", ".1f", {
+    compPercent: true,
     flag: "notAverage",
     cond: beyondHits("TotalDot", "PoisonDPS", "ImpaleDPS", "BleedDPS"),
   }),
-  row("PoisonDPS", "Poison DPS", ".1f", { warn: dotCapped("Poison DPS exceeds in game limit") }),
+  row("PoisonDPS", "Poison DPS", ".1f", {
+    compPercent: true,
+    warn: dotCapped("Poison DPS exceeds in game limit"),
+  }),
   row("CausticGroundDPS", "Caustic Ground DPS", ".1f", {
+    compPercent: true,
     warn: dotCapped("Caustic Ground DPS exceeds in game limit"),
   }),
-  row("PoisonDamage", "Total Damage per Poison", ".1f", { flag: "showAverage" }),
+  row("PoisonDamage", "Total Damage per Poison", ".1f", { compPercent: true, flag: "showAverage" }),
   row("WithPoisonDPS", "Total DPS inc. Poison", ".1f", {
+    compPercent: true,
     flag: "notAverage",
     cond: beyondHits("TotalDot", "IgniteDPS", "ImpaleDPS", "BleedDPS"),
   }),
-  row("DecayDPS", "Decay DPS", ".1f"),
+  row("DecayDPS", "Decay DPS", ".1f", { compPercent: true }),
   row("DecayInflictedTotal", "Decay Inflicted/s", ".1f", {
+    compPercent: true,
     flag: "decayInteraction",
     cond: positive,
   }),
   row("DecayUptimeRatio", "Decay Uptime", "d%%", { flag: "removesDecay" }),
   row("TotalDotDPS", "Total DoT DPS", ".1f", {
+    compPercent: true,
     cond: totalDot,
     warn: dotCapped("DoT DPS exceeds in game limit"),
   }),
-  row("ImpaleDPS", "Impale Damage", ".1f", { flag: "showAverage" }),
+  row("ImpaleDPS", "Impale Damage", ".1f", { compPercent: true, flag: "showAverage" }),
   row("WithImpaleDPS", "Damage inc. Impale", ".1f", {
+    compPercent: true,
     flag: "showAverage",
     cond: beyondHits("TotalDot", "IgniteDPS", "PoisonDPS", "BleedDPS"),
   }),
-  row("ImpaleDPS", "Impale DPS", ".1f", { flag: "notAverage" }),
+  row("ImpaleDPS", "Impale DPS", ".1f", { compPercent: true, flag: "notAverage" }),
   row("WithImpaleDPS", "Total DPS inc. Impale", ".1f", {
+    compPercent: true,
     flag: "notAverage",
     cond: beyondHits("TotalDot", "IgniteDPS", "PoisonDPS", "BleedDPS"),
   }),
-  row("CullingDPS", "Culling DPS", ".1f", { cond: positive }),
-  row("ReservationDPS", "Reservation DPS", ".1f", { cond: positive }),
-  row("CombinedDPS", "Combined DPS", ".1f", { flag: "notAverage", cond: combinedDps }),
+  row("CullingDPS", "Culling DPS", ".1f", { compPercent: true, cond: positive }),
+  row("ReservationDPS", "Reservation DPS", ".1f", { compPercent: true, cond: positive }),
+  row("CombinedDPS", "Combined DPS", ".1f", {
+    compPercent: true,
+    flag: "notAverage",
+    cond: combinedDps,
+  }),
   row("CombinedAvg", "Combined Total Damage", ".1f", {
+    compPercent: true,
     flag: "showAverage",
     cond: combinedAverage,
   }),
   row("ExplodeChance", "Total Explode Chance", ".0f%%"),
   row("CombinedAvgToMonsterLife", "Enemy Life Equivalent", ".1f%%"),
-  row("Cooldown", "Skill Cooldown", ".3fs"),
-  row("SealCooldown", "Seal Gain Frequency", ".2fs"),
+  row("Cooldown", "Skill Cooldown", ".3fs", { lowerIsBetter: true }),
+  row("SealCooldown", "Seal Gain Frequency", ".2fs", { lowerIsBetter: true }),
   row("SealMax", "Max Number of Seals", "d"),
-  row("TimeMaxSeals", "Time to Gain Max Seals", ".2fs"),
+  row("TimeMaxSeals", "Time to Gain Max Seals", ".2fs", { lowerIsBetter: true }),
   row("AreaOfEffectRadiusMetres", "AoE Radius", ".1fm"),
   row("BrandAttachmentRangeMetre", "Attachment Range", ".1fm", { flag: "brand" }),
   row("BrandTicks", "Activations per Brand", "d", { flag: "brand" }),
@@ -390,17 +442,25 @@ export const STAT_GROUPS: readonly StatGroup[] = [
     id: "hit-pool",
     title: "Hit pool",
     rows: [
-      row("TotalEHP", "Effective Hit Pool", ".0f"),
-      row("PvPTotalTakenHit", "PvP Hit Taken", ".1f", { flag: "isPvP" }),
-      row("PhysicalMaximumHitTaken", "Phys Max Hit", ".0f", { colour: "physical" }),
+      row("TotalEHP", "Effective Hit Pool", ".0f", { compPercent: true }),
+      row("PvPTotalTakenHit", "PvP Hit Taken", ".1f", { lowerIsBetter: true, flag: "isPvP" }),
+      row("PhysicalMaximumHitTaken", "Phys Max Hit", ".0f", {
+        compPercent: true,
+        colour: "physical",
+      }),
       row("LightningMaximumHitTaken", "Elemental Max Hit", ".0f", {
+        compPercent: true,
         colour: "lightning",
         cond: (_, output) => elementalMaxHitsEqual(output),
       }),
       ...SPLIT_MAX_HITS.map(([stat, label, colour]) =>
-        row(stat, label, ".0f", { colour, cond: (_, output) => !elementalMaxHitsEqual(output) }),
+        row(stat, label, ".0f", {
+          colour,
+          compPercent: true,
+          cond: (_, output) => !elementalMaxHitsEqual(output),
+        }),
       ),
-      row("ChaosMaximumHitTaken", "Chaos Max Hit", ".0f", { colour: "chaos" }),
+      row("ChaosMaximumHitTaken", "Chaos Max Hit", ".0f", { compPercent: true, colour: "chaos" }),
     ],
   },
   {
@@ -429,8 +489,9 @@ export const STAT_GROUPS: readonly StatGroup[] = [
     id: "spirit",
     title: "Spirit",
     rows: [
-      row("Spirit", "Total Spirit", "d", { colour: "spirit" }),
+      row("Spirit", "Total Spirit", "d", { compPercent: true, colour: "spirit" }),
       row("SpiritUnreserved", "Unreserved Spirit", "d", {
+        compPercent: true,
         colour: "spirit",
         cond: below("Spirit"),
         warn: (value) => (value < 0 ? "Your unreserved Spirit is negative" : undefined),
@@ -445,12 +506,13 @@ export const STAT_GROUPS: readonly StatGroup[] = [
     id: "life-mana",
     title: "Life and mana",
     rows: [
-      row("Life", "Total Life", "d", { colour: "life" }),
+      row("Life", "Total Life", "d", { compPercent: true, colour: "life" }),
       row("Spec:LifeInc", "%Inc Life", "d%%", {
         colour: "life",
         cond: (value, output) => value > 0 && (output.Life ?? 0) > 1,
       }),
       row("LifeUnreserved", "Unreserved Life", "d", {
+        compPercent: true,
         colour: "life",
         cond: below("Life"),
         warn: (value) => (value <= 0 ? "Your unreserved Life is below 1" : undefined),
@@ -466,11 +528,18 @@ export const STAT_GROUPS: readonly StatGroup[] = [
         zeroIsNegative: true,
       }),
       ...recovery("LifeRegenRecovery", "LifeRecovery", ["Life Regen", "Life Recovery"], "life"),
-      row("LifeLeechGainRate", "Life Leech/On Hit Rate", ".1f", { colour: "life" }),
-      row("LifeLeechGainPerHit", "Life Leech/Gain per Hit", ".1f", { colour: "life" }),
-      row("Mana", "Total Mana", "d", { colour: "mana" }),
+      row("LifeLeechGainRate", "Life Leech/On Hit Rate", ".1f", {
+        compPercent: true,
+        colour: "life",
+      }),
+      row("LifeLeechGainPerHit", "Life Leech/Gain per Hit", ".1f", {
+        compPercent: true,
+        colour: "life",
+      }),
+      row("Mana", "Total Mana", "d", { compPercent: true, colour: "mana" }),
       row("Spec:ManaInc", "%Inc Mana from Tree", "d%%", { colour: "mana" }),
       row("ManaUnreserved", "Unreserved Mana", "d", {
+        compPercent: true,
         colour: "mana",
         cond: below("Mana"),
         warn: (value) => (value < 0 ? "Your unreserved Mana is negative" : undefined),
@@ -480,15 +549,21 @@ export const STAT_GROUPS: readonly StatGroup[] = [
         cond: belowHundred,
       }),
       ...recovery("ManaRegenRecovery", "ManaRecovery", ["Mana Regen", "Mana Recovery"], "mana"),
-      row("ManaLeechGainRate", "Mana Leech/On Hit Rate", ".1f", { colour: "mana" }),
-      row("ManaLeechGainPerHit", "Mana Leech/Gain per Hit", ".1f", { colour: "mana" }),
+      row("ManaLeechGainRate", "Mana Leech/On Hit Rate", ".1f", {
+        compPercent: true,
+        colour: "mana",
+      }),
+      row("ManaLeechGainPerHit", "Mana Leech/Gain per Hit", ".1f", {
+        compPercent: true,
+        colour: "mana",
+      }),
     ],
   },
   {
     id: "energy-shield",
     title: "Energy shield",
     rows: [
-      row("EnergyShield", "Energy Shield", "d", { colour: "es" }),
+      row("EnergyShield", "Energy Shield", "d", { compPercent: true, colour: "es" }),
       row("EnergyShieldRecoveryCap", "Recoverable ES", "d", {
         colour: "es",
         cond: flagged("CappingES"),
@@ -500,26 +575,32 @@ export const STAT_GROUPS: readonly StatGroup[] = [
         ["ES Regen", "ES Recovery"],
         "es",
       ),
-      row("EnergyShieldLeechGainRate", "ES Leech/On Hit Rate", ".1f", { colour: "es" }),
-      row("EnergyShieldLeechGainPerHit", "ES Leech/Gain per Hit", ".1f", { colour: "es" }),
-      row("Ward", "Runic Ward", "d"),
+      row("EnergyShieldLeechGainRate", "ES Leech/On Hit Rate", ".1f", {
+        compPercent: true,
+        colour: "es",
+      }),
+      row("EnergyShieldLeechGainPerHit", "ES Leech/Gain per Hit", ".1f", {
+        compPercent: true,
+        colour: "es",
+      }),
+      row("Ward", "Runic Ward", "d", { compPercent: true }),
       ...recovery("WardRegenRecovery", "WardRecovery", ["Runic Ward Regen", "Runic Ward Recovery"]),
-      row("sharedGuardAbsorb", "Guard", "d"),
+      row("sharedGuardAbsorb", "Guard", "d", { compPercent: true }),
     ],
   },
   {
     id: "rage",
     title: "Rage",
     rows: [
-      row("Rage", "Rage", "d", { colour: "rage" }),
-      row("RageRegenRecovery", "Rage Regen", ".1f", { colour: "rage" }),
+      row("Rage", "Rage", "d", { compPercent: true, colour: "rage" }),
+      row("RageRegenRecovery", "Rage Regen", ".1f", { compPercent: true, colour: "rage" }),
     ],
   },
   {
     id: "recovery",
     title: "Recovery",
     rows: [
-      row("TotalBuildDegen", "Total Degen", ".1f"),
+      row("TotalBuildDegen", "Total Degen", ".1f", { lowerIsBetter: true }),
       row("TotalNetRegen", "Total Net Recovery", "+.1f"),
       row("NetLifeRegen", "Net Life Recovery", "+.1f", { colour: "life" }),
       row("NetManaRegen", "Net Mana Recovery", "+.1f", { colour: "mana" }),
@@ -531,7 +612,7 @@ export const STAT_GROUPS: readonly StatGroup[] = [
     id: "defences",
     title: "Defences",
     rows: [
-      row("Evasion", "Evasion rating", "d", { colour: "evasion" }),
+      row("Evasion", "Evasion rating", "d", { compPercent: true, colour: "evasion" }),
       row("Spec:EvasionInc", "%Inc Evasion from Tree", "d%%", { colour: "evasion" }),
       row("EvadeChance", "Evade Chance", "d%%", {
         colour: "evasion",
@@ -543,9 +624,9 @@ export const STAT_GROUPS: readonly StatGroup[] = [
           cond: (value, output) => value > 0 && output.splitEvade === true,
         }),
       ),
-      row("DeflectionRating", "Deflection Rating", "d", { colour: "evasion" }),
-      row("DeflectChance", "Deflect Chance", "d%%", { colour: "evasion" }),
-      row("Armour", "Armour", "d", { colour: "armour" }),
+      row("DeflectionRating", "Deflection Rating", "d", { compPercent: true, colour: "evasion" }),
+      row("DeflectChance", "Deflect Chance", "d%%", { compPercent: true, colour: "evasion" }),
+      row("Armour", "Armour", "d", { compPercent: true, colour: "armour" }),
       row("Spec:ArmourInc", "%Inc Armour from Tree", "d%%"),
       row("PhysicalDamageReduction", "Phys. Damage Reduction", "d%%", { cond: always }),
       row("EffectiveBlockChance", "Block Chance", ".3f%%", { overCapStat: "BlockChanceOverCap" }),
@@ -585,9 +666,10 @@ export const STAT_GROUPS: readonly StatGroup[] = [
         scale: "mod",
         cond: always,
       }),
-      row("PresenceRadiusMetres", "Presence Radius", ".1fm"),
-      row("FullDPS", "Full DPS", ".1f"),
+      row("PresenceRadiusMetres", "Presence Radius", ".1fm", { compPercent: true }),
+      row("FullDPS", "Full DPS", ".1f", { compPercent: true }),
       row("FullDotDPS", "Full Dot DPS", ".1f", {
+        compPercent: true,
         cond: (value) => value >= DOT_DPS_CAP,
         warn: () => "Full Dot DPS exceeds in game limit",
       }),

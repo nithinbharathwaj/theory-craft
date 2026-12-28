@@ -271,6 +271,19 @@ export const CalcResultSchema = z.object({
 
 export type CalcResult = z.infer<typeof CalcResultSchema>;
 
+export const StatDeltaSchema = z
+  .strictObject({ stat: z.string(), base: z.number(), compare: z.number() })
+  .readonly();
+
+export type StatDelta = z.infer<typeof StatDeltaSchema>;
+
+export const ComparisonSchema = z.object({
+  deltas: z.array(StatDeltaSchema).readonly(),
+  result: CalcResultSchema,
+});
+
+export type Comparison = z.infer<typeof ComparisonSchema>;
+
 export const ContributionSchema = z
   .strictObject({
     term: z.enum(["Value", "Maximum", "Extra", "Total", "Conversion"]),
@@ -612,6 +625,7 @@ export interface EngineImpl {
   editXml(xml: string, edits: readonly TreeChange[]): Promise<Reply<TreeXml>>;
   treeVariant(xml: string, node: number): Promise<Reply<TreeVariant>>;
   treeSpec(xml: string): Promise<Reply<TreeSpec>>;
+  diff(base: string, candidate: string): Promise<Reply<Comparison>>;
 
   explain(build: BuildText, stat: NumericOutputKey): Promise<Reply<Breakdown>>;
 }

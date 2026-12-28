@@ -4,6 +4,7 @@ import type {
   BuildText,
   CalcResult,
   ClassInfo,
+  Comparison,
   ConfigSection,
   EngineInfo,
   NumericOutputKey,
@@ -27,6 +28,7 @@ export interface Engine {
   editXml(xml: string, edits: readonly TreeChange[]): Promise<TreeXml>;
   treeVariant(xml: string, node: number): Promise<TreeVariant>;
   treeSpec(xml: string): Promise<TreeSpec>;
+  diff(base: string, candidate: string): Promise<Comparison>;
   explain(build: BuildText, stat: NumericOutputKey): Promise<Breakdown>;
 }
 

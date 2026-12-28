@@ -13,6 +13,8 @@ import {
   CalcResultSchema,
   type ClassInfo,
   ClassListSchema,
+  type Comparison,
+  ComparisonSchema,
   type ConfigSection,
   ConfigSectionListSchema,
   type EngineImpl,
@@ -200,6 +202,11 @@ export function createEngineClient({
       const gen = generation();
       await loaded(gen);
       return call(gen, (api) => api.treeSpec(xml), TreeSpecSchema);
+    },
+    async diff(base: string, candidate: string): Promise<Comparison> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.diff(base, candidate), ComparisonSchema);
     },
     async explain(build: BuildText, stat: NumericOutputKey): Promise<Breakdown> {
       const gen = generation();

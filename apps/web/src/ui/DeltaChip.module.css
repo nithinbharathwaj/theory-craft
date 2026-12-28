@@ -1,0 +1,40 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 20px;
+  padding: 0 6px;
+  border-radius: var(--tc-radius-pill);
+  font-size: 12px;
+  font-weight: var(--tc-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  animation: enter var(--tc-motion-duration-base) var(--tc-motion-easing-emphasized) both;
+}
+
+.better {
+  color: var(--tc-color-status-positive);
+  background: var(--tc-color-status-positiveBg);
+}
+
+.worse {
+  color: var(--tc-color-status-negative);
+  background: var(--tc-color-status-negativeBg);
+}
+
+.percent {
+  font-weight: var(--tc-font-weight-regular);
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (forced-colors: active) {
+  .chip {
+    border: var(--tc-borderWidth-hairline) solid CanvasText;
+  }
+}

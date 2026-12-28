@@ -156,6 +156,16 @@ class FakeCalculator implements WasmCalculator {
     this.calls.push(`explain code:${code}:${stat}`);
     return this.explanation();
   }
+
+  comparison: () => unknown = () => ({
+    ...RAW_CALCULATION,
+    deltas: [{ stat: "Life", base: 60, compare: 65 }],
+  });
+
+  diffXml(base: string, candidate: string): unknown {
+    this.calls.push(`diff:${base}:${candidate}`);
+    return this.comparison();
+  }
 }
 
 interface Setup {
@@ -607,6 +617,41 @@ describe("createWasmEngine", () => {
     calculator.answer = () => answer;
 
     expect(violation(await impl.calculate({ format: "code", text: "x" }))).toMatch(/^calculation/);
+  });
+
+  it("diff sends both builds to the engine and adapts the candidate's result", async () => {
+    const { impl, calculator } = setup();
+
+    const reply = await impl.diff("<base/>", "<candidate/>");
+
+    expect(reply.ok && reply.value.deltas).toEqual([{ stat: "Life", base: 60, compare: 65 }]);
+    expect(reply.ok && reply.value.result.output).toEqual({
+      Life: 65,
+      Str: 7,
+      ChaosInoculation: false,
+    });
+    expect(calculator.calls).toEqual(["diff:<base/>:<candidate/>"]);
+  });
+
+  it("diff returns the engine's thrown build error", async () => {
+    const { impl, calculator } = setup();
+    calculator.comparison = () => throwPayload(BUILD_ERROR);
+
+    await expect(impl.diff("<base/>", "x")).resolves.toEqual({ ok: false, error: BUILD_ERROR });
+  });
+
+  it.each<[string, unknown]>([
+    ["no deltas", RAW_CALCULATION],
+    ["a delta without its stat", { ...RAW_CALCULATION, deltas: [{ base: 1, compare: 2 }] }],
+    [
+      "a delta with an unknown field",
+      { ...RAW_CALCULATION, deltas: [{ stat: "Life", base: 1, compare: 2, extra: 1 }] },
+    ],
+  ])("diff reports a comparison with %s as a violation", async (_, answer) => {
+    const { impl, calculator } = setup();
+    calculator.comparison = () => answer;
+
+    expect(violation(await impl.diff("<base/>", "x"))).toMatch(/^comparison/);
   });
 
   it("editXml sends the build and its edits to the engine and returns the edited XML", async () => {

@@ -1,10 +1,13 @@
 import { TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
 
 import type { Output } from "../../engine/contract.ts";
 import { cx } from "../../ui/cx.ts";
+import { DeltaChip } from "../../ui/DeltaChip.tsx";
 import { ResistanceRow } from "./ResistanceRow.tsx";
 import styles from "./StatsSidebar.module.css";
-import type { StatGroup } from "./displayStats.ts";
+import type { RowDef, StatGroup } from "./displayStats.ts";
+import type { RowDelta } from "./statDeltas.ts";
 import { type ShownResistance, type ShownStat, shownResistance, shownStat } from "./statValues.ts";
 
 type Shown = ShownStat | ShownResistance;
@@ -16,7 +19,16 @@ function shownRows(group: StatGroup, output: Output): Shown[] {
   });
 }
 
-function StatRow({ row }: { readonly row: ShownStat }) {
+export function DeltaCell({ delta }: { readonly delta: RowDelta | undefined }): ReactNode {
+  if (delta === undefined) return null;
+  return (
+    <dd className={styles.delta}>
+      <DeltaChip label={delta.def.label} {...delta} />
+    </dd>
+  );
+}
+
+function StatRow({ row, delta }: { readonly row: ShownStat; readonly delta?: RowDelta }) {
   const warning = row.warning !== undefined;
   return (
     <div className={styles.row}>
@@ -38,6 +50,7 @@ function StatRow({ row }: { readonly row: ShownStat }) {
         {row.overCap !== undefined && <span className={styles.overCap}> {row.overCap}</span>}
         {warning && <span className="visually-hidden">, {row.warning}</span>}
       </dd>
+      <DeltaCell delta={delta} />
     </div>
   );
 }
@@ -45,9 +58,11 @@ function StatRow({ row }: { readonly row: ShownStat }) {
 export function StatGroupSection({
   group,
   output,
+  deltas,
 }: {
   readonly group: StatGroup;
   readonly output: Output;
+  readonly deltas?: ReadonlyMap<RowDef, RowDelta>;
 }) {
   const rows = shownRows(group, output);
   if (rows.length === 0) return null;
@@ -60,10 +75,11 @@ export function StatGroupSection({
       <dl className={styles.rows}>
         {rows.map((row) => {
           const key = group.rows.indexOf(row.def);
+          const delta = deltas?.get(row.def);
           return row.kind === "stat" ? (
-            <StatRow key={key} row={row} />
+            <StatRow key={key} row={row} {...(delta === undefined ? {} : { delta })} />
           ) : (
-            <ResistanceRow key={key} row={row} />
+            <ResistanceRow key={key} row={row} extra={<DeltaCell delta={delta} />} />
           );
         })}
       </dl>

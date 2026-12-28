@@ -88,6 +88,22 @@ test.describe("passive tree editing", () => {
     await expect(after.tooltip).toContainText(`Takes ${String(path.length)} points`);
   });
 
+  test("hovering an allocated passive previews its removal's stat changes in the tooltip and the sidebar", async ({
+    page,
+  }) => {
+    const canvas = await openImportedTree(page, "tree-life-witch-l90");
+
+    const hovered = await hoverNode(page, canvas, 57110);
+
+    const chip = { name: /^Total Life decreases by 21, [\d.]+ percent, worse$/ };
+    await expect(hovered.tooltip.getByRole("img", chip)).toBeVisible();
+    const sidebar = page.getByRole("complementary", { name: "Build stats" });
+    await expect(sidebar.getByRole("img", chip)).toBeVisible();
+    await expectAxeClean(page);
+    await page.mouse.move(1, 1);
+    await expect(sidebar.getByRole("img", chip)).toHaveCount(0);
+  });
+
   test("a weapon-set build shows its set and explains why a path from it is refused", async ({
     page,
   }) => {

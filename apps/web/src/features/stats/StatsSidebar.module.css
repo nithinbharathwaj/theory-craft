@@ -188,6 +188,12 @@
   white-space: nowrap;
 }
 
+.delta {
+  grid-column: 1 / -1;
+  justify-self: end;
+  padding-block-end: var(--tc-space-1);
+}
+
 .overCap {
   font-weight: var(--tc-font-weight-regular);
   color: var(--tc-color-text-muted);

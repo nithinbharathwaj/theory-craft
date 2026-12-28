@@ -319,6 +319,74 @@ describe("TreeScreen interaction", () => {
     ).toBeInTheDocument();
   });
 
+  it("hovering an unallocated node shows the stat changes of allocating it in the tooltip and the sidebar", async () => {
+    const asked: [string, readonly TreeChange[]][] = [];
+    const compared: [string, string][] = [];
+    const { deps } = await openTree({
+      treePath: () => Promise.resolve({ path: [3] }),
+      editXml: (xml, edits) => {
+        asked.push([xml, edits]);
+        return Promise.resolve({ xml: EDITED });
+      },
+      diff: (base, candidate) => {
+        compared.push([base, candidate]);
+        const deltas = [{ stat: "Life", base: 100, compare: 112 }];
+        return Promise.resolve({ deltas, result: { ...AFTER, output: { Life: 112 } } });
+      },
+    });
+
+    act(() => {
+      deps.onHover?.({ node: 3, at: AT });
+    });
+
+    const tooltip = await screen.findByRole("tooltip");
+    const name = "Total Life increases by 12, 12.0 percent, better";
+    expect(await within(tooltip).findByRole("img", { name })).toHaveTextContent("+12 (+12.0%)");
+    expect(within(tooltip).getByText("Total Life")).toBeInTheDocument();
+    const sidebar = screen.getByRole("complementary", { name: "Build stats" });
+    expect(within(sidebar).getByRole("img", { name })).toBeInTheDocument();
+    expect(asked).toEqual([[XML, [{ kind: "alloc", node: 3 }]]]);
+    expect(compared).toEqual([[XML, EDITED]]);
+  });
+
+  it("hovering an allocated node previews its removal and says when nothing changes", async () => {
+    const asked: (readonly TreeChange[])[] = [];
+    const { deps } = await openTree({
+      editTree: () => Promise.resolve({ ops: [{ op: "dealloc", node_id: 2 }] }),
+      editXml: (xml, edits) => {
+        asked.push(edits);
+        return Promise.resolve({ xml });
+      },
+    });
+
+    act(() => {
+      deps.onHover?.({ node: 2, at: AT });
+    });
+
+    const tooltip = await screen.findByRole("tooltip");
+    expect(
+      await within(tooltip).findByText("No changes from removing this passive"),
+    ).toBeInTheDocument();
+    expect(asked).toEqual([[{ kind: "dealloc", node: 2 }]]);
+  });
+
+  it("a preview the engine cannot calculate says so and marks no row", async () => {
+    const refused = new EngineError({ source: "build", error: { kind: "Corrupt" } });
+    const { deps } = await openTree({
+      treePath: () => Promise.resolve({ path: [3] }),
+      diff: () => Promise.reject(refused),
+    });
+    vi.spyOn(globalThis, "reportError").mockImplementation(() => undefined);
+
+    act(() => {
+      deps.onHover?.({ node: 3, at: AT });
+    });
+
+    const tooltip = await screen.findByRole("tooltip");
+    expect(await within(tooltip).findByText("Couldn't preview this change")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /increases|decreases/ })).toBeNull();
+  });
+
   it("leaving the nodes clears the tooltip and the preview", async () => {
     const { deps } = await openTree({ treePath: () => Promise.resolve({ path: [3] }) });
     act(() => {
