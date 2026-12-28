@@ -15,13 +15,6 @@ pub mod costs;
 pub mod crit;
 pub mod damage_effects;
 pub mod hand_buffs;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the offence stages of M3-09 to M3-15 query through it"
-    )
-)]
 pub(crate) mod mods;
 pub mod pass_list;
 pub mod skill_data;
