@@ -760,6 +760,40 @@ pub enum OutStat {
     Time,
     /// PoB's `Cooldown`, in family `Offence`.
     Cooldown,
+    /// PoB's `AccuracyHitChanceUncapped`, in family `Offence`.
+    AccuracyHitChanceUncapped,
+    /// PoB's `TriggerTime`, in family `Offence`.
+    TriggerTime,
+    /// PoB's `HitTime`, in family `Offence`.
+    HitTime,
+    /// PoB's `HitSpeed`, in family `Offence`.
+    HitSpeed,
+    /// PoB's `BrandTicks`, in family `Offence`.
+    BrandTicks,
+    /// PoB's `ChannelTime`, in family `Offence`.
+    ChannelTime,
+    /// PoB's `ChannelSpeed`, in family `Offence`.
+    ChannelSpeed,
+    /// PoB's `TotemActionSpeed`, in family `Offence`.
+    TotemActionSpeed,
+    /// PoB's `FiringRate`, in family `Offence`.
+    FiringRate,
+    /// PoB's `BoltCount`, in family `Offence`.
+    BoltCount,
+    /// PoB's `EffectiveBoltCount`, in family `Offence`.
+    EffectiveBoltCount,
+    /// PoB's `ChanceToNotConsumeAmmo`, in family `Offence`.
+    ChanceToNotConsumeAmmo,
+    /// PoB's `ChanceToReloadInstantly`, in family `Offence`.
+    ChanceToReloadInstantly,
+    /// PoB's `TotalFiringTime`, in family `Offence`.
+    TotalFiringTime,
+    /// PoB's `ReloadRate`, in family `Offence`.
+    ReloadRate,
+    /// PoB's `ReloadTime`, in family `Offence`.
+    ReloadTime,
+    /// PoB's `EffectiveReloadTime`, in family `Offence`.
+    EffectiveReloadTime,
     /// PoB's `CritChance`, in family `Offence`.
     CritChance,
     /// PoB's `CritEffect`, in family `Offence`.
@@ -1048,14 +1082,6 @@ pub enum OutStat {
     ESPerSecondHasCost,
     /// PoB's `ESPercentPerSecondHasCost`, in family `OffenceCosts`.
     ESPercentPerSecondHasCost,
-    /// PoB's `HitTime`, in family `OffenceSpeed`.
-    HitTime,
-    /// PoB's `HitSpeed`, in family `OffenceSpeed`.
-    HitSpeed,
-    /// PoB's `ChannelTime`, in family `OffenceSpeed`.
-    ChannelTime,
-    /// PoB's `ChannelSpeed`, in family `OffenceSpeed`.
-    ChannelSpeed,
     /// PoB's `QuantityMultiplier`, in family `OffenceSpeed`.
     QuantityMultiplier,
     /// PoB's `MovementSpeedWhileUsingSkill`, in family `OffenceSpeed`.
@@ -1064,11 +1090,13 @@ pub enum OutStat {
     MovementSpeedWhileUsingSkillPercent,
     /// PoB's `SustainableTrauma`, in family `OffenceSpeed`.
     SustainableTrauma,
+    /// PoB's `enemyHasSpellBlock`, in family `OffenceSpeed`.
+    EnemyHasSpellBlock,
 }
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 491] = [
+    pub const ALL: [Self; 505] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1408,6 +1436,23 @@ impl OutStat {
         Self::CastRate,
         Self::Time,
         Self::Cooldown,
+        Self::AccuracyHitChanceUncapped,
+        Self::TriggerTime,
+        Self::HitTime,
+        Self::HitSpeed,
+        Self::BrandTicks,
+        Self::ChannelTime,
+        Self::ChannelSpeed,
+        Self::TotemActionSpeed,
+        Self::FiringRate,
+        Self::BoltCount,
+        Self::EffectiveBoltCount,
+        Self::ChanceToNotConsumeAmmo,
+        Self::ChanceToReloadInstantly,
+        Self::TotalFiringTime,
+        Self::ReloadRate,
+        Self::ReloadTime,
+        Self::EffectiveReloadTime,
         Self::CritChance,
         Self::CritEffect,
         Self::CritMultiplier,
@@ -1552,14 +1597,11 @@ impl OutStat {
         Self::LifePercentPerSecondHasCost,
         Self::ESPerSecondHasCost,
         Self::ESPercentPerSecondHasCost,
-        Self::HitTime,
-        Self::HitSpeed,
-        Self::ChannelTime,
-        Self::ChannelSpeed,
         Self::QuantityMultiplier,
         Self::MovementSpeedWhileUsingSkill,
         Self::MovementSpeedWhileUsingSkillPercent,
         Self::SustainableTrauma,
+        Self::EnemyHasSpellBlock,
     ];
 
     /// PoB's output key: the projection table.
@@ -1905,6 +1947,23 @@ impl OutStat {
             Self::CastRate => "CastRate",
             Self::Time => "Time",
             Self::Cooldown => "Cooldown",
+            Self::AccuracyHitChanceUncapped => "AccuracyHitChanceUncapped",
+            Self::TriggerTime => "TriggerTime",
+            Self::HitTime => "HitTime",
+            Self::HitSpeed => "HitSpeed",
+            Self::BrandTicks => "BrandTicks",
+            Self::ChannelTime => "ChannelTime",
+            Self::ChannelSpeed => "ChannelSpeed",
+            Self::TotemActionSpeed => "TotemActionSpeed",
+            Self::FiringRate => "FiringRate",
+            Self::BoltCount => "BoltCount",
+            Self::EffectiveBoltCount => "EffectiveBoltCount",
+            Self::ChanceToNotConsumeAmmo => "ChanceToNotConsumeAmmo",
+            Self::ChanceToReloadInstantly => "ChanceToReloadInstantly",
+            Self::TotalFiringTime => "TotalFiringTime",
+            Self::ReloadRate => "ReloadRate",
+            Self::ReloadTime => "ReloadTime",
+            Self::EffectiveReloadTime => "EffectiveReloadTime",
             Self::CritChance => "CritChance",
             Self::CritEffect => "CritEffect",
             Self::CritMultiplier => "CritMultiplier",
@@ -2049,14 +2108,11 @@ impl OutStat {
             Self::LifePercentPerSecondHasCost => "LifePercentPerSecondHasCost",
             Self::ESPerSecondHasCost => "ESPerSecondHasCost",
             Self::ESPercentPerSecondHasCost => "ESPercentPerSecondHasCost",
-            Self::HitTime => "HitTime",
-            Self::HitSpeed => "HitSpeed",
-            Self::ChannelTime => "ChannelTime",
-            Self::ChannelSpeed => "ChannelSpeed",
             Self::QuantityMultiplier => "QuantityMultiplier",
             Self::MovementSpeedWhileUsingSkill => "MovementSpeedWhileUsingSkill",
             Self::MovementSpeedWhileUsingSkillPercent => "MovementSpeedWhileUsingSkillPercent",
             Self::SustainableTrauma => "SustainableTrauma",
+            Self::EnemyHasSpellBlock => "enemyHasSpellBlock",
         }
     }
 
@@ -2403,6 +2459,23 @@ impl OutStat {
             Self::CastRate => OutFamily::Offence,
             Self::Time => OutFamily::Offence,
             Self::Cooldown => OutFamily::Offence,
+            Self::AccuracyHitChanceUncapped => OutFamily::Offence,
+            Self::TriggerTime => OutFamily::Offence,
+            Self::HitTime => OutFamily::Offence,
+            Self::HitSpeed => OutFamily::Offence,
+            Self::BrandTicks => OutFamily::Offence,
+            Self::ChannelTime => OutFamily::Offence,
+            Self::ChannelSpeed => OutFamily::Offence,
+            Self::TotemActionSpeed => OutFamily::Offence,
+            Self::FiringRate => OutFamily::Offence,
+            Self::BoltCount => OutFamily::Offence,
+            Self::EffectiveBoltCount => OutFamily::Offence,
+            Self::ChanceToNotConsumeAmmo => OutFamily::Offence,
+            Self::ChanceToReloadInstantly => OutFamily::Offence,
+            Self::TotalFiringTime => OutFamily::Offence,
+            Self::ReloadRate => OutFamily::Offence,
+            Self::ReloadTime => OutFamily::Offence,
+            Self::EffectiveReloadTime => OutFamily::Offence,
             Self::CritChance => OutFamily::Offence,
             Self::CritEffect => OutFamily::Offence,
             Self::CritMultiplier => OutFamily::Offence,
@@ -2547,14 +2620,11 @@ impl OutStat {
             Self::LifePercentPerSecondHasCost => OutFamily::OffenceCosts,
             Self::ESPerSecondHasCost => OutFamily::OffenceCosts,
             Self::ESPercentPerSecondHasCost => OutFamily::OffenceCosts,
-            Self::HitTime => OutFamily::OffenceSpeed,
-            Self::HitSpeed => OutFamily::OffenceSpeed,
-            Self::ChannelTime => OutFamily::OffenceSpeed,
-            Self::ChannelSpeed => OutFamily::OffenceSpeed,
             Self::QuantityMultiplier => OutFamily::OffenceSpeed,
             Self::MovementSpeedWhileUsingSkill => OutFamily::OffenceSpeed,
             Self::MovementSpeedWhileUsingSkillPercent => OutFamily::OffenceSpeed,
             Self::SustainableTrauma => OutFamily::OffenceSpeed,
+            Self::EnemyHasSpellBlock => OutFamily::OffenceSpeed,
         }
     }
 
@@ -2901,6 +2971,23 @@ impl OutStat {
             Self::CastRate => ValueKind::Number,
             Self::Time => ValueKind::Number,
             Self::Cooldown => ValueKind::Number,
+            Self::AccuracyHitChanceUncapped => ValueKind::Number,
+            Self::TriggerTime => ValueKind::Number,
+            Self::HitTime => ValueKind::Number,
+            Self::HitSpeed => ValueKind::Number,
+            Self::BrandTicks => ValueKind::Number,
+            Self::ChannelTime => ValueKind::Number,
+            Self::ChannelSpeed => ValueKind::Number,
+            Self::TotemActionSpeed => ValueKind::Number,
+            Self::FiringRate => ValueKind::Number,
+            Self::BoltCount => ValueKind::Number,
+            Self::EffectiveBoltCount => ValueKind::Number,
+            Self::ChanceToNotConsumeAmmo => ValueKind::Number,
+            Self::ChanceToReloadInstantly => ValueKind::Number,
+            Self::TotalFiringTime => ValueKind::Number,
+            Self::ReloadRate => ValueKind::Number,
+            Self::ReloadTime => ValueKind::Number,
+            Self::EffectiveReloadTime => ValueKind::Number,
             Self::CritChance => ValueKind::Number,
             Self::CritEffect => ValueKind::Number,
             Self::CritMultiplier => ValueKind::Number,
@@ -3045,14 +3132,11 @@ impl OutStat {
             Self::LifePercentPerSecondHasCost => ValueKind::Bool,
             Self::ESPerSecondHasCost => ValueKind::Bool,
             Self::ESPercentPerSecondHasCost => ValueKind::Bool,
-            Self::HitTime => ValueKind::Number,
-            Self::HitSpeed => ValueKind::Number,
-            Self::ChannelTime => ValueKind::Number,
-            Self::ChannelSpeed => ValueKind::Number,
             Self::QuantityMultiplier => ValueKind::Number,
             Self::MovementSpeedWhileUsingSkill => ValueKind::Number,
             Self::MovementSpeedWhileUsingSkillPercent => ValueKind::Number,
             Self::SustainableTrauma => ValueKind::Number,
+            Self::EnemyHasSpellBlock => ValueKind::Bool,
         }
     }
 
@@ -3067,12 +3151,13 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 505] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
     ("Accuracy", OutStat::Accuracy),
     ("AccuracyHitChance", OutStat::AccuracyHitChance),
+    ("AccuracyHitChanceUncapped", OutStat::AccuracyHitChanceUncapped),
     ("ActiveMineLimit", OutStat::ActiveMineLimit),
     ("ActiveMinionLimit", OutStat::ActiveMinionLimit),
     ("ActiveTrapLimit", OutStat::ActiveTrapLimit),
@@ -3103,8 +3188,10 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("BlitzChargesMax", OutStat::BlitzChargesMax),
     ("BloodCharges", OutStat::BloodCharges),
     ("BloodChargesMax", OutStat::BloodChargesMax),
+    ("BoltCount", OutStat::BoltCount),
     ("BonusCritDotMultiplier", OutStat::BonusCritDotMultiplier),
     ("BounceCount", OutStat::BounceCount),
+    ("BrandTicks", OutStat::BrandTicks),
     ("BrittleChance", OutStat::BrittleChance),
     ("BrutalCharges", OutStat::BrutalCharges),
     ("BrutalChargesMax", OutStat::BrutalChargesMax),
@@ -3116,6 +3203,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("ChainRemaining", OutStat::ChainRemaining),
     ("ChallengerCharges", OutStat::ChallengerCharges),
     ("ChallengerChargesMax", OutStat::ChallengerChargesMax),
+    ("ChanceToNotConsumeAmmo", OutStat::ChanceToNotConsumeAmmo),
+    ("ChanceToReloadInstantly", OutStat::ChanceToReloadInstantly),
     ("ChannelSpeed", OutStat::ChannelSpeed),
     ("ChannelTime", OutStat::ChannelTime),
     ("ChaosCritAverage", OutStat::ChaosCritAverage),
@@ -3198,7 +3287,9 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("ESPerSecondHasCost", OutStat::ESPerSecondHasCost),
     ("ESPercentPerSecondCost", OutStat::ESPercentPerSecondCost),
     ("ESPercentPerSecondHasCost", OutStat::ESPercentPerSecondHasCost),
+    ("EffectiveBoltCount", OutStat::EffectiveBoltCount),
     ("EffectiveCooldown", OutStat::EffectiveCooldown),
+    ("EffectiveReloadTime", OutStat::EffectiveReloadTime),
     ("ElusiveEffectMod", OutStat::ElusiveEffectMod),
     ("EmptyCharms", OutStat::EmptyCharms),
     ("EnduranceCharges", OutStat::EnduranceCharges),
@@ -3259,6 +3350,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("FireStoredHitMin", OutStat::FireStoredHitMin),
     ("FireSummedMaxBase", OutStat::FireSummedMaxBase),
     ("FireSummedMinBase", OutStat::FireSummedMinBase),
+    ("FiringRate", OutStat::FiringRate),
     ("FistOfWarDamageEffect", OutStat::FistOfWarDamageEffect),
     ("ForkCountMax", OutStat::ForkCountMax),
     ("ForkRemaining", OutStat::ForkRemaining),
@@ -3475,6 +3567,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("RageEffect", OutStat::RageEffect),
     ("RageHasCost", OutStat::RageHasCost),
     ("RawArmourDefense", OutStat::RawArmourDefense),
+    ("ReloadRate", OutStat::ReloadRate),
+    ("ReloadTime", OutStat::ReloadTime),
     ("RemovableEnduranceCharges", OutStat::RemovableEnduranceCharges),
     ("RemovableFrenzyCharges", OutStat::RemovableFrenzyCharges),
     ("RemovablePowerCharges", OutStat::RemovablePowerCharges),
@@ -3525,8 +3619,10 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("TotalAttr", OutStat::TotalAttr),
     ("TotalCharges", OutStat::TotalCharges),
     ("TotalDPS", OutStat::TotalDPS),
+    ("TotalFiringTime", OutStat::TotalFiringTime),
     ("TotalMax", OutStat::TotalMax),
     ("TotalMin", OutStat::TotalMin),
+    ("TotemActionSpeed", OutStat::TotemActionSpeed),
     ("TotemChaosResist", OutStat::TotemChaosResist),
     ("TotemChaosResistOverCap", OutStat::TotemChaosResistOverCap),
     ("TotemChaosResistTotal", OutStat::TotemChaosResistTotal),
@@ -3542,6 +3638,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("TotemLightningResistOverCap", OutStat::TotemLightningResistOverCap),
     ("TotemLightningResistTotal", OutStat::TotemLightningResistTotal),
     ("Tribute", OutStat::Tribute),
+    ("TriggerTime", OutStat::TriggerTime),
     ("TripleDamageChance", OutStat::TripleDamageChance),
     ("TripleDamageChanceOnCrit", OutStat::TripleDamageChanceOnCrit),
     ("TripleDamageEffect", OutStat::TripleDamageEffect),
@@ -3559,10 +3656,11 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 491] = [
     ("allMult", OutStat::AllMult),
     ("chillMinimumThreshold", OutStat::ChillMinimumThreshold),
     ("enemyBlockChance", OutStat::EnemyBlockChance),
+    ("enemyHasSpellBlock", OutStat::EnemyHasSpellBlock),
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 491] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 505] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -3902,6 +4000,23 @@ pub(crate) static OUT_STAT_NAMES: [&str; 491] = [
     "CastRate",
     "Time",
     "Cooldown",
+    "AccuracyHitChanceUncapped",
+    "TriggerTime",
+    "HitTime",
+    "HitSpeed",
+    "BrandTicks",
+    "ChannelTime",
+    "ChannelSpeed",
+    "TotemActionSpeed",
+    "FiringRate",
+    "BoltCount",
+    "EffectiveBoltCount",
+    "ChanceToNotConsumeAmmo",
+    "ChanceToReloadInstantly",
+    "TotalFiringTime",
+    "ReloadRate",
+    "ReloadTime",
+    "EffectiveReloadTime",
     "CritChance",
     "CritEffect",
     "CritMultiplier",
@@ -4046,14 +4161,11 @@ pub(crate) static OUT_STAT_NAMES: [&str; 491] = [
     "LifePercentPerSecondHasCost",
     "ESPerSecondHasCost",
     "ESPercentPerSecondHasCost",
-    "HitTime",
-    "HitSpeed",
-    "ChannelTime",
-    "ChannelSpeed",
     "QuantityMultiplier",
     "MovementSpeedWhileUsingSkill",
     "MovementSpeedWhileUsingSkillPercent",
     "SustainableTrauma",
+    "enemyHasSpellBlock",
 ];
 
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.
@@ -4437,6 +4549,40 @@ pub enum HandStat {
     Time,
     /// PoB's `Cooldown`, in family `HandOffence`.
     Cooldown,
+    /// PoB's `AccuracyHitChanceUncapped`, in family `HandOffence`.
+    AccuracyHitChanceUncapped,
+    /// PoB's `TriggerTime`, in family `HandOffence`.
+    TriggerTime,
+    /// PoB's `HitTime`, in family `HandOffence`.
+    HitTime,
+    /// PoB's `HitSpeed`, in family `HandOffence`.
+    HitSpeed,
+    /// PoB's `BrandTicks`, in family `HandOffence`.
+    BrandTicks,
+    /// PoB's `ChannelTime`, in family `HandOffence`.
+    ChannelTime,
+    /// PoB's `ChannelSpeed`, in family `HandOffence`.
+    ChannelSpeed,
+    /// PoB's `TotemActionSpeed`, in family `HandOffence`.
+    TotemActionSpeed,
+    /// PoB's `FiringRate`, in family `HandOffence`.
+    FiringRate,
+    /// PoB's `BoltCount`, in family `HandOffence`.
+    BoltCount,
+    /// PoB's `EffectiveBoltCount`, in family `HandOffence`.
+    EffectiveBoltCount,
+    /// PoB's `ChanceToNotConsumeAmmo`, in family `HandOffence`.
+    ChanceToNotConsumeAmmo,
+    /// PoB's `ChanceToReloadInstantly`, in family `HandOffence`.
+    ChanceToReloadInstantly,
+    /// PoB's `TotalFiringTime`, in family `HandOffence`.
+    TotalFiringTime,
+    /// PoB's `ReloadRate`, in family `HandOffence`.
+    ReloadRate,
+    /// PoB's `ReloadTime`, in family `HandOffence`.
+    ReloadTime,
+    /// PoB's `EffectiveReloadTime`, in family `HandOffence`.
+    EffectiveReloadTime,
     /// PoB's `CritChance`, in family `HandOffence`.
     CritChance,
     /// PoB's `CritEffect`, in family `HandOffence`.
@@ -4547,7 +4693,7 @@ pub enum HandStat {
 
 impl HandStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 242] = [
+    pub const ALL: [Self; 259] = [
         Self::PhysicalCritAverage,
         Self::LightningCritAverage,
         Self::ColdCritAverage,
@@ -4737,6 +4883,23 @@ impl HandStat {
         Self::CastRate,
         Self::Time,
         Self::Cooldown,
+        Self::AccuracyHitChanceUncapped,
+        Self::TriggerTime,
+        Self::HitTime,
+        Self::HitSpeed,
+        Self::BrandTicks,
+        Self::ChannelTime,
+        Self::ChannelSpeed,
+        Self::TotemActionSpeed,
+        Self::FiringRate,
+        Self::BoltCount,
+        Self::EffectiveBoltCount,
+        Self::ChanceToNotConsumeAmmo,
+        Self::ChanceToReloadInstantly,
+        Self::TotalFiringTime,
+        Self::ReloadRate,
+        Self::ReloadTime,
+        Self::EffectiveReloadTime,
         Self::CritChance,
         Self::CritEffect,
         Self::CritMultiplier,
@@ -4985,6 +5148,23 @@ impl HandStat {
             Self::CastRate => "CastRate",
             Self::Time => "Time",
             Self::Cooldown => "Cooldown",
+            Self::AccuracyHitChanceUncapped => "AccuracyHitChanceUncapped",
+            Self::TriggerTime => "TriggerTime",
+            Self::HitTime => "HitTime",
+            Self::HitSpeed => "HitSpeed",
+            Self::BrandTicks => "BrandTicks",
+            Self::ChannelTime => "ChannelTime",
+            Self::ChannelSpeed => "ChannelSpeed",
+            Self::TotemActionSpeed => "TotemActionSpeed",
+            Self::FiringRate => "FiringRate",
+            Self::BoltCount => "BoltCount",
+            Self::EffectiveBoltCount => "EffectiveBoltCount",
+            Self::ChanceToNotConsumeAmmo => "ChanceToNotConsumeAmmo",
+            Self::ChanceToReloadInstantly => "ChanceToReloadInstantly",
+            Self::TotalFiringTime => "TotalFiringTime",
+            Self::ReloadRate => "ReloadRate",
+            Self::ReloadTime => "ReloadTime",
+            Self::EffectiveReloadTime => "EffectiveReloadTime",
             Self::CritChance => "CritChance",
             Self::CritEffect => "CritEffect",
             Self::CritMultiplier => "CritMultiplier",
@@ -5234,6 +5414,23 @@ impl HandStat {
             Self::CastRate => OutFamily::HandOffence,
             Self::Time => OutFamily::HandOffence,
             Self::Cooldown => OutFamily::HandOffence,
+            Self::AccuracyHitChanceUncapped => OutFamily::HandOffence,
+            Self::TriggerTime => OutFamily::HandOffence,
+            Self::HitTime => OutFamily::HandOffence,
+            Self::HitSpeed => OutFamily::HandOffence,
+            Self::BrandTicks => OutFamily::HandOffence,
+            Self::ChannelTime => OutFamily::HandOffence,
+            Self::ChannelSpeed => OutFamily::HandOffence,
+            Self::TotemActionSpeed => OutFamily::HandOffence,
+            Self::FiringRate => OutFamily::HandOffence,
+            Self::BoltCount => OutFamily::HandOffence,
+            Self::EffectiveBoltCount => OutFamily::HandOffence,
+            Self::ChanceToNotConsumeAmmo => OutFamily::HandOffence,
+            Self::ChanceToReloadInstantly => OutFamily::HandOffence,
+            Self::TotalFiringTime => OutFamily::HandOffence,
+            Self::ReloadRate => OutFamily::HandOffence,
+            Self::ReloadTime => OutFamily::HandOffence,
+            Self::EffectiveReloadTime => OutFamily::HandOffence,
             Self::CritChance => OutFamily::HandOffence,
             Self::CritEffect => OutFamily::HandOffence,
             Self::CritMultiplier => OutFamily::HandOffence,
@@ -5483,6 +5680,23 @@ impl HandStat {
             Self::CastRate => ValueKind::Number,
             Self::Time => ValueKind::Number,
             Self::Cooldown => ValueKind::Number,
+            Self::AccuracyHitChanceUncapped => ValueKind::Number,
+            Self::TriggerTime => ValueKind::Number,
+            Self::HitTime => ValueKind::Number,
+            Self::HitSpeed => ValueKind::Number,
+            Self::BrandTicks => ValueKind::Number,
+            Self::ChannelTime => ValueKind::Number,
+            Self::ChannelSpeed => ValueKind::Number,
+            Self::TotemActionSpeed => ValueKind::Number,
+            Self::FiringRate => ValueKind::Number,
+            Self::BoltCount => ValueKind::Number,
+            Self::EffectiveBoltCount => ValueKind::Number,
+            Self::ChanceToNotConsumeAmmo => ValueKind::Number,
+            Self::ChanceToReloadInstantly => ValueKind::Number,
+            Self::TotalFiringTime => ValueKind::Number,
+            Self::ReloadRate => ValueKind::Number,
+            Self::ReloadTime => ValueKind::Number,
+            Self::EffectiveReloadTime => ValueKind::Number,
             Self::CritChance => ValueKind::Number,
             Self::CritEffect => ValueKind::Number,
             Self::CritMultiplier => ValueKind::Number,
@@ -5550,9 +5764,10 @@ impl HandStat {
 }
 
 /// Every `HandStat` by its PoB output key, in byte order.
-const HAND_STAT_BY_NAME: [(&str, HandStat); 242] = [
+const HAND_STAT_BY_NAME: [(&str, HandStat); 259] = [
     ("Accuracy", HandStat::Accuracy),
     ("AccuracyHitChance", HandStat::AccuracyHitChance),
+    ("AccuracyHitChanceUncapped", HandStat::AccuracyHitChanceUncapped),
     ("AncestralCallDamageEffect", HandStat::AncestralCallDamageEffect),
     ("AncestralEmpowermentCombinedDamageEffect", HandStat::AncestralEmpowermentCombinedDamageEffect),
     ("AncestralEmpowermentDamageEffect", HandStat::AncestralEmpowermentDamageEffect),
@@ -5561,9 +5776,15 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 242] = [
     ("AverageHit", HandStat::AverageHit),
     ("BleedChanceOnCrit", HandStat::BleedChanceOnCrit),
     ("BleedChanceOnHit", HandStat::BleedChanceOnHit),
+    ("BoltCount", HandStat::BoltCount),
     ("BonusCritDotMultiplier", HandStat::BonusCritDotMultiplier),
+    ("BrandTicks", HandStat::BrandTicks),
     ("BrittleChance", HandStat::BrittleChance),
     ("CastRate", HandStat::CastRate),
+    ("ChanceToNotConsumeAmmo", HandStat::ChanceToNotConsumeAmmo),
+    ("ChanceToReloadInstantly", HandStat::ChanceToReloadInstantly),
+    ("ChannelSpeed", HandStat::ChannelSpeed),
+    ("ChannelTime", HandStat::ChannelTime),
     ("ChaosCritAverage", HandStat::ChaosCritAverage),
     ("ChaosCritMax", HandStat::ChaosCritMax),
     ("ChaosCritMin", HandStat::ChaosCritMin),
@@ -5612,6 +5833,8 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 242] = [
     ("DoubleDamageChanceOnCrit", HandStat::DoubleDamageChanceOnCrit),
     ("DoubleDamageEffect", HandStat::DoubleDamageEffect),
     ("DpsMultiplier", HandStat::DpsMultiplier),
+    ("EffectiveBoltCount", HandStat::EffectiveBoltCount),
+    ("EffectiveReloadTime", HandStat::EffectiveReloadTime),
     ("EnemyEnergyShieldRegen", HandStat::EnemyEnergyShieldRegen),
     ("EnemyLifeRegen", HandStat::EnemyLifeRegen),
     ("EnemyManaRegen", HandStat::EnemyManaRegen),
@@ -5658,6 +5881,7 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 242] = [
     ("FireStoredHitMin", HandStat::FireStoredHitMin),
     ("FireSummedMaxBase", HandStat::FireSummedMaxBase),
     ("FireSummedMinBase", HandStat::FireSummedMinBase),
+    ("FiringRate", HandStat::FiringRate),
     ("FistOfWarDamageEffect", HandStat::FistOfWarDamageEffect),
     ("FreezeChanceOnCrit", HandStat::FreezeChanceOnCrit),
     ("FreezeChanceOnHit", HandStat::FreezeChanceOnHit),
@@ -5673,6 +5897,8 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 242] = [
     ("HeavyStunPhysicalMax", HandStat::HeavyStunPhysicalMax),
     ("HeavyStunPhysicalMin", HandStat::HeavyStunPhysicalMin),
     ("HitChance", HandStat::HitChance),
+    ("HitSpeed", HandStat::HitSpeed),
+    ("HitTime", HandStat::HitTime),
     ("IgniteChance", HandStat::IgniteChance),
     ("IgniteChanceOnCrit", HandStat::IgniteChanceOnCrit),
     ("IgniteChanceOnHit", HandStat::IgniteChanceOnHit),
@@ -5771,6 +5997,8 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 242] = [
     ("PreBifurcateCritChance", HandStat::PreBifurcateCritChance),
     ("PreEffectiveCritChance", HandStat::PreEffectiveCritChance),
     ("PreEffectiveCritMultiplier", HandStat::PreEffectiveCritMultiplier),
+    ("ReloadRate", HandStat::ReloadRate),
+    ("ReloadTime", HandStat::ReloadTime),
     ("Repeats", HandStat::Repeats),
     ("SappedChance", HandStat::SappedChance),
     ("ScaledDamageEffect", HandStat::ScaledDamageEffect),
@@ -5785,8 +6013,11 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 242] = [
     ("Speed", HandStat::Speed),
     ("Time", HandStat::Time),
     ("TotalDPS", HandStat::TotalDPS),
+    ("TotalFiringTime", HandStat::TotalFiringTime),
     ("TotalMax", HandStat::TotalMax),
     ("TotalMin", HandStat::TotalMin),
+    ("TotemActionSpeed", HandStat::TotemActionSpeed),
+    ("TriggerTime", HandStat::TriggerTime),
     ("TripleDamageChance", HandStat::TripleDamageChance),
     ("TripleDamageChanceOnCrit", HandStat::TripleDamageChanceOnCrit),
     ("TripleDamageEffect", HandStat::TripleDamageEffect),
