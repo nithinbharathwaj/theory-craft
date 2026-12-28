@@ -1374,11 +1374,13 @@ pub enum OutStat {
     SustainableTrauma,
     /// PoB's `enemyHasSpellBlock`, in family `OffenceSpeed`.
     EnemyHasSpellBlock,
+    /// PoB's `PreciseTechnique`, in family `OffenceSpeed`.
+    PreciseTechnique,
 }
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 636] = [
+    pub const ALL: [Self; 637] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -2015,6 +2017,7 @@ impl OutStat {
         Self::MovementSpeedWhileUsingSkillPercent,
         Self::SustainableTrauma,
         Self::EnemyHasSpellBlock,
+        Self::PreciseTechnique,
     ];
 
     /// PoB's output key: the projection table.
@@ -2657,6 +2660,7 @@ impl OutStat {
             Self::MovementSpeedWhileUsingSkillPercent => "MovementSpeedWhileUsingSkillPercent",
             Self::SustainableTrauma => "SustainableTrauma",
             Self::EnemyHasSpellBlock => "enemyHasSpellBlock",
+            Self::PreciseTechnique => "PreciseTechnique",
         }
     }
 
@@ -3300,6 +3304,7 @@ impl OutStat {
             Self::MovementSpeedWhileUsingSkillPercent => OutFamily::OffenceSpeed,
             Self::SustainableTrauma => OutFamily::OffenceSpeed,
             Self::EnemyHasSpellBlock => OutFamily::OffenceSpeed,
+            Self::PreciseTechnique => OutFamily::OffenceSpeed,
         }
     }
 
@@ -3943,6 +3948,7 @@ impl OutStat {
             Self::MovementSpeedWhileUsingSkillPercent => ValueKind::Number,
             Self::SustainableTrauma => ValueKind::Number,
             Self::EnemyHasSpellBlock => ValueKind::Bool,
+            Self::PreciseTechnique => ValueKind::Bool,
         }
     }
 
@@ -3957,7 +3963,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 636] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 637] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -4461,6 +4467,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 636] = [
     ("PreBifurcateCritChance", OutStat::PreBifurcateCritChance),
     ("PreEffectiveCritChance", OutStat::PreEffectiveCritChance),
     ("PreEffectiveCritMultiplier", OutStat::PreEffectiveCritMultiplier),
+    ("PreciseTechnique", OutStat::PreciseTechnique),
     ("PresenceMod", OutStat::PresenceMod),
     ("PresenceRadius", OutStat::PresenceRadius),
     ("PresenceRadiusMetres", OutStat::PresenceRadiusMetres),
@@ -4597,7 +4604,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 636] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 636] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 637] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -5234,6 +5241,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 636] = [
     "MovementSpeedWhileUsingSkillPercent",
     "SustainableTrauma",
     "enemyHasSpellBlock",
+    "PreciseTechnique",
 ];
 
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.
