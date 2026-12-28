@@ -24,7 +24,13 @@ const XML: &str = concat!(
 );
 
 fn json(input: BuildInput<'_>, stat: &str) -> String {
-    match explain(&DATA, input, stat, &mut RequestBudget::default()) {
+    match explain(
+        &DATA,
+        DATA.oracle(),
+        input,
+        stat,
+        &mut RequestBudget::default(),
+    ) {
         Ok(contributions) => explanation_json(contributions.as_deref(), &DATA),
         Err(error) => error.to_json(),
     }
