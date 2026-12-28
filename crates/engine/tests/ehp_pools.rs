@@ -221,6 +221,7 @@ fn allies_write_their_life_only_while_their_share_is_set_and_a_party_link_report
         number("TotalCompanionLife", "BASE", 10.0),
         number("TakenFromPartyMemberESBeforeYou", "BASE", 15.0),
         number("VaalArcticArmourMitigation", "MORE", -150.0),
+        number("DeflectionRating", "BASE", 700.0),
     ];
     let state = run_case(mods);
     let totems = [
@@ -234,6 +235,7 @@ fn allies_write_their_life_only_while_their_share_is_set_and_a_party_link_report
         [Some(20.0), Some(900.0), Some(20.0), None]
     );
     let deflect = stat(&state, OutStat::DeflectChance);
+    assert!(deflect > 0.0);
     let companion = [
         OutStat::CompanionAllyDamageMitigation,
         OutStat::TotalCompanionLife,
