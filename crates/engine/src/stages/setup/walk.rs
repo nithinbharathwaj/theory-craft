@@ -132,7 +132,6 @@ mod tests {
     use tc_moddb::Precision;
 
     use super::*;
-    use crate::stages::setup::new_mod::set_source;
     use crate::{ActorRef, InvocationId, OutFamily, PassKind, Stage, StageId, State};
 
     struct Probe;
@@ -369,7 +368,7 @@ mod tests {
                     panic!("node {id:?}: a line is not in the oracle");
                 };
                 for modifier in &mut mods {
-                    set_source(modifier, &format!("Tree:{}", id.get()));
+                    modifier.set_source(&format!("Tree:{}", id.get()));
                 }
                 let expected: Vec<_> = expected
                     .iter()
