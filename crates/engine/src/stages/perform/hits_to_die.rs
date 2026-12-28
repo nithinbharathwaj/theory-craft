@@ -159,12 +159,12 @@ impl Stage for HitsToDie<'_> {
         ctx.set_stat(db.actor, OutStat::TotalEHP, total * enemy_damage)?;
         let survival = total * db.written(ctx, OutStat::EnemySkillTime)?;
         ctx.set_stat(db.actor, OutStat::EHPSurvivalTime, survival)?;
+        if recoup {
+            ctx.diagnose(DiagnosticKind::Unsupported {
+                mechanic: "defence.recoup",
+            })?;
+        }
         if prevented {
-            if recoup {
-                ctx.diagnose(DiagnosticKind::Unsupported {
-                    mechanic: "defence.recoup",
-                })?;
-            }
             life_loss_degen(ctx, db, survival)?;
         }
         Ok(())

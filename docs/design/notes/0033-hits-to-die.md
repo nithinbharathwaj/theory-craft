@@ -77,8 +77,9 @@ within the reduction caps) and refines a split hit by up to `maxHitSmoothingPass
 
 - **`defence.recoup`**: recoup and pseudo-recoup (`calcs.defence:1819-1870`, the recoup block at
   `:3414-3501`). Hits to die treats any recoup mod as `anyRecoup > 0`, which only limits the
-  speed-up, so the hits stay exact; the recoup outputs are not written. The stage reports it
-  where recoup changes a value it writes: the net life recovery under life loss prevention.
+  speed-up, so the hits stay exact; the recoup outputs are not written, and the net life recovery
+  under life loss prevention leaves recoup out. The stage reports it whenever a recoup mod is
+  present. The M1 slices fail on the diagnostics of the stages before `AfterDefence` only.
 - **`defence.ally_order`**: PoB applies the allies taken before you in `pairs` order; with two or
   more allies holding life the order changes the result.
 - **`perform.charges_misc_buffs`**: the enemy's action speed from curses and slows (M5-03); the
