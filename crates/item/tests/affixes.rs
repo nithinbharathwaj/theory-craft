@@ -42,6 +42,7 @@ impl ModSource for Any {
             source: None,
             tags: Box::default(),
             hidden_tags: Default::default(),
+            source_slot: None,
         };
         Ok(Some(ParseResult {
             mods: Some(vec![life]),

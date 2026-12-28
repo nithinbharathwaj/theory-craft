@@ -59,6 +59,7 @@ pub(crate) fn list_mod(name: &str, kind: ModKind, value: ModValue) -> Modifier {
         source: None,
         tags: Box::default(),
         hidden_tags: HiddenTags::default(),
+        source_slot: None,
     }
 }
 
