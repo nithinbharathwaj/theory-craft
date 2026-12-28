@@ -1,0 +1,1 @@
+{"schema":"score.v1","commit":"12d3241de05c8fadb969fc0dda3a97894d457821","comparator":"02b56f4e4f69f36fc4fb29e292f925643c4df999bf6e50982e26d7f824be728e","groups":[{"mode":"oracle","level":"L4","records":8400,"statuses":{"PASS":8400,"FAIL":0,"MISSING":0,"PRESENT":0,"SKIP":0,"EXCLUDED":0,"DIVERGENCE":0,"ERROR":0},"items":83,"items_passing":83}]}
