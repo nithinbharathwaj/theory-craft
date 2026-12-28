@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 
 use super::lua::read_literal;
 use super::raster::{decode_png, decode_webp, half, lossless, lossy, pack_grid};
-use super::texture::{TextureArray, decompress};
+use super::texture::{TextureArray, TextureShape, decompress};
 use crate::Error;
 
 /// The manifest's file name.
@@ -30,6 +30,8 @@ const UI_DIR: &str = "src/Assets/";
 const GEM_ICONS: &str = "gem-icons_";
 /// The widest gem atlas, in pixels.
 const GEM_ATLAS_WIDTH: u32 = 4096;
+const PAGE_SIDE: u32 = 4096;
+const DISABLED_SKILLS: &str = "skills-disabled_";
 /// WebP quality of every re-encoded tree and gem image.
 const QUALITY: u8 = 85;
 
@@ -55,14 +57,51 @@ struct Sprite {
     h: u32,
 }
 
+impl Sprite {
+    fn fits(&self, width: u32, height: u32) -> bool {
+        let inside =
+            |start: u32, len: u32, side: u32| start.checked_add(len).is_some_and(|end| end <= side);
+        inside(self.x, self.w, width) && inside(self.y, self.h, height)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+enum Placement {
+    Layer(u32),
+    Rect([u32; 5]),
+}
+
+impl Placement {
+    fn layer(self) -> u32 {
+        match self {
+            Self::Layer(layer) | Self::Rect([.., layer]) => layer,
+        }
+    }
+
+    fn rect(self, width: u32, height: u32) -> Option<Sprite> {
+        let sprite = match self {
+            Self::Layer(_) => Sprite {
+                x: 0,
+                y: 0,
+                w: width,
+                h: height,
+            },
+            Self::Rect([x, y, w, h, _]) => Sprite { x, y, w, h },
+        };
+        sprite.fits(width, height).then_some(sprite)
+    }
+}
+
 /// What `tree.lua` names: atlases with their sprites, and the connector images by asset name.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TreeTables {
+    #[serde(default)]
     sprite_coords: BTreeMap<String, BTreeMap<String, Sprite>>,
     assets: BTreeMap<String, Vec<String>>,
     #[serde(default)]
-    dds_coords: BTreeMap<String, Value>,
+    dds_coords: BTreeMap<String, BTreeMap<String, Placement>>,
 }
 
 /// The package's inputs, read from the generated tables.
@@ -90,14 +129,13 @@ impl Sources {
         skill_assets_lua: &str,
         ui_images: &[String],
     ) -> Result<Self, Error> {
-        let tree: TreeTables =
+        let mut tree: TreeTables =
             serde_json::from_value(read_literal(tree_lua)?).map_err(|e| Error::Tables {
                 file: "tree.lua",
                 source: e,
             })?;
-        if !tree.dds_coords.is_empty() {
-            return Err(Error::DdsTree);
-        }
+        tree.dds_coords
+            .retain(|file, _| !file.starts_with(DISABLED_SKILLS));
         if tree.assets.values().any(|files| files.len() != 1) {
             return Err(Error::ConnectorFiles);
         }
@@ -119,6 +157,7 @@ impl Sources {
             .tree
             .sprite_coords
             .keys()
+            .chain(self.tree.dds_coords.keys())
             .chain(self.tree.assets.values().flat_map(|files| files.first()));
         let mut paths: Vec<String> = tree
             .map(|file| format!("{}{file}", self.tree_dir))
@@ -284,6 +323,7 @@ pub fn build(
             .insert(path.clone(), sha256_hex(input(&path)?));
     }
     tree_atlases(sources, &input, &mut files, &mut manifest)?;
+    tree_arrays(sources, &input, &mut files, &mut manifest)?;
     tree_connectors(sources, &input, &mut files, &mut manifest)?;
     gem_atlases(sources, &input, &mut files, &mut manifest)?;
     ui_images(sources, &input, &mut files, &mut manifest)?;
@@ -319,11 +359,9 @@ fn tree_atlases(
         let path = format!("{}{file}", sources.tree_dir);
         let bytes = input(&path)?;
         let image = decode_webp(bytes).map_err(at(&path))?;
-        let inside =
-            |start: u32, len: u32, side: u32| start.checked_add(len).is_some_and(|end| end <= side);
         let fits = sprites
             .values()
-            .all(|s| inside(s.x, s.w, image.width()) && inside(s.y, s.h, image.height()));
+            .all(|s| s.fits(image.width(), image.height()));
         if !fits {
             return Err(at(&path)(Error::ImageSize));
         }
@@ -340,6 +378,81 @@ fn tree_atlases(
         manifest.atlases.insert(key, Atlas { scales, sprites });
     }
     Ok(())
+}
+
+fn tree_arrays(
+    sources: &Sources,
+    input: &Input<'_>,
+    files: &mut Files,
+    manifest: &mut Manifest<'_>,
+) -> Result<(), Error> {
+    for (file, placements) in &sources.tree.dds_coords {
+        let path = format!("{}{file}", sources.tree_dir);
+        let dds = decompress(input(&path)?).map_err(at(&path))?;
+        let array = TextureArray::parse(&dds).map_err(at(&path))?;
+        let pages = pack_layers(&array, placements).map_err(at(&path))?;
+        let name = file.trim_end_matches(".dds.zst");
+        let count = pages.len();
+        for (number, Page { image, sprites }) in (1..).zip(pages) {
+            let name = match count {
+                1 => name.to_owned(),
+                _ => format!("{name}-{number}"),
+            };
+            let scales = files
+                .add_scaled(&stem("tree", &name), &image)
+                .map_err(at(&path))?;
+            manifest
+                .atlases
+                .insert(format!("tree/{name}"), Atlas { scales, sprites });
+        }
+    }
+    Ok(())
+}
+
+#[derive(Debug)]
+struct Page {
+    image: RgbaImage,
+    sprites: BTreeMap<String, Sprite>,
+}
+
+fn pack_layers(
+    array: &TextureArray<'_>,
+    placements: &BTreeMap<String, Placement>,
+) -> Result<Vec<Page>, Error> {
+    let TextureShape { width, height, .. } = array.shape();
+    let columns = PAGE_SIDE / width;
+    let per_page = usize::try_from(columns * (PAGE_SIDE / height)).map_err(|_| Error::ImageSize)?;
+    if per_page == 0 {
+        return Err(Error::ImageSize);
+    }
+    let mut layers: Vec<u32> = placements.values().map(|p| p.layer()).collect();
+    layers.sort_unstable();
+    layers.dedup();
+    layers
+        .chunks(per_page)
+        .map(|page| {
+            let cells = page
+                .iter()
+                .map(|&layer| array.decode(layer.checked_sub(1).ok_or(Error::Layer { layer })?))
+                .collect::<Result<Vec<_>, _>>()?;
+            let image = pack_grid(&cells, (width, height), columns)?;
+            let mut sprites = BTreeMap::new();
+            for (name, placement) in placements {
+                let Ok(index) = page.binary_search(&placement.layer()) else {
+                    continue;
+                };
+                let index = u32::try_from(index).map_err(|_| Error::ImageSize)?;
+                let rect = placement.rect(width, height).ok_or(Error::ImageSize)?;
+                let sprite = Sprite {
+                    x: index % columns * width + rect.x,
+                    y: index / columns * height + rect.y,
+                    ..rect
+                };
+                sprites.insert(name.clone(), sprite);
+            }
+            Ok(Page { image, sprites })
+        })
+        .collect()
 }
 
 /// The tree's connector PNGs at both scales, and each asset name's image.
@@ -389,7 +502,8 @@ fn gem_atlases(
             .collect::<Result<Vec<_>, _>>()
             .map_err(at(&path))?;
         let columns = (GEM_ATLAS_WIDTH / shape.width).max(1);
-        let atlas = pack_grid(&cells, shape.width, columns).map_err(at(&path))?;
+        let side = (shape.width, shape.height);
+        let atlas = pack_grid(&cells, side, columns).map_err(at(&path))?;
         let sprites = icons
             .iter()
             .filter_map(|(name, layer)| {
@@ -517,12 +631,11 @@ mod tests {
         out.into_inner()
     }
 
-    /// A 4×4 RGBA8 array of `layers` single-mip layers, layer `n` filled with `n + 1`.
-    fn gem_array(layers: u8) -> Vec<u8> {
+    fn rgba_array(width: u32, height: u32, layers: u8) -> Vec<u8> {
         let mut dds = vec![0; 148];
         for (offset, value) in [
-            (12, 4),
-            (16, 4),
+            (12, height),
+            (16, width),
             (28, 1),
             (128, 28),
             (132, 3),
@@ -532,10 +645,30 @@ mod tests {
         }
         dds[..4].copy_from_slice(b"DDS ");
         dds[84..88].copy_from_slice(b"DX10");
+        let layer_bytes = usize::try_from(width * height * 4).unwrap();
         for layer in 1..=layers {
-            dds.extend(std::iter::repeat_n(layer, 64));
+            dds.extend(std::iter::repeat_n(layer, layer_bytes));
         }
-        compress_to_vec(dds.as_slice(), CompressionLevel::Fastest)
+        dds
+    }
+
+    /// A 4×4 RGBA8 array of `layers` single-mip layers, layer `n` filled with `n + 1`.
+    fn gem_array(layers: u8) -> Vec<u8> {
+        compress_to_vec(
+            rgba_array(4, 4, layers).as_slice(),
+            CompressionLevel::Fastest,
+        )
+    }
+
+    fn placements(entries: &[(&str, Placement)]) -> BTreeMap<String, Placement> {
+        entries
+            .iter()
+            .map(|&(name, placement)| (name.to_owned(), placement))
+            .collect()
+    }
+
+    fn sprite(x: u32, y: u32, w: u32, h: u32) -> Sprite {
+        Sprite { x, y, w, h }
     }
 
     fn sources() -> Sources {
@@ -638,8 +771,141 @@ mod tests {
     }
 
     #[test]
+    fn build_packs_the_named_layers_of_tree_arrays_and_skips_disabled_icons() {
+        let tree = TREE.replace(
+            "ddsCoords={}",
+            r#"ddsCoords={
+                ["skills_4_4_RGBA.dds.zst"]={
+                    ["Art/a.dds"]=2, Frame={ [1]=1, [2]=0, [3]=2, [4]=3, [5]=3 },
+                },
+                ["skills-disabled_4_4_RGBA.dds.zst"]={ ["Art/a.dds"]=2 },
+            }"#,
+        );
+        let tree = tree.replace(
+            r#"spriteCoords={ ["skills.webp"]={ ["Art/a.png"]={ h=2, w=3, x=1, y=0 } } },"#,
+            "",
+        );
+        let sources = Sources::new("1_0", &tree, SKILLS, &[]).unwrap();
+        let array = "src/TreeData/1_0/skills_4_4_RGBA.dds.zst";
+        let mut inputs = inputs();
+        inputs.remove("src/TreeData/1_0/skills.webp");
+        inputs.remove("src/Assets/icon_amulet.png");
+        inputs.insert("src/TreeData/1_0/tree.lua".to_owned(), tree.into_bytes());
+        inputs.insert(array.to_owned(), gem_array(3));
+        let paths: Vec<String> = inputs.keys().cloned().collect();
+        assert_eq!(sources.inputs(), paths);
+        let files = build(&pin(), &sources, &inputs).unwrap();
+        let manifest: Value = serde_json::from_slice(&files[MANIFEST]).unwrap();
+        let atlases: Vec<&String> = manifest["atlases"].as_object().unwrap().keys().collect();
+        assert_eq!(atlases, ["gems/gem-icons_4_4_RGBA", "tree/skills_4_4_RGBA"]);
+        let skills = &manifest["atlases"]["tree/skills_4_4_RGBA"];
+        assert_eq!(
+            skills["sprites"],
+            serde_json::json!({
+                "Art/a.dds": {"x": 0, "y": 0, "w": 4, "h": 4},
+                "Frame": {"x": 5, "y": 0, "w": 2, "h": 3},
+            })
+        );
+        let full = decode_webp(&files[skills["full"].as_str().unwrap()]).unwrap();
+        let half = decode_webp(&files[skills["half"].as_str().unwrap()]).unwrap();
+        assert_eq!((full.dimensions(), half.dimensions()), ((8, 4), (4, 2)));
+        assert!(
+            skills["full"]
+                .as_str()
+                .unwrap()
+                .starts_with("tree-skills_4_4_rgba.")
+        );
+    }
+
+    #[test]
+    fn pack_layers_places_named_layers_in_order_and_offsets_rectangles() {
+        let dds = rgba_array(4, 4, 3);
+        let array = TextureArray::parse(&dds).unwrap();
+        let named = placements(&[
+            ("b", Placement::Layer(3)),
+            ("a", Placement::Rect([1, 0, 2, 3, 1])),
+        ]);
+        let pages = pack_layers(&array, &named).unwrap();
+        assert_eq!(pages.len(), 1);
+        let Page { image, sprites } = &pages[0];
+        assert_eq!(image.dimensions(), (8, 4));
+        assert_eq!(
+            (image.get_pixel(0, 0).0, image.get_pixel(7, 3).0),
+            ([1; 4], [3; 4])
+        );
+        let want = BTreeMap::from([
+            ("a".to_owned(), sprite(1, 0, 2, 3)),
+            ("b".to_owned(), sprite(4, 0, 4, 4)),
+        ]);
+        assert_eq!(sprites, &want);
+    }
+
+    #[test]
+    fn pack_layers_past_one_page_continues_on_the_next() {
+        let dds = rgba_array(2049, 2049, 2);
+        let array = TextureArray::parse(&dds).unwrap();
+        let named = placements(&[("x", Placement::Layer(1)), ("y", Placement::Layer(2))]);
+        let pages = pack_layers(&array, &named).unwrap();
+        let got: Vec<_> = pages
+            .iter()
+            .map(|page| {
+                let corner = page.image.get_pixel(2048, 2048).0;
+                (page.image.dimensions(), corner, &page.sprites)
+            })
+            .collect();
+        let whole = sprite(0, 0, 2049, 2049);
+        let page1 = BTreeMap::from([("x".to_owned(), whole)]);
+        let page2 = BTreeMap::from([("y".to_owned(), whole)]);
+        assert_eq!(
+            got,
+            [
+                ((2049, 2049), [1; 4], &page1),
+                ((2049, 2049), [2; 4], &page2)
+            ]
+        );
+    }
+
+    #[test]
+    fn pack_layers_rejects_what_does_not_fit_its_array() {
+        let dds = rgba_array(4, 4, 3);
+        let array = TextureArray::parse(&dds).unwrap();
+        let cases = [
+            (
+                Placement::Rect([3, 0, 2, 1, 1]),
+                "rectangle past the right edge",
+            ),
+            (
+                Placement::Rect([0, 1, 1, 4, 1]),
+                "rectangle past the bottom edge",
+            ),
+            (
+                Placement::Rect([u32::MAX, 0, 1, 1, 1]),
+                "rectangle end overflows",
+            ),
+        ];
+        for (placement, case) in cases {
+            let err = pack_layers(&array, &placements(&[("a", placement)])).unwrap_err();
+            assert!(matches!(err, Error::ImageSize), "{case}: {err:?}");
+        }
+        for (layer, want) in [(0, 0), (4, 3)] {
+            let err = pack_layers(&array, &placements(&[("a", Placement::Layer(layer))]));
+            assert!(
+                matches!(err, Err(Error::Layer { layer }) if layer == want),
+                "layer {layer}: {err:?}"
+            );
+        }
+        let tall = rgba_array(1, 4097, 1);
+        let tall = TextureArray::parse(&tall).unwrap();
+        let err = pack_layers(&tall, &placements(&[("a", Placement::Layer(1))])).unwrap_err();
+        assert!(matches!(err, Error::ImageSize), "{err:?}");
+    }
+
+    #[test]
     fn sources_reject_tables_the_package_cannot_read() {
-        let dds_tree = TREE.replace("ddsCoords={}", "ddsCoords={ [\"x.dds.zst\"]={ a=1 } }");
+        let dds_tree = TREE.replace(
+            "ddsCoords={}",
+            "ddsCoords={ [\"x.dds.zst\"]={ a={ [1]=1 } } }",
+        );
         let two_files = TREE.replace(
             "[1]=\"orbit.png\" }, OrbitAlso",
             "\"a.png\", \"b.png\" }, OrbitAlso",
@@ -647,7 +913,7 @@ mod tests {
         let cases = [
             Sources::new("1_0", &dds_tree, SKILLS, &[]),
             Sources::new("1_0", &two_files, SKILLS, &[]),
-            Sources::new("1_0", "return { assets={} }", SKILLS, &[]),
+            Sources::new("1_0", "return { spriteCoords={} }", SKILLS, &[]),
             Sources::new(
                 "1_0",
                 TREE,
@@ -655,7 +921,13 @@ mod tests {
                 &[],
             ),
         ];
-        assert!(matches!(cases[0], Err(Error::DdsTree)));
+        assert!(matches!(
+            cases[0],
+            Err(Error::Tables {
+                file: "tree.lua",
+                ..
+            })
+        ));
         assert!(matches!(cases[1], Err(Error::ConnectorFiles)));
         assert!(matches!(
             cases[2],

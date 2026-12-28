@@ -257,9 +257,6 @@ pub enum Error {
         #[source]
         source: serde_json::Error,
     },
-    /// The tree's images are DDS texture arrays, which the asset package does not read.
-    #[error("the passive tree's images are DDS arrays; the asset package reads WebP atlases")]
-    DdsTree,
     /// A tree connector asset names other than one image.
     #[error("a tree connector asset names other than one image")]
     ConnectorFiles,

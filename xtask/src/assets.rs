@@ -79,23 +79,6 @@ fn parse_args(args: &[&str]) -> Result<(Option<PathBuf>, bool)> {
 
 /// The archive's bytes, and how many files it holds.
 fn package(lock: &PobLock, checkout: &Path) -> Result<(Vec<u8>, usize)> {
-    let pob = Pob {
-        dir: checkout,
-        commit: &lock.commit,
-    };
-    let tree_lua = format!("src/TreeData/{}/tree.lua", lock.tree_version);
-    let skill_assets = "src/Data/Skills/SkillAssets.lua";
-    let sources = Sources::new(
-        &lock.tree_version,
-        &pob.text(&tree_lua)?,
-        &pob.text(skill_assets)?,
-        &pob.list("src/Assets/")?,
-    )?;
-    let inputs = sources
-        .inputs()
-        .into_iter()
-        .map(|path| Ok((path.clone(), pob.read(&path)?)))
-        .collect::<Result<BTreeMap<_, _>>>()?;
     let repo = lock
         .repo
         .strip_prefix(GITHUB)
@@ -105,8 +88,30 @@ fn package(lock: &PobLock, checkout: &Path) -> Result<(Vec<u8>, usize)> {
         commit: lock.commit.clone(),
         tree_version: lock.tree_version.clone(),
     };
-    let files = build(&pin, &sources, &inputs)?;
+    let files = package_files(&pin, checkout)?;
     Ok((archive(&files)?, files.len()))
+}
+
+/// The package's files built from `checkout` at `pin`.
+fn package_files(pin: &Pin, checkout: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
+    let pob = Pob {
+        dir: checkout,
+        commit: &pin.commit,
+    };
+    let tree_lua = format!("src/TreeData/{}/tree.lua", pin.tree_version);
+    let skill_assets = "src/Data/Skills/SkillAssets.lua";
+    let sources = Sources::new(
+        &pin.tree_version,
+        &pob.text(&tree_lua)?,
+        &pob.text(skill_assets)?,
+        &pob.list("src/Assets/")?,
+    )?;
+    let inputs = sources
+        .inputs()
+        .into_iter()
+        .map(|path| Ok((path.clone(), pob.read(&path)?)))
+        .collect::<Result<BTreeMap<_, _>>>()?;
+    Ok(build(pin, &sources, &inputs)?)
 }
 
 /// A Path of Building checkout read at one commit.
@@ -222,6 +227,45 @@ mod tests {
         let tag = format!("assets-{}", package_dir(&pob.commit, sha256));
         let release = format!("/releases/download/{tag}/{name}");
         assert!(files[0]["url"].as_str().unwrap().ends_with(&release));
+    }
+
+    #[test]
+    #[ignore = "needs a Path of Building checkout holding 60e8e7c4 in TC_POB_CHECKOUT"]
+    fn package_files_reads_the_texture_array_tree_of_release_0_28_1() {
+        let checkout = PathBuf::from(std::env::var("TC_POB_CHECKOUT").unwrap());
+        let pin = Pin {
+            repo: "PathOfBuildingCommunity/PathOfBuilding-PoE2".to_owned(),
+            commit: "60e8e7c4b761f12421c6b883e17cf6fa7a94ab65".to_owned(),
+            tree_version: "1_0".to_owned(),
+        };
+        let files = package_files(&pin, &checkout).unwrap();
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&files["assets-manifest.json"]).unwrap();
+        let atlases = manifest["atlases"].as_object().unwrap();
+        let sprite = |name: &str| {
+            atlases
+                .values()
+                .find_map(|atlas| atlas["sprites"].get(name))
+                .unwrap_or_else(|| panic!("no sprite {name}"))
+        };
+        assert_eq!(sprite("ClassesWitch")["w"], 1500);
+        assert_eq!(sprite("BGTree")["w"], 3999);
+        assert_eq!(sprite("AscendancyMiddle")["h"], 90);
+        assert!(atlases.contains_key("tree/skills_128_128_BC1"));
+        assert!(
+            !atlases
+                .keys()
+                .any(|key| key.starts_with("tree/skills-disabled_"))
+        );
+        for (_, atlas) in atlases.iter().filter(|(key, _)| key.starts_with("tree/")) {
+            let side = |key: &str| atlas[key].as_u64().unwrap();
+            assert!(side("width") <= 4096 && side("height") <= 4096, "{atlas}");
+        }
+        assert!(
+            manifest["sources"]
+                .get("src/TreeData/1_0/skills.webp")
+                .is_none()
+        );
     }
 
     #[test]
