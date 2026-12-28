@@ -230,8 +230,10 @@ at its pin, and moving the art is a separate change to `art.lock.json`. This mat
 bump replaces the old `data/pob-<sha8>/` directory, and because newer tree versions (`1_0` and
 later) no longer publish `tree.json` or the DDS texture array, only WebP files; moving the art past
 `0_5` needs a new source format, which is M4-01 work. Until then the art stays at
-`0ed218c5`, whatever the data pin is. The asset package of M4-01 keeps this split: its pin is the
-art lock's, and the app takes the art directory from the build, not from the engine.
+`0ed218c5`, whatever the data pin is. The asset package of M4-01 is built from the data pin
+instead, because the tree art must match the engine's tree version
+([asset-package.md](asset-package.md#pin)); class art stays on its own lock until it moves into
+the package. Either way the app takes the art directory from the build, not from the engine.
 
 ## How the app loads it
 

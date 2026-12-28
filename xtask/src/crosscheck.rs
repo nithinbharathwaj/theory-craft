@@ -5,6 +5,7 @@
 
 mod geometry;
 pub(crate) mod inventory;
+pub mod l6;
 pub mod live;
 mod manifest;
 mod producers;
@@ -91,6 +92,10 @@ const HOST_PRODUCERS: &[HostProducer] = &[
         command: "codegen",
         run: codegen,
     },
+    HostProducer {
+        command: "mechanics discover",
+        run: mechanics_discover,
+    },
 ];
 
 /// `cargo xtask codegen`: writes the typed outputs of `tc-core` from `outputs.toml`.
@@ -101,6 +106,10 @@ fn codegen(root: &Path) -> Result<()> {
 /// `cargo xtask headline-keys`: writes PoB's headline keys from the `dump_meta` output.
 fn headline_keys(root: &Path) -> Result<()> {
     crate::headline_keys::run(root, &[])
+}
+
+fn mechanics_discover(root: &Path) -> Result<()> {
+    crate::mechanics::run(root, &["discover"])
 }
 
 /// `cargo xtask parser-sections`: writes the sections of PoB's special-mod table.
@@ -194,6 +203,10 @@ mod tests {
             "compares the live oracle's builds with the goldens, writes nothing",
         ),
         (
+            "crosscheck l6",
+            "compares the states both engines leave after seeded ops, writes nothing",
+        ),
+        (
             "fixture add-build",
             "prints the approval; --write adds a contributed L5 input, which no producer makes",
         ),
@@ -205,6 +218,7 @@ mod tests {
             "class-art",
             "writes only the gitignored apps/web/public/art/",
         ),
+        ("assets", "writes only below the gitignored target/assets/"),
         (
             "headline-keys --check",
             "compares the headline keys without writing them",
@@ -225,6 +239,11 @@ mod tests {
             "trace aggregate --check",
             "compares the writer map and dispatch contract without writing them",
         ),
+        (
+            "mechanics discover --check",
+            "compares the mechanic discovery manifest without writing it",
+        ),
+        ("mechanics check", "checks the mapping, writes nothing"),
         ("guard", "reads git"),
         ("gate", "writes only the CI job files its flags name"),
     ];
