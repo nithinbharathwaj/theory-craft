@@ -136,6 +136,8 @@ pub struct SkillCalc {
     pub flags: SkillFlags,
     /// The skill's data, `skillData`.
     pub data: SkillData,
+    /// The level of the skill's active effect, `activeEffect.level`, once setup sets it.
+    pub level: Option<u32>,
     /// The supports the skill takes, `activeSkill.supportList`, in its order.
     pub supports: Box<[SupportGem]>,
     cfg: QueryCfg,
@@ -183,6 +185,7 @@ impl SkillCalc {
         Self {
             flags,
             data,
+            level: None,
             supports: Box::default(),
             cfg,
             hands,
