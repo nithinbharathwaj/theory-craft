@@ -278,7 +278,7 @@ fn skill_crit_chance_beats_the_override_and_keeps_its_lua_type() {
 }
 
 #[test]
-fn an_unarmed_skill_uses_the_classs_unarmed_weapon_in_each_hand() {
+fn an_unarmed_skill_uses_its_class_unarmed_weapon_in_each_hand() {
     const FLAGS: &[&str] = &["attack", "weapon1Attack", "weapon2Attack", "unarmed"];
     let mut setup = Setup::attack(FLAGS);
     setup.skill_mods = vec![crit_override(7.0)];
