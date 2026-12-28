@@ -183,7 +183,7 @@ fn life_loss_lost_adds_each_part_lost_over_four_seconds_and_over_the_survival_ti
 }
 
 #[test]
-fn life_loss_outputs_are_absent_without_life_loss_prevented() {
+fn life_loss_outputs_are_absent_without_life_loss_prevented_and_recoup_is_reported() {
     let state = run_case(&Enemy(&[]), vec![number("LifeRecoup", "BASE", 10.0)]);
     let absent = stats(
         &state,
@@ -194,7 +194,7 @@ fn life_loss_outputs_are_absent_without_life_loss_prevented() {
         ],
     );
     assert_eq!(absent, [None; 3]);
-    assert!(unsupported(&state).is_empty());
+    assert_eq!(unsupported(&state), ["defence.recoup"]);
 }
 
 #[test]
@@ -224,9 +224,8 @@ fn two_allies_holding_life_report_the_order_they_take_damage_unmodelled() {
     assert_eq!(unsupported(&state), ["defence.ally_order"]);
 }
 
-#[test]
-fn recoup_limits_the_speed_up_of_the_mitigated_hits_to_die() {
-    let data = data_with(FileName::Constants, |record| {
+fn four_iterations() -> GameData {
+    data_with(FileName::Constants, |record| {
         let CanonValue::Object(tables) = record else {
             panic!("{record:?}");
         };
@@ -235,7 +234,12 @@ fn recoup_limits_the_speed_up_of_the_mitigated_hits_to_die() {
         };
         let key = CanonKey::Str("ehpCalcMaxIterationsToCalc".into());
         misc.insert(key, CanonValue::Number(4.0));
-    });
+    })
+}
+
+#[test]
+fn recoup_limits_the_speed_up_of_the_mitigated_hits_to_die() {
+    let data = four_iterations();
     let life = vec![number("Life", "BASE", 100_000.0)];
     let plain = run_on(&data, &Enemy(&[]), life.clone());
     let unmitigated = stat(&plain, OutStat::NumberOfDamagingHits);
@@ -248,4 +252,45 @@ fn recoup_limits_the_speed_up_of_the_mitigated_hits_to_die() {
     let recoup = run_on(&data, &Enemy(&[]), recoup);
     assert_eq!(stat(&recoup, OutStat::NumberOfDamagingHits), unmitigated);
     assert!(stat(&recoup, OutStat::NumberOfMitigatedDamagingHits) < unmitigated);
+}
+
+#[test]
+fn life_loss_prevented_limits_the_speed_up_of_both_hits_to_die_runs() {
+    let mods = vec![
+        number("Life", "BASE", 100_000.0),
+        number("LifeLossPrevented", "BASE", 20.0),
+    ];
+    let state = run_on(&four_iterations(), &Enemy(&[]), mods);
+    assert_eq!(
+        stat(&state, OutStat::NumberOfDamagingHits),
+        stat(&state, OutStat::NumberOfMitigatedDamagingHits)
+    );
+}
+
+#[test]
+fn life_loss_lost_over_time_comes_from_the_mitigated_hits() {
+    let mods = vec![
+        number("Life", "BASE", 100_000.0),
+        number("LifeLossPrevented", "BASE", 20.0),
+        number("BlockChance", "BASE", 50.0),
+        number("BlockChanceMax", "BASE", 75.0),
+        number("LifeOnBlock", "BASE", 100.0),
+    ];
+    let state = run_on(&four_iterations(), &Enemy(&[]), mods);
+    assert_eq!(stat(&state, OutStat::NumberOfMitigatedDamagingHits), 1.0);
+    let block = stat(&state, OutStat::EffectiveAverageBlockChance) / 100.0;
+    let block_effect = 1.0 - block * stat(&state, OutStat::BlockEffect) / 100.0;
+    assert!(block_effect < 1.0);
+    let hits = [
+        OutStat::ChaosTakenHit,
+        OutStat::FireTakenHit,
+        OutStat::ColdTakenHit,
+        OutStat::LightningTakenHit,
+        OutStat::PhysicalTakenHit,
+    ];
+    let lost = stats(&state, hits)
+        .map(Option::unwrap)
+        .into_iter()
+        .fold(0.0, |lost, hit| lost + hit * block_effect * 20.0 / 100.0);
+    assert_eq!(stat(&state, OutStat::LifeLossLostOverTime), lost);
 }

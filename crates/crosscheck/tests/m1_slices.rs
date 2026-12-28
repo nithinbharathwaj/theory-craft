@@ -198,6 +198,8 @@ enum Diagnostics {
     Ignore,
 }
 
+const FIRST_ESTIMATION: usize = 8;
+
 /// Every failed assertion and every diagnostic of slice `name`'s fixtures, run with `stages`.
 fn slice_failures(
     name: &str,
@@ -244,6 +246,14 @@ fn failures_on(
         applicable: &slice.applicable,
         closed: &closed,
     };
+    let later: Vec<StageId> = if checkpoint == AFTER_DEFENCE {
+        stages(&DATA)[FIRST_ESTIMATION..]
+            .iter()
+            .map(|stage| stage.id())
+            .collect()
+    } else {
+        Vec::new()
+    };
     let mut failures = Vec::new();
     for id in &slice.fixtures {
         let run = run(id, &stages);
@@ -264,7 +274,9 @@ fn failures_on(
                 .map(|(path, verdict)| format!("{id} {path:?}: {verdict:?}")),
         );
         if diagnostics == Diagnostics::Fail {
-            failures.extend(run.diagnostics().iter().map(|d| format!("{id}: {d:?}")));
+            let reported = run.diagnostics().iter();
+            let before = reported.filter(|d| !later.contains(&d.invocation.stage));
+            failures.extend(before.map(|d| format!("{id}: {d:?}")));
         }
     }
     failures

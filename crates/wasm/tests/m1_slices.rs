@@ -51,6 +51,8 @@ const GRANTED_MAIN: [(&str, &str); 3] = [
     ),
 ];
 
+const RECOUPING: [&str; 1] = ["tree-life-witch-l90"];
+
 /// The diagnostics fixture `id` must have, as `calculation_json` writes them.
 fn diagnostics(id: &str) -> String {
     let find = |table: &[(&str, &'static str)]| {
@@ -65,7 +67,13 @@ fn diagnostics(id: &str) -> String {
             r#"{{"kind":"Unsupported","mechanic":"defence.skill_reservation","invocation":"defence.pools|player|{skill}|-|main|1"}}"#
         )
     });
-    let json: Vec<String> = pruned.into_iter().chain(reserving).collect();
+    let recoup = RECOUPING.contains(&id).then(|| {
+        let skill = find(&GRANTED_MAIN).unwrap_or("MeleeUnarmedPlayer");
+        format!(
+            r#"{{"kind":"Unsupported","mechanic":"defence.recoup","invocation":"defence.hits_to_die|player|{skill}|-|main|1"}}"#
+        )
+    });
+    let json: Vec<String> = pruned.into_iter().chain(reserving).chain(recoup).collect();
     format!("[{}]", json.join(","))
 }
 
