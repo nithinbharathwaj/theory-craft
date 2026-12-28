@@ -13,8 +13,8 @@ use tc_build::Tree;
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_data::GameData;
 use tc_wasm::{
-    BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, edit_xml, path_json,
-    spec_json, variant_json,
+    BaseCache, BuildInput, Error, TreeEdit, calculate, calculation_json, comparison_json,
+    edit_json, edit_xml, path_json, spec_json, variant_json,
 };
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -106,6 +106,20 @@ fn edit_samples(tree: &Tree) -> Vec<(&'static str, String)> {
     ]
 }
 
+/// A level-1 Witch compared with the same build given `Doubles Elemental Resistances`.
+fn diff_reply() -> String {
+    let life = concat!(
+        r#"<Config activeConfigSet="1"><ConfigSet id="1">"#,
+        r#"<CustomModifierBlock enabled="true" title="A">Doubles Elemental Resistances</CustomModifierBlock>"#,
+        r#"</ConfigSet></Config>"#,
+    );
+    let comparison = BaseCache::default().diff(&DATA, DATA.oracle(), &xml(1, ""), &xml(1, life));
+    comparison.map_or_else(
+        |error| error.to_json(),
+        |comparison| comparison_json(&comparison),
+    )
+}
+
 /// Each sample's file name and the payload it holds.
 fn samples() -> Vec<(&'static str, String)> {
     let unknown_line = concat!(
@@ -164,6 +178,7 @@ fn samples() -> Vec<(&'static str, String)> {
             "pathing/error-invalid-op.json",
             edit_reply(&tree_build, &TreeEdit::Dealloc(4)),
         ),
+        ("diff/result.json", diff_reply()),
     ]
     .into_iter()
     .chain(edit_samples(&tree))

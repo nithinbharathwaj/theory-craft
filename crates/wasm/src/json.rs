@@ -15,7 +15,7 @@ use tc_engine::{
     DiagnosticKind, InvalidBuild, LineOrigin, SkillFlags, StageId, Term,
 };
 
-use crate::Error;
+use crate::{Comparison, Error};
 
 /// `calculation` as `{"output":…,"diagnostics":[…],"skillFlags":[…],"allocatedNodes":[…]}`: the
 /// player's output table in the nested canon form (`docs/design/crosscheck.md` §3.3), each
@@ -24,8 +24,33 @@ use crate::Error;
 /// [`Calculation::allocated_nodes`] as `{"node":…,"weaponSet":…}`, by ascending node id.
 #[must_use]
 pub fn calculation_json(calculation: &Calculation) -> String {
+    calculation_fields(Object::new(), calculation).finish()
+}
+
+/// `comparison` as `{"deltas":[{"stat":…,"base":…,"compare":…},…],"output":…,…}`:
+/// each changed stat by its PoB output key with its base and candidate values, then the
+/// candidate's calculation as [`calculation_json`] writes it.
+#[must_use]
+pub fn comparison_json(comparison: &Comparison) -> String {
+    let number = |value| canon::encode(&CanonValue::Number(value));
+    let deltas: Vec<String> = comparison
+        .deltas
+        .iter()
+        .map(|delta| {
+            Object::new()
+                .text("stat", delta.stat.pob_name())
+                .raw("base", &number(delta.base))
+                .raw("compare", &number(delta.compare))
+                .finish()
+        })
+        .collect();
+    let deltas = Object::new().raw("deltas", &format!("[{}]", deltas.join(",")));
+    calculation_fields(deltas, &comparison.candidate).finish()
+}
+
+fn calculation_fields(object: Object, calculation: &Calculation) -> Object {
     let diagnostics: Vec<String> = calculation.diagnostics().iter().map(diagnostic).collect();
-    Object::new()
+    object
         .raw("output", &canon::encode(calculation.output()))
         .raw("diagnostics", &format!("[{}]", diagnostics.join(",")))
         .raw("skillFlags", &skill_flags(calculation.main_skill_flags()))
@@ -33,7 +58,6 @@ pub fn calculation_json(calculation: &Calculation) -> String {
             "allocatedNodes",
             &allocated_nodes(calculation.allocated_nodes()),
         )
-        .finish()
 }
 
 fn allocated_nodes(nodes: &[AllocatedPassive]) -> String {

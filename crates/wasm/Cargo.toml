@@ -24,6 +24,7 @@ js-sys = "0.3.107"
 wasm-bindgen = "0.2.130"
 
 [dev-dependencies]
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 serde_json.workspace = true
 tc-crosscheck.workspace = true
 tc-moddb.workspace = true
@@ -34,3 +35,7 @@ jsonschema.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3.80"
+
+[[bench]]
+name = "diff"
+harness = false

@@ -12,7 +12,9 @@ use js_sys::{JSON, Map, Uint8Array};
 use serde_json::Value;
 use tc_core::RequestBudget;
 use tc_data::Manifest;
-use tc_wasm::{BuildInput, Engine, calculate, calculation_json, tree_json};
+use tc_wasm::{
+    BaseCache, BuildInput, Engine, calculate, calculation_json, comparison_json, tree_json,
+};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -102,5 +104,27 @@ fn load_with_a_file_that_is_not_a_uint8_array_throws_not_bytes() {
     assert_eq!(
         stringify(&thrown),
         format!(r#"{{"source":"data","error":{{"kind":"NotBytes","path":"{path}"}}}}"#)
+    );
+}
+
+#[test]
+fn diff_xml_returns_the_object_comparison_json_writes_and_throws_a_build_payload() {
+    let (manifest, files) = data_files();
+    let mut engine = Engine::load(&manifest, &files).unwrap();
+    let base = build_xml("empty-witch-l1");
+    let candidate = build_xml("tree-life-witch-l90");
+    let object = engine.diff_xml(&base, &candidate).unwrap();
+    let rust = BaseCache::default()
+        .diff(&DATA, DATA.oracle(), &base, &candidate)
+        .unwrap();
+    let expected: Value = serde_json::from_str(&comparison_json(&rust)).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&stringify(&object)).unwrap(),
+        expected
+    );
+    let thrown = engine.diff_xml(&base, "<PathOfBuilding2>").unwrap_err();
+    assert_eq!(
+        serde_json::from_str::<Value>(&stringify(&thrown)).unwrap()["source"],
+        "build"
     );
 }

@@ -1445,6 +1445,7 @@ dependencies = [
 name = "tc-wasm"
 version = "0.0.0"
 dependencies = [
+ "criterion",
  "js-sys",
  "jsonschema",
  "serde_json",

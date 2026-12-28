@@ -10,8 +10,9 @@ use tc_data::{GameData, Manifest};
 use wasm_bindgen::prelude::*;
 
 use crate::{
-    BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, edit_xml, explain,
-    explanation_json, path_json, spec_json, tree_geometry_json, tree_json, variant_json,
+    BaseCache, BuildInput, Error, TreeEdit, calculate, calculation_json, comparison_json,
+    edit_json, edit_xml, explain, explanation_json, path_json, spec_json, tree_geometry_json,
+    tree_json, variant_json,
 };
 
 #[wasm_bindgen]
@@ -34,6 +35,7 @@ fn start() {
 pub struct Engine {
     data: GameData,
     tree: Tree,
+    base: BaseCache,
 }
 
 #[wasm_bindgen]
@@ -66,6 +68,7 @@ impl Engine {
             .map(|data| Self {
                 tree: Tree::new(&data),
                 data,
+                base: BaseCache::default(),
             })
             .map_err(|error| payload(&Error::Data(error)))
     }
@@ -141,6 +144,24 @@ impl Engine {
     #[wasm_bindgen(js_name = explainCode)]
     pub fn explain_code(&self, code: &str, stat: &str) -> Result<JsValue, JsValue> {
         self.explain(BuildInput::Code(code), stat)
+    }
+
+    /// Calculates the build XML `candidate` and compares it with the build XML `base`, which is
+    /// recalculated only when it differs from the last base: `{deltas, output, …}`, as
+    /// [`comparison_json`] writes it.
+    ///
+    /// # Errors
+    ///
+    /// As [`calculate_xml`](Self::calculate_xml), for the base or the candidate.
+    #[wasm_bindgen(js_name = diffXml)]
+    pub fn diff_xml(&mut self, base: &str, candidate: &str) -> Result<JsValue, JsValue> {
+        match self
+            .base
+            .diff(&self.data, self.data.oracle(), base, candidate)
+        {
+            Ok(comparison) => JSON::parse(&comparison_json(&comparison)),
+            Err(error) => Err(payload(&error)),
+        }
     }
 }
 

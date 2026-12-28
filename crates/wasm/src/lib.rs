@@ -22,6 +22,7 @@
 
 #![deny(clippy::indexing_slicing)]
 
+mod diff;
 mod error;
 mod geometry;
 #[cfg(target_arch = "wasm32")]
@@ -30,11 +31,12 @@ mod json;
 mod pathing;
 mod tree;
 
+pub use diff::{BaseCache, Comparison};
 pub use error::Error;
 pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;
-pub use json::{calculation_json, explanation_json};
+pub use json::{calculation_json, comparison_json, explanation_json};
 pub use pathing::{TreeEdit, edit_json, edit_xml, path_json, spec_json, variant_json};
 pub use tc_modparser::{Rules, RustModParser};
 pub use tree::{TREE_VERSION, tree_json};
