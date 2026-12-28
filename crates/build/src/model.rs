@@ -610,7 +610,7 @@ fn node_list(
 /// Makes room in `vec` for `additional` more items, growing it to at least twice its capacity
 /// and reserving the whole new buffer from `budget` first, since the old one lives until it is
 /// copied.
-fn reserve_items<T>(
+pub(crate) fn reserve_items<T>(
     vec: &mut Vec<T>,
     additional: usize,
     budget: &mut RequestBudget,
@@ -626,14 +626,14 @@ fn reserve_items<T>(
 }
 
 /// Copies `text`, reserving its bytes from `budget` first.
-fn owned(text: &str, budget: &mut RequestBudget) -> Result<String, BuildError> {
+pub(crate) fn owned(text: &str, budget: &mut RequestBudget) -> Result<String, BuildError> {
     budget.reserve_bytes(text.len())?;
     Ok(text.to_owned())
 }
 
 /// Lua's `tonumber` on an optional attribute: `None` where Lua gives nil, including for a
 /// missing attribute.
-fn lua_number(text: Option<&str>) -> Option<f64> {
+pub(crate) fn lua_number(text: Option<&str>) -> Option<f64> {
     text.and_then(|text| tonumber(Scalar::String(text.as_bytes())))
 }
 
@@ -657,6 +657,6 @@ fn position(value: f64, len: usize) -> Option<usize> {
 }
 
 /// Lua's `%s`: space, tab, line feed, vertical tab, form feed and carriage return.
-fn is_lua_space(c: char) -> bool {
+pub(crate) fn is_lua_space(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
 }
