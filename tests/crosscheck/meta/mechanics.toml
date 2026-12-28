@@ -750,7 +750,15 @@ status = "supported"
 mechanic = "defence.conversion"
 
 [[mapping]]
-entries = ["mod_name:ColdDamageConvertToFire", "mod_name:LightningDamageConvertToFire"]
+entries = [
+  "mod_name:ColdDamageConvertToFire",
+  "mod_name:LightningDamageConvertToFire",
+  "mod_name:SkillFireDamageConvertToChaos",
+  "mod_name:SkillLightningDamageConvertToCold",
+  "mod_name:SkillPhysicalDamageConvertToChaos",
+  "mod_name:SkillPhysicalDamageConvertToFire",
+  "mod_name:SkillPhysicalDamageConvertToLightning",
+]
 status = "supported"
 mechanic = "offence.conversion"
 
@@ -787,6 +795,8 @@ reason = "Strength meeting the attribute requirements of melee weapons and skill
 
 [[mapping]]
 entries = [
+  "mod_name:CastSpeedAppliesToAttacks",
+  "mod_name:ImprovedCastSpeedAppliesToAttacks",
   "mod_name:ImprovedMinionDamageAppliesToPlayer",
   "mod_name:ImprovedSpellDamageAppliesToAttacks",
   "mod_name:MinionDamageAppliesToPlayer",
@@ -822,13 +832,15 @@ reason = "The damage reduction cap and the spell dodge cap of the mitigation sec
 
 [[mapping]]
 entries = [
+  "mod_name:ArmourAppliesToEnergyShieldRecharge",
   "mod_name:EnergyShieldRegen",
+  "mod_name:ImprovedArmourAppliesToEnergyShieldRecharge",
   "mod_name:ManaRegenerationRecoversWard",
   "mod_name:WardRegen",
 ]
 status = "deferred"
 issue = "M5-07"
-reason = "Regeneration and recharge of calcs.defence § Regeneration and § Energy Shield Recharge (CalcDefence.lua:1669-1874), which no stage models yet"
+reason = "Regeneration and recharge: the recharge conversions of calcs.defence (CalcDefence.lua:1106) and its § Regeneration and § Energy Shield Recharge (:1669-1874), which no stage models yet"
 
 [[mapping]]
 entries = ["mod_name:UnaffectedByNonInstantLifeLeech"]
@@ -963,3 +975,31 @@ entries = ["mod_name:ElementalPenetrationMinimum"]
 status = "deferred"
 issue = "M3-12"
 reason = "The minimum elemental penetration of the hit damage passes of calcs.offence (CalcOffence.lua:4509, :4516)"
+
+[[mapping]]
+entries = ["mod_name:PhysicalDamageConvertToRandom", "mod_name:PhysicalDamageGainAsRandom"]
+status = "deferred"
+issue = "M3-11"
+reason = "Physical damage converted to or gained as a random element (CalcOffence.lua:1483, :1516), which the offence prelude reports as unsupported"
+
+[[mapping]]
+entries = ["mod_name:EnemyCritChance"]
+status = "deferred"
+issue = "M5-07"
+reason = "The critical hit chance of enemy hits against the player, read by the damage taken from hits in calcs.defence (CalcDefence.lua:2250)"
+
+[[mapping]]
+entries = [
+  "mod_name:EnemyStunDurationOnCrit",
+  "mod_name:ImprovedManaAppliesToShockEffect",
+  "mod_name:ManaAppliesToShockEffect",
+]
+status = "deferred"
+issue = "M5-13"
+reason = "Stun duration on critical hits (CalcOffence.lua:6190) and maximum Mana increases applied to shock effect (CalcPerform.lua:2221), parts of the non-damaging ailments"
+
+[[mapping]]
+entries = ["mod_name:FlaskChargeOnCritChance"]
+status = "deferred"
+issue = "M4-06"
+reason = "Read only by the Calcs panel breakdown (CalcSections.lua:2028); no calculation reads it"
