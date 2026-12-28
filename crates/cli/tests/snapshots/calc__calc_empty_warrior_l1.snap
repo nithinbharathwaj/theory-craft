@@ -10,6 +10,8 @@ expression: stdout(&out)
 /AfflictionChargesMin = 0
 /Armour = 0
 /ArmourDefense = 0
+/AttackDodgeChance = 0
+/AttackDodgeChanceOverCap = 0
 /AvoidAllDamageFromHitsChance = 0
 /AvoidChaosDamageChance = 0
 /AvoidColdDamageChance = 0
@@ -56,13 +58,19 @@ expression: stdout(&out)
 /CrabBarriersMax = 0
 /DamageReductionMax = 90
 /DamageTakenOnBlock = 0
+/DeflectChance = 0
+/DeflectEffect = 40
+/DeflectionRating = 0
 /Devotion = 0
 /Dex = 7
+/EffectiveAttackDodgeChance = 0
 /EffectiveAverageBlockChance = 0
 /EffectiveBlockChance = 0
 /EffectiveProjectileBlockChance = 0
 /EffectiveSpellBlockChance = 0
+/EffectiveSpellDodgeChance = 0
 /EffectiveSpellProjectileBlockChance = 0
+/EffectiveSpellSuppressionChance = 0
 /EmptyCharms = 0
 /EnduranceCharges = 0
 /EnduranceChargesDuration = 15
@@ -73,6 +81,7 @@ expression: stdout(&out)
 /EnergyShieldOnSpellBlock = 0
 /EnergyShieldOnSuppress = 0
 /EnergyShieldRecoveryCap = 0
+/EvadeChance = 0
 /Evasion = 7
 /FireDamageReductionMax = 90
 /FireResist = -50
@@ -123,6 +132,7 @@ expression: stdout(&out)
 /ManaUnreserved = 50
 /ManaUnreservedPercent = 100
 /MaximumEnergyShield = 0
+/MeleeEvadeChance = 0
 /MeleeEvasion = 7
 /MissingChaosResist = 75
 /MissingColdResist = 125
@@ -141,6 +151,7 @@ expression: stdout(&out)
 /PresenceRadius = 40
 /PresenceRadiusMetres = 4
 /ProjectileBlockChance = 0
+/ProjectileEvadeChance = 0
 /ProjectileEvasion = 7
 /RemovableEnduranceCharges = 0
 /RemovableFrenzyCharges = 0
@@ -153,9 +164,16 @@ expression: stdout(&out)
 /SpellBlockChance = 0
 /SpellBlockChanceMax = 50
 /SpellBlockChanceOverCap = 0
+/SpellDodgeChance = 0
+/SpellDodgeChanceOverCap = 0
+/SpellEvadeChance = 0
 /SpellEvasion = 7
 /SpellProjectileBlockChance = 0
+/SpellProjectileEvadeChance = 0
 /SpellProjectileEvasion = 7
+/SpellSuppressionChance = 0
+/SpellSuppressionChanceOverCap = 0
+/SpellSuppressionEffect = 50
 /Spirit = 100
 /SpiritCancellableReservation = 100
 /SpiritCharges = 0
@@ -187,4 +205,5 @@ expression: stdout(&out)
 /WarcryPower = 20
 /Ward = 0
 /WardOnBlock = 0
+/noSplitEvade = true
 /specificTypeAvoidance = false

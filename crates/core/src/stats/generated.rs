@@ -26,6 +26,8 @@ pub enum OutFamily {
     ArmourItems,
     /// The `Block` family of `outputs.toml`.
     Block,
+    /// The `HitAvoidance` family of `outputs.toml`.
+    HitAvoidance,
     /// The `Mitigation` family of `outputs.toml`.
     Mitigation,
     /// The `Defences` family of `outputs.toml`.
@@ -46,7 +48,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -56,6 +58,7 @@ impl OutFamily {
         Self::Resistances,
         Self::ArmourItems,
         Self::Block,
+        Self::HitAvoidance,
         Self::Mitigation,
         Self::Defences,
         Self::HandOffence,
@@ -79,6 +82,7 @@ impl OutFamily {
             Self::Resistances => "Resistances",
             Self::ArmourItems => "ArmourItems",
             Self::Block => "Block",
+            Self::HitAvoidance => "HitAvoidance",
             Self::Mitigation => "Mitigation",
             Self::Defences => "Defences",
             Self::HandOffence => "HandOffence",
@@ -450,6 +454,46 @@ pub enum OutStat {
     DamageTakenOnBlock,
     /// PoB's `ShowBlockEffect`, in family `Block`.
     ShowBlockEffect,
+    /// PoB's `EvadeChance`, in family `HitAvoidance`.
+    EvadeChance,
+    /// PoB's `MeleeEvadeChance`, in family `HitAvoidance`.
+    MeleeEvadeChance,
+    /// PoB's `ProjectileEvadeChance`, in family `HitAvoidance`.
+    ProjectileEvadeChance,
+    /// PoB's `SpellEvadeChance`, in family `HitAvoidance`.
+    SpellEvadeChance,
+    /// PoB's `SpellProjectileEvadeChance`, in family `HitAvoidance`.
+    SpellProjectileEvadeChance,
+    /// PoB's `DeflectionRating`, in family `HitAvoidance`.
+    DeflectionRating,
+    /// PoB's `DeflectChance`, in family `HitAvoidance`.
+    DeflectChance,
+    /// PoB's `DeflectEffect`, in family `HitAvoidance`.
+    DeflectEffect,
+    /// PoB's `SpellSuppressionChance`, in family `HitAvoidance`.
+    SpellSuppressionChance,
+    /// PoB's `SpellSuppressionEffect`, in family `HitAvoidance`.
+    SpellSuppressionEffect,
+    /// PoB's `EffectiveSpellSuppressionChance`, in family `HitAvoidance`.
+    EffectiveSpellSuppressionChance,
+    /// PoB's `SpellSuppressionChanceOverCap`, in family `HitAvoidance`.
+    SpellSuppressionChanceOverCap,
+    /// PoB's `AttackDodgeChance`, in family `HitAvoidance`.
+    AttackDodgeChance,
+    /// PoB's `EffectiveAttackDodgeChance`, in family `HitAvoidance`.
+    EffectiveAttackDodgeChance,
+    /// PoB's `SpellDodgeChance`, in family `HitAvoidance`.
+    SpellDodgeChance,
+    /// PoB's `EffectiveSpellDodgeChance`, in family `HitAvoidance`.
+    EffectiveSpellDodgeChance,
+    /// PoB's `AttackDodgeChanceOverCap`, in family `HitAvoidance`.
+    AttackDodgeChanceOverCap,
+    /// PoB's `SpellDodgeChanceOverCap`, in family `HitAvoidance`.
+    SpellDodgeChanceOverCap,
+    /// PoB's `splitEvade`, in family `HitAvoidance`.
+    SplitEvade,
+    /// PoB's `noSplitEvade`, in family `HitAvoidance`.
+    NoSplitEvade,
     /// PoB's `DamageReductionMax`, in family `Mitigation`.
     DamageReductionMax,
     /// PoB's `PhysicalDamageReductionMax`, in family `Mitigation`.
@@ -1162,7 +1206,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 532] = [
+    pub const ALL: [Self; 552] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1341,6 +1385,26 @@ impl OutStat {
         Self::BlockEffect,
         Self::DamageTakenOnBlock,
         Self::ShowBlockEffect,
+        Self::EvadeChance,
+        Self::MeleeEvadeChance,
+        Self::ProjectileEvadeChance,
+        Self::SpellEvadeChance,
+        Self::SpellProjectileEvadeChance,
+        Self::DeflectionRating,
+        Self::DeflectChance,
+        Self::DeflectEffect,
+        Self::SpellSuppressionChance,
+        Self::SpellSuppressionEffect,
+        Self::EffectiveSpellSuppressionChance,
+        Self::SpellSuppressionChanceOverCap,
+        Self::AttackDodgeChance,
+        Self::EffectiveAttackDodgeChance,
+        Self::SpellDodgeChance,
+        Self::EffectiveSpellDodgeChance,
+        Self::AttackDodgeChanceOverCap,
+        Self::SpellDodgeChanceOverCap,
+        Self::SplitEvade,
+        Self::NoSplitEvade,
         Self::DamageReductionMax,
         Self::PhysicalDamageReductionMax,
         Self::LightningDamageReductionMax,
@@ -1879,6 +1943,26 @@ impl OutStat {
             Self::BlockEffect => "BlockEffect",
             Self::DamageTakenOnBlock => "DamageTakenOnBlock",
             Self::ShowBlockEffect => "ShowBlockEffect",
+            Self::EvadeChance => "EvadeChance",
+            Self::MeleeEvadeChance => "MeleeEvadeChance",
+            Self::ProjectileEvadeChance => "ProjectileEvadeChance",
+            Self::SpellEvadeChance => "SpellEvadeChance",
+            Self::SpellProjectileEvadeChance => "SpellProjectileEvadeChance",
+            Self::DeflectionRating => "DeflectionRating",
+            Self::DeflectChance => "DeflectChance",
+            Self::DeflectEffect => "DeflectEffect",
+            Self::SpellSuppressionChance => "SpellSuppressionChance",
+            Self::SpellSuppressionEffect => "SpellSuppressionEffect",
+            Self::EffectiveSpellSuppressionChance => "EffectiveSpellSuppressionChance",
+            Self::SpellSuppressionChanceOverCap => "SpellSuppressionChanceOverCap",
+            Self::AttackDodgeChance => "AttackDodgeChance",
+            Self::EffectiveAttackDodgeChance => "EffectiveAttackDodgeChance",
+            Self::SpellDodgeChance => "SpellDodgeChance",
+            Self::EffectiveSpellDodgeChance => "EffectiveSpellDodgeChance",
+            Self::AttackDodgeChanceOverCap => "AttackDodgeChanceOverCap",
+            Self::SpellDodgeChanceOverCap => "SpellDodgeChanceOverCap",
+            Self::SplitEvade => "splitEvade",
+            Self::NoSplitEvade => "noSplitEvade",
             Self::DamageReductionMax => "DamageReductionMax",
             Self::PhysicalDamageReductionMax => "PhysicalDamageReductionMax",
             Self::LightningDamageReductionMax => "LightningDamageReductionMax",
@@ -2418,6 +2502,26 @@ impl OutStat {
             Self::BlockEffect => OutFamily::Block,
             Self::DamageTakenOnBlock => OutFamily::Block,
             Self::ShowBlockEffect => OutFamily::Block,
+            Self::EvadeChance => OutFamily::HitAvoidance,
+            Self::MeleeEvadeChance => OutFamily::HitAvoidance,
+            Self::ProjectileEvadeChance => OutFamily::HitAvoidance,
+            Self::SpellEvadeChance => OutFamily::HitAvoidance,
+            Self::SpellProjectileEvadeChance => OutFamily::HitAvoidance,
+            Self::DeflectionRating => OutFamily::HitAvoidance,
+            Self::DeflectChance => OutFamily::HitAvoidance,
+            Self::DeflectEffect => OutFamily::HitAvoidance,
+            Self::SpellSuppressionChance => OutFamily::HitAvoidance,
+            Self::SpellSuppressionEffect => OutFamily::HitAvoidance,
+            Self::EffectiveSpellSuppressionChance => OutFamily::HitAvoidance,
+            Self::SpellSuppressionChanceOverCap => OutFamily::HitAvoidance,
+            Self::AttackDodgeChance => OutFamily::HitAvoidance,
+            Self::EffectiveAttackDodgeChance => OutFamily::HitAvoidance,
+            Self::SpellDodgeChance => OutFamily::HitAvoidance,
+            Self::EffectiveSpellDodgeChance => OutFamily::HitAvoidance,
+            Self::AttackDodgeChanceOverCap => OutFamily::HitAvoidance,
+            Self::SpellDodgeChanceOverCap => OutFamily::HitAvoidance,
+            Self::SplitEvade => OutFamily::HitAvoidance,
+            Self::NoSplitEvade => OutFamily::HitAvoidance,
             Self::DamageReductionMax => OutFamily::Mitigation,
             Self::PhysicalDamageReductionMax => OutFamily::Mitigation,
             Self::LightningDamageReductionMax => OutFamily::Mitigation,
@@ -2957,6 +3061,26 @@ impl OutStat {
             Self::BlockEffect => ValueKind::Number,
             Self::DamageTakenOnBlock => ValueKind::Number,
             Self::ShowBlockEffect => ValueKind::Bool,
+            Self::EvadeChance => ValueKind::Number,
+            Self::MeleeEvadeChance => ValueKind::Number,
+            Self::ProjectileEvadeChance => ValueKind::Number,
+            Self::SpellEvadeChance => ValueKind::Number,
+            Self::SpellProjectileEvadeChance => ValueKind::Number,
+            Self::DeflectionRating => ValueKind::Number,
+            Self::DeflectChance => ValueKind::Number,
+            Self::DeflectEffect => ValueKind::Number,
+            Self::SpellSuppressionChance => ValueKind::Number,
+            Self::SpellSuppressionEffect => ValueKind::Number,
+            Self::EffectiveSpellSuppressionChance => ValueKind::Number,
+            Self::SpellSuppressionChanceOverCap => ValueKind::Number,
+            Self::AttackDodgeChance => ValueKind::Number,
+            Self::EffectiveAttackDodgeChance => ValueKind::Number,
+            Self::SpellDodgeChance => ValueKind::Number,
+            Self::EffectiveSpellDodgeChance => ValueKind::Number,
+            Self::AttackDodgeChanceOverCap => ValueKind::Number,
+            Self::SpellDodgeChanceOverCap => ValueKind::Number,
+            Self::SplitEvade => ValueKind::Bool,
+            Self::NoSplitEvade => ValueKind::Bool,
             Self::DamageReductionMax => ValueKind::Number,
             Self::PhysicalDamageReductionMax => ValueKind::Number,
             Self::LightningDamageReductionMax => ValueKind::Number,
@@ -3325,7 +3449,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 552] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -3355,6 +3479,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("ArmourOnGloves", OutStat::ArmourOnGloves),
     ("ArmourOnHelmet", OutStat::ArmourOnHelmet),
     ("ArmourOnWeapon 2", OutStat::ArmourOnWeapon2),
+    ("AttackDodgeChance", OutStat::AttackDodgeChance),
+    ("AttackDodgeChanceOverCap", OutStat::AttackDodgeChanceOverCap),
     ("AuraDuration", OutStat::AuraDuration),
     ("AuraDurationUptime", OutStat::AuraDurationUptime),
     ("AuraEffectMod", OutStat::AuraEffectMod),
@@ -3467,6 +3593,9 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("CurseEffectMod", OutStat::CurseEffectMod),
     ("DamageReductionMax", OutStat::DamageReductionMax),
     ("DamageTakenOnBlock", OutStat::DamageTakenOnBlock),
+    ("DeflectChance", OutStat::DeflectChance),
+    ("DeflectEffect", OutStat::DeflectEffect),
+    ("DeflectionRating", OutStat::DeflectionRating),
     ("DetonationTime", OutStat::DetonationTime),
     ("Devotion", OutStat::Devotion),
     ("Dex", OutStat::Dex),
@@ -3481,12 +3610,15 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("DurationTertiary", OutStat::DurationTertiary),
     ("DurationTertiaryUptime", OutStat::DurationTertiaryUptime),
     ("DurationUptime", OutStat::DurationUptime),
+    ("EffectiveAttackDodgeChance", OutStat::EffectiveAttackDodgeChance),
     ("EffectiveAverageBlockChance", OutStat::EffectiveAverageBlockChance),
     ("EffectiveBlockChance", OutStat::EffectiveBlockChance),
     ("EffectiveCooldown", OutStat::EffectiveCooldown),
     ("EffectiveProjectileBlockChance", OutStat::EffectiveProjectileBlockChance),
     ("EffectiveSpellBlockChance", OutStat::EffectiveSpellBlockChance),
+    ("EffectiveSpellDodgeChance", OutStat::EffectiveSpellDodgeChance),
     ("EffectiveSpellProjectileBlockChance", OutStat::EffectiveSpellProjectileBlockChance),
+    ("EffectiveSpellSuppressionChance", OutStat::EffectiveSpellSuppressionChance),
     ("ElusiveEffectMod", OutStat::ElusiveEffectMod),
     ("EmptyCharms", OutStat::EmptyCharms),
     ("EnduranceCharges", OutStat::EnduranceCharges),
@@ -3532,6 +3664,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("EnergyShieldOnSuppress", OutStat::EnergyShieldOnSuppress),
     ("EnergyShieldOnWeapon 2", OutStat::EnergyShieldOnWeapon2),
     ("EnergyShieldRecoveryCap", OutStat::EnergyShieldRecoveryCap),
+    ("EvadeChance", OutStat::EvadeChance),
     ("Evasion", OutStat::Evasion),
     ("EvasionOnAllArmourItems", OutStat::EvasionOnAllArmourItems),
     ("EvasionOnBody Armour", OutStat::EvasionOnBodyArmour),
@@ -3714,6 +3847,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("MarkEffectMod", OutStat::MarkEffectMod),
     ("MaximumEnergyShield", OutStat::MaximumEnergyShield),
     ("MaximumRage", OutStat::MaximumRage),
+    ("MeleeEvadeChance", OutStat::MeleeEvadeChance),
     ("MeleeEvasion", OutStat::MeleeEvasion),
     ("MissingChaosResist", OutStat::MissingChaosResist),
     ("MissingColdResist", OutStat::MissingColdResist),
@@ -3762,6 +3896,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("PresenceRadiusMetres", OutStat::PresenceRadiusMetres),
     ("ProjectileBlockChance", OutStat::ProjectileBlockChance),
     ("ProjectileCount", OutStat::ProjectileCount),
+    ("ProjectileEvadeChance", OutStat::ProjectileEvadeChance),
     ("ProjectileEvasion", OutStat::ProjectileEvasion),
     ("ProjectileSpeedMod", OutStat::ProjectileSpeedMod),
     ("QuantityMultiplier", OutStat::QuantityMultiplier),
@@ -3794,9 +3929,16 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("SpellBlockChance", OutStat::SpellBlockChance),
     ("SpellBlockChanceMax", OutStat::SpellBlockChanceMax),
     ("SpellBlockChanceOverCap", OutStat::SpellBlockChanceOverCap),
+    ("SpellDodgeChance", OutStat::SpellDodgeChance),
+    ("SpellDodgeChanceOverCap", OutStat::SpellDodgeChanceOverCap),
+    ("SpellEvadeChance", OutStat::SpellEvadeChance),
     ("SpellEvasion", OutStat::SpellEvasion),
     ("SpellProjectileBlockChance", OutStat::SpellProjectileBlockChance),
+    ("SpellProjectileEvadeChance", OutStat::SpellProjectileEvadeChance),
     ("SpellProjectileEvasion", OutStat::SpellProjectileEvasion),
+    ("SpellSuppressionChance", OutStat::SpellSuppressionChance),
+    ("SpellSuppressionChanceOverCap", OutStat::SpellSuppressionChanceOverCap),
+    ("SpellSuppressionEffect", OutStat::SpellSuppressionEffect),
     ("Spirit", OutStat::Spirit),
     ("SpiritCancellableReservation", OutStat::SpiritCancellableReservation),
     ("SpiritCharges", OutStat::SpiritCharges),
@@ -3857,11 +3999,13 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("allMult", OutStat::AllMult),
     ("chillMinimumThreshold", OutStat::ChillMinimumThreshold),
     ("enemyBlockChance", OutStat::EnemyBlockChance),
+    ("noSplitEvade", OutStat::NoSplitEvade),
     ("specificTypeAvoidance", OutStat::SpecificTypeAvoidance),
+    ("splitEvade", OutStat::SplitEvade),
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 532] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 552] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -4040,6 +4184,26 @@ pub(crate) static OUT_STAT_NAMES: [&str; 532] = [
     "BlockEffect",
     "DamageTakenOnBlock",
     "ShowBlockEffect",
+    "EvadeChance",
+    "MeleeEvadeChance",
+    "ProjectileEvadeChance",
+    "SpellEvadeChance",
+    "SpellProjectileEvadeChance",
+    "DeflectionRating",
+    "DeflectChance",
+    "DeflectEffect",
+    "SpellSuppressionChance",
+    "SpellSuppressionEffect",
+    "EffectiveSpellSuppressionChance",
+    "SpellSuppressionChanceOverCap",
+    "AttackDodgeChance",
+    "EffectiveAttackDodgeChance",
+    "SpellDodgeChance",
+    "EffectiveSpellDodgeChance",
+    "AttackDodgeChanceOverCap",
+    "SpellDodgeChanceOverCap",
+    "splitEvade",
+    "noSplitEvade",
     "DamageReductionMax",
     "PhysicalDamageReductionMax",
     "LightningDamageReductionMax",

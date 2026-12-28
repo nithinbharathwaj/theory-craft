@@ -1,5 +1,5 @@
 //! The `perform` part of the schedule: the attribute, charge, misc buff, pool, armour-item,
-//! resistance, block, base-defence and mitigation stages for the player, then the `AfterDefence` checkpoint
+//! resistance, block, base-defence, hit avoidance and mitigation stages for the player, then the `AfterDefence` checkpoint
 //! (design notes 0002 §9 and 0021).
 
 // Behaviour reference: CalcPerform.lua calcs.perform § doActorAttribsConditions (line 1863),
@@ -14,6 +14,7 @@ mod charges;
 mod charms;
 mod db;
 mod enemy_modifiers;
+mod hit_avoidance;
 mod keystones;
 mod misc;
 mod mitigation;
@@ -36,6 +37,7 @@ pub use self::attributes::Attributes;
 pub use self::base_defences::BaseDefences;
 pub use self::block::Block;
 pub use self::charges::Charges;
+pub use self::hit_avoidance::HitAvoidance;
 pub use self::keystones::{KeystoneMerge, Keystones};
 pub use self::misc::MiscBuffs;
 pub use self::mitigation::Mitigation;
@@ -92,6 +94,8 @@ pub struct PerformStages<'s> {
     pub block: &'s dyn Stage,
     /// Armour, evasion, energy shield and ward (`defence.base_defences`).
     pub base_defences: &'s dyn Stage,
+    /// Evade and deflect chances, spell suppression and dodge (`defence.hit_avoidance`).
+    pub hit_avoidance: &'s dyn Stage,
     /// Damage reduction, recovery on block and damage avoidance (`defence.mitigation`).
     pub mitigation: &'s dyn Stage,
 }
@@ -117,7 +121,7 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE, scope, budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 11] {
+    fn in_order(&self) -> [&'s dyn Stage; 12] {
         [
             self.keystones,
             self.attributes,
@@ -129,6 +133,7 @@ impl<'s> PerformStages<'s> {
             self.resistances,
             self.block,
             self.base_defences,
+            self.hit_avoidance,
             self.mitigation,
         ]
     }

@@ -17,8 +17,8 @@ use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
-    AFTER_DEFENCE, ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones,
-    MiscBuffs, Mitigation, PerformStages, Pools, Resistances,
+    AFTER_DEFENCE, ArmourItems, Attributes, BaseDefences, Block, Charges, HitAvoidance,
+    KeystoneMerge, Keystones, MiscBuffs, Mitigation, PerformStages, Pools, Resistances,
 };
 use tc_engine::{
     ActorRef, CalcError, Calculation, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
@@ -63,7 +63,7 @@ impl Stage for Stub {
 }
 
 /// Runs the M1 main pass on fixture `id`'s committed `build.xml`: setup, then `stages`.
-fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 7]) -> Calculation {
+fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 8]) -> Calculation {
     let fixture = repo().join("tests/crosscheck/golden/L4").join(id);
     let xml = fs::read(fixture.join("build.xml")).unwrap();
     let budget = &mut RequestBudget::default();
@@ -75,6 +75,7 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 7]) 
         resistances,
         block,
         base_defences,
+        hit_avoidance,
         mitigation,
     ] = stages(&DATA);
     let keystones = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::Start);
@@ -91,6 +92,7 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 7]) 
         resistances: resistances.as_ref(),
         block: block.as_ref(),
         base_defences: base_defences.as_ref(),
+        hit_avoidance: hit_avoidance.as_ref(),
         mitigation: mitigation.as_ref(),
     };
     calculate_with(&build, &DATA, mod_source(&DATA), perform, budget).unwrap()
@@ -174,7 +176,7 @@ enum Diagnostics {
 /// Every failed assertion and every diagnostic of slice `name`'s fixtures, run with `stages`.
 fn slice_failures(
     name: &str,
-    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 7],
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 8],
 ) -> Vec<String> {
     failures_against(name, stages, golden_output, Diagnostics::Fail)
 }
@@ -182,7 +184,7 @@ fn slice_failures(
 /// As [`slice_failures`], comparing with `expected`'s output of each fixture.
 fn failures_against(
     name: &str,
-    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 7],
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 8],
     expected: impl Fn(&str) -> CanonValue,
     diagnostics: Diagnostics,
 ) -> Vec<String> {
@@ -193,7 +195,7 @@ fn failures_against(
 
 fn failures_on(
     slice: &Slice,
-    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 7],
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 8],
     expected: impl Fn(&str) -> CanonValue,
     diagnostics: Diagnostics,
 ) -> Vec<String> {
@@ -233,7 +235,7 @@ fn failures_on(
 
 /// The M1-18 stages: the attribute stage, and stubs for the pools, resistances and base
 /// defences.
-fn m1_18(data: &'static GameData) -> [Box<dyn Stage>; 7] {
+fn m1_18(data: &'static GameData) -> [Box<dyn Stage>; 8] {
     [
         Box::new(Attributes::new(data)),
         Box::new(Stub("defence.armour_items")),
@@ -241,6 +243,7 @@ fn m1_18(data: &'static GameData) -> [Box<dyn Stage>; 7] {
         Box::new(Stub("defence.resists")),
         Box::new(Stub("defence.block")),
         Box::new(Stub("defence.base_defences")),
+        Box::new(Stub("defence.hit_avoidance")),
         Box::new(Stub("defence.mitigation")),
     ]
 }
@@ -253,7 +256,7 @@ fn slice_m1_18_attribute_keys_match_every_golden_byte_for_byte() {
 
 /// The M1-19 stages: the attribute and pool stages, and stubs for the resistances and base
 /// defences.
-fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 7] {
+fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 8] {
     [
         Box::new(Attributes::new(data)),
         Box::new(Stub("defence.armour_items")),
@@ -261,6 +264,7 @@ fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 7] {
         Box::new(Stub("defence.resists")),
         Box::new(Stub("defence.block")),
         Box::new(Stub("defence.base_defences")),
+        Box::new(Stub("defence.hit_avoidance")),
         Box::new(Stub("defence.mitigation")),
     ]
 }
@@ -272,7 +276,7 @@ fn slice_m1_19_pool_keys_match_every_golden_byte_for_byte() {
 }
 
 /// The M1 perform stages: attributes, pools, resistances and base defences.
-fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 7] {
+fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 8] {
     [
         Box::new(Attributes::new(data)),
         Box::new(ArmourItems),
@@ -280,6 +284,7 @@ fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 7] {
         Box::new(Resistances::new(data)),
         Box::new(Block::new(data)),
         Box::new(BaseDefences::new()),
+        Box::new(HitAvoidance::new(data)),
         Box::new(Mitigation::new(data)),
     ]
 }
@@ -364,10 +369,12 @@ fn charge_warcry_and_misc_buff_keys_match_every_m1_golden_byte_for_byte() {
 }
 
 #[test]
-fn slice_m5_06_block_and_mitigation_keys_match_every_golden_and_pob_defence_exit() {
+fn slice_m5_06_block_avoidance_and_mitigation_keys_match_every_golden_and_pob_defence_exit() {
     let expected: [fn(&str) -> CanonValue; 2] = [golden_output, pob_defence_exit];
-    for expected in expected {
-        let failures = failures_against("M5-06", m1_20, expected, Diagnostics::Ignore);
-        assert!(failures.is_empty(), "{failures:#?}");
+    for name in ["M5-06", "M5-06-hit-avoidance"] {
+        for expected in expected {
+            let failures = failures_against(name, m1_20, expected, Diagnostics::Ignore);
+            assert!(failures.is_empty(), "{name}: {failures:#?}");
+        }
     }
 }

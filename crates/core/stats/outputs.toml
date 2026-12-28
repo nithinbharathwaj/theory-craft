@@ -139,6 +139,21 @@ numbers = [
 ]
 flags = ["ShowBlockEffect"]
 
+# Behaviour reference: CalcDefence.lua calcs.defence § Primary defences, the evade and deflect
+# chances (lines 1487-1578), § Dodge (lines 1580-1629) @ 868135ae
+[[family]]
+name = "HitAvoidance"
+scope = "actor"
+numbers = [
+  "EvadeChance", "MeleeEvadeChance", "ProjectileEvadeChance", "SpellEvadeChance",
+  "SpellProjectileEvadeChance", "DeflectionRating", "DeflectChance", "DeflectEffect",
+  "SpellSuppressionChance", "SpellSuppressionEffect", "EffectiveSpellSuppressionChance",
+  "SpellSuppressionChanceOverCap", "AttackDodgeChance", "EffectiveAttackDodgeChance",
+  "SpellDodgeChance", "EffectiveSpellDodgeChance", "AttackDodgeChanceOverCap",
+  "SpellDodgeChanceOverCap",
+]
+flags = ["splitEvade", "noSplitEvade"]
+
 # Behaviour reference: CalcDefence.lua calcs.defence § Damage Reduction (lines 1875-1890),
 # § recovery on block and damage avoidances (lines 1915-1939) @ 868135ae
 [[family]]
