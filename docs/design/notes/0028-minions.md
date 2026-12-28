@@ -1,0 +1,159 @@
+# 0028 · Minions: the minion actor, its ModDB and skills, its perform steps (M5-15, M5-16)
+
+- Status: proposed; implemented by M5-15 (`m5-15a` onwards) and M5-16 (`m5-16a` onwards).
+- Task: PLAN M5-15, M5-16; consumed by M5-32 (minion Full DPS entries, design note 0030), M5-19
+- Requires: M3-07 (skill mod lists), M3-16 (note 0015), M5-02 (note 0022), the offence stages
+  of note 0010, which are actor-generic (the `-minion` injected slices of M3-24 pass)
+- Binding: ADR-0001 §4 and §5, `docs/standards/{architecture,rust}.md`, design notes 0002 (§1:
+  one `minion` actor), 0010, 0015, 0022, `docs/design/crosscheck.md` §5.1
+
+## 1. Behaviour reference (PoB @ 868135ae)
+
+| What | Where |
+|---|---|
+| A skill's minion: list, type (`skillMinion`), level, hostility, base damage, weapon data, item set, `minionUses` | `Modules/CalcActiveSkill.lua:940-1060` |
+| Damage fixup on a minion skill's mod list; the minion skill's actor level | `CalcActiveSkill.lua:729-736`, `:831` |
+| The minion's skills (`createMinionSkills`): its data's skill list plus `ExtraMinionSkill`, built with the parent skill's supports, main skill by `skillMinionSkill` | `CalcActiveSkill.lua:1154-1215` |
+| Per perform: each skill's minion gets a new ModDB and new skills; the main skill's minion is `env.minion`, its output `output.Minion` | `Modules/CalcPerform.lua:1413-1438` |
+| `initMinionModDB`: level, life, energy shield, armour, evasion, accuracy or `CannotBeEvaded`, crit multiplier, resistances, data mods, extra skill mods, attributes from the player | `CalcPerform.lua:1259-1366` |
+| Minion counts on the player: limits, `SummonedMinion`, `MinionPresenceCount`, `PersistentMinionTypes` | `CalcPerform.lua:1556-1606` |
+| Enemy modifiers; `MinionModifier` mods, keystones and attributes of the minion | `CalcPerform.lua:1469-1471`, `:2074-2092`, `:1371-1378` |
+| Buffs, auras, links and warcries reaching the minion; the minion's own skills' buffs; merged minion buffs added | `CalcPerform.lua:2242-2300`, `:2373-2383`, `:2466-2494`, `:2541-2552`, `:2759-2800`, `:2832-2930`, `:3054-3151`, `:3371-3377`, `:3401`, `:3429-3462` |
+| Charges and misc for the minion | `CalcPerform.lua:3491-3493` |
+| Defence, estimations, triggers and offence of the minion, after the player's | `CalcPerform.lua:3746-3753` |
+| Data: `data.minions` with the spectres; monster tables | `Modules/Data.lua:1141-1152`, `Data/Minions.lua`, `Data/Spectres.lua`; `constants.json` |
+
+## 2. Data
+
+- **Minions.** Branch `datagen-minions-costs` (pushed, not merged) already dumps
+  `minions.<hash>.jsonl` and reads it as `tc_data::Minion` (every field PoB reads at the pin; a
+  record with another field fails the read). `GameData::minion(id)` is the lookup. The monster
+  tables (`minionLevelTable`, `monsterAllyLifeTable`, `monsterLifeTable`, `monsterArmourTable`,
+  `monsterEvasionTable`, `monsterDamageTable`, `monsterAllyDamageTable`, `monsterConstants`,
+  `playerMinionIntrinsicStats`, `mapLevelLifeMult`, `misc.SpectreBeastDamageFixup`) are already in
+  `constants.json` and read through `Tables`.
+- **Skills.** `minionList`, `minionUses`, `minionHasItemSet`, `minionSkillTypes` and the minion
+  skills themselves (`MinionMeleeStep`, …) are in `skills.jsonl`.
+- **Build model** (`tc-build`, additive): per gem `skill_minion`, `skill_minion_skill`,
+  `skill_minion_item_set` and the stat-set lookup `skill_minion_skill_stat_set_index_lookup`;
+  per build `spectre_list` and `beast_list`. Saved values only; the engine resolves them.
+
+## 3. Ownership
+
+| PoB state | Built by | Home |
+|---|---|---|
+| `activeSkill.minion` (type, data, level, hostile, weapon data, uses, damage fixup) | setup, `buildActiveSkillModList` | `SkillCalc::minion: Option<MinionSpec>` (`minion.rs`), set by `setup.skills` |
+| the minion's skills and main skill | each perform | `SkillState`s of actor `Minion`; `State::main_skill(Minion)` |
+| the minion's ModDB, conditions, multipliers, output | each perform | actor `ActorRef::Minion` |
+
+There is **one** minion actor, the main skill's (note 0002 §1, Q3). Other skills' minions are not
+actors: PoB builds their skills each perform only for their buffs on the player (`:2832-2930`)
+and for the ally life pools, which feed the EHP estimations only (`:3618-3665`).
+
+**Lifetime.** Per perform, as PoB: `perform.minion_skills` calls `State::reset_minion`, which
+gives the minion fresh stores (the old ones stay orphaned and counted in the budget), links
+`parent` to the player and `enemy` to the enemy (the reverse when `hostile`) and drops its skills
+and output, then adds its skills. On a Full DPS env reused across rounds (note 0030 §2) this is
+what keeps one round's minion from leaking into the next.
+
+## 4. Stages
+
+| Stage | Actor | Position | Does |
+|---|---|---|---|
+| `perform.minion_skills` | player | after `perform.keystones` | for the main skill's minion: `reset_minion`, its skills through the setup skill builder (the parent's supports, level by `levelRequirement`, `damageEffectiveness` from `minionDamageEffectiveness`, flags `minion`, `minionSkill`, `haveMinion`), its main skill |
+| `perform.minion_mod_db` | minion | right after | `initMinionModDB` (`:1259-1366`) |
+| `perform.minion_counts` | player | right before `perform.attributes` (player) | `:1556-1606`, which precede `doActorAttribsConditions`; the three multipliers leave `unmodelled.rs` |
+| `perform.minion_modifiers` | minion | after `perform.attributes` (player) | `MinionModifier` mods of the main skill, keystones on the minion |
+| `perform.attributes` | minion | right after | the existing stage on the minion actor (enemy modifiers included) |
+| `perform.buffs` | player | existing | also merges the minion's buffs and adds them to the minion (§5) |
+| `perform.charges`, `perform.misc_buffs` | minion | after the player's | the existing stages |
+| defence stages, `AfterDefence` | minion | after the player's offence | the existing stages and checkpoint on the minion |
+| `triggers` | minion | then | note 0029 (no minion skill has a trigger config at the pin) |
+| offence stages, `AfterOffence` | minion | then | the twelve-plus offence stages with the minion's own pass list (note 0015 §4) |
+
+Every minion invocation's skill field is the **player's** main skill for perform-level steps and
+the minion's main skill for offence, as the trace keys them
+(`offence.entry|minion|MinionMeleeStep|-|…`, `perform.exit|minion|RaiseZombiePlayer|-|…`).
+The setup skill builder becomes callable from a perform stage for any actor (it already takes the
+actor's ModDB as the parent); it gains no minion-only branch beyond PoB's (`:729-736`, `:831`,
+supports' `ignoreMinionTypes`).
+
+## 5. Buffs to the minion (M5-16)
+
+`perform.buffs` (note 0022) gains the minion target: for each `Buff`, `Guard`, `Aura`, `Link`,
+`Warcry` and extra aura, the minion branch of PoB (`applyMinions`, `applyAllies`,
+`BuffAppliesToAllies`, `HiddenMonster`, `AurasAffectEnemies` for a hostile minion), scaled with
+the minion's `BuffEffectOnSelf`/`AuraEffectOnSelf`, merged into `minionBuffs` by name with the
+existing `mergeBuff`, the `AffectedBy<name>` conditions set on the minion, and the merged lists
+added to the minion's ModDB at `:3375` after the player's. The minion's own skills' buffs
+(`:2832-2930`) run in the same loop over the minion's skills. Order caveat as note 0022 §3: the
+merged buffs are added in first-appearance order.
+
+## 6. Output
+
+The minion's `StatStore` projects as golden's `actors.minion.output` (crosscheck.md §5.1); the
+player's `/Minion` stays absent. `Calculation::minion_output()`; the `l4-oracle` answer gains a
+`minion` member (`null` without a minion), and the judge compares it for slices whose `actors`
+list `minion` (`crates/judge/src/l4.rs:448`, a protected path). `tc-wasm` returns it beside the
+player output; the stats sidebar shows nothing new until a UI task asks.
+
+## 7. Diagnostics (`Unsupported`)
+
+| Mechanic | When |
+|---|---|
+| `minion.spectre`, `minion.companion` | a Spectre or Companion skill, until a fixture covers the build's lists |
+| `minion.item_set` | `minionHasItemSet` |
+| `minion.player_weapon` | `minionUseBowAndQuiver`, The Iron Mass, or `minionUses` |
+| `minion.talisman` | `env.talismanModList` |
+| `minion.other_minion_buffs` | another skill's minion has a skill with a `GlobalEffect` buff |
+| `minion.curses` | a minion skill curses (`minionCurses`, `:3181`) |
+| `minion.ally_life_pool` | `TakenFromSpectresBeforeYou` or `TakenFromCompanionBeforeYou` (owner M5-07) |
+
+Lifted: `offence.minion_data`, `skills.minion_buff_name`, `skills.minion_list`,
+`defence.minion_reservation` once the reservation stage reads the spec. Each change joins
+`MECHANIC_MESSAGES`.
+
+## 8. Checkpoint map
+
+Rows `defence.exit|minion` → `AfterDefence|minion`, `offence.exit|minion` →
+`AfterOffence|minion`, `perform.exit|minion` → the minion's last perform step, all `reliable`.
+
+## 9. Tests
+
+- **Unit:** `MinionSpec` (level rules and clamp, damage with and without attack time, spread
+  floors, hostile tables); `initMinionModDB` mods in PoB's order; `reset_minion` leaves no store of
+  the previous minion reachable; minion skills' levels and flags.
+- **Production:** every key of `actors.minion` on `pass-minion-enemy-witch-l50` and the new
+  fixtures, omission sensitive; the player's minion counts.
+- **Schedule:** our minion instances equal PoB's on `pass-minion-enemy-witch-l50`.
+- **Crosscheck:** slices `M5-15` (actor `minion`: life, defences, resistances, attributes) and
+  `M5-16` (actor `minion`: hit, speed, crit, DPS, ailments) in oracle and parser modes.
+
+## 10. Rejected
+
+- A minion actor per minion skill: PoB's trace and output hold one; others only need their buffs.
+- Building minion skills in setup: PoB rebuilds them each perform with the perform's mod lists.
+- A separate minion offence family: the offence families are per actor already.
+
+## 11. Branches
+
+Each at most 1,000 changed lines; the engine branches start from `m5-13e-nondamaging-review`
+until it merges.
+
+| Branch | Content | After | Fixtures and tests |
+|---|---|---|---|
+| `datagen-minions-costs` (exists) | the minion data | — | merge it first (protected `data/`) |
+| `m5-15a-minion-model` | `tc-build` fields of §2; `GameData::minion`; monster table accessors | `datagen-minions-costs` | build round trips |
+| `m5-15b-minion-spec` | `MinionSpec` in `setup.skills`, damage fixup, actor level | `m5-15a` | units of §9 |
+| `m5-15c-minion-actor` | `reset_minion`, `perform.minion_skills`, the builder callable per actor | `m5-15b` | skill-list test on `pass-minion-enemy-witch-l50` |
+| `m5-15d-minion-mod-db` | `perform.minion_mod_db`, `perform.minion_counts`, `unmodelled` update | `m5-15c` | minion life and resistances against the golden |
+| `m5-16a-minion-perform` | `perform.minion_modifiers`, minion attributes, charges, misc; §5 buffs | `m5-15d` | buff-to-minion fixture |
+| `m5-16b-minion-passes` | minion defence, triggers placeholder, offence in the pipeline; checkpoint rows; lifts | `m5-16a` | instance test; production test |
+| `m5-16c-minion-output` | `Calculation::minion_output`, `l4-oracle` answer, judge (protected), wasm | `m5-16b` | judge unit; answer schema |
+| `m5-16d-minion-slices` | fixtures, slices `M5-15`, `M5-16` | `m5-16c` | — |
+
+New fixtures (M5-27, control variants generated): `minion-zombie-l20-witch-l50` (level from the
+gem), `minion-zombie-supported-witch-l50` (a minion damage support), `minion-skeleton-aura-witch-l50`
+(an aura affecting the minion), `minion-player-str-witch-l90` (`StrengthAddedToMinions` from an
+ascendancy), `minion-two-skills-witch-l50` (a second minion skill: `minion.other_minion_buffs`
+stays silent without buffs).
