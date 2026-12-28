@@ -318,7 +318,7 @@ fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 9] {
         Box::new(BaseDefences::new()),
         Box::new(HitAvoidance::new(data)),
         Box::new(Mitigation::new(data)),
-        Box::new(DamageTaken::new()),
+        Box::new(DamageTaken::new(data)),
     ]
 }
 

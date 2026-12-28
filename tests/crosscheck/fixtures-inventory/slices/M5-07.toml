@@ -1,5 +1,7 @@
 # Defence estimations (PLAN M5-07, design note 0032): the chances not to be hit and the
-# configured chances, on the damage taken fixture and the defence fixtures, against the defaults.
+# configured chances, and the configured enemy damage per type with its crit, penetration,
+# overwhelm and conversion, on the damage taken fixture and the defence fixtures, against the
+# defaults.
 # The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
 schema = "slice.v1"
 name = "M5-07"
@@ -15,6 +17,15 @@ keys = [
   "/MeleeNotHitChance", "/ProjectileNotHitChance", "/SpellNotHitChance",
   "/SpellProjectileNotHitChance", "/UntypedNotHitChance", "/AverageNotHitChance",
   "/AverageEvadeChance", "/ConfiguredNotHitChance", "/ConfiguredEvadeChance",
+  "/EnemyCritChance", "/EnemyCritEffect", "/CritExtraDamageReduction", "/totalEnemyDamage",
+  "/totalEnemyDamageIn",
+  "/PhysicalEnemyPen", "/LightningEnemyPen", "/ColdEnemyPen", "/FireEnemyPen", "/ChaosEnemyPen",
+  "/PhysicalEnemyDamageMult", "/LightningEnemyDamageMult", "/ColdEnemyDamageMult",
+  "/FireEnemyDamageMult", "/ChaosEnemyDamageMult",
+  "/PhysicalEnemyOverwhelm", "/LightningEnemyOverwhelm", "/ColdEnemyOverwhelm",
+  "/FireEnemyOverwhelm", "/ChaosEnemyOverwhelm",
+  "/PhysicalEnemyDamage", "/LightningEnemyDamage", "/ColdEnemyDamage", "/FireEnemyDamage",
+  "/ChaosEnemyDamage",
 ]
 exact_keys = []
 absent_keys = [

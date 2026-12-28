@@ -66,7 +66,7 @@ pub fn calculate(
     let (attributes, pools) = (Attributes::new(data), Pools::new(data));
     let (resistances, block) = (Resistances::new(data), Block::new(data));
     let (base_defences, mitigation) = (BaseDefences::new(), Mitigation::new(data));
-    let (hit_avoidance, damage_taken) = (HitAvoidance::new(data), DamageTaken::new());
+    let (hit_avoidance, damage_taken) = (HitAvoidance::new(data), DamageTaken::new(data));
     let keystones = Keystones::new(data, source, KeystoneMerge::Start);
     let keystones_after_buffs = Keystones::new(data, source, KeystoneMerge::AfterBuffs);
     let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());

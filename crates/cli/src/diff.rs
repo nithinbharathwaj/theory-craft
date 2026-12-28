@@ -315,7 +315,7 @@ fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
         base_defences: BaseDefences::new(),
         hit_avoidance: HitAvoidance::new(data),
         mitigation: Mitigation::new(data),
-        damage_taken: DamageTaken::new(),
+        damage_taken: DamageTaken::new(data),
     }
 }
 
@@ -333,7 +333,7 @@ struct PerformStageSet<'d> {
     base_defences: BaseDefences,
     hit_avoidance: HitAvoidance<'d>,
     mitigation: Mitigation<'d>,
-    damage_taken: DamageTaken,
+    damage_taken: DamageTaken<'d>,
 }
 
 impl PerformStageSet<'_> {

@@ -345,6 +345,27 @@ impl Enemy {
             .map_or(Ok(0.0), |enemy| enemy.sum(ctx, ModKind::Base, name))
     }
 
+    pub(super) fn sum_cfg(
+        self,
+        ctx: &mut StageCtx<'_>,
+        kind: ModKind,
+        cfg: &QueryCfg,
+        names: &[ModName],
+    ) -> Result<f64, CalcError> {
+        self.0
+            .map_or(Ok(0.0), |enemy| enemy.sum_cfg(ctx, kind, cfg, names))
+    }
+
+    pub(super) fn factor(
+        self,
+        ctx: &mut StageCtx<'_>,
+        names: &[ModName],
+    ) -> Result<f64, CalcError> {
+        self.0.map_or(Ok(1.0), |enemy| {
+            Ok(enemy.scaler_names(ctx, names)?.factor())
+        })
+    }
+
     pub(super) fn has_mod(
         self,
         ctx: &mut StageCtx<'_>,

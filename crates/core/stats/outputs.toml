@@ -155,7 +155,7 @@ numbers = [
 flags = ["splitEvade", "noSplitEvade"]
 
 # Behaviour reference: CalcDefence.lua calcs.defence § Damage Reduction (lines 1875-1890),
-# § recovery on block and damage avoidances (lines 1915-1939) @ 868135ae
+# § recovery on block and damage avoidances (lines 1915-1939, 1977) @ 868135ae
 [[family]]
 name = "Mitigation"
 scope = "actor"
@@ -165,11 +165,12 @@ numbers = [
   "LifeOnBlock", "LifeOnSuppress", "ManaOnBlock", "WardOnBlock", "EnergyShieldOnBlock",
   "EnergyShieldOnSpellBlock", "EnergyShieldOnSuppress",
   "Avoid{damage}DamageChance", "AvoidProjectilesChance", "AvoidAllDamageFromHitsChance",
+  "CritExtraDamageReduction",
 ]
 flags = ["specificTypeAvoidance"]
 
-# Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § chance to not be hit
-# (lines 2201-2228) @ 868135ae
+# Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § chance to not be hit,
+# enemy damage (lines 2201-2357) @ 868135ae
 [[family]]
 name = "DamageTaken"
 scope = "actor"
@@ -177,6 +178,8 @@ numbers = [
   "MeleeNotHitChance", "ProjectileNotHitChance", "SpellNotHitChance",
   "SpellProjectileNotHitChance", "UntypedNotHitChance", "AverageNotHitChance",
   "AverageEvadeChance", "ConfiguredNotHitChance", "ConfiguredEvadeChance",
+  "EnemyCritChance", "EnemyCritEffect", "totalEnemyDamage", "totalEnemyDamageIn",
+  "{damage}EnemyPen", "{damage}EnemyDamageMult", "{damage}EnemyOverwhelm", "{damage}EnemyDamage",
 ]
 
 # Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
