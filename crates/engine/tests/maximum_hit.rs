@@ -104,13 +104,19 @@ fn hit_pools_add_the_ward_unless_bypassed_and_the_largest_aegis_of_each_type() {
 }
 
 #[test]
-fn hit_pools_stretch_behind_the_shared_guard_and_the_allies_taking_a_share_first() {
-    let guard = [
-        number("GuardAbsorbRate", "BASE", 50.0),
-        number("GuardAbsorbLimit", "MAX", 200.0),
+fn hit_pools_stretch_behind_the_shared_guard_alone_and_the_allies_taking_a_share_first() {
+    let mut guard = vec![
+        number("ColdGuardAbsorbRate", "BASE", 50.0),
+        number("ColdGuardAbsorbLimit", "BASE", 200.0),
     ];
     let (before, after) = pools_around(&guard);
-    assert_eq!(after[0], before[0] + 200.0);
+    assert_eq!(after[2], before[2]);
+    guard.extend([
+        number("GuardAbsorbRate", "BASE", 50.0),
+        number("GuardAbsorbLimit", "MAX", 200.0),
+    ]);
+    let (before, after) = pools_around(&guard);
+    assert_eq!([after[0], after[2]], [before[0] + 200.0, before[2] + 200.0]);
     let frost = [
         number("FrostGlobeHealth", "BASE", 100.0),
         number("FrostGlobeDamageMitigation", "BASE", 20.0),
