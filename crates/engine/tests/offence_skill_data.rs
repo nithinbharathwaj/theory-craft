@@ -16,7 +16,7 @@ use tc_crosscheck::attribution::{InstanceKey, Name, parse_trace_captures};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
 use tc_crosscheck::data::load_dir;
 use tc_crosscheck::injected::{InjectedPoints, checkpoint_with, instance_pairs};
-use tc_crosscheck::known_divergences::KnownDivergences;
+use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::offence::skill_data::SkillStats;
@@ -278,7 +278,7 @@ fn skill_data_outputs_match_offence_costs_on_every_stateful_fixture() {
         }
         report.push(format!("{id}: {passed}/{}", pairs.len()));
     }
-    let known = KnownDivergences::load(&repo()).unwrap();
+    let known = PinDivergences::load(&repo()).unwrap();
     let known = known.check("offence.skill_data").unwrap();
     if let Err(drift) = known.verify(&failures) {
         panic!("{drift}{report:#?}");

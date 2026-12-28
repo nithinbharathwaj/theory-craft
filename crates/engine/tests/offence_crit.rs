@@ -16,7 +16,7 @@ use tc_core::model::OutputName;
 use tc_crosscheck::attribution::{Instance, InstanceKey, parse_trace_captures};
 use tc_crosscheck::compare::ulp_distance;
 use tc_crosscheck::injected::checkpoint_with;
-use tc_crosscheck::known_divergences::KnownDivergences;
+use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_engine::offence::crit::Crit;
 use tc_engine::offence::{BuffMode, PassList};
 use tc_engine::testkit::ctx_from_checkpoint;
@@ -237,8 +237,7 @@ fn differences(state: &State, at: &OffenceAt, theirs: &BTreeMap<String, f64>) ->
 
 #[test]
 fn crit_matches_pob_at_every_stateful_l4_capture() {
-    let known =
-        KnownDivergences::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
+    let known = PinDivergences::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
     let known = known.check("offence.crit").unwrap();
     let stage = Crit::new(
         &DATA,

@@ -1,4 +1,4 @@
-//! `tests/crosscheck/meta/known_divergences.toml`: what each stage and parser test measures to
+//! `tests/crosscheck/meta/pin_divergences.toml`: what each stage and parser test measures to
 //! differ from PoB at the pin, and the tallies it pins, so a pin bump re-measures them in one file.
 
 use std::collections::{BTreeMap, BTreeSet, btree_map};
@@ -11,20 +11,21 @@ use serde::Deserialize;
 use crate::Error;
 
 /// The file, from the repository root.
-pub const PATH: &str = "tests/crosscheck/meta/known_divergences.toml";
+pub const PATH: &str = "tests/crosscheck/meta/pin_divergences.toml";
 
-const SCHEMA: &str = "known-divergences.v1";
+const SCHEMA: &str = "pin-divergences.v1";
 
-/// The known divergences of every check, measured at one PoB commit.
+/// The pin divergences of every check, measured at one PoB commit.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct KnownDivergences {
+pub struct PinDivergences {
     pob_commit: String,
     checks: BTreeMap<String, Check>,
 }
 
-/// One check's known divergences: the ids it finds differing from PoB, and its pinned tallies.
+/// One check's pin divergences: the ids it finds differing from PoB, and its pinned tallies.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Check {
+    owner: String,
     diverging: BTreeMap<String, String>,
     counts: BTreeMap<String, u64>,
 }
@@ -54,6 +55,7 @@ struct File {
 #[serde(deny_unknown_fields)]
 struct RawCheck {
     name: String,
+    owner: String,
     #[serde(default)]
     diverging: Vec<RawEntry>,
     #[serde(default)]
@@ -67,7 +69,7 @@ struct RawEntry {
     reason: String,
 }
 
-impl KnownDivergences {
+impl PinDivergences {
     /// Reads [`PATH`] of the repository at `root`.
     ///
     /// # Errors
@@ -84,10 +86,10 @@ impl KnownDivergences {
     /// # Errors
     ///
     /// [`Error::Schema`] when `text` is not of the file's shape; [`Error::Invalid`] for a check
-    /// listed twice, an id listed twice in one check, or an empty name, id or reason.
+    /// listed twice, an id listed twice in one check, or an empty name, owner, id or reason.
     pub fn from_toml(text: &str) -> Result<Self, Error> {
         let schema_error = |source: Box<dyn std::error::Error + Send + Sync>| Error::Schema {
-            what: "known_divergences.toml",
+            what: "pin_divergences.toml",
             source,
         };
         let file: File = toml::from_str(text).map_err(|e| schema_error(e.into()))?;
@@ -96,17 +98,17 @@ impl KnownDivergences {
         }
         let mut checks = BTreeMap::new();
         for raw in file.check {
-            if raw.name.trim().is_empty() {
-                return Err(Error::invalid("known divergence check name", &raw.name));
+            if raw.name.trim().is_empty() || raw.owner.trim().is_empty() {
+                return Err(Error::invalid("pin divergence check name", &raw.name));
             }
             let mut diverging = BTreeMap::new();
             for entry in raw.diverging {
                 if entry.id.trim().is_empty() || entry.reason.trim().is_empty() {
-                    return Err(Error::invalid("known divergence entry", &raw.name));
+                    return Err(Error::invalid("pin divergence entry", &raw.name));
                 }
                 match diverging.entry(entry.id) {
                     btree_map::Entry::Occupied(listed) => {
-                        return Err(Error::invalid("known divergence entry", listed.key()));
+                        return Err(Error::invalid("pin divergence entry", listed.key()));
                     }
                     btree_map::Entry::Vacant(slot) => {
                         slot.insert(entry.reason);
@@ -114,11 +116,12 @@ impl KnownDivergences {
                 }
             }
             let check = Check {
+                owner: raw.owner,
                 diverging,
                 counts: raw.counts,
             };
             if checks.insert(raw.name.clone(), check).is_some() {
-                return Err(Error::invalid("known divergence check name", &raw.name));
+                return Err(Error::invalid("pin divergence check name", &raw.name));
             }
         }
         Ok(Self {
@@ -133,13 +136,18 @@ impl KnownDivergences {
         &self.pob_commit
     }
 
+    /// Each check's name and the repository path of the test that reads it.
+    pub fn owners(&self) -> impl Iterator<Item = (&str, &str)> {
+        (self.checks.iter()).map(|(name, check)| (name.as_str(), check.owner.as_str()))
+    }
+
     /// The check named `name`.
     ///
     /// # Errors
     ///
     /// [`Error::Invalid`] when the file lists no such check.
     pub fn check(&self, name: &str) -> Result<&Check, Error> {
-        (self.checks.get(name)).ok_or_else(|| Error::invalid("known divergence check", name))
+        (self.checks.get(name)).ok_or_else(|| Error::invalid("pin divergence check", name))
     }
 }
 
@@ -239,18 +247,18 @@ impl fmt::Display for Drift {
 mod tests {
     use super::*;
 
-    const HEAD: &str = "schema = \"known-divergences.v1\"\npob_commit = \"0123\"\n";
+    const HEAD: &str = "schema = \"pin-divergences.v1\"\npob_commit = \"0123\"\n";
 
-    fn parse(checks: &str) -> Result<KnownDivergences, Error> {
-        KnownDivergences::from_toml(&format!("{HEAD}{checks}"))
+    fn parse(checks: &str) -> Result<PinDivergences, Error> {
+        PinDivergences::from_toml(&format!("{HEAD}{checks}"))
     }
 
-    fn known() -> KnownDivergences {
+    fn known() -> PinDivergences {
         parse(
-            "[[check]]\nname = \"a\"\n\
+            "[[check]]\nname = \"a\"\nowner = \"t/a.rs\"\n\
              diverging = [{ id = \"x\", reason = \"r\" }, { id = \"y\", reason = \"r\" }]\n\
              counts = { passed = 3, blocked = 1 }\n\
-             [[check]]\nname = \"b\"\n",
+             [[check]]\nname = \"b\"\nowner = \"t/b.rs\"\n",
         )
         .unwrap()
     }
@@ -261,7 +269,9 @@ mod tests {
         assert_eq!(known.pob_commit(), "0123");
         let a = known.check("a").unwrap();
         assert!(a.lists("x") && a.lists("y") && !a.lists("z"));
-        assert_eq!(known.check("b").unwrap(), &Check::default());
+        assert_eq!(known.check("b").unwrap().verify::<[&str; 0]>([]), Ok(()));
+        let owners: Vec<_> = known.owners().collect();
+        assert_eq!(owners, [("a", "t/a.rs"), ("b", "t/b.rs")]);
     }
 
     #[test]
@@ -269,7 +279,7 @@ mod tests {
         assert!(matches!(
             known().check("c"),
             Err(Error::Invalid {
-                field: "known divergence check",
+                field: "pin divergence check",
                 ..
             })
         ));
@@ -277,25 +287,29 @@ mod tests {
 
     #[test]
     fn from_toml_rejects_another_schema_and_an_unknown_field() {
-        let other = "schema = \"known-divergences.v0\"\npob_commit = \"0123\"\n";
+        let other = "schema = \"pin-divergences.v0\"\npob_commit = \"0123\"\n";
         assert!(matches!(
-            KnownDivergences::from_toml(other),
+            PinDivergences::from_toml(other),
             Err(Error::Schema { .. })
         ));
-        let extra = parse("[[check]]\nname = \"a\"\nblocked = []\n");
+        let extra = parse("[[check]]\nname = \"a\"\nowner = \"t.rs\"\nblocked = []\n");
         assert!(matches!(extra, Err(Error::Schema { .. })));
-        let no_reason = parse("[[check]]\nname = \"a\"\ndiverging = [{ id = \"x\" }]\n");
+        let no_reason =
+            parse("[[check]]\nname = \"a\"\nowner = \"t.rs\"\ndiverging = [{ id = \"x\" }]\n");
         assert!(matches!(no_reason, Err(Error::Schema { .. })));
+        let no_owner = parse("[[check]]\nname = \"a\"\n");
+        assert!(matches!(no_owner, Err(Error::Schema { .. })));
     }
 
     #[test]
     fn from_toml_rejects_a_repeated_check_or_id_and_an_empty_reason() {
         for checks in [
-            "[[check]]\nname = \"a\"\n[[check]]\nname = \"a\"\n",
-            "[[check]]\nname = \" \"\n",
-            "[[check]]\nname = \"a\"\n\
+            "[[check]]\nname = \"a\"\nowner = \"t.rs\"\n[[check]]\nname = \"a\"\nowner = \"t.rs\"\n",
+            "[[check]]\nname = \" \"\nowner = \"t.rs\"\n",
+            "[[check]]\nname = \"a\"\nowner = \"\"\n",
+            "[[check]]\nname = \"a\"\nowner = \"t.rs\"\n\
              diverging = [{ id = \"x\", reason = \"r\" }, { id = \"x\", reason = \"s\" }]\n",
-            "[[check]]\nname = \"a\"\ndiverging = [{ id = \"x\", reason = \" \" }]\n",
+            "[[check]]\nname = \"a\"\nowner = \"t.rs\"\ndiverging = [{ id = \"x\", reason = \" \" }]\n",
         ] {
             assert!(
                 matches!(parse(checks), Err(Error::Invalid { .. })),
