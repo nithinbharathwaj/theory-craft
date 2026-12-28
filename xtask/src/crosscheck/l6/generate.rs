@@ -124,8 +124,8 @@ const KINDS: [(Kind, usize); 6] = [
     (Kind::RemoveItem, 1),
 ];
 
-#[derive(Debug, Clone, Copy)]
-enum Kind {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
     Alloc,
     Dealloc,
     AddMod,
@@ -134,10 +134,32 @@ enum Kind {
     RemoveItem,
 }
 
+impl Kind {
+    pub(crate) fn lead(index: u64) -> Self {
+        let at = u64::try_from(KINDS.len())
+            .ok()
+            .and_then(|len| usize::try_from(index % len).ok())
+            .unwrap_or(0);
+        KINDS[at].0
+    }
+
+    pub(crate) fn fits(self, base: &Build) -> bool {
+        match self {
+            Self::RemoveItem => !state::equipped(base.items.as_ref()).is_empty(),
+            Self::Alloc | Self::Dealloc | Self::AddMod | Self::SetConfig | Self::SetLevel => true,
+        }
+    }
+}
+
 /// Up to [`MAX_GROW`] allocs, then 1 to [`MAX_OPS`] mixed ops for `base`, each applied before
 /// the next is drawn, and in one variant of [`REFUSED_EVERY`] a refused last op. A kind with no op
 /// valid for the build gives way to the next kind; the list ends early when none has one.
-pub(crate) fn variant(base: &Build, pools: &Pools<'_>, rng: &mut Rng) -> Result<Variant> {
+pub(crate) fn variant(
+    base: &Build,
+    pools: &Pools<'_>,
+    lead: Kind,
+    rng: &mut Rng,
+) -> Result<Variant> {
     let grow = rng.below(MAX_GROW + 1).unwrap_or(0);
     let mixed = rng.below(MAX_OPS).unwrap_or(0) + 1;
     let total: usize = KINDS.iter().map(|(_, weight)| weight).sum();
@@ -151,16 +173,21 @@ pub(crate) fn variant(base: &Build, pools: &Pools<'_>, rng: &mut Rng) -> Result<
         ops.push(op);
     }
     let len = ops.len() + mixed;
+    let mut lead = Some(lead);
     while ops.len() < len {
-        let mut draw = rng.below(total).unwrap_or(0);
-        let first = KINDS
-            .iter()
-            .position(|&(_, weight)| {
-                let hit = draw < weight;
-                draw = draw.saturating_sub(weight);
-                hit
-            })
-            .unwrap_or(0);
+        let first = if let Some(kind) = lead.take() {
+            KINDS.iter().position(|&(k, _)| k == kind).unwrap_or(0)
+        } else {
+            let mut draw = rng.below(total).unwrap_or(0);
+            KINDS
+                .iter()
+                .position(|&(_, weight)| {
+                    let hit = draw < weight;
+                    draw = draw.saturating_sub(weight);
+                    hit
+                })
+                .unwrap_or(0)
+        };
         let mut chosen = None;
         for step in 0..KINDS.len() {
             let (kind, _) = KINDS[(first + step) % KINDS.len()];
