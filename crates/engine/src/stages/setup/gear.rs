@@ -1,0 +1,648 @@
+// Behaviour reference: src/Classes/ItemsTab.lua baseSlots, ItemsTabClass:Load, Save,
+// IsItemValidForSlot, src/Classes/ItemSlotControl.lua Populate, src/Modules/CalcSetup.lua
+// itemHasResistModifier, calcs.initEnv (lines 1160-1162, 1237-1361, 1406-1460, 1462-1782, 1823,
+// 1873-1891) @ 868135ae
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use tc_build::{Element, Node as XmlNode};
+use tc_core::ModSource;
+use tc_core::calc::pob_math::lua::tostring;
+use tc_core::model::{ModKind, ModName, ModValue, Modifier, Source, TableKey, TagKind, VarId};
+use tc_data::{GameData, ItemBase};
+use tc_item::{Item, ItemData, ItemError, Limits, Rarity, Section, SlotMods, has_range};
+use tc_moddb::QueryCfg;
+
+use super::Setup;
+use super::new_mod::NewMod;
+use super::tree::{active_item_set, attr, key, lua_number};
+use crate::{
+    ActorRef, CalcError, DiagnosticKind, InvocationId, LineOrigin, LineProblem, OutFamily, Stage,
+    StageCtx, StageId,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Slot {
+    name: &'static str,
+    weapon_set: Option<f64>,
+    base_name: &'static str,
+    num: Option<u32>,
+}
+
+const fn slot(name: &'static str, num: Option<u32>) -> Slot {
+    Slot {
+        name,
+        weapon_set: None,
+        base_name: name,
+        num,
+    }
+}
+
+const fn weapon(name: &'static str, set: f64, base_name: &'static str, num: u32) -> Slot {
+    Slot {
+        name,
+        weapon_set: Some(set),
+        base_name,
+        num: Some(num),
+    }
+}
+
+const SLOTS: [Slot; 26] = [
+    weapon("Weapon 1", 1.0, "Weapon 1", 1),
+    weapon("Weapon 1 Swap", 2.0, "Weapon 1", 1),
+    weapon("Weapon 1 Set 3", 3.0, "Weapon 1", 1),
+    weapon("Weapon 2", 1.0, "Weapon 2", 2),
+    weapon("Weapon 2 Swap", 2.0, "Weapon 2", 2),
+    weapon("Weapon 2 Set 3", 3.0, "Weapon 2", 2),
+    slot("Helmet", None),
+    slot("Body Armour", None),
+    slot("Gloves", None),
+    slot("Boots", None),
+    slot("Amulet", None),
+    slot("Ring 1", Some(1)),
+    slot("Ring 2", Some(2)),
+    slot("Ring 3", Some(3)),
+    slot("Belt", None),
+    slot("Charm 1", Some(1)),
+    slot("Charm 2", Some(2)),
+    slot("Charm 3", Some(3)),
+    slot("Flask 1", Some(1)),
+    slot("Flask 2", Some(2)),
+    slot("Arm 1", Some(1)),
+    slot("Arm 2", Some(2)),
+    slot("Leg 1", Some(1)),
+    slot("Leg 2", Some(2)),
+    slot("Prospero's Coin 1", Some(1)),
+    slot("Prospero's Coin 2", Some(2)),
+];
+
+const TREE_EFFECTS: [&str; 9] = [
+    "CannotGainSpiritFromEquipment",
+    "AdditionalRingSlot",
+    "EnableProsperosCoins",
+    "ArcaneArchery",
+    "AdditionalWeaponSet",
+    "CanUseBonded",
+    "SocketRunesOnCharacter",
+    "EffectOfBonusesFromWand",
+    "EffectOfBonusesFromFocus",
+];
+
+const SPECIAL_UNIQUES: [&str; 3] = ["Kalandra's Touch", "The Iron Mass", "The Dancing Dervish"];
+
+const NECROMANTIC_TALISMAN: u32 = 39935;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Phase {
+    Items,
+    Bonuses,
+}
+
+pub(super) struct Gear<'d> {
+    items: Option<&'d Element>,
+    data: Option<ItemData<'d>>,
+    setup: &'d Setup<'d>,
+    source: &'d dyn ModSource,
+    phase: Phase,
+}
+
+impl fmt::Debug for Gear<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Gear")
+            .field("phase", &self.phase)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'d> Gear<'d> {
+    pub(super) fn new(
+        items: Option<&'d Element>,
+        data: &'d GameData,
+        setup: &'d Setup<'d>,
+        source: &'d dyn ModSource,
+        phase: Phase,
+    ) -> Self {
+        let has_items = items.is_some_and(|items| children(items, "Item").next().is_some());
+        Self {
+            items,
+            data: has_items.then(|| ItemData::new(data)),
+            setup,
+            source,
+            phase,
+        }
+    }
+}
+
+impl Stage for Gear<'_> {
+    fn id(&self) -> StageId {
+        match self.phase {
+            Phase::Items => StageId::new("setup.items"),
+            Phase::Bonuses => StageId::new("setup.item_bonuses"),
+        }
+    }
+
+    fn writes(&self) -> &'static [OutFamily] {
+        &[]
+    }
+
+    fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
+        let (Some(items), Some(data)) = (self.items, &self.data) else {
+            return Ok(());
+        };
+        let actor = invocation.actor;
+        match self.phase {
+            Phase::Items => {
+                let equipped = self.equip(ctx, items, data, Report::Diagnose)?;
+                self.add_items(ctx, actor, data, &equipped)
+            }
+            Phase::Bonuses => {
+                let equipped = self.equip(ctx, items, data, Report::Quiet)?;
+                if !equipped.is_empty() {
+                    report_tree_effects(ctx, actor)?;
+                }
+                add_bonuses(ctx, actor, &equipped)
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Report {
+    Diagnose,
+    Quiet,
+}
+
+#[derive(Debug)]
+struct Equipped<'d> {
+    slot: Slot,
+    item: Item,
+    base: &'d ItemBase,
+    source: String,
+    mods: Option<SlotMods>,
+}
+
+impl<'d> Gear<'d> {
+    fn equip(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        items: &Element,
+        data: &ItemData<'d>,
+        report: Report,
+    ) -> Result<Vec<Equipped<'d>>, CalcError> {
+        let saved = saved_items(items);
+        let selected = selections(items);
+        ctx.charge_iter(saved.len().saturating_add(selected.len()))?;
+        let socketed = selected
+            .iter()
+            .any(|(name, id)| *id != 0.0 && !SLOTS.iter().any(|slot| slot.name == *name));
+        if report == Report::Diagnose && socketed {
+            ctx.diagnose(DiagnosticKind::Unsupported {
+                mechanic: "items.jewels",
+            })?;
+        }
+        let active_set = self.setup.skills().weapon_set();
+        let mut main_hand: Option<&'d ItemBase> = None;
+        let mut equipped = Vec::new();
+        for slot in &SLOTS {
+            let other_set = slot
+                .weapon_set
+                .is_some_and(|set| set.total_cmp(&active_set).is_ne() || set > 2.0);
+            if other_set || slot.name == "Ring 3" || slot.name.starts_with("Prospero's Coin") {
+                continue;
+            }
+            let Some((id, element)) = selected
+                .get(slot.name)
+                .and_then(|&id| Some((id, *saved.get(&key(id))?)))
+            else {
+                continue;
+            };
+            let Some(item) = self.parse(ctx, element, data, report)? else {
+                continue;
+            };
+            let Some(base) = data.bases.by_id(&item.base) else {
+                continue;
+            };
+            if slot.base_name == "Weapon 1" {
+                main_hand = Some(base);
+            }
+            let bow_wand = slot.base_name == "Weapon 2"
+                && &*base.kind == "Wand"
+                && main_hand.is_some_and(|main| &*main.kind == "Bow");
+            if bow_wand || !fits(&item, base, slot, main_hand) {
+                continue;
+            }
+            let source = format!("Item:{}:{}", tostring(id), item.name);
+            let mods = match item.slot_mods(data, slot.num, &source) {
+                Ok(mods) => mods,
+                Err(error) => {
+                    rejected(ctx, error, report)?;
+                    continue;
+                }
+            };
+            equipped.push(Equipped {
+                slot: *slot,
+                item,
+                base,
+                source,
+                mods,
+            });
+        }
+        Ok(equipped)
+    }
+
+    fn parse(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        element: &Element,
+        data: &ItemData<'_>,
+        report: Report,
+    ) -> Result<Option<Item>, CalcError> {
+        let text = element.children.iter().rev().find_map(|child| match child {
+            XmlNode::Text(text) => Some(text.as_str()),
+            XmlNode::Element(_) => None,
+        });
+        let Some(text) = text else {
+            return Ok(None);
+        };
+        let limits = Limits::default();
+        let item = match tc_item::parse(text, data, self.source, &limits, ctx.budget()) {
+            Ok(item) => item,
+            Err(ItemError::NoBase) => return Ok(None),
+            Err(error) => {
+                rejected(ctx, error, report)?;
+                return Ok(None);
+            }
+        };
+        if report == Report::Diagnose && !ranges_agree(&item, element) {
+            ctx.diagnose(DiagnosticKind::Unsupported {
+                mechanic: "items.mod_range",
+            })?;
+        }
+        Ok(Some(item))
+    }
+
+    fn add_items(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        actor: ActorRef,
+        data: &ItemData<'_>,
+        equipped: &[Equipped<'_>],
+    ) -> Result<(), CalcError> {
+        let store = ctx.state().mod_db(actor)?;
+        let names = [ModName::from_pob("CanNotUseHelm")];
+        let no_helmet =
+            ctx.query(|world, budget| world.flag(store, &QueryCfg::default(), &names, budget))?;
+        let mut mechanics = BTreeSet::new();
+        if no_helmet && !equipped.is_empty() {
+            mechanics.insert("items.disablers");
+        }
+        for equipped in equipped {
+            mechanics.extend(item_mechanics(self.setup, equipped));
+            let Some(mods) = &equipped.mods else {
+                continue;
+            };
+            for line in &equipped.item.unanswered {
+                ctx.diagnose(DiagnosticKind::ModLine {
+                    origin: LineOrigin::Item {
+                        slot: equipped.slot.base_name,
+                    },
+                    line: line.clone(),
+                    problem: LineProblem::NotInSource,
+                })?;
+            }
+            for (name, value) in [("CharmLimit", mods.charm_limit), ("Spirit", mods.spirit)] {
+                if let Some(value) = value {
+                    let modifier = NewMod::new(name, ModKind::Base, value).source(&equipped.source);
+                    ctx.add_mod(actor, modifier.build())?;
+                }
+            }
+        }
+        for mechanic in mechanics {
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+        }
+        for mods in equipped
+            .iter()
+            .filter_map(|equipped| equipped.mods.as_ref())
+        {
+            ctx.charge_iter(mods.mods.len())?;
+            for modifier in &mods.mods {
+                ctx.add_mod(actor, modifier.clone())?;
+            }
+        }
+        set_counts(ctx, actor, data, equipped)
+    }
+}
+
+fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static str> {
+    let (item, base) = (&equipped.item, equipped.base);
+    let mods = equipped.mods.as_ref().map_or(&[][..], |mods| &mods.mods);
+    let talisman = &*base.kind == "Amulet"
+        && setup
+            .allocated()
+            .iter()
+            .any(|node| node.node.id.get() == NECROMANTIC_TALISMAN);
+    [
+        ("items.flasks", base.flask.is_some() || base.charm.is_some()),
+        ("items.jewels", &*base.kind == "Jewel"),
+        (
+            "items.special_uniques",
+            talisman || SPECIAL_UNIQUES.iter().any(|name| item.name.contains(name)),
+        ),
+        ("items.disablers", mods.iter().any(disables_item)),
+        (
+            "items.explode",
+            mods.iter()
+                .any(|m| m.name == ModName::from_pob("CanExplode")),
+        ),
+        ("items.ties", !item.diagnostics.is_empty()),
+    ]
+    .into_iter()
+    .filter_map(|(mechanic, used)| used.then_some(mechanic))
+    .collect()
+}
+
+fn disables_item(modifier: &Modifier) -> bool {
+    modifier.tags.iter().any(|tag| match &tag.kind {
+        TagKind::Unknown(raw) => matches!(
+            raw.table.get(&TableKey::Str("type".into())),
+            Some(ModValue::Str(kind)) if &**kind == "DisablesItem"
+        ),
+        _ => false,
+    })
+}
+
+fn set_counts(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    data: &ItemData<'_>,
+    equipped: &[Equipped<'_>],
+) -> Result<(), CalcError> {
+    let mut multipliers: BTreeMap<String, f64> = BTreeMap::new();
+    let mut conditions: BTreeSet<String> = BTreeSet::new();
+    let mut count = |name: String, by: f64| *multipliers.entry(name).or_default() += by;
+    for equipped in equipped.iter().filter(|equipped| equipped.mods.is_some()) {
+        let (item, base, slot) = (&equipped.item, equipped.base, equipped.slot.base_name);
+        let socket_count = usize::try_from(item.sockets).unwrap_or(usize::MAX);
+        let runes: Vec<&str> = item
+            .runes
+            .iter()
+            .take(socket_count)
+            .map(|rune| &**rune)
+            .filter(|rune| *rune != "None")
+            .collect();
+        count(format!("RunesSocketedIn{slot}"), 0.0);
+        for rune in runes {
+            count(format!("RunesSocketedIn{slot}"), 1.0);
+            match augment_kind(data, rune) {
+                Some("Idol") => count("IdolsInEquipment".into(), 1.0),
+                Some(_) => count("NonIdolAugmentsInEquipment".into(), 1.0),
+                None => {}
+            }
+        }
+        if let Some(class) = &item.class_restriction {
+            let title = item.title.as_deref().unwrap_or(&item.name);
+            if !class.is_empty() {
+                conditions.insert(title.replace(' ', ""));
+            }
+        }
+        let rarity = match item.rarity {
+            Rarity::Unique | Rarity::Relic => "UniqueItem",
+            Rarity::Rare => "RareItem",
+            Rarity::Magic => "MagicItem",
+            Rarity::Normal => "NormalItem",
+        };
+        count(rarity.into(), 1.0);
+        conditions.insert(format!("{rarity}In{slot}"));
+        let corrupted = if item.state.corrupted {
+            "CorruptedItem"
+        } else {
+            "NonCorruptedItem"
+        };
+        count(corrupted.into(), 1.0);
+        count(format!("{}Item", type_key(&base.kind)), 1.0);
+        for resist in ["Fire", "Cold", "Lightning", "Chaos"] {
+            if has_resist_mod(item, resist) {
+                count(format!("{resist}ResistModItem"), 1.0);
+            }
+        }
+    }
+    ctx.charge_iter(multipliers.len().saturating_add(conditions.len()))?;
+    for (name, value) in multipliers {
+        ctx.set_multiplier(actor, VarId::from_pob(&name), value)?;
+    }
+    for name in conditions {
+        ctx.set_condition(actor, VarId::from_pob(&name), true)?;
+    }
+    Ok(())
+}
+
+fn augment_kind<'a>(data: &ItemData<'a>, name: &str) -> Option<&'a str> {
+    data.runes
+        .get(name)?
+        .slots
+        .values()
+        .next()
+        .map(|slot| &*slot.kind)
+}
+
+fn type_key(kind: &str) -> String {
+    let joined = kind.replace(' ', "");
+    match joined.rfind("Handed") {
+        Some(at) if at > 0 => joined.get(at + "Handed".len()..).unwrap_or_default().into(),
+        _ => joined,
+    }
+}
+
+fn has_resist_mod(item: &Item, resist: &str) -> bool {
+    let own = ModName::from_pob(&format!("{resist}Resist"));
+    let all = ModName::from_pob("ElementalResist");
+    item.lines
+        .iter()
+        .filter(|line| line.active && matches!(line.section, Section::Implicit | Section::Explicit))
+        .flat_map(|line| &line.mods)
+        .any(|m| m.kind == ModKind::Base && (m.name == own || (resist != "Chaos" && m.name == all)))
+}
+
+fn report_tree_effects(ctx: &mut StageCtx<'_>, actor: ActorRef) -> Result<(), CalcError> {
+    let store = ctx.state().mod_db(actor)?;
+    let names: Vec<ModName> = TREE_EFFECTS
+        .iter()
+        .map(|name| ModName::from_pob(name))
+        .collect();
+    let used = ctx.query(|world, budget| {
+        for name in &names {
+            for kind in [ModKind::Flag, ModKind::Inc, ModKind::More] {
+                let one = std::slice::from_ref(name);
+                if world.has_mod(store, kind, &QueryCfg::default(), one, budget)? {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    })?;
+    if used {
+        ctx.diagnose(DiagnosticKind::Unsupported {
+            mechanic: "items.tree_effects",
+        })?;
+    }
+    Ok(())
+}
+
+fn add_bonuses(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    equipped: &[Equipped<'_>],
+) -> Result<(), CalcError> {
+    for (slot, kind) in [("Weapon 2", "Quiver"), ("Amulet", "Amulet")] {
+        let found = equipped
+            .iter()
+            .find(|equipped| equipped.slot.base_name == slot && &*equipped.base.kind == kind);
+        let Some(mods) = found.and_then(|equipped| equipped.mods.as_ref()) else {
+            continue;
+        };
+        let store = ctx.state().mod_db(actor)?;
+        let names = [ModName::from_pob(&format!("EffectOfBonusesFrom{kind}"))];
+        let inc = ctx.query(|world, budget| {
+            world.sum(store, ModKind::Inc, &QueryCfg::default(), &names, budget)
+        })?;
+        let effect = inc / 100.0;
+        let source = format!(
+            "Many Sources:^x88FFFF{}% {kind} Bonus Effect",
+            tostring(effect * 100.0)
+        );
+        ctx.charge_iter(mods.mods.len())?;
+        for modifier in &mods.mods {
+            let mut copy = modifier.clone();
+            copy.source = Some(Source::new(&source));
+            ctx.scale_add_mod(actor, copy, effect)?;
+        }
+    }
+    Ok(())
+}
+
+fn rejected(ctx: &mut StageCtx<'_>, error: ItemError, report: Report) -> Result<(), CalcError> {
+    match error {
+        ItemError::Budget(exceeded) => Err(CalcError::BudgetExceeded(exceeded)),
+        ItemError::Parse(source) => Err(ctx.source_error(source)),
+        _ if report == Report::Diagnose => ctx.diagnose(DiagnosticKind::Unsupported {
+            mechanic: "items.rejected",
+        }),
+        _ => Ok(()),
+    }
+}
+
+fn children<'e>(element: &'e Element, name: &'static str) -> impl Iterator<Item = &'e Element> {
+    element
+        .children
+        .iter()
+        .filter_map(move |child| match child {
+            XmlNode::Element(child) if child.name == name => Some(child),
+            _ => None,
+        })
+}
+
+fn saved_items(items: &Element) -> BTreeMap<u64, &Element> {
+    children(items, "Item")
+        .filter_map(|element| Some((key(lua_number(attr(element, "id"))?), element)))
+        .collect()
+}
+
+fn selections(items: &Element) -> BTreeMap<&str, f64> {
+    let set = active_item_set(items).unwrap_or(items);
+    children(set, "Slot")
+        .filter_map(|slot| {
+            let id = lua_number(attr(slot, "itemId"))?;
+            Some((attr(slot, "name").unwrap_or_default(), id))
+        })
+        .collect()
+}
+
+fn ranges_agree(item: &Item, element: &Element) -> bool {
+    let lines: Vec<_> = [Section::Enchant, Section::Implicit, Section::Explicit]
+        .into_iter()
+        .flat_map(|section| {
+            item.lines
+                .iter()
+                .filter(move |line| line.section == section)
+        })
+        .collect();
+    children(element, "ModRange").all(|range| {
+        let id = lua_number(attr(range, "id")).unwrap_or(0.0);
+        let value = lua_number(attr(range, "range")).unwrap_or(1.0);
+        let line = lines
+            .iter()
+            .zip(1_u32..)
+            .find_map(|(line, at)| f64::from(at).total_cmp(&id).is_eq().then_some(line));
+        line.is_none_or(|line| line.range == Some(value) || !has_range(&line.text))
+    })
+}
+
+fn fits(item: &Item, base: &ItemBase, slot: &Slot, main_hand: Option<&ItemBase>) -> bool {
+    let slot_type = slot
+        .name
+        .rsplit_once(' ')
+        .filter(|(head, number)| {
+            !number.is_empty()
+                && number.bytes().all(|b| b.is_ascii_digit())
+                && head
+                    .bytes()
+                    .all(|b| b.is_ascii_alphabetic() || b == b' ' || b == b'\'')
+        })
+        .map_or(slot.name, |(head, _)| head);
+    let kind = &*base.kind;
+    if kind == "Flask" && slot_type == "Flask" {
+        return (base.name.contains("Life Flask") && slot.name.contains("Flask 1"))
+            || (base.name.contains("Mana Flask") && slot.name.contains("Flask 2"));
+    }
+    match (base.sub_type.as_deref(), slot_type) {
+        (Some("Transcendent Arm"), "Arm") | (Some("Transcendent Leg"), "Leg") => return true,
+        _ => {}
+    }
+    if kind == slot_type {
+        return true;
+    }
+    match slot.base_name {
+        "Weapon 1" => base.has_tag("onehand") || base.has_tag("twohand"),
+        "Weapon 2" => fits_off_hand(item, base, main_hand),
+        _ => false,
+    }
+}
+
+fn fits_off_hand(item: &Item, base: &ItemBase, main_hand: Option<&ItemBase>) -> bool {
+    let kind = &*base.kind;
+    let unique = matches!(item.rarity, Rarity::Unique | Rarity::Relic);
+    let heavy =
+        |base: &ItemBase| base.has_tag("axe") || base.has_tag("mace") || base.has_tag("sword");
+    match main_hand.map(|main| &*main.kind) {
+        Some("Bow") => matches!(kind, "Quiver" | "Wand"),
+        Some("Talisman") => kind == "Sceptre" && !unique,
+        Some("Staff") => kind == "Focus",
+        main_kind => {
+            let open = main_hand.is_none_or(|main| main.has_tag("onehand") || heavy(main));
+            open && (matches!(kind, "Shield" | "Focus" | "Sceptre")
+                || (base.has_tag("one_hand_weapon")
+                    && !matches!(main_kind, Some("Wand" | "Sceptre"))
+                    && kind != "Spear")
+                || heavy(base))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn type_key_joins_words_and_drops_a_handed_prefix() {
+        for (kind, want) in [
+            ("Body Armour", "BodyArmour"),
+            ("Two Hand Mace", "TwoHandMace"),
+            ("One Handed Sword", "Sword"),
+            ("Handed", "Handed"),
+            ("Ring", "Ring"),
+        ] {
+            assert_eq!(type_key(kind), want, "{kind}");
+        }
+    }
+}

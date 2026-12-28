@@ -203,6 +203,10 @@ mod tests {
             "compares the live oracle's builds with the goldens, writes nothing",
         ),
         (
+            "crosscheck l6",
+            "compares the states both engines leave after seeded ops, writes nothing",
+        ),
+        (
             "fixture add-build",
             "prints the approval; --write adds a contributed L5 input, which no producer makes",
         ),

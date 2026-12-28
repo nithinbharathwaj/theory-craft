@@ -229,6 +229,9 @@ impl Crit {
             Some(_) => ChanceScaling::NONE,
             None => self.chance_scaling(ctx, pass)?,
         };
+        // PoB queries the cap and the roll flags while output.CritChance holds the rounded,
+        // uncapped chance; no mod tag reads CritChance at 868135ae, so the final value is
+        // written once instead.
         let cap = match pass.mods.override_value(ctx, CfgSel::Nil, &names.cap)? {
             Some(cap) => number(Some(&cap), "CritChanceCap")?,
             None => pass.sum(ctx, ModKind::Base, &names.cap)?,
@@ -475,7 +478,9 @@ mod tests {
 
     use super::*;
     use crate::test_data::DATA;
-    use crate::{OutStat, PassKind, SkillCalc, SkillData, SkillFlags, SkillId, State};
+    use crate::{
+        OutStat, PassKind, SkillCalc, SkillData, SkillFlags, SkillId, State, WeaponSource,
+    };
 
     fn stage(repeat_mode: RepeatMode) -> Crit {
         Crit::new(&DATA, BuffMode::Effective, repeat_mode).unwrap()
@@ -497,15 +502,25 @@ mod tests {
         mods: &[Modifier],
         pass_stats: &[(HandStat, f64)],
     ) -> (State, Result<(), CalcError>) {
+        run_as(ActorRef::Player, stage, crit, mods, pass_stats, |_| {})
+    }
+
+    /// As [`run`], for `actor`'s spell, after `setup` changes the state.
+    fn run_as(
+        actor: ActorRef,
+        stage: &Crit,
+        crit: f64,
+        mods: &[Modifier],
+        pass_stats: &[(HandStat, f64)],
+        setup: impl FnOnce(&mut StageCtx<'_>),
+    ) -> (State, Result<(), CalcError>) {
         let mut budget = RequestBudget::default();
         let mut state = State::new(Precision::new(2).unwrap());
-        for actor in [ActorRef::Player, ActorRef::Enemy] {
+        for actor in [ActorRef::Player, ActorRef::Enemy, ActorRef::Minion] {
             state.add_actor(actor, &mut budget).unwrap();
         }
         let skill = SkillId::new("Spell").unwrap();
-        let skill = state
-            .add_skill(ActorRef::Player, skill, &mut budget)
-            .unwrap();
+        let skill = state.add_skill(actor, skill, &mut budget).unwrap();
         let mut data = SkillData::default();
         data.set("CritChance", ModValue::Number(crit)).unwrap();
         let calc = SkillCalc::new(SkillFlags::default(), data, QueryCfg::table(), [None, None]);
@@ -518,7 +533,7 @@ mod tests {
         }
         let invocation = InvocationId {
             stage: ID,
-            actor: ActorRef::Player,
+            actor,
             skill: Some(skill),
             hand: None,
             pass: PassKind::Main,
@@ -526,6 +541,7 @@ mod tests {
         };
         let mut ctx = StageCtx::new(&mut state, &mut budget, stage, &invocation);
         let at = OffenceAt::of(&invocation).unwrap();
+        setup(&mut ctx);
         for (stat, value) in pass_stats {
             ctx.set_pass_stat(&at, *stat, *value).unwrap();
         }
@@ -668,5 +684,75 @@ mod tests {
         let kinds: Vec<_> = state.diagnostics().iter().map(|d| &d.kind).collect();
         assert_eq!(kinds, [&DiagnosticKind::Unsupported { mechanic: "party" }]);
         assert_eq!(stat(&state, OutStat::CritChance), Some(5.0));
+    }
+
+    fn weapon(crit: f64) -> WeaponSource {
+        WeaponSource {
+            crit_chance: Some(ModValue::Number(crit)),
+            ..WeaponSource::default()
+        }
+    }
+
+    /// The `CritChance` of `actor`'s spell with base 5% and `mods`, after `setup`.
+    fn crit_of(
+        actor: ActorRef,
+        mods: &[Modifier],
+        setup: impl FnOnce(&mut StageCtx<'_>),
+    ) -> Option<f64> {
+        let (state, result) = run_as(actor, &stage(RepeatMode::Final), 5.0, mods, &HITS, setup);
+        result.unwrap();
+        state.stats(actor).unwrap().get(OutStat::CritChance)
+    }
+
+    fn set_weapon(ctx: &mut StageCtx<'_>, actor: ActorRef, crit: f64) {
+        ctx.set_weapon(actor, Hand::MainHand, weapon(crit)).unwrap();
+    }
+
+    #[test]
+    fn a_parent_crit_link_takes_the_parents_main_hand_output_then_its_weapon() {
+        let mods = [flag("MainHandCritIsEqualToParent")];
+        let from_output = crit_of(ActorRef::Minion, &mods, |ctx| {
+            set_weapon(ctx, ActorRef::Player, 7.0);
+            ctx.set_hand_stat(ActorRef::Player, Hand::MainHand, HandStat::CritChance, 12.0)
+                .unwrap();
+        });
+        assert_eq!(from_output, Some(12.0));
+        let from_weapon = crit_of(ActorRef::Minion, &mods, |ctx| {
+            set_weapon(ctx, ActorRef::Player, 7.0);
+        });
+        assert_eq!(from_weapon, Some(7.0));
+    }
+
+    #[test]
+    fn a_parent_base_crit_link_takes_the_parents_weapon_then_the_source() {
+        let mods = [flag("AttackCritIsEqualToParentMainHand")];
+        let from_weapon = crit_of(ActorRef::Minion, &mods, |ctx| {
+            set_weapon(ctx, ActorRef::Player, 8.0);
+        });
+        assert_eq!(from_weapon, Some(8.0));
+        assert_eq!(crit_of(ActorRef::Minion, &mods, |_| {}), Some(5.0));
+    }
+
+    #[test]
+    fn base_crit_from_main_hand_takes_the_actors_own_weapon() {
+        let mods = [flag("BaseCritFromMainHand")];
+        let got = crit_of(ActorRef::Player, &mods, |ctx| {
+            set_weapon(ctx, ActorRef::Player, 9.0);
+        });
+        assert_eq!(got, Some(9.0));
+    }
+
+    #[test]
+    fn a_base_crit_override_beats_both_weapon_links() {
+        let mods = [
+            flag("BaseCritFromMainHand"),
+            flag("AttackCritIsEqualToParentMainHand"),
+            NewMod::new("CritChanceBase", ModKind::Override, 15.0).build(),
+        ];
+        let got = crit_of(ActorRef::Minion, &mods, |ctx| {
+            set_weapon(ctx, ActorRef::Minion, 9.0);
+            set_weapon(ctx, ActorRef::Player, 8.0);
+        });
+        assert_eq!(got, Some(15.0));
     }
 }
