@@ -160,6 +160,41 @@ fn deflection_scales_only_the_rating_gained_from_evasion_and_armour() {
 }
 
 #[test]
+fn evade_chance_adds_its_base_scales_by_the_enemy_hit_chance_and_caps_at_its_maximum() {
+    let mods = || {
+        vec![
+            number("Evasion", "BASE", 1000.0),
+            number("EvadeChance", "BASE", 5.0),
+        ]
+    };
+    let enemy = || vec![number("HitChance", "INC", -20.0)];
+    let state = run_case(mods(), enemy(), true);
+    let uncapped = 100.0 - (81.0 - 5.0) * (1.0 + -20.0 / 100.0);
+    assert_eq!(stats(&state, EVADES), [Some(uncapped); 5]);
+    let mut capped = mods();
+    capped.push(number("EvadeChanceMax", "MAX", 15.0));
+    let state = run_case(capped, enemy(), true);
+    assert_eq!(
+        stats(&state, EVADES),
+        [Some(15.0); 5],
+        "{uncapped} capped at 15"
+    );
+}
+
+#[test]
+fn deflection_gains_a_share_of_armour() {
+    let state = run_avoidance(vec![
+        number("Armour", "BASE", 500.0),
+        number("ArmourGainAsDeflection", "BASE", 40.0),
+    ]);
+    assert_eq!(
+        stats(&state, [OutStat::DeflectionRating, OutStat::DeflectChance]),
+        [Some(200.0), Some(4.0)],
+        "500 × 40 / 100; 100 − round(1000 / 1024 × 150 − 50)"
+    );
+}
+
+#[test]
 fn deflection_below_one_rating_never_deflects_and_its_effect_stays_within_100() {
     let state = run_avoidance(vec![number("DeflectEffect", "BASE", 80.0)]);
     assert_eq!(
