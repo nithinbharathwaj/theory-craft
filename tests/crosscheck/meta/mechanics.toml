@@ -765,7 +765,11 @@ status = "supported"
 mechanic = "offence.costs"
 
 [[mapping]]
-entries = ["mod_name:SoulGainPreventionDuration"]
+entries = [
+  "mod_name:PrimaryDuration",
+  "mod_name:SecondaryDuration",
+  "mod_name:SoulGainPreventionDuration",
+]
 status = "supported"
 mechanic = "offence.skill_data"
 
@@ -865,7 +869,9 @@ entries = [
   "mod_name:ExtraLightningExposure",
   "mod_name:MirageArcherDuration",
   "mod_name:MirageArcherMaxCount",
+  "mod_name:Multiplier:WarcryNearbyEnemies",
   "mod_name:SacredWispsMaxCount",
+  "mod_name:SelfExtraCritChance",
 ]
 status = "non_mechanic"
 reason = "PoB's parser produces these names, but no code at the pin reads them, so they change no output"
@@ -904,3 +910,32 @@ entries = ["mod_name:DotMultiplier"]
 status = "deferred"
 issue = "M5-14"
 reason = "The damage over time multiplier of the skill and ailment DoT sections of calcs.offence (CalcOffence.lua:6362, :6399, :6492)"
+
+[[mapping]]
+entries = ["mod_name:Defences"]
+status = "deferred"
+issue = "M1-20"
+reason = "Increased Defences, read by the item defences (Item.lua:2747) and the primary defences of calcs.defence (CalcDefence.lua:1109, :1223); defence.base_defences applies it, with no fixture case yet"
+
+[[mapping]]
+entries = ["mod_name:HasMalediction", "mod_name:SoulEaterMax"]
+status = "deferred"
+issue = "M5-04"
+reason = "Malediction and the Soul Eater stack limit, which perform.misc_buffs applies (CalcPerform.lua:1037, :1049), with no fixture case yet"
+
+[[mapping]]
+entries = ["mod_name:DebuffEffect"]
+status = "deferred"
+issue = "M5-03"
+reason = "The effect of debuffs and non-curse auras on enemies, read by the aura and debuff processing of calcs.perform (CalcPerform.lua:2627) and the parry debuff of calcs.offence (CalcOffence.lua:6686)"
+
+[[mapping]]
+entries = ["mod_name:DamageTakenOverTime"]
+status = "deferred"
+issue = "M5-14"
+reason = "Damage over time taken, read for the enemy by the DoT sections of calcs.offence (CalcOffence.lua:5717) and for the player by calcs.defence (CalcDefence.lua:2472)"
+
+[[mapping]]
+entries = ["mod_name:Physical|fire|cold|lightning|chaosLuckyHitsChance"]
+status = "non_mechanic"
+reason = "The literal text of the ModParser.lua:4338 key, whose `|` alternation Lua patterns lack, prefixed to LuckyHitsChance; no code reads the name"
