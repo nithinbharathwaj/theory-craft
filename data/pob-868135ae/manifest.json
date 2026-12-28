@@ -61,9 +61,9 @@
     },
     {
       "name": "oracle_parse",
-      "path": "oracle/parse.20200548e20568ef.jsonl",
-      "records": 3851,
-      "sha256": "20200548e20568efb59fb1c4472771b00735949000b6c41370e47129e1284fdc"
+      "path": "oracle/parse.77868287fef18b1f.jsonl",
+      "records": 3949,
+      "sha256": "77868287fef18b1f61fe7cc16880a034f2575417d9edf9ef0a8f76754741bd62"
     },
     {
       "name": "bases",

@@ -162,6 +162,7 @@ pub(crate) fn assemble(
             source: None,
             tags: tags(&merged, index)?,
             hidden_tags: HiddenTags::default(),
+            source_slot: None,
         };
         budget.reserve_bytes(mod_bytes(&modifier))?;
         mods.push(modifier);
@@ -259,6 +260,7 @@ fn wrapper(name: &str, table: LuaTable, tags: Vec<Tag>) -> Result<Modifier, Stop
         source: None,
         tags: tags.into(),
         hidden_tags: HiddenTags::default(),
+        source_slot: None,
     })
 }
 

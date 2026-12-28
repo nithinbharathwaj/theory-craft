@@ -591,6 +591,7 @@ impl Stat {
             source: self.source.map(ModSource::new),
             tags,
             hidden_tags: HiddenTags::default(),
+            source_slot: None,
         };
         let Some(wrapper) = self.inside else {
             return Ok(modifier);
@@ -614,6 +615,7 @@ impl Stat {
                 .map(|tag| tag.tag(args, cx.tables))
                 .collect::<Result<_, _>>()?,
             hidden_tags: HiddenTags::default(),
+            source_slot: None,
         })
     }
 }
