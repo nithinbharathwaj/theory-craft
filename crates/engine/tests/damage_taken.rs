@@ -15,7 +15,7 @@ use tc_engine::{
 };
 
 use common::DATA;
-use common::stage::{modifier, number, run_in, stats, unsupported};
+use common::stage::{PLAYER, modifier, number, run_in, stats, unsupported};
 
 /// Gives the enemy 1000 accuracy and its mods.
 struct Enemy(Vec<Modifier>);
@@ -84,6 +84,13 @@ const ENEMY_DAMAGE: [OutStat; 5] = [
     OutStat::FireEnemyDamage,
     OutStat::ChaosEnemyDamage,
 ];
+const TAKEN_DAMAGE: [OutStat; 5] = [
+    OutStat::PhysicalTakenDamage,
+    OutStat::LightningTakenDamage,
+    OutStat::ColdTakenDamage,
+    OutStat::FireTakenDamage,
+    OutStat::ChaosTakenDamage,
+];
 const NAMES: [&str; 5] = ["Physical", "Lightning", "Cold", "Fire", "Chaos"];
 
 #[test]
@@ -99,6 +106,8 @@ fn defaults_take_the_configured_enemy_damage_with_its_default_crit() {
     let damage = NAMES.map(|name| placeholder(&format!("enemy{name}Damage")));
     let want = damage.map(|damage| Some(damage * 1.0 * 1.0 * effect));
     assert_eq!(stats(&state, ENEMY_DAMAGE), want);
+    let taken = want.map(|damage| damage.map(|damage| damage * 100.0 / 100.0));
+    assert_eq!(stats(&state, TAKEN_DAMAGE), taken);
     let total_in = damage.iter().fold(0.0, |total, damage| total + damage);
     assert_eq!(stat(&state, OutStat::TotalEnemyDamageIn), total_in);
     let pens = [
@@ -115,6 +124,17 @@ fn defaults_take_the_configured_enemy_damage_with_its_default_crit() {
         OutStat::ChaosEnemyOverwhelm,
     ];
     assert_eq!(stats(&state, overwhelm), [Some(0.0); 2]);
+    let multipliers = [
+        OutStat::FireAttackTakenHitMult,
+        OutStat::FireSpellTakenHitMult,
+        OutStat::FireTakenReflect,
+        OutStat::FireTakenDotMult,
+        OutStat::AttackTakenHitMult,
+        OutStat::SpellTakenHitMult,
+    ];
+    assert_eq!(stats(&state, multipliers), [Some(1.0); 6]);
+    let flags = state.stats(PLAYER).unwrap();
+    assert_eq!(flags.flag(OutStat::AnyTakenReflect), Some(false));
     assert_eq!(unsupported(&state), Vec::<&str>::new());
 }
 
@@ -213,6 +233,31 @@ fn enemy_crit_chance_is_0_when_it_never_crits_and_100_when_it_always_does() {
 }
 
 #[test]
+fn taken_damage_moves_each_share_and_keeps_no_less_than_nothing() {
+    let mods = vec![
+        number("PhysicalDamageFromHitsTakenAsFire", "BASE", 70.0),
+        number("PhysicalDamageTakenAsCold", "BASE", 50.0),
+        number("ColdDamageTakenAsLightning", "BASE", 20.0),
+        number("ElementalDamageFromHitsTakenAsChaos", "BASE", 10.0),
+    ];
+    let state = run_case(mods, vec![]);
+    let [physical, lightning, cold, fire, chaos] = stats(&state, ENEMY_DAMAGE).map(Option::unwrap);
+    let want = [
+        physical * 0.0 / 100.0,
+        lightning * 90.0 / 100.0 + cold * 20.0 / 100.0,
+        cold * 70.0 / 100.0 + physical * 50.0 / 100.0,
+        fire * 90.0 / 100.0 + physical * 70.0 / 100.0,
+        chaos * 100.0 / 100.0
+            + lightning * 10.0 / 100.0
+            + cold * 10.0 / 100.0
+            + fire * 10.0 / 100.0,
+    ];
+    assert_eq!(stats(&state, TAKEN_DAMAGE), want.map(Some));
+    let total = want.iter().fold(0.0, |total, taken| total + taken);
+    assert_eq!(stat(&state, OutStat::TotalTakenDamage), total);
+}
+
+#[test]
 fn enemy_damage_adds_its_added_damage_converts_physical_and_overwhelms_every_type() {
     let enemy = vec![
         number("PhysicalMin", "BASE", 100.0),
@@ -255,6 +300,55 @@ fn enemy_damage_adds_its_added_damage_converts_physical_and_overwhelms_every_typ
         OutStat::FireEnemyDamageMult,
     ];
     assert_eq!(stats(&state, mults), [Some(mult), Some(fire_mult)]);
+}
+
+#[test]
+fn multipliers_stack_by_group_and_floor_at_zero() {
+    let mods = vec![
+        number("DamageTaken", "INC", 10.0),
+        number("FireDamageTaken", "MORE", -20.0),
+        number("ElementalDamageTaken", "INC", 5.0),
+        number("DamageTakenWhenHit", "INC", 10.0),
+        number("ElementalDamageTakenWhenHit", "MORE", -10.0),
+        number("AttackDamageTaken", "INC", 8.0),
+        number("SpellDamageTaken", "MORE", 50.0),
+        number("FireReflectedDamageTaken", "INC", -50.0),
+        number("DamageTakenOverTime", "INC", 20.0),
+        number("ChaosDamageTakenOverTime", "MORE", -300.0),
+        number("FireResist", "BASE", 40.0),
+        number("FireResistMax", "BASE", 75.0),
+        number("ColdResist", "BASE", 30.0),
+        flag("SelfIgnoreColdResistance"),
+        number("PhysicalDamageReduction", "BASE", 20.0),
+    ];
+    let state = run_case(mods, vec![]);
+    let (hit_inc, hit_more) = (10.0 + 5.0 + 10.0, 0.8 * 0.9);
+    let fire = [
+        OutStat::FireAttackTakenHitMult,
+        OutStat::FireSpellTakenHitMult,
+        OutStat::FireTakenReflect,
+        OutStat::FireTakenDotMult,
+    ];
+    let want = [
+        (1.0 + (hit_inc + 8.0) / 100.0) * hit_more,
+        (1.0 + hit_inc / 100.0) * (hit_more * 1.5),
+        (1.0 + (hit_inc - 50.0) / 100.0) * hit_more,
+        (1.0 - 40.0 / 100.0) * (1.0 - 0.0 / 100.0) * (1.0 + (15.0 + 20.0) / 100.0) * 0.8,
+    ];
+    assert_eq!(stats(&state, fire), want.map(Some));
+    let dots = [
+        OutStat::PhysicalTakenDotMult,
+        OutStat::ColdTakenDotMult,
+        OutStat::ChaosTakenDotMult,
+    ];
+    let physical = (1.0 - 0.0 / 100.0) * (1.0 - 20.0 / 100.0) * (1.0 + 30.0 / 100.0) * 1.0;
+    let cold = 1.0 * 1.0 * (1.0 + 35.0 / 100.0) * 1.0;
+    assert_eq!(stats(&state, dots), [Some(physical), Some(cold), Some(0.0)]);
+    let totals = [OutStat::AttackTakenHitMult, OutStat::SpellTakenHitMult];
+    assert_eq!(
+        stats(&state, totals),
+        [Some(1.0 + 28.0 / 100.0), Some(1.2 * 1.5)]
+    );
 }
 
 #[test]

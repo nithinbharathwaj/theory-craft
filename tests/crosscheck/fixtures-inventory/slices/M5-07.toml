@@ -1,7 +1,7 @@
 # Defence estimations (PLAN M5-07, design note 0032): the chances not to be hit and the
-# configured chances, and the configured enemy damage per type with its crit, penetration,
-# overwhelm and conversion, on the damage taken fixture and the defence fixtures, against the
-# defaults.
+# configured chances, the configured enemy damage per type with its crit, penetration, overwhelm
+# and conversion, damage taken as another type, and the damage taken multipliers, on the damage
+# taken fixture and the defence fixtures, against the defaults.
 # The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
 schema = "slice.v1"
 name = "M5-07"
@@ -26,6 +26,17 @@ keys = [
   "/FireEnemyOverwhelm", "/ChaosEnemyOverwhelm",
   "/PhysicalEnemyDamage", "/LightningEnemyDamage", "/ColdEnemyDamage", "/FireEnemyDamage",
   "/ChaosEnemyDamage",
+  "/PhysicalTakenDamage", "/LightningTakenDamage", "/ColdTakenDamage", "/FireTakenDamage",
+  "/ChaosTakenDamage", "/totalTakenDamage", "/AttackTakenHitMult", "/SpellTakenHitMult",
+  "/AnyTakenReflect",
+  "/PhysicalAttackTakenHitMult", "/LightningAttackTakenHitMult", "/ColdAttackTakenHitMult",
+  "/FireAttackTakenHitMult", "/ChaosAttackTakenHitMult",
+  "/PhysicalSpellTakenHitMult", "/LightningSpellTakenHitMult", "/ColdSpellTakenHitMult",
+  "/FireSpellTakenHitMult", "/ChaosSpellTakenHitMult",
+  "/PhysicalTakenReflect", "/LightningTakenReflect", "/ColdTakenReflect", "/FireTakenReflect",
+  "/ChaosTakenReflect",
+  "/PhysicalTakenDotMult", "/LightningTakenDotMult", "/ColdTakenDotMult", "/FireTakenDotMult",
+  "/ChaosTakenDotMult",
 ]
 exact_keys = []
 absent_keys = [

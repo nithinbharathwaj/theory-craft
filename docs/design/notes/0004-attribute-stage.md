@@ -175,7 +175,8 @@ PoB's `defence.exit` on the keys of those slices and of `M1-18` and `M1-19`.
 
 - **Stages.** `defence.resists` (`perform::Resistances`, writes `Resistances`) and
   `defence.base_defences` (`perform::BaseDefences`, writes `Defences`) fill their slots after the
-  pools; `defence.hit_avoidance` and `defence.mitigation` (note 0031) follow the base defences.
+  pools; `defence.hit_avoidance` and `defence.mitigation` (note 0031) follow the base defences,
+  and `defence.damage_taken` (note 0032) scans its reads too, skipping Glorious Madness (note 0032 §5).
   Both scan their read names with `unmodelled::report_reads` (§6) first, and charge an
   iteration per fixed loop step before any work. Mutated state: Melding's `OVERRIDE` maxima, the
   resistance-scaled `INC` mods (sourced from the flag's first mod), and life's and mana's `Extra…`

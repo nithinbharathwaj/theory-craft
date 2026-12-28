@@ -37,6 +37,18 @@ impl Scaler {
         Self { increased, more }
     }
 
+    /// The summed increased percentage.
+    #[must_use]
+    pub const fn increased(self) -> f64 {
+        self.increased
+    }
+
+    /// The more multiplier product.
+    #[must_use]
+    pub const fn more(self) -> f64 {
+        self.more
+    }
+
     /// The combined factor `(1 + increased / 100) × more` (PoB's `calcLib.mod`).
     #[must_use]
     pub fn factor(self) -> f64 {

@@ -56,6 +56,10 @@ const CONDITIONS: [Rule; 12] = [
     Rule::Prefix("SelfCast"),
 ];
 
+/// The conditions of [`CONDITIONS`] the scan skips: PoB sets them only from a skill's buff, and
+/// the config's default Glorious Madness stacks add mods reading them to every build.
+const CONDITIONS_EXCEPT: [&str; 1] = ["AffectedByGloriousMadness"];
+
 /// The multipliers those steps set, on the actor or its enemy.
 const MULTIPLIERS: [Rule; 25] = [
     Rule::Exact("BannerValour"),
@@ -284,7 +288,7 @@ fn report_reads_also(
     multiplier: &dyn Fn(&str) -> bool,
     output: &dyn Fn(&str) -> bool,
 ) -> Result<(), CalcError> {
-    let condition = |name: &str| matches(name, &CONDITIONS);
+    let condition = |name: &str| matches(name, &CONDITIONS) && !CONDITIONS_EXCEPT.contains(&name);
     let multiplier = |name: &str| matches(name, &MULTIPLIERS) || multiplier(name);
     let output = |name: &str| is_output(name) || output(name);
     let unmodelled = |_| Reads {

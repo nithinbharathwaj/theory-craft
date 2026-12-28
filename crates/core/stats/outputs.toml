@@ -170,7 +170,7 @@ numbers = [
 flags = ["specificTypeAvoidance"]
 
 # Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § chance to not be hit,
-# enemy damage (lines 2201-2357) @ 868135ae
+# enemy damage, damage taken as and the damage taken multipliers (lines 2201-2493) @ 868135ae
 [[family]]
 name = "DamageTaken"
 scope = "actor"
@@ -180,7 +180,12 @@ numbers = [
   "AverageEvadeChance", "ConfiguredNotHitChance", "ConfiguredEvadeChance",
   "EnemyCritChance", "EnemyCritEffect", "totalEnemyDamage", "totalEnemyDamageIn",
   "{damage}EnemyPen", "{damage}EnemyDamageMult", "{damage}EnemyOverwhelm", "{damage}EnemyDamage",
+  "{damage}TakenDamage", "totalTakenDamage",
+  "AttackTakenHitMult", "SpellTakenHitMult",
+  "{damage}AttackTakenHitMult", "{damage}SpellTakenHitMult", "{damage}TakenReflect",
+  "{damage}TakenDotMult",
 ]
+flags = ["AnyTakenReflect"]
 
 # Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
 # @ 0ed218c5
