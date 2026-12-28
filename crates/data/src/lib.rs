@@ -27,6 +27,7 @@ mod manifest;
 mod node;
 mod oracle;
 mod parser;
+mod pin;
 mod read;
 mod scalability;
 mod skill;
@@ -53,6 +54,7 @@ pub use parser::{
     Captured, Conqueror, Entry, Enums, FlagType, Form, Fragment, HandlerRef, JewelFunc, Lookup,
     Misc, NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Upvalue,
 };
+pub use pin::{POB_LOCK, data_dir_name, locked_data_dir};
 pub use scalability::{ModScalability, Scalability};
 pub use skill::{
     AltQuality, Colour, EmbeddedFunction, Gem, Instance, InstanceError, Interpolation, Levels,

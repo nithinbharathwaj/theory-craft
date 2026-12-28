@@ -157,9 +157,13 @@ fn read_files(dir: &Path, prefix: &str, files: &mut BTreeMap<String, Vec<u8>>) {
     }
 }
 
-/// The committed data files of the pin, by path under `data/pob-868135ae/`.
+/// The committed data files of the pin, by path under its data directory.
 pub(crate) fn committed_files() -> BTreeMap<String, Vec<u8>> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/pob-868135ae");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let lock = fs::read_to_string(repo.join(tc_data::POB_LOCK)).unwrap();
+    let dir = repo
+        .join("data")
+        .join(tc_data::locked_data_dir(&lock).unwrap());
     let mut files = BTreeMap::new();
     read_files(&dir, "", &mut files);
     files
