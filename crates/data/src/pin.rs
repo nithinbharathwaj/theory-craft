@@ -3,11 +3,12 @@
 /// The repository-relative path of the PoB pin.
 pub const POB_LOCK: &str = "harness/pob.lock.toml";
 
-/// The name of the data directory of the commit pinned by the lock file text `lock`, if its
-/// `commit` key is 40 lowercase hex digits.
+/// The repository-relative path of the data directory of the commit pinned by the lock file
+/// text `lock`, `data/pob-<sha8>`, if its `commit` key is 40 lowercase hex digits.
 #[must_use]
-pub fn locked_data_dir(lock: &str) -> Option<String> {
-    locked_commit(lock).and_then(data_dir_name)
+pub fn locked_data_path(lock: &str) -> Option<String> {
+    let name = locked_commit(lock).and_then(data_dir_name)?;
+    Some(format!("data/{name}"))
 }
 
 fn locked_commit(lock: &str) -> Option<&str> {
@@ -68,12 +69,12 @@ mod tests {
     }
 
     #[test]
-    fn locked_data_dir_names_the_directory_of_the_commit_key() {
+    fn locked_data_path_is_the_data_directory_of_the_commit_key() {
         assert_eq!(
-            locked_data_dir(&lock(COMMIT)).as_deref(),
-            Some("pob-01234567")
+            locked_data_path(&lock(COMMIT)).as_deref(),
+            Some("data/pob-01234567")
         );
-        assert_eq!(locked_data_dir(&lock("0123")), None);
+        assert_eq!(locked_data_path(&lock("0123")), None);
     }
 
     #[test]

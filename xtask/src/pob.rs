@@ -195,17 +195,11 @@ mod tests {
 
     #[test]
     fn committed_lock_is_valid_and_names_the_committed_data() {
-        let text = committed();
-        let lock = PobLock::parse(&text).unwrap();
-        let name = tc_data::locked_data_dir(&text).unwrap();
-        assert_eq!(tc_data::data_dir_name(&lock.commit), Some(name.clone()));
-        assert!(
-            root()
-                .join("data")
-                .join(name)
-                .join("manifest.json")
-                .is_file()
-        );
+        let lock = PobLock::parse(&committed()).unwrap();
+        let dir = tc_crosscheck::data::committed_dir(&root()).unwrap();
+        let name = dir.file_name().and_then(|name| name.to_str());
+        assert_eq!(name, tc_data::data_dir_name(&lock.commit).as_deref());
+        assert!(dir.join("manifest.json").is_file());
     }
 
     #[test]

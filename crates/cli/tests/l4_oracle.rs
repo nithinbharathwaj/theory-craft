@@ -31,8 +31,7 @@ fn text(path: &str) -> String {
 
 /// The data directory, relative to the repository.
 fn data_dir() -> String {
-    let lock = text(tc_data::POB_LOCK);
-    format!("data/{}", tc_data::locked_data_dir(&lock).unwrap())
+    tc_data::locked_data_path(&text(tc_data::POB_LOCK)).unwrap()
 }
 
 fn active_fixtures() -> Vec<String> {

@@ -11,10 +11,7 @@ use tc_core::canon::{self, CanonValue};
 #[test]
 fn mod_source_answers_from_the_committed_oracle_table() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let lock = std::fs::read_to_string(repo.join(tc_data::POB_LOCK)).unwrap();
-    let dir = repo
-        .join("data")
-        .join(tc_data::locked_data_dir(&lock).unwrap());
+    let dir = tc_crosscheck::data::committed_dir(&repo).unwrap();
     let data = tc_crosscheck::data::load_dir(&dir).unwrap();
     let source = tc_cli::mod_source(&data);
     let mut budget = RequestBudget::default();

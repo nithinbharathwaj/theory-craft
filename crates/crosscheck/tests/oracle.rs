@@ -30,10 +30,7 @@ fn toml(path: &str) -> toml::Table {
 
 /// The committed data directory of the pin.
 fn committed_dir() -> PathBuf {
-    let lock = fs::read_to_string(root().join(tc_data::POB_LOCK)).unwrap();
-    root()
-        .join("data")
-        .join(tc_data::locked_data_dir(&lock).unwrap())
+    data::committed_dir(&root()).unwrap()
 }
 
 /// The committed data of the pin.
