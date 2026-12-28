@@ -10,7 +10,7 @@
 // (lines 2666-2750), the per-pass loops (lines 2845, 3581) and the hand combination
 // (lines 3327, 4962) @ 868135ae
 
-mod conversion;
+pub mod conversion;
 pub mod costs;
 pub mod crit;
 pub(crate) mod mods;
@@ -24,10 +24,31 @@ use tc_core::budget::RequestBudget;
 
 use crate::{CalcError, CheckpointId, Hand, Schedule, Scope, SkillFlags, Stage};
 
-pub use self::conversion::{CONVERSION_ORDER, conversion_table};
+pub use self::conversion::{CONVERSION_ORDER, Conversion};
 
 /// The checkpoint after offence, per actor: PoB's `calcs.offence` exit.
 pub const AFTER_OFFENCE: CheckpointId = CheckpointId::new("AfterOffence");
+
+/// PoB's buff mode: whether buffs, combat and the enemy's effects count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BuffMode {
+    /// `UNBUFFED`.
+    Unbuffed,
+    /// `BUFFED`.
+    Buffed,
+    /// `COMBAT`.
+    Combat,
+    /// `EFFECTIVE`, the mode of every calculation outside the calcs tab.
+    Effective,
+}
+
+impl BuffMode {
+    /// `env.mode_effective`.
+    #[must_use]
+    pub const fn is_effective(self) -> bool {
+        matches!(self, Self::Effective)
+    }
+}
 
 /// The hands an attack attacks with: PoB's `weapon1Attack` and `weapon2Attack` flags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
