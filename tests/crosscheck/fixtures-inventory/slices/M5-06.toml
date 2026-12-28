@@ -18,9 +18,6 @@ keys = [
   "/EffectiveBlockChance", "/EffectiveProjectileBlockChance", "/EffectiveSpellBlockChance",
   "/EffectiveSpellProjectileBlockChance", "/EffectiveAverageBlockChance", "/BlockEffect",
   "/ShowBlockEffect", "/DamageTakenOnBlock",
-  "/DamageReductionMax",
-  "/PhysicalDamageReductionMax", "/LightningDamageReductionMax", "/ColdDamageReductionMax",
-  "/FireDamageReductionMax", "/ChaosDamageReductionMax",
   "/BasePhysicalDamageReduction", "/BaseLightningDamageReduction", "/BaseColdDamageReduction",
   "/BaseFireDamageReduction", "/BaseChaosDamageReduction",
   "/BasePhysicalDamageReductionWhenHit", "/BaseLightningDamageReductionWhenHit",
@@ -31,6 +28,11 @@ keys = [
   "/AvoidPhysicalDamageChance", "/AvoidLightningDamageChance", "/AvoidColdDamageChance",
   "/AvoidFireDamageChance", "/AvoidChaosDamageChance", "/AvoidProjectilesChance",
   "/AvoidAllDamageFromHitsChance", "/specificTypeAvoidance",
+]
+exact_keys = [
+  "/DamageReductionMax",
+  "/PhysicalDamageReductionMax", "/LightningDamageReductionMax", "/ColdDamageReductionMax",
+  "/FireDamageReductionMax", "/ChaosDamageReductionMax",
 ]
 absent_keys = [
   "/Minion",
