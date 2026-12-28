@@ -56,8 +56,8 @@ const CONDITIONS: [Rule; 12] = [
     Rule::Prefix("SelfCast"),
 ];
 
-/// The conditions of [`CONDITIONS`] the scan skips: PoB sets them only from a skill's buff, and
-/// the config's default Glorious Madness stacks add mods reading them to every build.
+/// The conditions of [`CONDITIONS`] the scan skips: PoB sets them only from a config option
+/// (reported as `config.options`), and the config's defaults add mods reading them to every build.
 const CONDITIONS_EXCEPT: [&str; 1] = ["AffectedByGloriousMadness"];
 
 /// The multipliers those steps set, on the actor or its enemy.

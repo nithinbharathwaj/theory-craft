@@ -104,10 +104,10 @@ penetration and crit placeholders come from `ConfigDefaults::placeholders`, and
   `<element>Exposure` mod. The stage reports it when the enemy has one.
 - Stun (`:2711-2827`), hits to die, survival time, the maximum hit and the EHP totals: M5-08.
 - **Glorious Madness stacks.** The config's default ten stacks add `DamageTaken` mods behind
-  `AffectedByGloriousMadness` to every build. PoB sets that condition only from the Glorious
-  Madness buff, so the unmodelled-read scan (note 0004 §6) skips it; otherwise every build would
-  report `perform.charges_misc_buffs`. A build with the buff takes less damage here than in PoB
-  and reports nothing until buffs are modelled.
+  `AffectedByGloriousMadness` to every build. PoB sets that condition only from the
+  `embraceMadnessActive` config option (`ConfigOptions.lua:362-364`), so the unmodelled-read scan
+  (note 0004 §6) skips it; otherwise every build would report `perform.charges_misc_buffs`. A
+  build that sets the option reports `config.options`, as config options are not modelled yet.
 
 ## 6. Pin bump to 60e8e7c4b
 
