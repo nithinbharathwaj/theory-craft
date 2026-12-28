@@ -101,6 +101,17 @@ impl Db {
         Ok(Scaler::new(increased, more))
     }
 
+    pub(super) fn sum_positive(
+        self,
+        ctx: &mut StageCtx<'_>,
+        kind: ModKind,
+        name: &str,
+    ) -> Result<f64, CalcError> {
+        let name = ModName::from_pob(name);
+        let cfg = QueryCfg::default();
+        ctx.query(|world, budget| world.sum_positive(self.store, kind, &cfg, &name, budget))
+    }
+
     /// `modDB:Flag(nil, names…)`.
     pub(super) fn flag_names(
         self,

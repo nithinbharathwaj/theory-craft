@@ -1,0 +1,16 @@
+# Defence estimations B (PLAN M5-08, design note 0033): the life loss prevented then lost over
+# time and the net recovery it leaves, which PoB writes only when life loss is prevented, for
+# the fixtures that prevent it. The other fixtures of slice M5-08 lack them.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M5-08-life-loss"
+mode = ["oracle"]
+fixtures = ["custom-damage-taken-ranger-l50", "custom-hits-to-die-witch-l50"]
+actors = ["player"]
+keys = [
+  "/LifeLossLostOverTime", "/LifeBelowHalfLossLostOverTime", "/LifeLossLostMax",
+  "/LifeLossLostAvg", "/netLifeRecoupAndLossLostOverTimeMax",
+  "/netLifeRecoupAndLossLostOverTimeAvg",
+]
+exact_keys = []
+absent_keys = []

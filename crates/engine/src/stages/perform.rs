@@ -14,9 +14,11 @@ mod charges;
 mod charms;
 mod damage_taken;
 mod db;
+mod defender;
 mod ehp_pools;
 mod enemy_modifiers;
 mod hit_avoidance;
+mod hits_to_die;
 mod keystones;
 mod misc;
 mod mitigation;
@@ -44,6 +46,7 @@ pub use self::charges::Charges;
 pub use self::damage_taken::DamageTaken;
 pub use self::ehp_pools::EhpPools;
 pub use self::hit_avoidance::HitAvoidance;
+pub use self::hits_to_die::HitsToDie;
 pub use self::keystones::{KeystoneMerge, Keystones};
 pub use self::misc::MiscBuffs;
 pub use self::mitigation::Mitigation;
@@ -126,15 +129,18 @@ pub struct EstimationStages<'s> {
     pub stun: &'s dyn Stage,
     /// The pools behind each damage type (`defence.ehp_pools`).
     pub ehp_pools: &'s dyn Stage,
+    /// The hits to die, the effective hit pool and the survival time (`defence.hits_to_die`).
+    pub hits_to_die: &'s dyn Stage,
 }
 
 impl<'s> EstimationStages<'s> {
-    fn in_order(&self) -> [&'s dyn Stage; 4] {
+    fn in_order(&self) -> [&'s dyn Stage; 5] {
         [
             self.damage_taken,
             self.taken_from_hit,
             self.stun,
             self.ehp_pools,
+            self.hits_to_die,
         ]
     }
 }

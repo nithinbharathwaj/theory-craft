@@ -53,7 +53,7 @@ const fn stub(id: &'static str) -> Stub {
 }
 
 /// Stubs under the stage ids the checkpoint map names.
-const STUBS: [Stub; 16] = [
+const STUBS: [Stub; 17] = [
     stub("perform.keystones"),
     stub("perform.attributes"),
     stub("perform.keystones_after_buffs"),
@@ -70,9 +70,10 @@ const STUBS: [Stub; 16] = [
     stub("defence.taken_from_hit"),
     stub("defence.stun"),
     stub("defence.ehp_pools"),
+    stub("defence.hits_to_die"),
 ];
 
-fn stages(stubs: &[Stub; 16]) -> PerformStages<'_> {
+fn stages(stubs: &[Stub; 17]) -> PerformStages<'_> {
     PerformStages {
         keystones: &stubs[0],
         attributes: &stubs[1],
@@ -91,6 +92,7 @@ fn stages(stubs: &[Stub; 16]) -> PerformStages<'_> {
             taken_from_hit: &stubs[13],
             stun: &stubs[14],
             ehp_pools: &stubs[15],
+            hits_to_die: &stubs[16],
         },
     }
 }
@@ -121,7 +123,7 @@ fn schedule<'s>(
     schedule
 }
 
-fn captured(stubs: &[Stub; 16], budget: &mut RequestBudget) -> Result<Vec<Capture>, CalcError> {
+fn captured(stubs: &[Stub; 17], budget: &mut RequestBudget) -> Result<Vec<Capture>, CalcError> {
     let (state, main) = state(&mut RequestBudget::default());
     let stages = stages(stubs);
     let schedule = schedule(&stages, &main, &mut RequestBudget::default());
@@ -151,6 +153,7 @@ fn run_captured_takes_each_checkpoint_output_when_its_step_runs() {
         stub("n"),
         stub("o"),
         stub("p"),
+        stub("q"),
     ];
     let captures = captured(&stubs, &mut RequestBudget::default()).unwrap();
     let keys: Vec<String> = captures.iter().map(|c| c.instance.to_string()).collect();

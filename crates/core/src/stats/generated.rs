@@ -36,6 +36,8 @@ pub enum OutFamily {
     TakenFromHit,
     /// The `Stun` family of `outputs.toml`.
     Stun,
+    /// The `HitsToDie` family of `outputs.toml`.
+    HitsToDie,
     /// The `EhpPools` family of `outputs.toml`.
     EhpPools,
     /// The `Defences` family of `outputs.toml`.
@@ -56,7 +58,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -71,6 +73,7 @@ impl OutFamily {
         Self::DamageTaken,
         Self::TakenFromHit,
         Self::Stun,
+        Self::HitsToDie,
         Self::EhpPools,
         Self::Defences,
         Self::HandOffence,
@@ -99,6 +102,7 @@ impl OutFamily {
             Self::DamageTaken => "DamageTaken",
             Self::TakenFromHit => "TakenFromHit",
             Self::Stun => "Stun",
+            Self::HitsToDie => "HitsToDie",
             Self::EhpPools => "EhpPools",
             Self::Defences => "Defences",
             Self::HandOffence => "HandOffence",
@@ -506,6 +510,8 @@ pub enum OutStat {
     AttackDodgeChanceOverCap,
     /// PoB's `SpellDodgeChanceOverCap`, in family `HitAvoidance`.
     SpellDodgeChanceOverCap,
+    /// PoB's `enemySkillTime`, in family `HitAvoidance`.
+    EnemySkillTime,
     /// PoB's `splitEvade`, in family `HitAvoidance`.
     SplitEvade,
     /// PoB's `noSplitEvade`, in family `HitAvoidance`.
@@ -794,6 +800,30 @@ pub enum OutStat {
     InterruptStunAvoidChance,
     /// PoB's `SelfStunChance`, in family `Stun`.
     SelfStunChance,
+    /// PoB's `NumberOfDamagingHits`, in family `HitsToDie`.
+    NumberOfDamagingHits,
+    /// PoB's `ConfiguredDamageChance`, in family `HitsToDie`.
+    ConfiguredDamageChance,
+    /// PoB's `NumberOfMitigatedDamagingHits`, in family `HitsToDie`.
+    NumberOfMitigatedDamagingHits,
+    /// PoB's `TotalNumberOfHits`, in family `HitsToDie`.
+    TotalNumberOfHits,
+    /// PoB's `TotalEHP`, in family `HitsToDie`.
+    TotalEHP,
+    /// PoB's `EHPSurvivalTime`, in family `HitsToDie`.
+    EHPSurvivalTime,
+    /// PoB's `LifeLossLostOverTime`, in family `HitsToDie`.
+    LifeLossLostOverTime,
+    /// PoB's `LifeBelowHalfLossLostOverTime`, in family `HitsToDie`.
+    LifeBelowHalfLossLostOverTime,
+    /// PoB's `LifeLossLostMax`, in family `HitsToDie`.
+    LifeLossLostMax,
+    /// PoB's `LifeLossLostAvg`, in family `HitsToDie`.
+    LifeLossLostAvg,
+    /// PoB's `netLifeRecoupAndLossLostOverTimeMax`, in family `HitsToDie`.
+    NetLifeRecoupAndLossLostOverTimeMax,
+    /// PoB's `netLifeRecoupAndLossLostOverTimeAvg`, in family `HitsToDie`.
+    NetLifeRecoupAndLossLostOverTimeAvg,
     /// PoB's `LifeRecoverable`, in family `EhpPools`.
     LifeRecoverable,
     /// PoB's `preventedLifeLoss`, in family `EhpPools`.
@@ -1612,7 +1642,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 747] = [
+    pub const ALL: [Self; 760] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1809,6 +1839,7 @@ impl OutStat {
         Self::EffectiveSpellDodgeChance,
         Self::AttackDodgeChanceOverCap,
         Self::SpellDodgeChanceOverCap,
+        Self::EnemySkillTime,
         Self::SplitEvade,
         Self::NoSplitEvade,
         Self::DamageReductionMax,
@@ -1953,6 +1984,18 @@ impl OutStat {
         Self::BlockDuration,
         Self::InterruptStunAvoidChance,
         Self::SelfStunChance,
+        Self::NumberOfDamagingHits,
+        Self::ConfiguredDamageChance,
+        Self::NumberOfMitigatedDamagingHits,
+        Self::TotalNumberOfHits,
+        Self::TotalEHP,
+        Self::EHPSurvivalTime,
+        Self::LifeLossLostOverTime,
+        Self::LifeBelowHalfLossLostOverTime,
+        Self::LifeLossLostMax,
+        Self::LifeLossLostAvg,
+        Self::NetLifeRecoupAndLossLostOverTimeMax,
+        Self::NetLifeRecoupAndLossLostOverTimeAvg,
         Self::LifeRecoverable,
         Self::PreventedLifeLoss,
         Self::PreventedLifeLossBelowHalf,
@@ -2562,6 +2605,7 @@ impl OutStat {
             Self::EffectiveSpellDodgeChance => "EffectiveSpellDodgeChance",
             Self::AttackDodgeChanceOverCap => "AttackDodgeChanceOverCap",
             Self::SpellDodgeChanceOverCap => "SpellDodgeChanceOverCap",
+            Self::EnemySkillTime => "enemySkillTime",
             Self::SplitEvade => "splitEvade",
             Self::NoSplitEvade => "noSplitEvade",
             Self::DamageReductionMax => "DamageReductionMax",
@@ -2706,6 +2750,18 @@ impl OutStat {
             Self::BlockDuration => "BlockDuration",
             Self::InterruptStunAvoidChance => "InterruptStunAvoidChance",
             Self::SelfStunChance => "SelfStunChance",
+            Self::NumberOfDamagingHits => "NumberOfDamagingHits",
+            Self::ConfiguredDamageChance => "ConfiguredDamageChance",
+            Self::NumberOfMitigatedDamagingHits => "NumberOfMitigatedDamagingHits",
+            Self::TotalNumberOfHits => "TotalNumberOfHits",
+            Self::TotalEHP => "TotalEHP",
+            Self::EHPSurvivalTime => "EHPSurvivalTime",
+            Self::LifeLossLostOverTime => "LifeLossLostOverTime",
+            Self::LifeBelowHalfLossLostOverTime => "LifeBelowHalfLossLostOverTime",
+            Self::LifeLossLostMax => "LifeLossLostMax",
+            Self::LifeLossLostAvg => "LifeLossLostAvg",
+            Self::NetLifeRecoupAndLossLostOverTimeMax => "netLifeRecoupAndLossLostOverTimeMax",
+            Self::NetLifeRecoupAndLossLostOverTimeAvg => "netLifeRecoupAndLossLostOverTimeAvg",
             Self::LifeRecoverable => "LifeRecoverable",
             Self::PreventedLifeLoss => "preventedLifeLoss",
             Self::PreventedLifeLossBelowHalf => "preventedLifeLossBelowHalf",
@@ -3316,6 +3372,7 @@ impl OutStat {
             Self::EffectiveSpellDodgeChance => OutFamily::HitAvoidance,
             Self::AttackDodgeChanceOverCap => OutFamily::HitAvoidance,
             Self::SpellDodgeChanceOverCap => OutFamily::HitAvoidance,
+            Self::EnemySkillTime => OutFamily::HitAvoidance,
             Self::SplitEvade => OutFamily::HitAvoidance,
             Self::NoSplitEvade => OutFamily::HitAvoidance,
             Self::DamageReductionMax => OutFamily::Mitigation,
@@ -3460,6 +3517,18 @@ impl OutStat {
             Self::BlockDuration => OutFamily::Stun,
             Self::InterruptStunAvoidChance => OutFamily::Stun,
             Self::SelfStunChance => OutFamily::Stun,
+            Self::NumberOfDamagingHits => OutFamily::HitsToDie,
+            Self::ConfiguredDamageChance => OutFamily::HitsToDie,
+            Self::NumberOfMitigatedDamagingHits => OutFamily::HitsToDie,
+            Self::TotalNumberOfHits => OutFamily::HitsToDie,
+            Self::TotalEHP => OutFamily::HitsToDie,
+            Self::EHPSurvivalTime => OutFamily::HitsToDie,
+            Self::LifeLossLostOverTime => OutFamily::HitsToDie,
+            Self::LifeBelowHalfLossLostOverTime => OutFamily::HitsToDie,
+            Self::LifeLossLostMax => OutFamily::HitsToDie,
+            Self::LifeLossLostAvg => OutFamily::HitsToDie,
+            Self::NetLifeRecoupAndLossLostOverTimeMax => OutFamily::HitsToDie,
+            Self::NetLifeRecoupAndLossLostOverTimeAvg => OutFamily::HitsToDie,
             Self::LifeRecoverable => OutFamily::EhpPools,
             Self::PreventedLifeLoss => OutFamily::EhpPools,
             Self::PreventedLifeLossBelowHalf => OutFamily::EhpPools,
@@ -4070,6 +4139,7 @@ impl OutStat {
             Self::EffectiveSpellDodgeChance => ValueKind::Number,
             Self::AttackDodgeChanceOverCap => ValueKind::Number,
             Self::SpellDodgeChanceOverCap => ValueKind::Number,
+            Self::EnemySkillTime => ValueKind::Number,
             Self::SplitEvade => ValueKind::Bool,
             Self::NoSplitEvade => ValueKind::Bool,
             Self::DamageReductionMax => ValueKind::Number,
@@ -4214,6 +4284,18 @@ impl OutStat {
             Self::BlockDuration => ValueKind::Number,
             Self::InterruptStunAvoidChance => ValueKind::Number,
             Self::SelfStunChance => ValueKind::Number,
+            Self::NumberOfDamagingHits => ValueKind::Number,
+            Self::ConfiguredDamageChance => ValueKind::Number,
+            Self::NumberOfMitigatedDamagingHits => ValueKind::Number,
+            Self::TotalNumberOfHits => ValueKind::Number,
+            Self::TotalEHP => ValueKind::Number,
+            Self::EHPSurvivalTime => ValueKind::Number,
+            Self::LifeLossLostOverTime => ValueKind::Number,
+            Self::LifeBelowHalfLossLostOverTime => ValueKind::Number,
+            Self::LifeLossLostMax => ValueKind::Number,
+            Self::LifeLossLostAvg => ValueKind::Number,
+            Self::NetLifeRecoupAndLossLostOverTimeMax => ValueKind::Number,
+            Self::NetLifeRecoupAndLossLostOverTimeAvg => ValueKind::Number,
             Self::LifeRecoverable => ValueKind::Number,
             Self::PreventedLifeLoss => ValueKind::Number,
             Self::PreventedLifeLossBelowHalf => ValueKind::Number,
@@ -4635,7 +4717,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-static OUT_STAT_BY_NAME: [(&str, OutStat); 747] = [
+static OUT_STAT_BY_NAME: [(&str, OutStat); 760] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -4831,6 +4913,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 747] = [
     ("ColdTotalPool", OutStat::ColdTotalPool),
     ("ColdtakenFlat", OutStat::ColdtakenFlat),
     ("CompanionAllyDamageMitigation", OutStat::CompanionAllyDamageMitigation),
+    ("ConfiguredDamageChance", OutStat::ConfiguredDamageChance),
     ("ConfiguredEvadeChance", OutStat::ConfiguredEvadeChance),
     ("ConfiguredNotHitChance", OutStat::ConfiguredNotHitChance),
     ("Cooldown", OutStat::Cooldown),
@@ -4863,6 +4946,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 747] = [
     ("DurationTertiary", OutStat::DurationTertiary),
     ("DurationTertiaryUptime", OutStat::DurationTertiaryUptime),
     ("DurationUptime", OutStat::DurationUptime),
+    ("EHPSurvivalTime", OutStat::EHPSurvivalTime),
     ("EffectiveAttackDodgeChance", OutStat::EffectiveAttackDodgeChance),
     ("EffectiveAverageBlockChance", OutStat::EffectiveAverageBlockChance),
     ("EffectiveBlockChance", OutStat::EffectiveBlockChance),
@@ -5031,6 +5115,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 747] = [
     ("KnockbackChanceOnCrit", OutStat::KnockbackChanceOnCrit),
     ("KnockbackChanceOnHit", OutStat::KnockbackChanceOnHit),
     ("Life", OutStat::Life),
+    ("LifeBelowHalfLossLostOverTime", OutStat::LifeBelowHalfLossLostOverTime),
     ("LifeCancellableReservation", OutStat::LifeCancellableReservation),
     ("LifeHasOverride", OutStat::LifeHasOverride),
     ("LifeHitPool", OutStat::LifeHitPool),
@@ -5054,6 +5139,9 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 747] = [
     ("LifeLeechFromPhysical", OutStat::LifeLeechFromPhysical),
     ("LifeLeechInstances", OutStat::LifeLeechInstances),
     ("LifeLeechInstantProportion", OutStat::LifeLeechInstantProportion),
+    ("LifeLossLostAvg", OutStat::LifeLossLostAvg),
+    ("LifeLossLostMax", OutStat::LifeLossLostMax),
+    ("LifeLossLostOverTime", OutStat::LifeLossLostOverTime),
     ("LifeOnBlock", OutStat::LifeOnBlock),
     ("LifeOnHit", OutStat::LifeOnHit),
     ("LifeOnHitRate", OutStat::LifeOnHitRate),
@@ -5176,6 +5264,8 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 747] = [
     ("MissingTotemLightningResist", OutStat::MissingTotemLightningResist),
     ("MovementSpeedWhileUsingSkill", OutStat::MovementSpeedWhileUsingSkill),
     ("MovementSpeedWhileUsingSkillPercent", OutStat::MovementSpeedWhileUsingSkillPercent),
+    ("NumberOfDamagingHits", OutStat::NumberOfDamagingHits),
+    ("NumberOfMitigatedDamagingHits", OutStat::NumberOfMitigatedDamagingHits),
     ("OnlySharedGuard", OutStat::OnlySharedGuard),
     ("OnlySharedMindOverMatter", OutStat::OnlySharedMindOverMatter),
     ("PerfectTiming", OutStat::PerfectTiming),
@@ -5321,8 +5411,10 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 747] = [
     ("TotalCharges", OutStat::TotalCharges),
     ("TotalCompanionLife", OutStat::TotalCompanionLife),
     ("TotalDPS", OutStat::TotalDPS),
+    ("TotalEHP", OutStat::TotalEHP),
     ("TotalMax", OutStat::TotalMax),
     ("TotalMin", OutStat::TotalMin),
+    ("TotalNumberOfHits", OutStat::TotalNumberOfHits),
     ("TotalRadianceSentinelLife", OutStat::TotalRadianceSentinelLife),
     ("TotalSpectreLife", OutStat::TotalSpectreLife),
     ("TotalTotemLife", OutStat::TotalTotemLife),
@@ -5366,6 +5458,9 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 747] = [
     ("chillMinimumThreshold", OutStat::ChillMinimumThreshold),
     ("ehpSectionAnySpecificTypes", OutStat::EhpSectionAnySpecificTypes),
     ("enemyBlockChance", OutStat::EnemyBlockChance),
+    ("enemySkillTime", OutStat::EnemySkillTime),
+    ("netLifeRecoupAndLossLostOverTimeAvg", OutStat::NetLifeRecoupAndLossLostOverTimeAvg),
+    ("netLifeRecoupAndLossLostOverTimeMax", OutStat::NetLifeRecoupAndLossLostOverTimeMax),
     ("noSplitEvade", OutStat::NoSplitEvade),
     ("preventedLifeLoss", OutStat::PreventedLifeLoss),
     ("preventedLifeLossBelowHalf", OutStat::PreventedLifeLossBelowHalf),
@@ -5386,7 +5481,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 747] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 747] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 760] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -5583,6 +5678,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 747] = [
     "EffectiveSpellDodgeChance",
     "AttackDodgeChanceOverCap",
     "SpellDodgeChanceOverCap",
+    "enemySkillTime",
     "splitEvade",
     "noSplitEvade",
     "DamageReductionMax",
@@ -5727,6 +5823,18 @@ pub(crate) static OUT_STAT_NAMES: [&str; 747] = [
     "BlockDuration",
     "InterruptStunAvoidChance",
     "SelfStunChance",
+    "NumberOfDamagingHits",
+    "ConfiguredDamageChance",
+    "NumberOfMitigatedDamagingHits",
+    "TotalNumberOfHits",
+    "TotalEHP",
+    "EHPSurvivalTime",
+    "LifeLossLostOverTime",
+    "LifeBelowHalfLossLostOverTime",
+    "LifeLossLostMax",
+    "LifeLossLostAvg",
+    "netLifeRecoupAndLossLostOverTimeMax",
+    "netLifeRecoupAndLossLostOverTimeAvg",
     "LifeRecoverable",
     "preventedLifeLoss",
     "preventedLifeLossBelowHalf",

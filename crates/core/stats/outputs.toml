@@ -140,7 +140,7 @@ numbers = [
 flags = ["ShowBlockEffect"]
 
 # Behaviour reference: CalcDefence.lua calcs.defence § Primary defences, the evade and deflect
-# chances (lines 1487-1578), § Dodge (lines 1580-1629) @ 868135ae
+# chances (lines 1487-1578), § Dodge and the enemy's skill time (lines 1580-1631) @ 868135ae
 [[family]]
 name = "HitAvoidance"
 scope = "actor"
@@ -150,7 +150,7 @@ numbers = [
   "SpellSuppressionChance", "SpellSuppressionEffect", "EffectiveSpellSuppressionChance",
   "SpellSuppressionChanceOverCap", "AttackDodgeChance", "EffectiveAttackDodgeChance",
   "SpellDodgeChance", "EffectiveSpellDodgeChance", "AttackDodgeChanceOverCap",
-  "SpellDodgeChanceOverCap",
+  "SpellDodgeChanceOverCap", "enemySkillTime",
 ]
 flags = ["splitEvade", "noSplitEvade"]
 
@@ -206,6 +206,19 @@ scope = "actor"
 numbers = [
   "StunThreshold", "StunAvoidChance", "StunDuration", "BlockDuration", "InterruptStunAvoidChance",
   "SelfStunChance",
+]
+
+# Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § number of damaging hits to
+# the survival time (lines 3214-3412), petrified blood degen and net recovery (lines 3503-3558)
+# @ 868135ae
+[[family]]
+name = "HitsToDie"
+scope = "actor"
+numbers = [
+  "NumberOfDamagingHits", "ConfiguredDamageChance", "NumberOfMitigatedDamagingHits",
+  "TotalNumberOfHits", "TotalEHP", "EHPSurvivalTime", "LifeLossLostOverTime",
+  "LifeBelowHalfLossLostOverTime", "LifeLossLostMax", "LifeLossLostAvg",
+  "netLifeRecoupAndLossLostOverTimeMax", "netLifeRecoupAndLossLostOverTimeAvg",
 ]
 
 # Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § life recoverable to the

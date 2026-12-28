@@ -1,6 +1,7 @@
 # Defence estimations B (PLAN M5-08, design note 0033): the stun threshold, the chance to avoid
-# stuns, the stun and block durations and the chance an average hit stuns, on the stun fixture,
-# the damage taken and hits to die fixtures and the defence fixtures, against the defaults.
+# stuns, the stun and block durations and the chance an average hit stuns; the enemy's skill
+# time, the hits to die and the effective hit pool, on the stun fixture, the damage taken and
+# hits to die fixtures and the defence fixtures, against the defaults.
 # The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
 schema = "slice.v1"
 name = "M5-08"
@@ -16,7 +17,9 @@ fixtures = [
 actors = ["player"]
 keys = [
   "/StunThreshold", "/StunAvoidChance", "/StunDuration", "/BlockDuration",
-  "/InterruptStunAvoidChance", "/SelfStunChance",
+  "/InterruptStunAvoidChance", "/SelfStunChance", "/enemySkillTime", "/NumberOfDamagingHits",
+  "/ConfiguredDamageChance", "/NumberOfMitigatedDamagingHits", "/TotalNumberOfHits", "/TotalEHP",
+  "/EHPSurvivalTime",
 ]
 exact_keys = []
 absent_keys = ["/Minion"]

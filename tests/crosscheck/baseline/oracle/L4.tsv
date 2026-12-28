@@ -281,9 +281,11 @@ oracle	L4	custom-damage-taken-ranger-l50	player	/ColdTotalHitPool	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/ColdTotalPool	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/ColdtakenFlat	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/CompanionAllyDamageMitigation	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/ConfiguredDamageChance	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/ConfiguredEvadeChance	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/ConfiguredNotHitChance	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/CritExtraDamageReduction	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/EHPSurvivalTime	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/EnemyCritChance	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/EnemyCritEffect	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/FireAegis	PASS
@@ -317,7 +319,11 @@ oracle	L4	custom-damage-taken-ranger-l50	player	/FrostShieldDamageMitigation	PAS
 oracle	L4	custom-damage-taken-ranger-l50	player	/FrostShieldLife	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/ImpaleAvoidChance	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/InterruptStunAvoidChance	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/LifeBelowHalfLossLostOverTime	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/LifeHitPool	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/LifeLossLostAvg	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/LifeLossLostMax	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/LifeLossLostOverTime	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/LifeRecoverable	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/LightningAegis	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/LightningAegisDisplay	PASS
@@ -349,6 +355,8 @@ oracle	L4	custom-damage-taken-ranger-l50	player	/LightningtakenFlat	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/MeleeNotHitChance	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/MinimumBypass	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/Minion	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/NumberOfDamagingHits	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/NumberOfMitigatedDamagingHits	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/OnlySharedGuard	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/OnlySharedMindOverMatter	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/PhysicalAegis	PASS
@@ -389,6 +397,8 @@ oracle	L4	custom-damage-taken-ranger-l50	player	/StunAvoidChance	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/StunDuration	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/StunThreshold	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/TotalCompanionLife	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/TotalEHP	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/TotalNumberOfHits	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/TotalRadianceSentinelLife	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/TotalSpectreLife	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/TotalTotemLife	PASS
@@ -399,6 +409,9 @@ oracle	L4	custom-damage-taken-ranger-l50	player	/VaalArcticArmourLife	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/VaalArcticArmourMitigation	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/VaalRejuvenationTotemAllyDamageMitigation	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/ehpSectionAnySpecificTypes	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/enemySkillTime	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/netLifeRecoupAndLossLostOverTimeAvg	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/netLifeRecoupAndLossLostOverTimeMax	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/preventedLifeLoss	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/preventedLifeLossBelowHalf	PASS
 oracle	L4	custom-damage-taken-ranger-l50	player	/preventedLifeLossTotal	PASS
@@ -608,12 +621,14 @@ oracle	L4	custom-deflection-ranger-l50	player	/ColdTotalHitPool	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/ColdTotalPool	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/ColdtakenFlat	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/CompanionAllyDamageMitigation	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/ConfiguredDamageChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/ConfiguredEvadeChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/ConfiguredNotHitChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/CritExtraDamageReduction	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/DeflectChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/DeflectEffect	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/DeflectionRating	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/EHPSurvivalTime	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/EffectiveAttackDodgeChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/EffectiveSpellDodgeChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/EffectiveSpellSuppressionChance	PASS
@@ -684,6 +699,8 @@ oracle	L4	custom-deflection-ranger-l50	player	/MeleeEvadeChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/MeleeNotHitChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/MinimumBypass	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/Minion	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/NumberOfDamagingHits	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/NumberOfMitigatedDamagingHits	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/OnlySharedGuard	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/OnlySharedMindOverMatter	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/PhysicalAegis	PASS
@@ -732,6 +749,8 @@ oracle	L4	custom-deflection-ranger-l50	player	/StunAvoidChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/StunDuration	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/StunThreshold	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/TotalCompanionLife	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/TotalEHP	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/TotalNumberOfHits	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/TotalRadianceSentinelLife	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/TotalSpectreLife	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/TotalTotemLife	PASS
@@ -742,6 +761,7 @@ oracle	L4	custom-deflection-ranger-l50	player	/VaalArcticArmourLife	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/VaalArcticArmourMitigation	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/VaalRejuvenationTotemAllyDamageMitigation	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/ehpSectionAnySpecificTypes	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/enemySkillTime	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/noSplitEvade	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/preventedLifeLoss	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/preventedLifeLossBelowHalf	PASS
@@ -759,12 +779,25 @@ oracle	L4	custom-deflection-ranger-l50	player	/totalEnemyDamageIn	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/totalTakenDamage	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/totalTakenHit	PASS
 oracle	L4	custom-hits-to-die-witch-l50	player	/BlockDuration	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/ConfiguredDamageChance	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/EHPSurvivalTime	PASS
 oracle	L4	custom-hits-to-die-witch-l50	player	/InterruptStunAvoidChance	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/LifeBelowHalfLossLostOverTime	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/LifeLossLostAvg	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/LifeLossLostMax	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/LifeLossLostOverTime	PASS
 oracle	L4	custom-hits-to-die-witch-l50	player	/Minion	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/NumberOfDamagingHits	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/NumberOfMitigatedDamagingHits	PASS
 oracle	L4	custom-hits-to-die-witch-l50	player	/SelfStunChance	PASS
 oracle	L4	custom-hits-to-die-witch-l50	player	/StunAvoidChance	PASS
 oracle	L4	custom-hits-to-die-witch-l50	player	/StunDuration	PASS
 oracle	L4	custom-hits-to-die-witch-l50	player	/StunThreshold	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/TotalEHP	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/TotalNumberOfHits	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/enemySkillTime	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/netLifeRecoupAndLossLostOverTimeAvg	PASS
+oracle	L4	custom-hits-to-die-witch-l50	player	/netLifeRecoupAndLossLostOverTimeMax	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/Armour	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/ArmourDefense	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/CappingES	PASS
@@ -958,11 +991,13 @@ oracle	L4	custom-mitigation-warrior-l50	player	/ColdTotalHitPool	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/ColdTotalPool	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/ColdtakenFlat	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/CompanionAllyDamageMitigation	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/ConfiguredDamageChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/ConfiguredEvadeChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/ConfiguredNotHitChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/CritExtraDamageReduction	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/DamageReductionMax	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/DamageTakenOnBlock	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/EHPSurvivalTime	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/EffectiveAverageBlockChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/EffectiveBlockChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/EffectiveProjectileBlockChance	PASS
@@ -1041,6 +1076,8 @@ oracle	L4	custom-mitigation-warrior-l50	player	/ManaOnBlock	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/MeleeNotHitChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/MinimumBypass	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/Minion	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/NumberOfDamagingHits	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/NumberOfMitigatedDamagingHits	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/OnlySharedGuard	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/OnlySharedMindOverMatter	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/PhysicalAegis	PASS
@@ -1083,6 +1120,8 @@ oracle	L4	custom-mitigation-warrior-l50	player	/StunAvoidChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/StunDuration	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/StunThreshold	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/TotalCompanionLife	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/TotalEHP	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/TotalNumberOfHits	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/TotalRadianceSentinelLife	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/TotalSpectreLife	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/TotalTotemLife	PASS
@@ -1094,6 +1133,7 @@ oracle	L4	custom-mitigation-warrior-l50	player	/VaalArcticArmourMitigation	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/VaalRejuvenationTotemAllyDamageMitigation	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/WardOnBlock	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/ehpSectionAnySpecificTypes	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/enemySkillTime	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/preventedLifeLoss	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/preventedLifeLossBelowHalf	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/preventedLifeLossTotal	PASS
@@ -1110,12 +1150,19 @@ oracle	L4	custom-mitigation-warrior-l50	player	/totalEnemyDamageIn	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/totalTakenDamage	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/totalTakenHit	PASS
 oracle	L4	custom-stun-ranger-l50	player	/BlockDuration	PASS
+oracle	L4	custom-stun-ranger-l50	player	/ConfiguredDamageChance	PASS
+oracle	L4	custom-stun-ranger-l50	player	/EHPSurvivalTime	PASS
 oracle	L4	custom-stun-ranger-l50	player	/InterruptStunAvoidChance	PASS
 oracle	L4	custom-stun-ranger-l50	player	/Minion	PASS
+oracle	L4	custom-stun-ranger-l50	player	/NumberOfDamagingHits	PASS
+oracle	L4	custom-stun-ranger-l50	player	/NumberOfMitigatedDamagingHits	PASS
 oracle	L4	custom-stun-ranger-l50	player	/SelfStunChance	PASS
 oracle	L4	custom-stun-ranger-l50	player	/StunAvoidChance	PASS
 oracle	L4	custom-stun-ranger-l50	player	/StunDuration	PASS
 oracle	L4	custom-stun-ranger-l50	player	/StunThreshold	PASS
+oracle	L4	custom-stun-ranger-l50	player	/TotalEHP	PASS
+oracle	L4	custom-stun-ranger-l50	player	/TotalNumberOfHits	PASS
+oracle	L4	custom-stun-ranger-l50	player	/enemySkillTime	PASS
 oracle	L4	empty-druid-l1	player	/Armour	PASS
 oracle	L4	empty-druid-l1	player	/ArmourDefense	PASS
 oracle	L4	empty-druid-l1	player	/CappingES	PASS
@@ -3945,6 +3992,7 @@ oracle	L4	empty-ranger-l50	player	/ColdTotalHitPool	PASS
 oracle	L4	empty-ranger-l50	player	/ColdTotalPool	PASS
 oracle	L4	empty-ranger-l50	player	/ColdtakenFlat	PASS
 oracle	L4	empty-ranger-l50	player	/CompanionAllyDamageMitigation	PASS
+oracle	L4	empty-ranger-l50	player	/ConfiguredDamageChance	PASS
 oracle	L4	empty-ranger-l50	player	/ConfiguredEvadeChance	PASS
 oracle	L4	empty-ranger-l50	player	/ConfiguredNotHitChance	PASS
 oracle	L4	empty-ranger-l50	player	/CritExtraDamageReduction	PASS
@@ -3955,6 +4003,7 @@ oracle	L4	empty-ranger-l50	player	/DeflectEffect	PASS
 oracle	L4	empty-ranger-l50	player	/DeflectionRating	PASS
 oracle	L4	empty-ranger-l50	player	/Devotion	PASS
 oracle	L4	empty-ranger-l50	player	/Dex	PASS
+oracle	L4	empty-ranger-l50	player	/EHPSurvivalTime	PASS
 oracle	L4	empty-ranger-l50	player	/EffectiveAttackDodgeChance	PASS
 oracle	L4	empty-ranger-l50	player	/EffectiveAverageBlockChance	PASS
 oracle	L4	empty-ranger-l50	player	/EffectiveBlockChance	PASS
@@ -4092,6 +4141,8 @@ oracle	L4	empty-ranger-l50	player	/MissingTotemChaosResist	PASS
 oracle	L4	empty-ranger-l50	player	/MissingTotemColdResist	PASS
 oracle	L4	empty-ranger-l50	player	/MissingTotemFireResist	PASS
 oracle	L4	empty-ranger-l50	player	/MissingTotemLightningResist	PASS
+oracle	L4	empty-ranger-l50	player	/NumberOfDamagingHits	PASS
+oracle	L4	empty-ranger-l50	player	/NumberOfMitigatedDamagingHits	PASS
 oracle	L4	empty-ranger-l50	player	/OnlySharedGuard	PASS
 oracle	L4	empty-ranger-l50	player	/OnlySharedMindOverMatter	PASS
 oracle	L4	empty-ranger-l50	player	/PhysicalAegis	PASS
@@ -4163,6 +4214,8 @@ oracle	L4	empty-ranger-l50	player	/SurroundedRadius	PASS
 oracle	L4	empty-ranger-l50	player	/SurroundedRadiusMetres	PASS
 oracle	L4	empty-ranger-l50	player	/TotalAttr	PASS
 oracle	L4	empty-ranger-l50	player	/TotalCompanionLife	PASS
+oracle	L4	empty-ranger-l50	player	/TotalEHP	PASS
+oracle	L4	empty-ranger-l50	player	/TotalNumberOfHits	PASS
 oracle	L4	empty-ranger-l50	player	/TotalRadianceSentinelLife	PASS
 oracle	L4	empty-ranger-l50	player	/TotalSpectreLife	PASS
 oracle	L4	empty-ranger-l50	player	/TotalTotemLife	PASS
@@ -4188,6 +4241,7 @@ oracle	L4	empty-ranger-l50	player	/VaalRejuvenationTotemAllyDamageMitigation	PAS
 oracle	L4	empty-ranger-l50	player	/Ward	PASS
 oracle	L4	empty-ranger-l50	player	/WardOnBlock	PASS
 oracle	L4	empty-ranger-l50	player	/ehpSectionAnySpecificTypes	PASS
+oracle	L4	empty-ranger-l50	player	/enemySkillTime	PASS
 oracle	L4	empty-ranger-l50	player	/noSplitEvade	PASS
 oracle	L4	empty-ranger-l50	player	/preventedLifeLoss	PASS
 oracle	L4	empty-ranger-l50	player	/preventedLifeLossBelowHalf	PASS
@@ -5289,6 +5343,7 @@ oracle	L4	empty-warrior-l50	player	/ColdTotalHitPool	PASS
 oracle	L4	empty-warrior-l50	player	/ColdTotalPool	PASS
 oracle	L4	empty-warrior-l50	player	/ColdtakenFlat	PASS
 oracle	L4	empty-warrior-l50	player	/CompanionAllyDamageMitigation	PASS
+oracle	L4	empty-warrior-l50	player	/ConfiguredDamageChance	PASS
 oracle	L4	empty-warrior-l50	player	/ConfiguredEvadeChance	PASS
 oracle	L4	empty-warrior-l50	player	/ConfiguredNotHitChance	PASS
 oracle	L4	empty-warrior-l50	player	/CritExtraDamageReduction	PASS
@@ -5299,6 +5354,7 @@ oracle	L4	empty-warrior-l50	player	/DeflectEffect	PASS
 oracle	L4	empty-warrior-l50	player	/DeflectionRating	PASS
 oracle	L4	empty-warrior-l50	player	/Devotion	PASS
 oracle	L4	empty-warrior-l50	player	/Dex	PASS
+oracle	L4	empty-warrior-l50	player	/EHPSurvivalTime	PASS
 oracle	L4	empty-warrior-l50	player	/EffectiveAttackDodgeChance	PASS
 oracle	L4	empty-warrior-l50	player	/EffectiveAverageBlockChance	PASS
 oracle	L4	empty-warrior-l50	player	/EffectiveBlockChance	PASS
@@ -5436,6 +5492,8 @@ oracle	L4	empty-warrior-l50	player	/MissingTotemChaosResist	PASS
 oracle	L4	empty-warrior-l50	player	/MissingTotemColdResist	PASS
 oracle	L4	empty-warrior-l50	player	/MissingTotemFireResist	PASS
 oracle	L4	empty-warrior-l50	player	/MissingTotemLightningResist	PASS
+oracle	L4	empty-warrior-l50	player	/NumberOfDamagingHits	PASS
+oracle	L4	empty-warrior-l50	player	/NumberOfMitigatedDamagingHits	PASS
 oracle	L4	empty-warrior-l50	player	/OnlySharedGuard	PASS
 oracle	L4	empty-warrior-l50	player	/OnlySharedMindOverMatter	PASS
 oracle	L4	empty-warrior-l50	player	/PhysicalAegis	PASS
@@ -5507,6 +5565,8 @@ oracle	L4	empty-warrior-l50	player	/SurroundedRadius	PASS
 oracle	L4	empty-warrior-l50	player	/SurroundedRadiusMetres	PASS
 oracle	L4	empty-warrior-l50	player	/TotalAttr	PASS
 oracle	L4	empty-warrior-l50	player	/TotalCompanionLife	PASS
+oracle	L4	empty-warrior-l50	player	/TotalEHP	PASS
+oracle	L4	empty-warrior-l50	player	/TotalNumberOfHits	PASS
 oracle	L4	empty-warrior-l50	player	/TotalRadianceSentinelLife	PASS
 oracle	L4	empty-warrior-l50	player	/TotalSpectreLife	PASS
 oracle	L4	empty-warrior-l50	player	/TotalTotemLife	PASS
@@ -5532,6 +5592,7 @@ oracle	L4	empty-warrior-l50	player	/VaalRejuvenationTotemAllyDamageMitigation	PA
 oracle	L4	empty-warrior-l50	player	/Ward	PASS
 oracle	L4	empty-warrior-l50	player	/WardOnBlock	PASS
 oracle	L4	empty-warrior-l50	player	/ehpSectionAnySpecificTypes	PASS
+oracle	L4	empty-warrior-l50	player	/enemySkillTime	PASS
 oracle	L4	empty-warrior-l50	player	/noSplitEvade	PASS
 oracle	L4	empty-warrior-l50	player	/preventedLifeLoss	PASS
 oracle	L4	empty-warrior-l50	player	/preventedLifeLossBelowHalf	PASS
@@ -7312,11 +7373,13 @@ oracle	L4	gear-shield-block-warrior-l50	player	/ColdTotalHitPool	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ColdTotalPool	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ColdtakenFlat	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/CompanionAllyDamageMitigation	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/ConfiguredDamageChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ConfiguredEvadeChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ConfiguredNotHitChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/CritExtraDamageReduction	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/DamageReductionMax	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/DamageTakenOnBlock	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/EHPSurvivalTime	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/EffectiveAverageBlockChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/EffectiveBlockChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/EffectiveProjectileBlockChance	PASS
@@ -7402,6 +7465,8 @@ oracle	L4	gear-shield-block-warrior-l50	player	/ManaOnBlock	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/MeleeNotHitChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/MinimumBypass	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/Minion	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/NumberOfDamagingHits	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/NumberOfMitigatedDamagingHits	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/OnlySharedGuard	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/OnlySharedMindOverMatter	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/PhysicalAegis	PASS
@@ -7449,6 +7514,8 @@ oracle	L4	gear-shield-block-warrior-l50	player	/StunAvoidChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/StunDuration	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/StunThreshold	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/TotalCompanionLife	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/TotalEHP	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/TotalNumberOfHits	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/TotalRadianceSentinelLife	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/TotalSpectreLife	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/TotalTotemLife	PASS
@@ -7461,6 +7528,7 @@ oracle	L4	gear-shield-block-warrior-l50	player	/VaalRejuvenationTotemAllyDamageM
 oracle	L4	gear-shield-block-warrior-l50	player	/Ward	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/WardOnBlock	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ehpSectionAnySpecificTypes	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/enemySkillTime	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/preventedLifeLoss	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/preventedLifeLossBelowHalf	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/preventedLifeLossTotal	PASS
@@ -8080,9 +8148,11 @@ oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/ColdTotalHitPool	PA
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/ColdTotalPool	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/ColdtakenFlat	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/CompanionAllyDamageMitigation	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/ConfiguredDamageChance	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/ConfiguredEvadeChance	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/ConfiguredNotHitChance	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/CritExtraDamageReduction	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/EHPSurvivalTime	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/EnemyCritChance	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/EnemyCritEffect	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/EnergyShield	PASS
@@ -8155,6 +8225,8 @@ oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/LowestOfArmourAndEv
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/MeleeNotHitChance	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/MinimumBypass	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/Minion	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/NumberOfDamagingHits	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/NumberOfMitigatedDamagingHits	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/OnlySharedGuard	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/OnlySharedMindOverMatter	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/PhysicalAegis	PASS
@@ -8200,6 +8272,8 @@ oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/StunAvoidChance	PAS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/StunDuration	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/StunThreshold	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/TotalCompanionLife	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/TotalEHP	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/TotalNumberOfHits	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/TotalRadianceSentinelLife	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/TotalSpectreLife	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/TotalTotemLife	PASS
@@ -8211,6 +8285,7 @@ oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/VaalArcticArmourMit
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/VaalRejuvenationTotemAllyDamageMitigation	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/Ward	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/ehpSectionAnySpecificTypes	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/enemySkillTime	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/preventedLifeLoss	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/preventedLifeLossBelowHalf	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/preventedLifeLossTotal	PASS
@@ -8411,11 +8486,13 @@ oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ColdTotalHitPool	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ColdTotalPool	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ColdtakenFlat	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/CompanionAllyDamageMitigation	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ConfiguredDamageChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ConfiguredEvadeChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ConfiguredNotHitChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/CritExtraDamageReduction	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/DamageReductionMax	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/DamageTakenOnBlock	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/EHPSurvivalTime	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/EffectiveAverageBlockChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/EffectiveBlockChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/EffectiveProjectileBlockChance	PASS
@@ -8501,6 +8578,8 @@ oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ManaOnBlock	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/MeleeNotHitChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/MinimumBypass	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/Minion	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/NumberOfDamagingHits	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/NumberOfMitigatedDamagingHits	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/OnlySharedGuard	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/OnlySharedMindOverMatter	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/PhysicalAegis	PASS
@@ -8548,6 +8627,8 @@ oracle	L4	port-itemmods-ironbound-ranger-l90	player	/StunAvoidChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/StunDuration	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/StunThreshold	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/TotalCompanionLife	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/TotalEHP	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/TotalNumberOfHits	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/TotalRadianceSentinelLife	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/TotalSpectreLife	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/TotalTotemLife	PASS
@@ -8560,6 +8641,7 @@ oracle	L4	port-itemmods-ironbound-ranger-l90	player	/VaalRejuvenationTotemAllyDa
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/Ward	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/WardOnBlock	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ehpSectionAnySpecificTypes	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/enemySkillTime	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/preventedLifeLoss	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/preventedLifeLossBelowHalf	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/preventedLifeLossTotal	PASS
@@ -8723,9 +8805,11 @@ oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/ColdTotalHitPool	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/ColdTotalPool	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/ColdtakenFlat	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/CompanionAllyDamageMitigation	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/ConfiguredDamageChance	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/ConfiguredEvadeChance	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/ConfiguredNotHitChance	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/CritExtraDamageReduction	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/EHPSurvivalTime	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/EnemyCritChance	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/EnemyCritEffect	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/EnergyShield	PASS
@@ -8800,6 +8884,8 @@ oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/LowestOfArmourAndEvasio
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/MeleeNotHitChance	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/MinimumBypass	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/Minion	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/NumberOfDamagingHits	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/NumberOfMitigatedDamagingHits	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/OnlySharedGuard	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/OnlySharedMindOverMatter	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/PhysicalAegis	PASS
@@ -8845,6 +8931,8 @@ oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/StunAvoidChance	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/StunDuration	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/StunThreshold	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/TotalCompanionLife	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/TotalEHP	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/TotalNumberOfHits	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/TotalRadianceSentinelLife	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/TotalSpectreLife	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/TotalTotemLife	PASS
@@ -8856,6 +8944,7 @@ oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/VaalArcticArmourMitigat
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/VaalRejuvenationTotemAllyDamageMitigation	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/Ward	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/ehpSectionAnySpecificTypes	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/enemySkillTime	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/preventedLifeLoss	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/preventedLifeLossBelowHalf	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/preventedLifeLossTotal	PASS
@@ -9753,6 +9842,7 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/ColdTotalHitPool	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ColdTotalPool	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ColdtakenFlat	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/CompanionAllyDamageMitigation	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/ConfiguredDamageChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ConfiguredEvadeChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ConfiguredNotHitChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/CritExtraDamageReduction	PASS
@@ -9763,6 +9853,7 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/DeflectEffect	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/DeflectionRating	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/Devotion	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/Dex	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/EHPSurvivalTime	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/EffectiveAttackDodgeChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/EffectiveAverageBlockChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/EffectiveBlockChance	PASS
@@ -9900,6 +9991,8 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/MissingTotemChaosResist	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/MissingTotemColdResist	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/MissingTotemFireResist	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/MissingTotemLightningResist	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/NumberOfDamagingHits	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/NumberOfMitigatedDamagingHits	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/OnlySharedGuard	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/OnlySharedMindOverMatter	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/PhysicalAegis	PASS
@@ -9971,6 +10064,8 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/SurroundedRadius	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SurroundedRadiusMetres	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/TotalAttr	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/TotalCompanionLife	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/TotalEHP	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/TotalNumberOfHits	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/TotalRadianceSentinelLife	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/TotalSpectreLife	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/TotalTotemLife	PASS
@@ -9996,6 +10091,7 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/VaalRejuvenationTotemAllyDam
 oracle	L4	tree-armour-defense-tactician-l90	player	/Ward	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/WardOnBlock	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ehpSectionAnySpecificTypes	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/enemySkillTime	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/noSplitEvade	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/preventedLifeLoss	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/preventedLifeLossBelowHalf	PASS

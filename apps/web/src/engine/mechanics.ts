@@ -4,12 +4,15 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     party: "Party buffs aren't calculated yet. Stats ignore them.",
     "config.options": "Some configuration options aren't calculated yet. Stats ignore them.",
     "defence.ally_block": "Block chances shared with an ally aren't calculated yet.",
+    "defence.ally_order":
+      "Damage taken by more than one ally before you isn't calculated in the game's order yet.",
     "defence.energy_shield_to_ward": "Converting energy shield to ward isn't calculated yet.",
     "defence.pool_conversion":
       "Converting between life, mana and energy shield isn't calculated yet.",
     "defence.pool_feedback":
       "Effects that depend on your other life, mana or energy shield totals aren't calculated yet.",
     "defence.recharge_conversion": "Changes to energy shield recharge aren't calculated yet.",
+    "defence.recoup": "Recoup and its net recovery over time aren't calculated yet.",
     "defence.reserved_pool_aura": "Auras based on reserved life or mana aren't calculated yet.",
     "defence.resist_conversion": "Converting one resistance to another isn't calculated yet.",
     "defence.skill_reservation": "Reservation by skills isn't calculated yet.",

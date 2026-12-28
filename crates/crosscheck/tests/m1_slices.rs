@@ -19,8 +19,8 @@ use tc_data::GameData;
 use tc_engine::CheckpointId;
 use tc_engine::perform::{
     AFTER_DEFENCE, AFTER_DEFENCE_ESTIMATIONS, ArmourItems, Attributes, BaseDefences, Block,
-    Charges, DamageTaken, EhpPools, EstimationStages, HitAvoidance, KeystoneMerge, Keystones,
-    MiscBuffs, Mitigation, PerformStages, Pools, Resistances, Stun, TakenFromHit,
+    Charges, DamageTaken, EhpPools, EstimationStages, HitAvoidance, HitsToDie, KeystoneMerge,
+    Keystones, MiscBuffs, Mitigation, PerformStages, Pools, Resistances, Stun, TakenFromHit,
 };
 use tc_engine::{
     ActorRef, CalcError, Calculation, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
@@ -65,7 +65,7 @@ impl Stage for Stub {
 }
 
 /// Runs the M1 main pass on fixture `id`'s committed `build.xml`: setup, then `stages`.
-fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 12]) -> Calculation {
+fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 13]) -> Calculation {
     let fixture = repo().join("tests/crosscheck/golden/L4").join(id);
     let xml = fs::read(fixture.join("build.xml")).unwrap();
     let budget = &mut RequestBudget::default();
@@ -83,6 +83,7 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 12])
         taken_from_hit,
         stun,
         ehp_pools,
+        hits_to_die,
     ] = stages(&DATA);
     let keystones = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::Start);
     let after_buffs = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::AfterBuffs);
@@ -105,6 +106,7 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 12])
             taken_from_hit: taken_from_hit.as_ref(),
             stun: stun.as_ref(),
             ehp_pools: ehp_pools.as_ref(),
+            hits_to_die: hits_to_die.as_ref(),
         },
     };
     calculate_with(&build, &DATA, mod_source(&DATA), perform, budget).unwrap()
@@ -199,7 +201,7 @@ enum Diagnostics {
 /// Every failed assertion and every diagnostic of slice `name`'s fixtures, run with `stages`.
 fn slice_failures(
     name: &str,
-    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 12],
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 13],
 ) -> Vec<String> {
     failures_against(name, stages, golden_output, Diagnostics::Fail)
 }
@@ -207,7 +209,7 @@ fn slice_failures(
 /// As [`slice_failures`], comparing with `expected`'s output of each fixture.
 fn failures_against(
     name: &str,
-    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 12],
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 13],
     expected: impl Fn(&str) -> CanonValue,
     diagnostics: Diagnostics,
 ) -> Vec<String> {
@@ -218,7 +220,7 @@ fn failures_against(
 fn failures_at(
     name: &str,
     checkpoint: CheckpointId,
-    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 12],
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 13],
     expected: impl Fn(&str) -> CanonValue,
     diagnostics: Diagnostics,
 ) -> Vec<String> {
@@ -230,7 +232,7 @@ fn failures_at(
 fn failures_on(
     slice: &Slice,
     checkpoint: CheckpointId,
-    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 12],
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 13],
     expected: impl Fn(&str) -> CanonValue,
     diagnostics: Diagnostics,
 ) -> Vec<String> {
@@ -270,7 +272,7 @@ fn failures_on(
 
 /// The M1-18 stages: the attribute stage, and stubs for the pools, resistances and base
 /// defences.
-fn m1_18(data: &'static GameData) -> [Box<dyn Stage>; 12] {
+fn m1_18(data: &'static GameData) -> [Box<dyn Stage>; 13] {
     [
         Box::new(Attributes::new(data)),
         Box::new(Stub("defence.armour_items")),
@@ -284,6 +286,7 @@ fn m1_18(data: &'static GameData) -> [Box<dyn Stage>; 12] {
         Box::new(Stub("defence.taken_from_hit")),
         Box::new(Stub("defence.stun")),
         Box::new(Stub("defence.ehp_pools")),
+        Box::new(Stub("defence.hits_to_die")),
     ]
 }
 
@@ -295,7 +298,7 @@ fn slice_m1_18_attribute_keys_match_every_golden_byte_for_byte() {
 
 /// The M1-19 stages: the attribute and pool stages, and stubs for the resistances and base
 /// defences.
-fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 12] {
+fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 13] {
     [
         Box::new(Attributes::new(data)),
         Box::new(Stub("defence.armour_items")),
@@ -309,6 +312,7 @@ fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 12] {
         Box::new(Stub("defence.taken_from_hit")),
         Box::new(Stub("defence.stun")),
         Box::new(Stub("defence.ehp_pools")),
+        Box::new(Stub("defence.hits_to_die")),
     ]
 }
 
@@ -320,7 +324,7 @@ fn slice_m1_19_pool_keys_match_every_golden_byte_for_byte() {
 
 /// The M1 perform stages: attributes, pools, resistances and base defences, and the defence
 /// estimations.
-fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 12] {
+fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 13] {
     [
         Box::new(Attributes::new(data)),
         Box::new(ArmourItems),
@@ -334,6 +338,7 @@ fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 12] {
         Box::new(TakenFromHit::new(data)),
         Box::new(Stun::new(data)),
         Box::new(EhpPools::new()),
+        Box::new(HitsToDie::new(data)),
     ]
 }
 
@@ -446,9 +451,12 @@ fn slice_m5_07_damage_taken_keys_match_every_golden_and_pob_estimations_exit() {
 #[test]
 fn slice_m5_08_estimation_keys_match_every_golden_and_pob_estimations_exit() {
     let expected: [fn(&str) -> CanonValue; 2] = [golden_output, pob_estimations_exit];
-    for expected in expected {
+    for (name, expected) in ["M5-08", "M5-08-life-loss"]
+        .into_iter()
+        .flat_map(|name| expected.map(|expected| (name, expected)))
+    {
         let estimations = AFTER_DEFENCE_ESTIMATIONS;
-        let failures = failures_at("M5-08", estimations, m1_20, expected, Diagnostics::Ignore);
-        assert!(failures.is_empty(), "{failures:#?}");
+        let failures = failures_at(name, estimations, m1_20, expected, Diagnostics::Ignore);
+        assert!(failures.is_empty(), "{name}: {failures:#?}");
     }
 }

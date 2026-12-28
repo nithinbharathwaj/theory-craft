@@ -2,12 +2,16 @@
 //! enemy's hits, spell suppression and dodge (design note 0031).
 
 // Behaviour reference: CalcDefence.lua calcs.defence § Primary defences, the evade and deflect
-// chances (lines 1487-1578), § Dodge (lines 1580-1629) @ 868135ae
+// chances (lines 1487-1578), § Dodge and the enemy's skill time (lines 1580-1631);
+// CalcPerform.lua calcs.actionSpeedMod (lines 1231-1253) @ 868135ae
+
+use std::collections::BTreeMap;
 
 use tc_core::calc::avoidance::{deflect_chance, monster_hit_chance, with_luck};
 use tc_core::calc::pob_math::{helpers, lua};
 use tc_core::model::{ModKind, ModName};
 use tc_data::GameData;
+use tc_moddb::QueryCfg;
 
 use super::db::{Db, Enemy};
 use super::unmodelled;
@@ -75,6 +79,7 @@ const READS: [&str; 24] = [
 #[derive(Debug)]
 pub struct HitAvoidance<'d> {
     tables: Tables<'d>,
+    placeholders: &'d BTreeMap<Box<str>, f64>,
     evade_names: [Box<[ModName]>; 4],
 }
 
@@ -84,6 +89,7 @@ impl<'d> HitAvoidance<'d> {
     pub fn new(data: &'d GameData) -> Self {
         Self {
             tables: Tables::new(data),
+            placeholders: &data.config_defaults().placeholders,
             evade_names: EVADES
                 .map(|(.., names)| names.iter().map(|n| ModName::from_pob(n)).collect()),
         }
@@ -109,7 +115,17 @@ impl Stage for HitAvoidance<'_> {
         self.deflect(ctx, db, accuracy)?;
         let effective = db.condition(ctx, "Effective")?;
         self.suppression(ctx, db, enemy, effective)?;
-        self.dodge(ctx, db, enemy, effective)
+        self.dodge(ctx, db, enemy, effective)?;
+        let speed = self
+            .placeholders
+            .get("enemySpeed")
+            .copied()
+            .unwrap_or(700.0);
+        let names = [ModName::from_pob("Speed")];
+        let increased = enemy.sum_cfg(ctx, ModKind::Inc, &QueryCfg::default(), &names)?;
+        let action = self.action_speed(ctx, enemy)?;
+        let time = speed / (1.0 + increased / 100.0) / 1000.0 / action;
+        ctx.set_stat(db.actor, OutStat::EnemySkillTime, time)
     }
 }
 
@@ -307,5 +323,28 @@ impl HitAvoidance<'_> {
             ctx.set_stat(db.actor, over_cap, lua::max(0.0, total - max))?;
         }
         Ok(())
+    }
+}
+
+impl HitAvoidance<'_> {
+    fn action_speed(&self, ctx: &mut StageCtx<'_>, enemy: Enemy) -> Result<f64, CalcError> {
+        let Some(enemy) = enemy.0 else {
+            return Ok(1.0);
+        };
+        let minimum = enemy.max(ctx, "MinimumActionSpeed")?.unwrap_or(0.0);
+        let max_reduction = enemy.max(ctx, "MaximumActionSpeedReduction")?;
+        let names = ["ActionSpeed", "TemporalChainsActionSpeed"];
+        let [action, chains] = if enemy.flag(ctx, "UnaffectedBySlows")? {
+            names.map(|name| enemy.sum_positive(ctx, ModKind::Inc, name))
+        } else {
+            names.map(|name| enemy.sum(ctx, ModKind::Inc, name))
+        };
+        let cap = self.tables.constant("misc", "TemporalChainsEffectCap")?;
+        let speed = 1.0 + (lua::max(-cap, chains?) + action?) / 100.0;
+        let speed = lua::max(minimum / 100.0, speed);
+        Ok(match max_reduction {
+            Some(reduction) => lua::min((100.0 - reduction) / 100.0, speed),
+            None => speed,
+        })
     }
 }

@@ -115,6 +115,7 @@ expression: stdout(&out)
 /ColdTotalPool = 82
 /ColdtakenFlat = 0
 /CompanionAllyDamageMitigation = 0
+/ConfiguredDamageChance = 100
 /ConfiguredEvadeChance = 0
 /ConfiguredNotHitChance = 0
 /CrabBarriers = 0
@@ -127,6 +128,7 @@ expression: stdout(&out)
 /DeflectionRating = 0
 /Devotion = 0
 /Dex = 7
+/EHPSurvivalTime = 0.009932681854383129
 /EffectiveAttackDodgeChance = 0
 /EffectiveAverageBlockChance = 0
 /EffectiveBlockChance = 0
@@ -268,6 +270,8 @@ expression: stdout(&out)
 /MissingTotemColdResist = 35
 /MissingTotemFireResist = 35
 /MissingTotemLightningResist = 35
+/NumberOfDamagingHits = 0.014189545506261614
+/NumberOfMitigatedDamagingHits = 0.014189545506261614
 /OnlySharedMindOverMatter = false
 /PhysicalAegis = 0
 /PhysicalAfterReductionTakenHitMulti = 1
@@ -352,6 +356,8 @@ expression: stdout(&out)
 /SurroundedRadiusMetres = 3
 /TotalAttr = 29
 /TotalCharges = 0
+/TotalEHP = 60.248810219586815
+/TotalNumberOfHits = 0.014189545506261614
 /TotemAllyDamageMitigation = 0
 /TotemChaosResist = 20
 /TotemChaosResistOverCap = 0
@@ -374,6 +380,7 @@ expression: stdout(&out)
 /Ward = 0
 /WardOnBlock = 0
 /ehpSectionAnySpecificTypes = false
+/enemySkillTime = 0.69999999999999996
 /noSplitEvade = true
 /preventedLifeLoss = 0
 /preventedLifeLossBelowHalf = 0
