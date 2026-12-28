@@ -314,7 +314,8 @@ impl<'s> Schedule<'s> {
     /// before any step runs when the steps exceed the budget; [`CalcError::UnknownSkill`] when a
     /// step's skill is not in its env; otherwise the first stage error.
     pub fn run(&self, envs: &mut Envs, budget: &mut RequestBudget) -> Result<(), CalcError> {
-        self.execute(envs, budget, |_, _, _| Ok(()))
+        self.closed()?;
+        self.run_pending(&mut Progress::new(), envs, budget)
     }
 
     /// Runs every step as [`run`](Self::run) does, and captures each checkpoint step: its
@@ -330,36 +331,31 @@ impl<'s> Schedule<'s> {
         envs: &mut Envs,
         budget: &mut RequestBudget,
     ) -> Result<BudgetedVec<Capture>, CalcError> {
-        let mut captures = BudgetedVec::new();
-        self.execute(envs, budget, |instance, state, budget| {
-            let output = state.stats(instance.actor)?.project(budget)?;
-            let instance = instance.clone();
-            Ok(captures.push(Capture { instance, output }, budget)?)
-        })?;
-        Ok(captures)
+        self.closed()?;
+        let mut progress = Progress::capturing();
+        self.run_pending(&mut progress, envs, budget)?;
+        Ok(progress.into_captures())
     }
 
-    /// Runs every step, handing each checkpoint step to `capture` with its env's state.
-    fn execute(
+    /// Runs the steps pushed since `progress` last ran, which may leave a pass open.
+    ///
+    /// # Errors
+    ///
+    /// As [`run_captured`](Self::run_captured), except that an open pass is no error.
+    pub fn run_pending(
         &self,
+        progress: &mut Progress,
         envs: &mut Envs,
         budget: &mut RequestBudget,
-        mut capture: impl FnMut(
-            &CheckpointInstance,
-            &State,
-            &mut RequestBudget,
-        ) -> Result<(), CalcError>,
     ) -> Result<(), CalcError> {
-        if self.open.is_some() {
-            return Err(problem(ScheduleProblem::UnclosedPass));
-        }
-        budget.charge_iter(Counter::ScheduleSteps, self.steps.len())?;
-        let mut env = PassEnv::Main;
-        for step in &self.steps {
+        let pending = self.steps.as_slice().get(progress.ran..).unwrap_or(&[]);
+        budget.charge_iter(Counter::ScheduleSteps, pending.len())?;
+        progress.ran = self.steps.len();
+        for step in pending {
             match step {
-                Step::PassBegin { env: next, .. } => env = *next,
+                Step::PassBegin { env, .. } => progress.env = *env,
                 Step::Run { stage, id } => {
-                    let state = envs.get_mut(env);
+                    let state = envs.get_mut(progress.env);
                     in_state(state, id.skill.as_ref())?;
                     let outer = budget.enter_stage(stage.id().name());
                     let result = stage.run(&mut StageCtx::new(state, budget, *stage, id), id);
@@ -367,9 +363,9 @@ impl<'s> Schedule<'s> {
                     result?;
                 }
                 Step::Checkpoint { instance } => {
-                    let state = envs.get(env);
+                    let state = envs.get(progress.env);
                     in_state(state, instance.skill.as_ref())?;
-                    capture(instance, state, budget)?;
+                    progress.captures.capture(instance, state, budget)?;
                 }
                 Step::PassEnd => {}
             }
@@ -377,9 +373,86 @@ impl<'s> Schedule<'s> {
         Ok(())
     }
 
+    fn closed(&self) -> Result<(), CalcError> {
+        match self.open {
+            Some(_) => Err(problem(ScheduleProblem::UnclosedPass)),
+            None => Ok(()),
+        }
+    }
+
     fn open_pass(&self) -> Result<PassKind, CalcError> {
         let (pass, _) = self.open.ok_or(problem(ScheduleProblem::RunOutsidePass))?;
         Ok(pass)
+    }
+}
+
+/// How far [`Schedule::run_pending`] has run a schedule, and what it captured.
+#[derive(Debug)]
+pub struct Progress {
+    ran: usize,
+    env: PassEnv,
+    captures: Captures,
+}
+
+impl Progress {
+    /// A run that has run nothing and captures nothing.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self::with(Captures::Skip)
+    }
+
+    /// A run that has run nothing and captures each checkpoint step as
+    /// [`Schedule::run_captured`] does.
+    #[must_use]
+    pub const fn capturing() -> Self {
+        Self::with(Captures::Keep(BudgetedVec::new()))
+    }
+
+    /// The captures, in step order; none when it does not capture.
+    #[must_use]
+    pub fn into_captures(self) -> BudgetedVec<Capture> {
+        match self.captures {
+            Captures::Skip => BudgetedVec::new(),
+            Captures::Keep(captures) => captures,
+        }
+    }
+
+    const fn with(captures: Captures) -> Self {
+        Self {
+            ran: 0,
+            env: PassEnv::Main,
+            captures,
+        }
+    }
+}
+
+impl Default for Progress {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[derive(Debug)]
+enum Captures {
+    Skip,
+    Keep(BudgetedVec<Capture>),
+}
+
+impl Captures {
+    fn capture(
+        &mut self,
+        instance: &CheckpointInstance,
+        state: &State,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        match self {
+            Self::Skip => Ok(()),
+            Self::Keep(captures) => {
+                let output = state.stats(instance.actor)?.project(budget)?;
+                let instance = instance.clone();
+                Ok(captures.push(Capture { instance, output }, budget)?)
+            }
+        }
     }
 }
 

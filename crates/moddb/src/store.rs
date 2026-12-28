@@ -120,7 +120,7 @@ impl Mods {
 
     /// Puts `modifier` in place of the first mod with the same name, type, flags, keyword flags
     /// and source. Gives the mod back when there is none.
-    pub(crate) fn replace(&mut self, modifier: Modifier) -> Result<(), Modifier> {
+    pub(crate) fn replace(&mut self, modifier: Modifier) -> Option<Modifier> {
         let slot = match self {
             Self::ByName(buckets) => buckets
                 .get_mut(&modifier.name)
@@ -140,9 +140,9 @@ impl Mods {
         match slot {
             Some(slot) => {
                 *slot = modifier;
-                Ok(())
+                None
             }
-            None => Err(modifier),
+            None => Some(modifier),
         }
     }
 
