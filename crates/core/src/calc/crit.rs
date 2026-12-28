@@ -17,6 +17,18 @@ pub enum RepeatMode {
     Final,
 }
 
+impl RepeatMode {
+    /// The mode of the config input `repeatMode`, as offence compares it.
+    #[must_use]
+    pub fn from_input(input: Option<&str>) -> Self {
+        match input {
+            Some("None") => Self::None,
+            Some("AVERAGE") => Self::Average,
+            _ => Self::Final,
+        }
+    }
+}
+
 /// The crit chance of a spell that always crits on its final repeat and never otherwise, with
 /// `repeats` repeats.
 #[must_use]
@@ -343,6 +355,20 @@ mod tests {
 
     fn bits(value: f64) -> u64 {
         value.to_bits()
+    }
+
+    #[test]
+    fn from_input_matches_only_none_and_average_and_defaults_to_final() {
+        let cases = [
+            (Some("None"), RepeatMode::None),
+            (Some("AVERAGE"), RepeatMode::Average),
+            (Some("NONE"), RepeatMode::Final),
+            (Some("FINAL_DPS"), RepeatMode::Final),
+            (None, RepeatMode::Final),
+        ];
+        for (input, want) in cases {
+            assert_eq!(RepeatMode::from_input(input), want, "{input:?}");
+        }
     }
 
     #[test]
