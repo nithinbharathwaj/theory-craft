@@ -135,7 +135,8 @@ local function switch_variants(variants, listed)
 	check_allocated(spec, listed)
 end
 
-local function check_config_value(name, value)
+-- Raises unless `value` is a value the config option `name` takes. Also used by lib/l6_ops.lua.
+function scenario.check_config_value(name, value)
 	local varData = config_vars[name]
 	if varData == nil then
 		error(format("unknown config option %q", name))
@@ -180,7 +181,7 @@ local function configure(config)
 	table.sort(names)
 	local input = build.configTab.input
 	for _, name in ipairs(names) do
-		check_config_value(name, config.input[name])
+		scenario.check_config_value(name, config.input[name])
 		input[name] = config.input[name]
 	end
 	check_custom_mods(config.custom_mods)
