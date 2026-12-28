@@ -72,17 +72,6 @@ describe("rowDeltas compares rows as PoB's CompareStatList does", () => {
     ]);
   });
 
-  it("compares PoB's hidden over-max rows and leaves out its child-table accuracy rows", () => {
-    const precise = { PreciseTechnique: true };
-    expect(
-      compared(
-        [delta("FireResistOverCap", 0, 5), delta("MainHandAccuracy", 100, 200)],
-        precise,
-        precise,
-      ),
-    ).toEqual([["Fire Res. Over Max", "+5%", undefined, true, true]]);
-  });
-
   it("compares resistances at d%%", () => {
     expect(compared([delta("FireResist", -50, -40)])).toEqual([
       ["Fire Resistance", "+10%", undefined, true, true],

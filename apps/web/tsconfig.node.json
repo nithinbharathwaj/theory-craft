@@ -19,7 +19,6 @@
     "src/engine/adapt.ts",
     "src/engine/mechanics.ts",
     "src/features/stats/displayStats.ts",
-    "src/features/stats/pob/regenerate.ts",
     "src/engine/contract.ts",
     "src/engine/classes.ts",
     "src/engine/EngineError.ts",
