@@ -54,8 +54,8 @@ redundant_clone = "warn"
 large_enum_variant = "warn"
 too_many_lines = "warn"
 
-# `cargo xtask class-art` decodes, hashes and encodes about 100 MB of images: unoptimised it
-# takes about a minute, optimised a few seconds. tc-datagen is listed because the generic image
+# `cargo xtask class-art` and `cargo xtask assets` decode, hash and encode about 100 MB of images:
+# unoptimised that takes minutes, optimised seconds. tc-datagen is listed because the generic image
 # code is compiled in the crate that calls it.
 [profile.dev.package.image]
 opt-level = 3
@@ -64,6 +64,12 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.bcdec_rs]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.fdeflate]
 opt-level = 3
 
 [profile.dev.package.ruzstd]

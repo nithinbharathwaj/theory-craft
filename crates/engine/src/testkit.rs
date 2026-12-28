@@ -19,7 +19,7 @@ use tc_moddb::{Precision, QueryCfg, SkillCfg, StoreClass, StoreId};
 
 use crate::{
     ActorRef, CalcError, Hand, InvocationId, SkillCalc, SkillData, SkillFlags, SkillId, SkillRef,
-    Stage, StageCtx, State, WeaponSource,
+    Stage, StageCtx, State, SupportGem, WeaponSource,
 };
 
 /// The state at one capture instance, in the form the engine state holds.
@@ -42,6 +42,8 @@ pub struct ActorCheckpoint {
     pub stats: Vec<(OutputName, f64)>,
     /// The actor's weapons, `weaponData1` and `weaponData2`.
     pub weapons: [Option<WeaponSource>; 2],
+    /// The actor's weapon ranges, `weaponRange1` and `weaponRange2`.
+    pub weapon_ranges: [Option<f64>; 2],
 }
 
 /// The instance's skill at a checkpoint.
@@ -69,6 +71,8 @@ pub struct SkillCalcCheckpoint {
     pub cfg: CfgCheckpoint,
     /// `weapon1Cfg` and `weapon2Cfg`, each with only its own conditions.
     pub hands: [Option<CfgCheckpoint>; 2],
+    /// `supportList`.
+    pub supports: Box<[SupportGem]>,
 }
 
 /// A query cfg at a checkpoint.
@@ -120,12 +124,14 @@ impl From<&SkillCalcCheckpoint> for SkillCalc {
             .hands
             .each_ref()
             .map(|hand| hand.as_ref().map(QueryCfg::from));
-        Self::new(
+        let mut calc = Self::new(
             checkpoint.flags.clone(),
             checkpoint.data.clone(),
             QueryCfg::from(&checkpoint.cfg),
             hands,
-        )
+        );
+        calc.supports = checkpoint.supports.clone();
+        calc
     }
 }
 
@@ -142,6 +148,7 @@ impl From<&SkillCalc> for SkillCalcCheckpoint {
             data: calc.data.clone(),
             cfg: CfgCheckpoint::read(cfg, held),
             hands,
+            supports: calc.supports.clone(),
         }
     }
 }
@@ -230,6 +237,11 @@ pub fn ctx_from_checkpoint(
         for (hand, weapon) in Hand::ALL.into_iter().zip(&actor.weapons) {
             if let Some(weapon) = weapon {
                 state.set_weapon(actor.actor, hand, Some(weapon.clone()), &mut budget)?;
+            }
+        }
+        for (hand, range) in Hand::ALL.into_iter().zip(actor.weapon_ranges) {
+            if let Some(range) = range {
+                state.set_weapon_range(actor.actor, hand, range)?;
             }
         }
     }
@@ -369,11 +381,14 @@ impl Injected {
                 .map(|(name, value)| (*name, value))
                 .collect();
             let weapons = Hand::ALL.map(|hand| state.weapon(actor, hand).ok().flatten().cloned());
+            let weapon_ranges =
+                Hand::ALL.map(|hand| state.weapon_range(actor, hand).ok().flatten());
             actors.push(ActorCheckpoint {
                 actor,
                 layers,
                 stats,
                 weapons,
+                weapon_ranges,
             });
         }
         let skill = match state.skills() {
@@ -512,6 +527,7 @@ mod tests {
             layers,
             stats,
             weapons: [None, None],
+            weapon_ranges: [None, None],
         };
         let player = layer(&[("Mana", 3), ("Life", 2), ("Life", 1)], "Moving", "Rage");
         let setup = layer(&[("Life", 9)], "Setup", "Setup");
@@ -523,6 +539,7 @@ mod tests {
             ..WeaponSource::default()
         };
         player.weapons = [Some(mace), None];
+        player.weapon_ranges = [Some(13.0), None];
         Checkpoint {
             actors: vec![
                 actor(
@@ -570,6 +587,12 @@ mod tests {
                 Some(cfg(&[("MainHandAttack", true), ("Skill", false)])),
                 None,
             ],
+            supports: Box::new([SupportGem {
+                skill: "SupportShockPlayer".into(),
+                colour: Some(tc_data::Colour::Blue),
+                level: 2.0,
+                quality: Some(0.0),
+            }]),
         }
     }
 
@@ -646,6 +669,7 @@ mod tests {
                 layers: vec![layer()],
                 stats: Vec::new(),
                 weapons: [None, None],
+                weapon_ranges: [None, None],
             }],
             skill: Some(SkillCheckpoint {
                 id: SkillId::new("BoneshatterPlayer").unwrap(),

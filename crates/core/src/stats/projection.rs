@@ -16,28 +16,66 @@ const NODE_CAPACITY: usize = 11;
 const NODE_MIN_ENTRIES: usize = 5;
 
 /// The value of a scalar stat.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum OutValue {
     /// A Lua number.
     Number(f64),
     /// A Lua boolean.
     Bool(bool),
+    /// The value of a [`ValueKind::Label`] stat.
+    Label(Label),
+}
+
+/// The value of a [`ValueKind::Label`] stat: the Lua number or string PoB wrote.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Label {
+    /// A Lua number, such as the count `ChainMaxString` copies from `ChainMax`.
+    Number(f64),
+    /// A Lua string, such as `"Cannot chain"`.
+    Text(String),
+}
+
+impl Label {
+    /// The bytes the label holds on the heap.
+    #[must_use]
+    pub fn heap_bytes(&self) -> usize {
+        match self {
+            Self::Number(_) => 0,
+            Self::Text(text) => text.len(),
+        }
+    }
+
+    fn to_canon(&self) -> CanonValue {
+        match self {
+            Self::Number(value) => CanonValue::Number(*value),
+            Self::Text(text) => CanonValue::Str(text.clone()),
+        }
+    }
 }
 
 impl OutValue {
     /// The Lua type of the value.
     #[must_use]
-    pub const fn kind(self) -> ValueKind {
+    pub const fn kind(&self) -> ValueKind {
         match self {
             Self::Number(_) => ValueKind::Number,
             Self::Bool(_) => ValueKind::Bool,
+            Self::Label(_) => ValueKind::Label,
         }
     }
 
-    fn to_canon(self) -> CanonValue {
+    fn heap_bytes(&self) -> usize {
         match self {
-            Self::Number(value) => CanonValue::Number(value),
-            Self::Bool(value) => CanonValue::Bool(value),
+            Self::Number(_) | Self::Bool(_) => 0,
+            Self::Label(label) => label.heap_bytes(),
+        }
+    }
+
+    fn to_canon(&self) -> CanonValue {
+        match self {
+            Self::Number(value) => CanonValue::Number(*value),
+            Self::Bool(value) => CanonValue::Bool(*value),
+            Self::Label(label) => label.to_canon(),
         }
     }
 }
@@ -86,7 +124,7 @@ impl Projection {
     ///
     /// [`Error::OutputKind`] when `value` is not of the stat's Lua type.
     pub fn set(&mut self, stat: OutStat, value: OutValue) -> Result<(), Error> {
-        check_kind(stat.pob_name(), stat.kind(), value)?;
+        check_kind(stat.pob_name(), stat.kind(), &value)?;
         self.stats.insert(stat, value);
         Ok(())
     }
@@ -102,7 +140,7 @@ impl Projection {
     ///
     /// [`Error::OutputKind`] when `value` is not of the stat's Lua type.
     pub fn set_hand(&mut self, hand: Hand, stat: HandStat, value: OutValue) -> Result<(), Error> {
-        check_kind(stat.pob_name(), stat.kind(), value)?;
+        check_kind(stat.pob_name(), stat.kind(), &value)?;
         self.hands.entry(hand).or_default().insert(stat, value);
         Ok(())
     }
@@ -149,6 +187,8 @@ impl Projection {
         let lists = usize::from(self.skill_dps.is_some());
         size.table(self.stats.len() + self.hands.len() + lists);
         size.leaves(self.stats.keys().map(|stat| stat.pob_name()));
+        let labels = self.stats.values().map(OutValue::heap_bytes);
+        size.bytes = labels.fold(size.bytes, usize::saturating_add);
         for (hand, table) in &self.hands {
             size.key(hand.pob_name());
             size.table(table.len());
@@ -253,7 +293,7 @@ fn table_of<'a>(entries: impl Iterator<Item = (&'a str, CanonValue)>) -> CanonVa
     }
 }
 
-fn check_kind(stat: &'static str, expected: ValueKind, value: OutValue) -> Result<(), Error> {
+fn check_kind(stat: &'static str, expected: ValueKind, value: &OutValue) -> Result<(), Error> {
     if value.kind() == expected {
         Ok(())
     } else {
@@ -297,6 +337,39 @@ mod tests {
         let err = output.set_hand(Hand::MainHand, HandStat::Speed, OutValue::Bool(true));
         assert!(matches!(err, Err(Error::OutputKind { stat: "Speed", .. })));
         assert_eq!(output, Projection::default());
+    }
+
+    #[test]
+    fn check_kind_admits_a_label_only_for_a_label_stat() {
+        let text = OutValue::Label(Label::Text("Cannot chain".into()));
+        let count = OutValue::Label(Label::Number(2.0));
+        assert!(check_kind("ChainMaxString", ValueKind::Label, &text).is_ok());
+        assert!(check_kind("ChainMaxString", ValueKind::Label, &count).is_ok());
+        let err = check_kind("ChainMaxString", ValueKind::Label, &OutValue::Number(2.0));
+        assert!(matches!(
+            err,
+            Err(Error::OutputKind {
+                expected: ValueKind::Label,
+                ..
+            })
+        ));
+        let err = Projection::default().set(OutStat::Life, text);
+        assert!(matches!(
+            err,
+            Err(Error::OutputKind {
+                stat: "Life",
+                expected: ValueKind::Number
+            })
+        ));
+    }
+
+    #[test]
+    fn label_projects_as_the_lua_number_or_string_pob_wrote() {
+        let count = OutValue::Label(Label::Number(0.0));
+        assert_eq!(count.to_canon(), CanonValue::Number(0.0));
+        let text = OutValue::Label(Label::Text("0".into()));
+        assert_eq!(text.to_canon(), CanonValue::Str("0".into()));
+        assert_eq!((count.heap_bytes(), text.heap_bytes()), (0, 1));
     }
 
     #[test]

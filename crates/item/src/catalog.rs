@@ -11,6 +11,7 @@ use tc_data::ItemBase;
 #[derive(Clone, Debug, Default)]
 pub struct BaseCatalog<'a> {
     by_name: BTreeMap<&'a str, Vec<&'a ItemBase>>,
+    by_id: BTreeMap<&'a str, &'a ItemBase>,
 }
 
 impl<'a> BaseCatalog<'a> {
@@ -20,8 +21,10 @@ impl<'a> BaseCatalog<'a> {
     #[must_use]
     pub fn new(bases: &'a [ItemBase]) -> Self {
         let mut by_name: BTreeMap<&str, Vec<&ItemBase>> = BTreeMap::new();
+        let mut by_id = BTreeMap::new();
         for base in bases {
             by_name.entry(&base.name).or_default().push(base);
+            by_id.insert(&*base.id, base);
         }
         for list in by_name.values_mut() {
             list.sort_by(|a, b| {
@@ -43,7 +46,7 @@ impl<'a> BaseCatalog<'a> {
             })
             .collect();
         by_name.extend(renamed);
-        Self { by_name }
+        Self { by_name, by_id }
     }
 
     /// The number of distinct base names.
@@ -62,6 +65,12 @@ impl<'a> BaseCatalog<'a> {
     #[must_use]
     pub fn named(&self, name: &str) -> Option<&[&'a ItemBase]> {
         self.by_name.get(name).map(Vec::as_slice)
+    }
+
+    /// The base whose id is `id`.
+    #[must_use]
+    pub fn by_id(&self, id: &str) -> Option<&'a ItemBase> {
+        self.by_id.get(id).copied()
     }
 
     /// The preferred base named `name`, or named `name` without a trailing ` (…)`.
@@ -138,6 +147,14 @@ mod tests {
             .collect();
         assert_eq!(ids, ["z", "a", "b", "c"]);
         assert_eq!((catalog.len(), catalog.is_empty()), (1, false));
+    }
+
+    #[test]
+    fn by_id_finds_each_base_by_its_id_alone() {
+        let bases = [base("a", "Cap", false, None), base("b", "Cap", true, None)];
+        let catalog = BaseCatalog::new(&bases);
+        assert_eq!(catalog.by_id("b").map(|b| b.hidden), Some(true));
+        assert!(catalog.by_id("Cap").is_none());
     }
 
     #[test]
