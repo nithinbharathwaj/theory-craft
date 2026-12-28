@@ -207,7 +207,7 @@ fn skill_data_dps_multiplier_scales_the_dps_mod_and_trigger_overlaps_multiply_it
     rig.run();
     assert_eq!(rig.stat(OutStat::DpsMultiplier), Some(3.0));
     assert_eq!(rig.stat(OutStat::TriggerOverlaps), None);
-    rig.untyped("Duration", 4.0)
+    rig.stat_to(OutStat::Duration, 4.0)
         .stat_to(OutStat::ScaledDamageEffect, 1.0)
         .run();
     assert_eq!(rig.stat(OutStat::TriggerOverlaps), Some(6.0));
