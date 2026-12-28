@@ -24,7 +24,7 @@ use tc_data::GameData;
 use tc_engine::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, DamageTaken, EstimationStages,
     HitAvoidance, KeystoneMerge, Keystones, MiscBuffs, Mitigation, PerformStages, Pools,
-    Resistances,
+    Resistances, TakenFromHit,
 };
 use tc_engine::{Stage, calculate_with, instances_json};
 
@@ -316,6 +316,7 @@ fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
         hit_avoidance: HitAvoidance::new(data),
         mitigation: Mitigation::new(data),
         damage_taken: DamageTaken::new(data),
+        taken_from_hit: TakenFromHit::new(data),
     }
 }
 
@@ -334,6 +335,7 @@ struct PerformStageSet<'d> {
     hit_avoidance: HitAvoidance<'d>,
     mitigation: Mitigation<'d>,
     damage_taken: DamageTaken<'d>,
+    taken_from_hit: TakenFromHit<'d>,
 }
 
 impl PerformStageSet<'_> {
@@ -353,6 +355,7 @@ impl PerformStageSet<'_> {
             mitigation: &self.mitigation,
             estimations: EstimationStages {
                 damage_taken: &self.damage_taken,
+                taken_from_hit: &self.taken_from_hit,
             },
         }
     }
@@ -361,7 +364,7 @@ impl PerformStageSet<'_> {
 fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
     let set = perform_stages(data);
     let perform = set.slots();
-    let stages: [&dyn Stage; 11] = [
+    let stages: [&dyn Stage; 12] = [
         perform.attributes,
         perform.charges,
         perform.misc_buffs,
@@ -373,6 +376,7 @@ fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
         perform.hit_avoidance,
         perform.mitigation,
         perform.estimations.damage_taken,
+        perform.estimations.taken_from_hit,
     ];
     stages
         .iter()

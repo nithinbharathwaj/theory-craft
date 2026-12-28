@@ -3,7 +3,7 @@
 //! (design note 0031).
 
 // Behaviour reference: CalcDefence.lua calcs.defence § Damage Reduction (lines 1875-1890),
-// § recovery on block and damage avoidances (lines 1915-1939, 1977) @ 868135ae
+// § recovery on block and damage avoidances (lines 1915-1944, 1977) @ 868135ae
 
 use std::slice;
 
@@ -31,7 +31,7 @@ const RECOVERY: [(&str, OutStat); 5] = [
     ("EnergyShieldOnSuppress", OutStat::EnergyShieldOnSuppress),
 ];
 
-const READS: [&str; 12] = [
+const READS: [&str; 14] = [
     "DamageReductionMax",
     "CannotRecoverLifeOutsideLeech",
     "LifeOnBlock",
@@ -43,6 +43,8 @@ const READS: [&str; 12] = [
     "EnergyShieldOnSuppress",
     "AvoidProjectilesChance",
     "AvoidAllDamageFromHitsChance",
+    "ImpaleImmune",
+    "AvoidImpale",
     "ReduceCritExtraDamage",
 ];
 
@@ -201,6 +203,12 @@ impl Mitigation<'_> {
             let chance = lua::min(db.sum(ctx, ModKind::Base, name)?, cap);
             ctx.set_stat(db.actor, stat, chance)?;
         }
+        let impale = if db.flag(ctx, "ImpaleImmune")? {
+            100.0
+        } else {
+            lua::min(db.sum(ctx, ModKind::Base, "AvoidImpale")?, 100.0)
+        };
+        ctx.set_stat(db.actor, OutStat::ImpaleAvoidChance, impale)?;
         let reduction = db.sum(ctx, ModKind::Base, "ReduceCritExtraDamage")?;
         ctx.set_stat(
             db.actor,

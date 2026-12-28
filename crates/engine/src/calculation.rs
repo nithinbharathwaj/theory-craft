@@ -10,7 +10,7 @@ use tc_data::GameData;
 use crate::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, DEFAULT_MAIN_SKILL, DamageTaken,
     EstimationStages, HitAvoidance, KeystoneMerge, Keystones, MiscBuffs, Mitigation, PerformStages,
-    Pools, Resistances,
+    Pools, Resistances, TakenFromHit,
 };
 use crate::setup::{SetupStages, new_state, resolve};
 use crate::{
@@ -67,6 +67,7 @@ pub fn calculate(
     let (resistances, block) = (Resistances::new(data), Block::new(data));
     let (base_defences, mitigation) = (BaseDefences::new(), Mitigation::new(data));
     let (hit_avoidance, damage_taken) = (HitAvoidance::new(data), DamageTaken::new(data));
+    let taken_from_hit = TakenFromHit::new(data);
     let keystones = Keystones::new(data, source, KeystoneMerge::Start);
     let keystones_after_buffs = Keystones::new(data, source, KeystoneMerge::AfterBuffs);
     let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
@@ -85,6 +86,7 @@ pub fn calculate(
         mitigation: &mitigation,
         estimations: EstimationStages {
             damage_taken: &damage_taken,
+            taken_from_hit: &taken_from_hit,
         },
     };
     calculate_with(build, data, source, perform, budget)

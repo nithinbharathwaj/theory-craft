@@ -155,7 +155,7 @@ numbers = [
 flags = ["splitEvade", "noSplitEvade"]
 
 # Behaviour reference: CalcDefence.lua calcs.defence § Damage Reduction (lines 1875-1890),
-# § recovery on block and damage avoidances (lines 1915-1939, 1977) @ 868135ae
+# § recovery on block and damage avoidances (lines 1915-1944, 1977) @ 868135ae
 [[family]]
 name = "Mitigation"
 scope = "actor"
@@ -165,7 +165,7 @@ numbers = [
   "LifeOnBlock", "LifeOnSuppress", "ManaOnBlock", "WardOnBlock", "EnergyShieldOnBlock",
   "EnergyShieldOnSpellBlock", "EnergyShieldOnSuppress",
   "Avoid{damage}DamageChance", "AvoidProjectilesChance", "AvoidAllDamageFromHitsChance",
-  "CritExtraDamageReduction",
+  "ImpaleAvoidChance", "CritExtraDamageReduction",
 ]
 flags = ["specificTypeAvoidance"]
 
@@ -186,6 +186,17 @@ numbers = [
   "{damage}TakenDotMult",
 ]
 flags = ["AnyTakenReflect"]
+
+# Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § incoming hit damage
+# multipliers (lines 2495-2709) @ 868135ae
+[[family]]
+name = "TakenFromHit"
+scope = "actor"
+numbers = [
+  "{damage}takenFlat", "{damage}DamageReduction", "{damage}EffectiveAppliedArmour",
+  "{damage}ResistTakenHitMulti", "{damage}AfterReductionTakenHitMulti",
+  "{damage}BaseTakenHitMult", "{damage}TakenHit", "{damage}TakenHitMult", "totalTakenHit",
+]
 
 # Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
 # @ 0ed218c5

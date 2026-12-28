@@ -28,5 +28,5 @@ boundary = "coupled"
 [[map]]
 pob = { point = "buildDefenceEstimations.exit", actor = "player", pass = "main" }
 ours = { checkpoint = "AfterDefenceEstimations", actor = "player", pass = "main" }
-stages = ["defence.damage_taken"]
+stages = ["defence.damage_taken", "defence.taken_from_hit"]
 boundary = "coupled"

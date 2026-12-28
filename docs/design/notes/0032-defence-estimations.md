@@ -73,6 +73,22 @@ which PoB writes in `calcs.defence` (`:1977`, `:1944`) and the estimations read.
   floored at 0. `AttackTakenHitMult` and `SpellTakenHitMult` keep the last type's, chaos.
   `AnyTakenReflect` is always false, as PoB has it.
 
+### Damage taken from hits (`defence.taken_from_hit`)
+
+- Per type, with the `Average` category: the resistance (PoB's `<type>ResistWhenHit` is never
+  written, so the resistance) less the configured penetration when positive, the base damage
+  reduction from hits, the armour that applies (armour by its `ArmourAppliesTo…` share times
+  `1 + ArmourDefense`, plus the evasion and energy shield shares, in that order; PoB adds them in
+  `pairs` order), `calcs.armourReduction` against the damage taken (`tc_core::calc::armour`),
+  the overwhelm, the flat damage taken (hits, attacks halved, projectile attacks quartered, spells
+  halved, spell projectiles quartered) and the mean of the attack and spell multipliers, times
+  the suppression and deflection multipliers when their chance is 100.
+- Impale adds the stored physical damage by the enemy's attack `ImpaleChance`, halved for the
+  `Average` category, times `1 − ImpaleAvoidChance`: PoB does not divide the avoid chance by 100,
+  kept as PoB has it.
+- `<type>TakenHitMult` is the taken hit over the damage taken (0 without damage); this stage
+  alone writes it. `<type>TakenReflectMult` is written only under `AnyTakenReflect`, never.
+
 ## 4. Configuration
 
 The config options are not modelled yet (M5-23), and a saved value that differs from the snapshot

@@ -1,7 +1,8 @@
 # Defence estimations (PLAN M5-07, design note 0032): the chances not to be hit and the
 # configured chances, the configured enemy damage per type with its crit, penetration, overwhelm
-# and conversion, damage taken as another type, and the damage taken multipliers, on the damage
-# taken fixture and the defence fixtures, against the defaults.
+# and conversion, damage taken as another type, the damage taken multipliers, and the damage
+# taken from hits per type, on the damage taken fixture and the defence fixtures, against the
+# defaults.
 # The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
 schema = "slice.v1"
 name = "M5-07"
@@ -9,7 +10,8 @@ mode = ["oracle"]
 fixtures = [
   "custom-damage-taken-ranger-l50", "custom-deflection-ranger-l50",
   "custom-mitigation-warrior-l50", "empty-ranger-l50", "empty-warrior-l50",
-  "gear-shield-block-warrior-l50", "port-itemmods-ironbound-ranger-l90",
+  "gear-shield-block-warrior-l50", "port-defence-geofris-sanctuary-warrior-l50",
+  "port-itemmods-ironbound-ranger-l90", "port-itemmods-sacrosanctum-warrior-l90",
   "tree-armour-defense-tactician-l90",
 ]
 actors = ["player"]
@@ -37,6 +39,23 @@ keys = [
   "/ChaosTakenReflect",
   "/PhysicalTakenDotMult", "/LightningTakenDotMult", "/ColdTakenDotMult", "/FireTakenDotMult",
   "/ChaosTakenDotMult",
+  "/ImpaleAvoidChance", "/totalTakenHit",
+  "/PhysicaltakenFlat", "/LightningtakenFlat", "/ColdtakenFlat", "/FiretakenFlat",
+  "/ChaostakenFlat",
+  "/PhysicalDamageReduction", "/LightningDamageReduction", "/ColdDamageReduction",
+  "/FireDamageReduction", "/ChaosDamageReduction",
+  "/PhysicalEffectiveAppliedArmour", "/LightningEffectiveAppliedArmour",
+  "/ColdEffectiveAppliedArmour", "/FireEffectiveAppliedArmour", "/ChaosEffectiveAppliedArmour",
+  "/PhysicalResistTakenHitMulti", "/LightningResistTakenHitMulti", "/ColdResistTakenHitMulti",
+  "/FireResistTakenHitMulti", "/ChaosResistTakenHitMulti",
+  "/PhysicalAfterReductionTakenHitMulti", "/LightningAfterReductionTakenHitMulti",
+  "/ColdAfterReductionTakenHitMulti", "/FireAfterReductionTakenHitMulti",
+  "/ChaosAfterReductionTakenHitMulti",
+  "/PhysicalBaseTakenHitMult", "/LightningBaseTakenHitMult", "/ColdBaseTakenHitMult",
+  "/FireBaseTakenHitMult", "/ChaosBaseTakenHitMult",
+  "/PhysicalTakenHit", "/LightningTakenHit", "/ColdTakenHit", "/FireTakenHit", "/ChaosTakenHit",
+  "/PhysicalTakenHitMult", "/LightningTakenHitMult", "/ColdTakenHitMult", "/FireTakenHitMult",
+  "/ChaosTakenHitMult",
 ]
 exact_keys = []
 absent_keys = [

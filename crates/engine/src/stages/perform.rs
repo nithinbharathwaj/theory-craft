@@ -21,6 +21,7 @@ mod misc;
 mod mitigation;
 mod pools;
 mod resistances;
+mod taken_from_hit;
 mod unmodelled;
 mod warcry;
 
@@ -45,6 +46,7 @@ pub use self::misc::MiscBuffs;
 pub use self::mitigation::Mitigation;
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
+pub use self::taken_from_hit::TakenFromHit;
 
 /// The mod names a perform stage reads for output stat `stat`, by the term of the stat's formula
 /// they feed, each list headed by the name whose overrides apply; `None` for a stat no stage
@@ -114,11 +116,13 @@ pub struct EstimationStages<'s> {
     /// The enemy's damage, damage taken as another type and the damage taken multipliers
     /// (`defence.damage_taken`).
     pub damage_taken: &'s dyn Stage,
+    /// The damage taken from hits per type (`defence.taken_from_hit`).
+    pub taken_from_hit: &'s dyn Stage,
 }
 
 impl<'s> EstimationStages<'s> {
-    fn in_order(&self) -> [&'s dyn Stage; 1] {
-        [self.damage_taken]
+    fn in_order(&self) -> [&'s dyn Stage; 2] {
+        [self.damage_taken, self.taken_from_hit]
     }
 }
 
