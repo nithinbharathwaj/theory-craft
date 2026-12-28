@@ -8,10 +8,12 @@ expression: stdout(&out)
 /AfflictionCharges = 0
 /AfflictionChargesMax = 0
 /AfflictionChargesMin = 0
+/AnyTakenReflect = false
 /Armour = 0
 /ArmourDefense = 0
 /AttackDodgeChance = 0
 /AttackDodgeChanceOverCap = 0
+/AttackTakenHitMult = 1
 /AverageEvadeChance = 0
 /AverageNotHitChance = 0
 /AvoidAllDamageFromHitsChance = 0
@@ -44,6 +46,7 @@ expression: stdout(&out)
 /BrutalChargesMin = 0
 /ChallengerCharges = 0
 /ChallengerChargesMax = 0
+/ChaosAttackTakenHitMult = 1
 /ChaosDamageReductionMax = 90
 /ChaosEnemyDamage = 391.78999999999996
 /ChaosEnemyDamageMult = 1
@@ -54,6 +57,11 @@ expression: stdout(&out)
 /ChaosResistOverCap = 0
 /ChaosResistOverTime = 0
 /ChaosResistTotal = 0
+/ChaosSpellTakenHitMult = 1
+/ChaosTakenDamage = 391.79000000000002
+/ChaosTakenDotMult = 1
+/ChaosTakenReflect = 1
+/ColdAttackTakenHitMult = 1
 /ColdDamageReductionMax = 90
 /ColdEnemyDamage = 979.47499999999991
 /ColdEnemyDamageMult = 1
@@ -64,6 +72,10 @@ expression: stdout(&out)
 /ColdResistOverCap = 0
 /ColdResistOverTime = -50
 /ColdResistTotal = -50
+/ColdSpellTakenHitMult = 1
+/ColdTakenDamage = 979.47499999999991
+/ColdTakenDotMult = 1.5
+/ColdTakenReflect = 1
 /ConfiguredEvadeChance = 0
 /ConfiguredNotHitChance = 0
 /CrabBarriers = 0
@@ -98,6 +110,7 @@ expression: stdout(&out)
 /EnergyShieldRecoveryCap = 0
 /EvadeChance = 0
 /Evasion = 7
+/FireAttackTakenHitMult = 1
 /FireDamageReductionMax = 90
 /FireEnemyDamage = 979.47499999999991
 /FireEnemyDamageMult = 1
@@ -108,6 +121,10 @@ expression: stdout(&out)
 /FireResistOverCap = 0
 /FireResistOverTime = -50
 /FireResistTotal = -50
+/FireSpellTakenHitMult = 1
+/FireTakenDamage = 979.47499999999991
+/FireTakenDotMult = 1.5
+/FireTakenReflect = 1
 /FrenzyCharges = 0
 /FrenzyChargesDuration = 15
 /FrenzyChargesMax = 3
@@ -131,6 +148,7 @@ expression: stdout(&out)
 /LifeUncancellableReservation = 0
 /LifeUnreserved = 82
 /LifeUnreservedPercent = 100
+/LightningAttackTakenHitMult = 1
 /LightningDamageReductionMax = 90
 /LightningEnemyDamage = 979.47499999999991
 /LightningEnemyDamageMult = 1
@@ -141,6 +159,10 @@ expression: stdout(&out)
 /LightningResistOverCap = 0
 /LightningResistOverTime = -50
 /LightningResistTotal = -50
+/LightningSpellTakenHitMult = 1
+/LightningTakenDamage = 979.47499999999991
+/LightningTakenDotMult = 1.5
+/LightningTakenReflect = 1
 /LowLifePercentage = 35
 /LowestAttribute = 7
 /LowestOfArmourAndEvasion = 0
@@ -166,12 +188,17 @@ expression: stdout(&out)
 /MissingTotemColdResist = 35
 /MissingTotemFireResist = 35
 /MissingTotemLightningResist = 35
+/PhysicalAttackTakenHitMult = 1
 /PhysicalDamageReductionMax = 90
 /PhysicalEnemyDamage = 979.47499999999991
 /PhysicalEnemyDamageMult = 1
 /PhysicalEnemyOverwhelm = 0
 /PhysicalEnemyPen = 0
 /PhysicalResist = 0
+/PhysicalSpellTakenHitMult = 1
+/PhysicalTakenDamage = 979.47499999999991
+/PhysicalTakenDotMult = 1
+/PhysicalTakenReflect = 1
 /PowerCharges = 0
 /PowerChargesDuration = 15
 /PowerChargesMax = 3
@@ -205,6 +232,7 @@ expression: stdout(&out)
 /SpellSuppressionChance = 0
 /SpellSuppressionChanceOverCap = 0
 /SpellSuppressionEffect = 50
+/SpellTakenHitMult = 1
 /Spirit = 100
 /SpiritCancellableReservation = 100
 /SpiritCharges = 0
@@ -241,3 +269,4 @@ expression: stdout(&out)
 /specificTypeAvoidance = false
 /totalEnemyDamage = 4309.6899999999996
 /totalEnemyDamageIn = 4246
+/totalTakenDamage = 4309.6899999999996
