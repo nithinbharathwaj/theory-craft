@@ -5,6 +5,8 @@
 // (lines 2844-3312); Modules/Data.lua data.misc AccuracyFalloffStart, MaxAccuracyRangePenalty
 // (lines 266-268) @ 868135ae
 
+mod combine;
+
 use tc_core::calc::hands::Wielding;
 use tc_core::calc::hit_chance::{
     AccuracyFalloff, AttackHitChance, Evasion, HitChanceCap, accuracy_at_distance, accuracy_rating,
@@ -19,6 +21,8 @@ use tc_core::calc::speed::{
 use tc_core::model::{ActorLink, ModKind, ModName, ModValue, OutputName, SkillTypeId, VarId};
 use tc_data::GameData;
 use tc_moddb::QueryCfg;
+
+pub use combine::{CombineSpeed, RepeatMode};
 
 use super::BuffMode;
 use super::mods::{Mods, lua_number};
