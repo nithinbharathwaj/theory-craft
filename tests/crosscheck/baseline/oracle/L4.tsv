@@ -217,6 +217,16 @@ oracle	L4	custom-attributes-huntress-l1	player	/TotemLightningResistTotal	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/Tribute	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/Ward	PASS
 oracle	L4	custom-attributes-huntress-l1	player	setup-mods	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/AverageEvadeChance	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/AverageNotHitChance	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/ConfiguredEvadeChance	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/ConfiguredNotHitChance	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/MeleeNotHitChance	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/Minion	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/ProjectileNotHitChance	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/SpellNotHitChance	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/SpellProjectileNotHitChance	PASS
+oracle	L4	custom-damage-taken-ranger-l50	player	/UntypedNotHitChance	PASS
 oracle	L4	custom-defences-monk-l50	player	/Armour	PASS
 oracle	L4	custom-defences-monk-l50	player	/ArmourDefense	PASS
 oracle	L4	custom-defences-monk-l50	player	/AttackDodgeChance	PASS
@@ -348,6 +358,10 @@ oracle	L4	custom-defences-monk-l50	player	/splitEvade	PASS
 oracle	L4	custom-defences-monk-l50	player	setup-mods	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/AttackDodgeChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/AttackDodgeChanceOverCap	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/AverageEvadeChance	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/AverageNotHitChance	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/ConfiguredEvadeChance	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/ConfiguredNotHitChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/DeflectChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/DeflectEffect	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/DeflectionRating	PASS
@@ -356,15 +370,20 @@ oracle	L4	custom-deflection-ranger-l50	player	/EffectiveSpellDodgeChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/EffectiveSpellSuppressionChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/EvadeChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/MeleeEvadeChance	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/MeleeNotHitChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/Minion	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/ProjectileEvadeChance	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/ProjectileNotHitChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/SpellDodgeChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/SpellDodgeChanceOverCap	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/SpellEvadeChance	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/SpellNotHitChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/SpellProjectileEvadeChance	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/SpellProjectileNotHitChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/SpellSuppressionChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/SpellSuppressionChanceOverCap	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/SpellSuppressionEffect	PASS
+oracle	L4	custom-deflection-ranger-l50	player	/UntypedNotHitChance	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/noSplitEvade	PASS
 oracle	L4	custom-deflection-ranger-l50	player	/splitEvade	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/Armour	PASS
@@ -476,6 +495,8 @@ oracle	L4	custom-mana-spirit-druid-l50	player	/TotemLightningResistTotal	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/Tribute	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/Ward	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	setup-mods	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/AverageEvadeChance	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/AverageNotHitChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/AvoidAllDamageFromHitsChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/AvoidChaosDamageChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/AvoidColdDamageChance	PASS
@@ -496,6 +517,8 @@ oracle	L4	custom-mitigation-warrior-l50	player	/BasePhysicalDamageReductionWhenH
 oracle	L4	custom-mitigation-warrior-l50	player	/BlockEffect	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/ChaosDamageReductionMax	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/ColdDamageReductionMax	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/ConfiguredEvadeChance	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/ConfiguredNotHitChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/DamageReductionMax	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/DamageTakenOnBlock	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/EffectiveAverageBlockChance	PASS
@@ -511,9 +534,14 @@ oracle	L4	custom-mitigation-warrior-l50	player	/LifeOnBlock	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/LifeOnSuppress	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/LightningDamageReductionMax	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/ManaOnBlock	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/MeleeNotHitChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/Minion	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/PhysicalDamageReductionMax	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/ProjectileNotHitChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/ShowBlockEffect	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/SpellNotHitChance	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/SpellProjectileNotHitChance	PASS
+oracle	L4	custom-mitigation-warrior-l50	player	/UntypedNotHitChance	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/WardOnBlock	PASS
 oracle	L4	custom-mitigation-warrior-l50	player	/specificTypeAvoidance	PASS
 oracle	L4	empty-druid-l1	player	/Armour	PASS
@@ -3247,6 +3275,8 @@ oracle	L4	empty-ranger-l50	player	/Armour	PASS
 oracle	L4	empty-ranger-l50	player	/ArmourDefense	PASS
 oracle	L4	empty-ranger-l50	player	/AttackDodgeChance	PASS
 oracle	L4	empty-ranger-l50	player	/AttackDodgeChanceOverCap	PASS
+oracle	L4	empty-ranger-l50	player	/AverageEvadeChance	PASS
+oracle	L4	empty-ranger-l50	player	/AverageNotHitChance	PASS
 oracle	L4	empty-ranger-l50	player	/AvoidAllDamageFromHitsChance	PASS
 oracle	L4	empty-ranger-l50	player	/AvoidChaosDamageChance	PASS
 oracle	L4	empty-ranger-l50	player	/AvoidColdDamageChance	PASS
@@ -3281,6 +3311,8 @@ oracle	L4	empty-ranger-l50	player	/ColdResistOver75	PASS
 oracle	L4	empty-ranger-l50	player	/ColdResistOverCap	PASS
 oracle	L4	empty-ranger-l50	player	/ColdResistOverTime	PASS
 oracle	L4	empty-ranger-l50	player	/ColdResistTotal	PASS
+oracle	L4	empty-ranger-l50	player	/ConfiguredEvadeChance	PASS
+oracle	L4	empty-ranger-l50	player	/ConfiguredNotHitChance	PASS
 oracle	L4	empty-ranger-l50	player	/DamageReductionMax	PASS
 oracle	L4	empty-ranger-l50	player	/DamageTakenOnBlock	PASS
 oracle	L4	empty-ranger-l50	player	/DeflectChance	PASS
@@ -3352,6 +3384,7 @@ oracle	L4	empty-ranger-l50	player	/ManaUnreservedPercent	PASS
 oracle	L4	empty-ranger-l50	player	/MaximumEnergyShield	PASS
 oracle	L4	empty-ranger-l50	player	/MeleeEvadeChance	PASS
 oracle	L4	empty-ranger-l50	player	/MeleeEvasion	PASS
+oracle	L4	empty-ranger-l50	player	/MeleeNotHitChance	PASS
 oracle	L4	empty-ranger-l50	player	/Minion	PASS
 oracle	L4	empty-ranger-l50	player	/MissingChaosResist	PASS
 oracle	L4	empty-ranger-l50	player	/MissingColdResist	PASS
@@ -3368,14 +3401,17 @@ oracle	L4	empty-ranger-l50	player	/PresenceRadius	PASS
 oracle	L4	empty-ranger-l50	player	/PresenceRadiusMetres	PASS
 oracle	L4	empty-ranger-l50	player	/ProjectileEvadeChance	PASS
 oracle	L4	empty-ranger-l50	player	/ProjectileEvasion	PASS
+oracle	L4	empty-ranger-l50	player	/ProjectileNotHitChance	PASS
 oracle	L4	empty-ranger-l50	player	/RawArmourDefense	PASS
 oracle	L4	empty-ranger-l50	player	/ShowBlockEffect	PASS
 oracle	L4	empty-ranger-l50	player	/SpellDodgeChance	PASS
 oracle	L4	empty-ranger-l50	player	/SpellDodgeChanceOverCap	PASS
 oracle	L4	empty-ranger-l50	player	/SpellEvadeChance	PASS
 oracle	L4	empty-ranger-l50	player	/SpellEvasion	PASS
+oracle	L4	empty-ranger-l50	player	/SpellNotHitChance	PASS
 oracle	L4	empty-ranger-l50	player	/SpellProjectileEvadeChance	PASS
 oracle	L4	empty-ranger-l50	player	/SpellProjectileEvasion	PASS
+oracle	L4	empty-ranger-l50	player	/SpellProjectileNotHitChance	PASS
 oracle	L4	empty-ranger-l50	player	/SpellSuppressionChance	PASS
 oracle	L4	empty-ranger-l50	player	/SpellSuppressionChanceOverCap	PASS
 oracle	L4	empty-ranger-l50	player	/SpellSuppressionEffect	PASS
@@ -3405,6 +3441,7 @@ oracle	L4	empty-ranger-l50	player	/TotemLightningResist	PASS
 oracle	L4	empty-ranger-l50	player	/TotemLightningResistOverCap	PASS
 oracle	L4	empty-ranger-l50	player	/TotemLightningResistTotal	PASS
 oracle	L4	empty-ranger-l50	player	/Tribute	PASS
+oracle	L4	empty-ranger-l50	player	/UntypedNotHitChance	PASS
 oracle	L4	empty-ranger-l50	player	/Ward	PASS
 oracle	L4	empty-ranger-l50	player	/WardOnBlock	PASS
 oracle	L4	empty-ranger-l50	player	/noSplitEvade	PASS
@@ -4396,6 +4433,8 @@ oracle	L4	empty-warrior-l50	player	/Armour	PASS
 oracle	L4	empty-warrior-l50	player	/ArmourDefense	PASS
 oracle	L4	empty-warrior-l50	player	/AttackDodgeChance	PASS
 oracle	L4	empty-warrior-l50	player	/AttackDodgeChanceOverCap	PASS
+oracle	L4	empty-warrior-l50	player	/AverageEvadeChance	PASS
+oracle	L4	empty-warrior-l50	player	/AverageNotHitChance	PASS
 oracle	L4	empty-warrior-l50	player	/AvoidAllDamageFromHitsChance	PASS
 oracle	L4	empty-warrior-l50	player	/AvoidChaosDamageChance	PASS
 oracle	L4	empty-warrior-l50	player	/AvoidColdDamageChance	PASS
@@ -4430,6 +4469,8 @@ oracle	L4	empty-warrior-l50	player	/ColdResistOver75	PASS
 oracle	L4	empty-warrior-l50	player	/ColdResistOverCap	PASS
 oracle	L4	empty-warrior-l50	player	/ColdResistOverTime	PASS
 oracle	L4	empty-warrior-l50	player	/ColdResistTotal	PASS
+oracle	L4	empty-warrior-l50	player	/ConfiguredEvadeChance	PASS
+oracle	L4	empty-warrior-l50	player	/ConfiguredNotHitChance	PASS
 oracle	L4	empty-warrior-l50	player	/DamageReductionMax	PASS
 oracle	L4	empty-warrior-l50	player	/DamageTakenOnBlock	PASS
 oracle	L4	empty-warrior-l50	player	/DeflectChance	PASS
@@ -4501,6 +4542,7 @@ oracle	L4	empty-warrior-l50	player	/ManaUnreservedPercent	PASS
 oracle	L4	empty-warrior-l50	player	/MaximumEnergyShield	PASS
 oracle	L4	empty-warrior-l50	player	/MeleeEvadeChance	PASS
 oracle	L4	empty-warrior-l50	player	/MeleeEvasion	PASS
+oracle	L4	empty-warrior-l50	player	/MeleeNotHitChance	PASS
 oracle	L4	empty-warrior-l50	player	/Minion	PASS
 oracle	L4	empty-warrior-l50	player	/MissingChaosResist	PASS
 oracle	L4	empty-warrior-l50	player	/MissingColdResist	PASS
@@ -4517,14 +4559,17 @@ oracle	L4	empty-warrior-l50	player	/PresenceRadius	PASS
 oracle	L4	empty-warrior-l50	player	/PresenceRadiusMetres	PASS
 oracle	L4	empty-warrior-l50	player	/ProjectileEvadeChance	PASS
 oracle	L4	empty-warrior-l50	player	/ProjectileEvasion	PASS
+oracle	L4	empty-warrior-l50	player	/ProjectileNotHitChance	PASS
 oracle	L4	empty-warrior-l50	player	/RawArmourDefense	PASS
 oracle	L4	empty-warrior-l50	player	/ShowBlockEffect	PASS
 oracle	L4	empty-warrior-l50	player	/SpellDodgeChance	PASS
 oracle	L4	empty-warrior-l50	player	/SpellDodgeChanceOverCap	PASS
 oracle	L4	empty-warrior-l50	player	/SpellEvadeChance	PASS
 oracle	L4	empty-warrior-l50	player	/SpellEvasion	PASS
+oracle	L4	empty-warrior-l50	player	/SpellNotHitChance	PASS
 oracle	L4	empty-warrior-l50	player	/SpellProjectileEvadeChance	PASS
 oracle	L4	empty-warrior-l50	player	/SpellProjectileEvasion	PASS
+oracle	L4	empty-warrior-l50	player	/SpellProjectileNotHitChance	PASS
 oracle	L4	empty-warrior-l50	player	/SpellSuppressionChance	PASS
 oracle	L4	empty-warrior-l50	player	/SpellSuppressionChanceOverCap	PASS
 oracle	L4	empty-warrior-l50	player	/SpellSuppressionEffect	PASS
@@ -4554,6 +4599,7 @@ oracle	L4	empty-warrior-l50	player	/TotemLightningResist	PASS
 oracle	L4	empty-warrior-l50	player	/TotemLightningResistOverCap	PASS
 oracle	L4	empty-warrior-l50	player	/TotemLightningResistTotal	PASS
 oracle	L4	empty-warrior-l50	player	/Tribute	PASS
+oracle	L4	empty-warrior-l50	player	/UntypedNotHitChance	PASS
 oracle	L4	empty-warrior-l50	player	/Ward	PASS
 oracle	L4	empty-warrior-l50	player	/WardOnBlock	PASS
 oracle	L4	empty-warrior-l50	player	/noSplitEvade	PASS
@@ -6236,6 +6282,8 @@ oracle	L4	gear-shield-block-mods-warrior-l50	player	setup-mods	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/Armour	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ArmourOnAllArmourItems	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ArmourOnWeapon 2	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/AverageEvadeChance	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/AverageNotHitChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/AvoidAllDamageFromHitsChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/AvoidChaosDamageChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/AvoidColdDamageChance	PASS
@@ -6258,6 +6306,8 @@ oracle	L4	gear-shield-block-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/BlockEffect	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ChaosDamageReductionMax	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ColdDamageReductionMax	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/ConfiguredEvadeChance	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/ConfiguredNotHitChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/DamageReductionMax	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/DamageTakenOnBlock	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/EffectiveAverageBlockChance	PASS
@@ -6280,14 +6330,19 @@ oracle	L4	gear-shield-block-warrior-l50	player	/LifeOnSuppress	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/LightningDamageReductionMax	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/LowestOfArmourAndEvasionOnWeapon 2	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ManaOnBlock	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/MeleeNotHitChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/Minion	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/PhysicalDamageReductionMax	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/ProjectileNotHitChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/ShowBlockEffect	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/SpellNotHitChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/SpellProjectileBlockChance	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/SpellProjectileNotHitChance	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/UntypedNotHitChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/Ward	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/WardOnBlock	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/specificTypeAvoidance	PASS
@@ -6945,6 +7000,8 @@ oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	setup-mods	PAS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/Armour	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ArmourOnAllArmourItems	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ArmourOnBody Armour	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/AverageEvadeChance	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/AverageNotHitChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/AvoidAllDamageFromHitsChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/AvoidChaosDamageChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/AvoidColdDamageChance	PASS
@@ -6967,6 +7024,8 @@ oracle	L4	port-itemmods-ironbound-ranger-l90	player	/BlockChanceMax	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/BlockEffect	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ChaosDamageReductionMax	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ColdDamageReductionMax	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ConfiguredEvadeChance	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ConfiguredNotHitChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/DamageReductionMax	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/DamageTakenOnBlock	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/EffectiveAverageBlockChance	PASS
@@ -6989,14 +7048,19 @@ oracle	L4	port-itemmods-ironbound-ranger-l90	player	/LifeOnSuppress	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/LightningDamageReductionMax	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ManaOnBlock	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/MeleeNotHitChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/Minion	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/PhysicalDamageReductionMax	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ProjectileNotHitChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ShowBlockEffect	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/SpellBlockChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/SpellNotHitChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/SpellProjectileBlockChance	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/SpellProjectileNotHitChance	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/UntypedNotHitChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/Ward	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/WardOnBlock	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/specificTypeAvoidance	PASS
@@ -7885,6 +7949,8 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/Armour	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ArmourDefense	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/AttackDodgeChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/AttackDodgeChanceOverCap	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/AverageEvadeChance	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/AverageNotHitChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/AvoidAllDamageFromHitsChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/AvoidChaosDamageChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/AvoidColdDamageChance	PASS
@@ -7919,6 +7985,8 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/ColdResistOver75	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ColdResistOverCap	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ColdResistOverTime	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ColdResistTotal	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/ConfiguredEvadeChance	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/ConfiguredNotHitChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/DamageReductionMax	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/DamageTakenOnBlock	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/DeflectChance	PASS
@@ -7990,6 +8058,7 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/ManaUnreservedPercent	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/MaximumEnergyShield	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/MeleeEvadeChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/MeleeEvasion	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/MeleeNotHitChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/Minion	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/MissingChaosResist	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/MissingColdResist	PASS
@@ -8006,14 +8075,17 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/PresenceRadius	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/PresenceRadiusMetres	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ProjectileEvadeChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ProjectileEvasion	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/ProjectileNotHitChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/RawArmourDefense	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ShowBlockEffect	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpellDodgeChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpellDodgeChanceOverCap	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpellEvadeChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpellEvasion	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/SpellNotHitChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpellProjectileEvadeChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpellProjectileEvasion	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/SpellProjectileNotHitChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpellSuppressionChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpellSuppressionChanceOverCap	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpellSuppressionEffect	PASS
@@ -8043,6 +8115,7 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/TotemLightningResist	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/TotemLightningResistOverCap	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/TotemLightningResistTotal	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/Tribute	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/UntypedNotHitChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/Ward	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/WardOnBlock	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/noSplitEvade	PASS
