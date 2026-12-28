@@ -26,6 +26,7 @@ impl NewMod {
             source: None,
             tags: Box::new([]),
             hidden_tags: Default::default(),
+            source_slot: None,
         })
     }
 
@@ -55,7 +56,7 @@ impl NewMod {
     }
 
     /// Appends tags, in order.
-    pub(super) fn tags(mut self, tags: impl IntoIterator<Item = TagKind>) -> Self {
+    pub(in crate::stages) fn tags(mut self, tags: impl IntoIterator<Item = TagKind>) -> Self {
         let mut all = Vec::from(std::mem::take(&mut self.0.tags));
         all.extend(tags.into_iter().map(|kind| Tag {
             kind,
@@ -66,7 +67,7 @@ impl NewMod {
         self
     }
 
-    pub(super) fn tag(self, tag: TagKind) -> Self {
+    pub(in crate::stages) fn tag(self, tag: TagKind) -> Self {
         self.tags([tag])
     }
 
@@ -96,17 +97,6 @@ impl From<ModValue> for Value {
     }
 }
 
-/// `modLib.setSource`: sets the mod's source, and that of the mod nested in its value, if any.
-pub(super) fn set_source(modifier: &mut Modifier, source: &str) {
-    modifier.source = Some(Source::new(source));
-    if let ModValue::Table(table) = &mut modifier.value
-        && let Some(mut nested) = table.set_nested_mod(None)
-    {
-        nested.source = Some(Source::new(source));
-        table.set_nested_mod(Some(nested));
-    }
-}
-
 /// A Lua string value.
 pub(super) fn text(value: &str) -> ModValue {
     ModValue::Str(value.into())
@@ -117,7 +107,7 @@ fn var(name: &str) -> VarId {
 }
 
 /// `{ type = "Condition", var = name }`.
-pub(super) fn condition(name: &str) -> TagKind {
+pub(in crate::stages) fn condition(name: &str) -> TagKind {
     TagKind::Condition(ConditionTag {
         actor: None,
         vars: OneOrList::One(var(name)),
@@ -148,7 +138,7 @@ pub(super) fn actor_condition(actor: ActorLink, names: &[&str]) -> TagKind {
 }
 
 /// `{ type = "Multiplier", var = name }`; its builder methods add the optional fields.
-pub(super) fn multiplier(name: &str) -> Multiplier {
+pub(in crate::stages) fn multiplier(name: &str) -> Multiplier {
     Multiplier(MultiplierTag {
         actor: None,
         limit_actor: None,
@@ -162,7 +152,7 @@ pub(super) fn multiplier(name: &str) -> Multiplier {
 }
 
 /// A `Multiplier` tag under construction.
-pub(super) struct Multiplier(MultiplierTag);
+pub(in crate::stages) struct Multiplier(MultiplierTag);
 
 impl Multiplier {
     pub(super) fn base(mut self, base: f64) -> Self {
@@ -170,7 +160,7 @@ impl Multiplier {
         self
     }
 
-    pub(super) fn limit(mut self, limit: f64) -> Self {
+    pub(in crate::stages) fn limit(mut self, limit: f64) -> Self {
         self.0.limit = Some(Limit {
             amount: Amount::Value(Number::Value(limit)),
             mode: LimitMode::Cap,

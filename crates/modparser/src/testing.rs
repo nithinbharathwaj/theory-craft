@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use tc_core::calc::pob_math::lua::tostring;
-use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{
     HiddenTags, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, OneOrList,
 };
@@ -59,6 +59,7 @@ pub(crate) fn list_mod(name: &str, kind: ModKind, value: ModValue) -> Modifier {
         source: None,
         tags: Box::default(),
         hidden_tags: HiddenTags::default(),
+        source_slot: None,
     }
 }
 
@@ -170,6 +171,26 @@ pub(crate) fn load(files: &BTreeMap<String, Vec<u8>>) -> (GameData, ParserTables
     let data = GameData::load(&files["manifest.json"], file).unwrap();
     let tables = ParserTables::load(data.manifest(), file).unwrap();
     (data, tables)
+}
+
+/// The oracle lines of `files`.
+pub(crate) fn oracle_lines(files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
+    let (_, oracle) = files
+        .iter()
+        .find(|(path, _)| path.starts_with("oracle/"))
+        .unwrap();
+    (oracle.split(|&byte| byte == b'\n'))
+        .filter(|record| !record.is_empty())
+        .map(|record| {
+            let CanonValue::Object(fields) = canon::decode(record).unwrap() else {
+                panic!("oracle record is not an object");
+            };
+            let Some(CanonValue::Str(line)) = fields.get(&CanonKey::Str("line".into())) else {
+                panic!("oracle record has no line");
+            };
+            line.to_string()
+        })
+        .collect()
 }
 
 #[test]
