@@ -20,7 +20,7 @@ use tc_core::RequestBudget;
 use tc_crosscheck::data::load_dir;
 use tc_data::GameData;
 
-use self::generate::{Pools, Rng};
+use self::generate::{Kind, Pools, Rng};
 use self::state::State;
 use super::{GOLDEN_DIR, Inventory};
 use crate::harness::INPUT_ROOT;
@@ -78,7 +78,8 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let mut differing = 0;
     for index in 0..variants {
         let mut rng = Rng::new(seed, index);
-        let at = pick_base(&committed, &mut rng).context("there is no active L4 fixture")?;
+        let lead = Kind::lead(index);
+        let at = pick_base(&committed, lead, &mut rng).context("there is no active L4 fixture")?;
         let id = committed.get(at).map_or("", |base| base.id.as_str());
         let base = match loaded.entry(at) {
             Entry::Occupied(entry) => entry.into_mut(),
@@ -91,7 +92,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
                 }
             },
         };
-        let variant = generate::variant(&base.build, &pools, &mut rng)?;
+        let variant = generate::variant(&base.build, &pools, lead, &mut rng)?;
         let verdict = check(&mut oracle, &data, &pools, base, &variant)?;
         let refused = if variant.refused.is_some() {
             ", 1 refused"
@@ -122,20 +123,30 @@ const GROWN_TREE: usize = 8;
 
 /// The index of a base in `bases`: one time in six one whose tree has weapon-set nodes, four
 /// times in six one whose tree has at least [`GROWN_TREE`] nodes, if any has, else any base.
-fn pick_base(bases: &[Base], rng: &mut Rng) -> Option<usize> {
+fn pick_base(bases: &[Base], lead: Kind, rng: &mut Rng) -> Option<usize> {
     let spec = |at: usize| &bases[at].build.passive_spec;
+    let fitting: Vec<usize> = (0..bases.len())
+        .filter(|&at| lead.fits(&bases[at].build))
+        .collect();
+    let all = if fitting.is_empty() {
+        (0..bases.len()).collect()
+    } else {
+        fitting
+    };
     let (weapon_sets, grown): (Vec<usize>, Vec<usize>) = (
-        (0..bases.len())
+        all.iter()
+            .copied()
             .filter(|&at| !spec(at).weapon_sets.is_empty())
             .collect(),
-        (0..bases.len())
+        all.iter()
+            .copied()
             .filter(|&at| spec(at).nodes.len() >= GROWN_TREE)
             .collect(),
     );
     let pool = match rng.below(6)? {
         0 if !weapon_sets.is_empty() => weapon_sets,
         2.. if !grown.is_empty() => grown,
-        _ => (0..bases.len()).collect(),
+        _ => all,
     };
     pool.get(rng.below(pool.len())?).copied()
 }
@@ -419,15 +430,17 @@ mod tests {
         for index in 0..60 {
             let draw = || {
                 let mut rng = Rng::new(7, index);
-                let at = pick_base(&bases, &mut rng).unwrap();
+                let lead = Kind::lead(index);
+                let at = pick_base(&bases, lead, &mut rng).unwrap();
                 (
                     at,
-                    generate::variant(&bases[at].build, &pools, &mut rng).unwrap(),
+                    generate::variant(&bases[at].build, &pools, lead, &mut rng).unwrap(),
                 )
             };
             let (at, variant) = draw();
             assert_eq!((at, &variant), (draw().0, &draw().1), "variant {index}");
             let base = &bases[at];
+            assert!(Kind::lead(index).fits(&base.build), "variant {index}");
             grown += usize::from(base.build.passive_spec.nodes.len() >= GROWN_TREE);
             let max = generate::MAX_GROW + generate::MAX_OPS;
             assert!(
