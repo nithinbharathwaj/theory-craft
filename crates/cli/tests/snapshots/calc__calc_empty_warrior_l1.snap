@@ -45,12 +45,20 @@ expression: stdout(&out)
 /ChallengerCharges = 0
 /ChallengerChargesMax = 0
 /ChaosDamageReductionMax = 90
+/ChaosEnemyDamage = 391.78999999999996
+/ChaosEnemyDamageMult = 1
+/ChaosEnemyOverwhelm = 0
+/ChaosEnemyPen = 0
 /ChaosResist = 0
 /ChaosResistOver75 = 0
 /ChaosResistOverCap = 0
 /ChaosResistOverTime = 0
 /ChaosResistTotal = 0
 /ColdDamageReductionMax = 90
+/ColdEnemyDamage = 979.47499999999991
+/ColdEnemyDamageMult = 1
+/ColdEnemyOverwhelm = 0
+/ColdEnemyPen = 3
 /ColdResist = -50
 /ColdResistOver75 = 0
 /ColdResistOverCap = 0
@@ -60,6 +68,7 @@ expression: stdout(&out)
 /ConfiguredNotHitChance = 0
 /CrabBarriers = 0
 /CrabBarriersMax = 0
+/CritExtraDamageReduction = 0
 /DamageReductionMax = 90
 /DamageTakenOnBlock = 0
 /DeflectChance = 0
@@ -80,6 +89,8 @@ expression: stdout(&out)
 /EnduranceChargesDuration = 15
 /EnduranceChargesMax = 3
 /EnduranceChargesMin = 0
+/EnemyCritChance = 5
+/EnemyCritEffect = 1.0149999999999999
 /EnergyShield = 0
 /EnergyShieldOnBlock = 0
 /EnergyShieldOnSpellBlock = 0
@@ -88,6 +99,10 @@ expression: stdout(&out)
 /EvadeChance = 0
 /Evasion = 7
 /FireDamageReductionMax = 90
+/FireEnemyDamage = 979.47499999999991
+/FireEnemyDamageMult = 1
+/FireEnemyOverwhelm = 0
+/FireEnemyPen = 3
 /FireResist = -50
 /FireResistOver75 = 0
 /FireResistOverCap = 0
@@ -117,6 +132,10 @@ expression: stdout(&out)
 /LifeUnreserved = 82
 /LifeUnreservedPercent = 100
 /LightningDamageReductionMax = 90
+/LightningEnemyDamage = 979.47499999999991
+/LightningEnemyDamageMult = 1
+/LightningEnemyOverwhelm = 0
+/LightningEnemyPen = 3
 /LightningResist = -50
 /LightningResistOver75 = 0
 /LightningResistOverCap = 0
@@ -148,6 +167,10 @@ expression: stdout(&out)
 /MissingTotemFireResist = 35
 /MissingTotemLightningResist = 35
 /PhysicalDamageReductionMax = 90
+/PhysicalEnemyDamage = 979.47499999999991
+/PhysicalEnemyDamageMult = 1
+/PhysicalEnemyOverwhelm = 0
+/PhysicalEnemyPen = 0
 /PhysicalResist = 0
 /PowerCharges = 0
 /PowerChargesDuration = 15
@@ -216,3 +239,5 @@ expression: stdout(&out)
 /WardOnBlock = 0
 /noSplitEvade = true
 /specificTypeAvoidance = false
+/totalEnemyDamage = 4309.6899999999996
+/totalEnemyDamageIn = 4246
