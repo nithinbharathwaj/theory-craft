@@ -17,7 +17,7 @@ use tc_core::calc::pob_math::lua::{Scalar, tonumber, tostring};
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, Tag, TagKind, VarId, VarSet};
 use tc_data::{AltQuality, Node, NodeId, NodeKind};
 
-use super::new_mod::{NewMod, condition, set_source};
+use super::new_mod::{NewMod, condition};
 use super::walk::{Walk, walk};
 use super::{AllocatedNode, Setup};
 use crate::{
@@ -199,7 +199,7 @@ impl StatLines<'_> {
         };
         let source = format!("Tree:{}", self.source.get());
         for modifier in &mut mods {
-            set_source(modifier, &source);
+            modifier.set_source(&source);
         }
         Ok(Some(mods))
     }
@@ -304,13 +304,18 @@ pub(super) fn weapon_set(items: Option<&Element>) -> f64 {
     let Some(items) = items else {
         return 1.0;
     };
+    active_item_set(items).map_or_else(|| load_weapon_set(items), load_weapon_set)
+}
+
+/// The item set PoB activates at load: the `ItemSet` the `activeItemSet` attribute names, else
+/// the first one; `None` when there is no item set.
+pub(super) fn active_item_set(items: &Element) -> Option<&Element> {
     let sets = item_sets(items);
     let active = lua_number(attr(items, "activeItemSet")).unwrap_or(1.0);
-    let set = sets
-        .by_id
+    sets.by_id
         .get(&key(active))
-        .or_else(|| sets.by_id.get(&sets.first?));
-    set.map_or_else(|| load_weapon_set(items), |set| load_weapon_set(set))
+        .or_else(|| sets.by_id.get(&sets.first?))
+        .copied()
 }
 
 /// The item sets `ItemsTab:Load` creates: by id, a later set replacing an earlier one with its

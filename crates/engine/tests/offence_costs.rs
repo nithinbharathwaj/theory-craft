@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonValue, TypedPath};
 use tc_core::model::{ModValue, OutputName};
-use tc_crosscheck::Error;
 use tc_crosscheck::attribution::{Instance, InstanceKey, parse_trace_captures};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
 use tc_crosscheck::injected::checkpoint_with;
@@ -34,28 +33,9 @@ use common::DATA;
 const ENTRY: &str = "offence.costs";
 const EXIT: &str = "offence.pass_list";
 
-/// The fixtures whose entry state holds a weapon mod with `sourceSlot`, which the mod model does
-/// not read yet. Each decodes once the model reads it, and must then leave this list.
-const BLOCKED_BY_SOURCE_SLOT: [&str; 14] = [
-    "port-attacks-crit-damage-ranger-l50",
-    "port-attacks-crit-damage-static-ranger-l50",
-    "port-attacks-drillneck-pierce-ranger-l50",
-    "port-attacks-garukhan-bifurcated-monk-l50",
-    "port-attacks-garukhan-normal-monk-l50",
-    "port-attacks-heavy-bow-crit-damage-ranger-l50",
-    "port-attacks-inevitable-crit-bifurcated-ranger-l50",
-    "port-attacks-inevitable-crit-ranger-l50",
-    "port-attacks-inevitable-crit-zero-chance-ranger-l50",
-    "port-attacks-life-added-chaos-warrior-l50",
-    "port-attacks-local-crit-spell-local-monk-l50",
-    "port-attacks-spell-damage-to-attacks-witch-l50",
-    "port-offence-conversion-fractional-sorceress-l50",
-    "port-offence-conversion-rounding-sorceress-l50",
-];
-
 /// The instances whose skill's cost depends on its level, which trace v2 does not capture, and
 /// whose captured state does not confirm the gem level of the fixture's build.
-const BLOCKED_BY_LEVEL: usize = 17;
+const BLOCKED_BY_LEVEL: usize = 18;
 
 /// Fixtures whose costs exercise cost efficiency, increases, life costs and life paying for
 /// mana, each of which must pass.
@@ -138,8 +118,6 @@ enum Outcome {
     Pass,
     /// The stage needs the active effect's level, which trace v2 does not capture.
     NoLevel,
-    /// The entry state holds a mod with `sourceSlot`, which the mod model does not read yet.
-    SourceSlot,
     /// Anything else.
     Fail(String),
 }
@@ -150,12 +128,6 @@ fn run(id: &str, bytes: &[u8], captures: &[Instance], key: &InstanceKey) -> Outc
     let entry = at_point(key, "offence.entry");
     let mut checkpoint = match checkpoint_with(bytes, &entry, &DATA) {
         Ok(checkpoint) => checkpoint,
-        Err(Error::Invalid {
-            field: "mod",
-            value,
-        }) if value.contains("sourceSlot") => {
-            return Outcome::SourceSlot;
-        }
         Err(err) => return Outcome::Fail(format!("{err}")),
     };
     let actor = actor(key);
@@ -304,7 +276,6 @@ fn compare_family(theirs: &BTreeMap<TypedPath, CanonValue>, ours: &CanonValue) -
 fn injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture() {
     let mut passed = BTreeMap::new();
     let mut no_level = BTreeMap::new();
-    let mut source_slot = BTreeMap::new();
     let mut failures = Vec::new();
     for (id, bytes) in fixtures() {
         let captures = parse_trace_captures(&bytes).unwrap();
@@ -313,17 +284,14 @@ fn injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture() {
             match run(&id, &bytes, &captures, key) {
                 Outcome::Pass => *passed.entry(id.clone()).or_insert(0) += 1,
                 Outcome::NoLevel => *no_level.entry(id.clone()).or_insert(0) += 1,
-                Outcome::SourceSlot => *source_slot.entry(id.clone()).or_insert(0) += 1,
                 Outcome::Fail(why) => failures.push(format!("{key} ({id}): {why}")),
             }
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
-    let blocked: Vec<&str> = source_slot.keys().map(String::as_str).collect();
-    assert_eq!(blocked, BLOCKED_BY_SOURCE_SLOT);
     let total = |counts: &BTreeMap<String, usize>| counts.values().sum::<usize>();
     assert_eq!(total(&no_level), BLOCKED_BY_LEVEL, "{no_level:#?}");
-    assert_eq!(total(&passed), 39, "{passed:#?}");
+    assert_eq!(total(&passed), 52, "{passed:#?}");
     for costed in COSTED {
         assert!(passed.contains_key(costed), "{costed}: {no_level:#?}");
     }
