@@ -8,6 +8,8 @@ expression: stdout(&out)
 /AfflictionCharges = 0
 /AfflictionChargesMax = 0
 /AfflictionChargesMin = 0
+/AnyBypass = false
+/AnySpecificMindOverMatter = false
 /AnyTakenReflect = false
 /Armour = 0
 /ArmourDefense = 0
@@ -56,6 +58,10 @@ expression: stdout(&out)
 /ChaosEnemyDamageMult = 1
 /ChaosEnemyOverwhelm = 0
 /ChaosEnemyPen = 0
+/ChaosEnergyShieldBypass = 0
+/ChaosManaEffectiveLife = 82
+/ChaosMindOverMatter = 0
+/ChaosMoMHitPool = 82
 /ChaosResist = 0
 /ChaosResistOver75 = 0
 /ChaosResistOverCap = 0
@@ -68,6 +74,8 @@ expression: stdout(&out)
 /ChaosTakenHit = 391.79000000000002
 /ChaosTakenHitMult = 1
 /ChaosTakenReflect = 1
+/ChaosTotalHitPool = 82
+/ChaosTotalPool = 82
 /ChaostakenFlat = 0
 /ColdAfterReductionTakenHitMulti = 1
 /ColdAttackTakenHitMult = 1
@@ -79,6 +87,10 @@ expression: stdout(&out)
 /ColdEnemyDamageMult = 1
 /ColdEnemyOverwhelm = 0
 /ColdEnemyPen = 3
+/ColdEnergyShieldBypass = 0
+/ColdManaEffectiveLife = 82
+/ColdMindOverMatter = 0
+/ColdMoMHitPool = 82
 /ColdResist = -50
 /ColdResistOver75 = 0
 /ColdResistOverCap = 0
@@ -91,6 +103,8 @@ expression: stdout(&out)
 /ColdTakenHit = 1469.2124999999999
 /ColdTakenHitMult = 1.5
 /ColdTakenReflect = 1
+/ColdTotalHitPool = 82
+/ColdTotalPool = 82
 /ColdtakenFlat = 0
 /ConfiguredEvadeChance = 0
 /ConfiguredNotHitChance = 0
@@ -136,6 +150,10 @@ expression: stdout(&out)
 /FireEnemyDamageMult = 1
 /FireEnemyOverwhelm = 0
 /FireEnemyPen = 3
+/FireEnergyShieldBypass = 0
+/FireManaEffectiveLife = 82
+/FireMindOverMatter = 0
+/FireMoMHitPool = 82
 /FireResist = -50
 /FireResistOver75 = 0
 /FireResistOverCap = 0
@@ -148,6 +166,8 @@ expression: stdout(&out)
 /FireTakenHit = 1469.2124999999999
 /FireTakenHitMult = 1.5
 /FireTakenReflect = 1
+/FireTotalHitPool = 82
+/FireTotalPool = 82
 /FiretakenFlat = 0
 /FrenzyCharges = 0
 /FrenzyChargesDuration = 15
@@ -166,8 +186,10 @@ expression: stdout(&out)
 /Life = 82
 /LifeCancellableReservation = 100
 /LifeHasOverride = false
+/LifeHitPool = 82
 /LifeOnBlock = 0
 /LifeOnSuppress = 0
+/LifeRecoverable = 82
 /LifeReserved = 0
 /LifeReservedPercent = 0
 /LifeUncancellableReservation = 0
@@ -183,6 +205,10 @@ expression: stdout(&out)
 /LightningEnemyDamageMult = 1
 /LightningEnemyOverwhelm = 0
 /LightningEnemyPen = 3
+/LightningEnergyShieldBypass = 0
+/LightningManaEffectiveLife = 82
+/LightningMindOverMatter = 0
+/LightningMoMHitPool = 82
 /LightningResist = -50
 /LightningResistOver75 = 0
 /LightningResistOverCap = 0
@@ -195,6 +221,8 @@ expression: stdout(&out)
 /LightningTakenHit = 1469.2124999999999
 /LightningTakenHitMult = 1.5
 /LightningTakenReflect = 1
+/LightningTotalHitPool = 82
+/LightningTotalPool = 82
 /LightningtakenFlat = 0
 /LowLifePercentage = 35
 /LowestAttribute = 7
@@ -213,6 +241,7 @@ expression: stdout(&out)
 /MeleeEvadeChance = 0
 /MeleeEvasion = 7
 /MeleeNotHitChance = 0
+/MinimumBypass = 0
 /MissingChaosResist = 75
 /MissingColdResist = 125
 /MissingFireResist = 125
@@ -221,6 +250,7 @@ expression: stdout(&out)
 /MissingTotemColdResist = 35
 /MissingTotemFireResist = 35
 /MissingTotemLightningResist = 35
+/OnlySharedMindOverMatter = false
 /PhysicalAfterReductionTakenHitMulti = 1
 /PhysicalAttackTakenHitMult = 1
 /PhysicalBaseTakenHitMult = 1
@@ -231,6 +261,10 @@ expression: stdout(&out)
 /PhysicalEnemyDamageMult = 1
 /PhysicalEnemyOverwhelm = 0
 /PhysicalEnemyPen = 0
+/PhysicalEnergyShieldBypass = 0
+/PhysicalManaEffectiveLife = 82
+/PhysicalMindOverMatter = 0
+/PhysicalMoMHitPool = 82
 /PhysicalResist = 0
 /PhysicalResistTakenHitMulti = 1
 /PhysicalSpellTakenHitMult = 1
@@ -239,6 +273,8 @@ expression: stdout(&out)
 /PhysicalTakenHit = 979.47499999999991
 /PhysicalTakenHitMult = 1
 /PhysicalTakenReflect = 1
+/PhysicalTotalHitPool = 82
+/PhysicalTotalPool = 82
 /PhysicaltakenFlat = 0
 /PowerCharges = 0
 /PowerChargesDuration = 15
@@ -306,7 +342,14 @@ expression: stdout(&out)
 /WarcryPower = 20
 /Ward = 0
 /WardOnBlock = 0
+/ehpSectionAnySpecificTypes = false
 /noSplitEvade = true
+/preventedLifeLoss = 0
+/preventedLifeLossBelowHalf = 0
+/preventedLifeLossTotal = 0
+/sharedManaEffectiveLife = 82
+/sharedMindOverMatter = 0
+/sharedMoMHitPool = 82
 /specificTypeAvoidance = false
 /totalEnemyDamage = 4309.6899999999996
 /totalEnemyDamageIn = 4246

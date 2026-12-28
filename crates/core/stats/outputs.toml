@@ -198,6 +198,23 @@ numbers = [
   "{damage}BaseTakenHitMult", "{damage}TakenHit", "{damage}TakenHitMult", "totalTakenHit",
 ]
 
+# Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § life recoverable to
+# mind over matter, the total pool (lines 2829-3006, 3172-3213) @ 868135ae
+[[family]]
+name = "EhpPools"
+scope = "actor"
+numbers = [
+  "LifeRecoverable", "preventedLifeLoss", "preventedLifeLossBelowHalf", "preventedLifeLossTotal",
+  "LifeHitPool", "MinimumBypass", "{damage}EnergyShieldBypass",
+  "sharedMindOverMatter", "sharedManaEffectiveLife", "sharedMoMHitPool",
+  "{damage}MindOverMatter", "{damage}ManaEffectiveLife", "{damage}MoMHitPool",
+  "{damage}TotalPool", "{damage}TotalHitPool",
+]
+flags = [
+  "AnyBypass", "ehpSectionAnySpecificTypes", "OnlySharedMindOverMatter",
+  "AnySpecificMindOverMatter",
+]
+
 # Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
 # @ 0ed218c5
 [[family]]

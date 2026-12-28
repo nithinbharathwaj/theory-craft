@@ -71,6 +71,7 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
         Stub("defence.mitigation", None),
         Stub("defence.damage_taken", None),
         Stub("defence.taken_from_hit", None),
+        Stub("defence.ehp_pools", None),
     ];
     let perform = PerformStages {
         keystones: &stubs[0],
@@ -88,6 +89,7 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
         estimations: EstimationStages {
             damage_taken: &stubs[12],
             taken_from_hit: &stubs[13],
+            ehp_pools: &stubs[14],
         },
     };
     let budget = &mut RequestBudget::default();
@@ -208,6 +210,7 @@ fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits()
         Stub("defence.mitigation", None),
         Stub("defence.damage_taken", None),
         Stub("defence.taken_from_hit", None),
+        Stub("defence.ehp_pools", None),
     ];
     let perform = PerformStages {
         keystones: &stubs[0],
@@ -225,6 +228,7 @@ fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits()
         estimations: EstimationStages {
             damage_taken: &stubs[11],
             taken_from_hit: &stubs[12],
+            ehp_pools: &stubs[13],
         },
     };
     let budget = &mut RequestBudget::default();

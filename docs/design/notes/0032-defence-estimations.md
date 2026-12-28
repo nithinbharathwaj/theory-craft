@@ -1,6 +1,6 @@
 # 0032 · Defence estimations A: enemy damage, damage taken and the EHP pools (M5-07)
 
-- Status: proposed; implemented by M5-07 (`m5-07a` to `m5-07e`).
+- Status: proposed; implemented by M5-07 (`m5-07a` to `m5-07f`).
 - Task: PLAN M5-07; takes over the damage taken as another type and the damage taken
   multipliers that note 0031 §3 deferred
 - Requires: M5-06 (block, hit avoidance, mitigation)
@@ -18,7 +18,8 @@ All in `Modules/CalcDefence.lua` `calcs.buildDefenceEstimations`, called from
 | Damage taken as another type (the shift tables) | `:2359-2431` | c |
 | Damage taken multipliers: hits, attacks and spells, reflected, over time | `:2433-2493` | c |
 | Damage taken from hits per type: armour, flat taken, penetration, overwhelm, impale | `:2495-2709` | d |
-| Recoverable life, prevented life loss, ES bypass, mind over matter, guard, aegis, allies, Vaal Arctic Armour, the total pools | `:2829-3213` | e |
+| Recoverable life, prevented life loss, ES bypass, mind over matter, the total pools | `:2829-3006`, `:3172-3213` | e |
+| Guard, aegis, allies, Vaal Arctic Armour | `:3007-3171` | f |
 
 Done is slice `M5-07`, which each branch extends: every key exact against the golden and against
 the trace's `buildDefenceEstimations.exit` capture, on the damage taken fixture, its control and
@@ -38,7 +39,7 @@ engine makes. The minion's estimations come with the minion passes (M5-16).
 |---|---|---|
 | `defence.damage_taken` (a to c) | `DamageTaken` | nothing |
 | `defence.taken_from_hit` (d) | `TakenFromHit` | nothing |
-| `defence.ehp_pools` (e) | `EhpPools` | nothing |
+| `defence.ehp_pools` (e, f) | `EhpPools` | nothing |
 
 `defence.mitigation` also writes `CritExtraDamageReduction` (b) and `ImpaleAvoidChance` (d),
 which PoB writes in `calcs.defence` (`:1977`, `:1944`) and the estimations read.
@@ -89,6 +90,21 @@ which PoB writes in `calcs.defence` (`:1977`, `:1944`) and the estimations read.
 - `<type>TakenHitMult` is the taken hit over the damage taken (0 without damage); this stage
   alone writes it. `<type>TakenReflectMult` is written only under `AnyTakenReflect`, never.
 
+### The pools behind each type (`defence.ehp_pools`)
+
+- **Life.** The recoverable life is the unreserved life (the cancellable share of life under
+  `DamageInsteadReservesLife`), at least 1; with `conditionLowLife` unset it is not halved. The
+  life loss prevented, and the share prevented below half life, give the life hit pool.
+- **Energy shield bypass.** Per type the `<type>EnergyShieldBypass` override or sum (100 under
+  `UnblockedDamageDoesBypassES`), between 0 and 100, and the minimum over the types.
+- **Mind over matter.** The shared share and each typed share (at most what the shared leaves)
+  put the mana, with the energy shield in front of it under `EnergyShieldProtectsMana` and a
+  bypass below 100, in front of life. A type has its own pools when it has a typed share or a
+  bypass above the minimum while the shared share is set.
+- **Total pools.** The energy shield (twice the chaos damage unless `ChaosNotDoubleESDamage`,
+  all of it under `EternalLife`) in front of the mana pools by the bypass, plus the ward unless
+  `WardBypass` for the total pool; the hit pool leaves the ward out.
+
 ## 4. Configuration
 
 The config options are not modelled yet (M5-23), and a saved value that differs from the snapshot
@@ -113,7 +129,7 @@ penetration and crit placeholders come from `ConfigDefaults::placeholders`, and
 
 In this area the release changes: the enemy's crit bonus scaling becomes `calcLib.mod` (more
 multipliers too; `enemy_crit_bonus` in `defence.damage_taken`), the companion life weighting by
-`loyaltyRedirect` (e), the stun threshold from energy shield or mana and the stun chance's `>=`
+`loyaltyRedirect` (f), the stun threshold from energy shield or mana and the stun chance's `>=`
 (M5-08), and only a breakdown graph in the taken-from-hit block. The placeholders come from the
 snapshot, so new defaults arrive with the data.
 
@@ -122,7 +138,9 @@ snapshot, so new defaults arrive with the data.
 `crates/core` unit tests for `damage_shift`. `crates/engine/tests/damage_taken.rs` runs the
 defence stages and the new stage on hand-built ModDbs, each branch of §3 with a value that tells
 it apart (shares above 100, an elemental share, a reflected and an over-time multiplier, enemy
-crit flags and conversion). `m1_slices.rs` runs slice `M5-07` with the real stages and compares
+crit flags and conversion); `taken_from_hit.rs` and `ehp_pools.rs` do the same for their stages
+(eternal life, the ward and the mana pools behind a bypass, which no fixture sets).
+`m1_slices.rs` runs slice `M5-07` with the real stages and compares
 the `AfterDefenceEstimations` capture with the golden and the trace's
 `buildDefenceEstimations.exit` capture on every key. The fixture `custom-damage-taken-ranger-l50`
 (evasion, shares, multipliers, enemy crit and overwhelm, armour applying to other types, life loss
