@@ -8,7 +8,7 @@ use tc_core::model::ModKind;
 use super::db::Db;
 use crate::{CalcError, DiagnosticKind, OutStat, StageCtx};
 
-const ALLIES: [(OutStat, OutStat); 7] = [
+pub(super) const ALLIES: [(OutStat, OutStat); 7] = [
     (
         OutStat::FrostShieldLife,
         OutStat::FrostShieldDamageMitigation,

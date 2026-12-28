@@ -10,11 +10,17 @@ use super::pob_math::helpers::round;
 /// its absolute value's reduction.
 #[must_use]
 pub fn armour_reduction(armour: f64, raw: f64, ratio: f64) -> f64 {
+    round(armour_reduction_unrounded(armour, raw, ratio))
+}
+
+/// PoB's `calcs.armourReductionF`: [`armour_reduction`] before rounding.
+#[must_use]
+pub fn armour_reduction_unrounded(armour: f64, raw: f64, ratio: f64) -> f64 {
     if armour == 0.0 && raw == 0.0 {
         return 0.0;
     }
     let reduction = armour.abs() / (armour.abs() + raw * ratio) * 100.0;
-    round(if armour < 0.0 { -reduction } else { reduction })
+    if armour < 0.0 { -reduction } else { reduction }
 }
 
 #[cfg(test)]
@@ -28,6 +34,18 @@ mod tests {
         assert_eq!(
             armour_reduction(300.0, 100.0, 10.0),
             round(300.0 / 1300.0 * 100.0)
+        );
+    }
+
+    #[test]
+    fn armour_reduction_unrounded_keeps_the_fraction() {
+        assert_eq!(
+            armour_reduction_unrounded(300.0, 100.0, 10.0),
+            300.0 / 1300.0 * 100.0
+        );
+        assert_eq!(
+            armour_reduction_unrounded(-300.0, 100.0, 10.0),
+            -(300.0 / 1300.0 * 100.0)
         );
     }
 

@@ -9,8 +9,8 @@ use tc_data::GameData;
 
 use crate::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, DEFAULT_MAIN_SKILL, DamageTaken,
-    EhpPools, EstimationStages, HitAvoidance, HitsToDie, KeystoneMerge, Keystones, MiscBuffs,
-    Mitigation, PerformStages, Pools, Resistances, Stun, TakenFromHit,
+    EhpPools, EstimationStages, HitAvoidance, HitsToDie, KeystoneMerge, Keystones, MaximumHit,
+    MiscBuffs, Mitigation, PerformStages, Pools, Resistances, Stun, TakenFromHit,
 };
 use crate::setup::{SetupStages, new_state, resolve};
 use crate::{
@@ -69,6 +69,7 @@ pub fn calculate(
     let (hit_avoidance, damage_taken) = (HitAvoidance::new(data), DamageTaken::new(data));
     let (taken_from_hit, ehp_pools) = (TakenFromHit::new(data), EhpPools::new());
     let (stun, hits_to_die) = (Stun::new(data), HitsToDie::new(data));
+    let maximum_hit = MaximumHit::new(data);
     let keystones = Keystones::new(data, source, KeystoneMerge::Start);
     let keystones_after_buffs = Keystones::new(data, source, KeystoneMerge::AfterBuffs);
     let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
@@ -91,6 +92,7 @@ pub fn calculate(
             stun: &stun,
             ehp_pools: &ehp_pools,
             hits_to_die: &hits_to_die,
+            maximum_hit: &maximum_hit,
         },
     };
     calculate_with(build, data, source, perform, budget)

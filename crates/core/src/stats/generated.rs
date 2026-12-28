@@ -38,6 +38,8 @@ pub enum OutFamily {
     Stun,
     /// The `HitsToDie` family of `outputs.toml`.
     HitsToDie,
+    /// The `MaximumHit` family of `outputs.toml`.
+    MaximumHit,
     /// The `EhpPools` family of `outputs.toml`.
     EhpPools,
     /// The `Defences` family of `outputs.toml`.
@@ -58,7 +60,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -74,6 +76,7 @@ impl OutFamily {
         Self::TakenFromHit,
         Self::Stun,
         Self::HitsToDie,
+        Self::MaximumHit,
         Self::EhpPools,
         Self::Defences,
         Self::HandOffence,
@@ -103,6 +106,7 @@ impl OutFamily {
             Self::TakenFromHit => "TakenFromHit",
             Self::Stun => "Stun",
             Self::HitsToDie => "HitsToDie",
+            Self::MaximumHit => "MaximumHit",
             Self::EhpPools => "EhpPools",
             Self::Defences => "Defences",
             Self::HandOffence => "HandOffence",
@@ -824,6 +828,28 @@ pub enum OutStat {
     NetLifeRecoupAndLossLostOverTimeMax,
     /// PoB's `netLifeRecoupAndLossLostOverTimeAvg`, in family `HitsToDie`.
     NetLifeRecoupAndLossLostOverTimeAvg,
+    /// PoB's `PhysicalMaximumHitTaken`, in family `MaximumHit`.
+    PhysicalMaximumHitTaken,
+    /// PoB's `LightningMaximumHitTaken`, in family `MaximumHit`.
+    LightningMaximumHitTaken,
+    /// PoB's `ColdMaximumHitTaken`, in family `MaximumHit`.
+    ColdMaximumHitTaken,
+    /// PoB's `FireMaximumHitTaken`, in family `MaximumHit`.
+    FireMaximumHitTaken,
+    /// PoB's `ChaosMaximumHitTaken`, in family `MaximumHit`.
+    ChaosMaximumHitTaken,
+    /// PoB's `SecondMinimalMaximumHitTaken`, in family `MaximumHit`.
+    SecondMinimalMaximumHitTaken,
+    /// PoB's `PhysicalDotEHP`, in family `MaximumHit`.
+    PhysicalDotEHP,
+    /// PoB's `LightningDotEHP`, in family `MaximumHit`.
+    LightningDotEHP,
+    /// PoB's `ColdDotEHP`, in family `MaximumHit`.
+    ColdDotEHP,
+    /// PoB's `FireDotEHP`, in family `MaximumHit`.
+    FireDotEHP,
+    /// PoB's `ChaosDotEHP`, in family `MaximumHit`.
+    ChaosDotEHP,
     /// PoB's `LifeRecoverable`, in family `EhpPools`.
     LifeRecoverable,
     /// PoB's `preventedLifeLoss`, in family `EhpPools`.
@@ -1742,7 +1768,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 810] = [
+    pub const ALL: [Self; 821] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -2096,6 +2122,17 @@ impl OutStat {
         Self::LifeLossLostAvg,
         Self::NetLifeRecoupAndLossLostOverTimeMax,
         Self::NetLifeRecoupAndLossLostOverTimeAvg,
+        Self::PhysicalMaximumHitTaken,
+        Self::LightningMaximumHitTaken,
+        Self::ColdMaximumHitTaken,
+        Self::FireMaximumHitTaken,
+        Self::ChaosMaximumHitTaken,
+        Self::SecondMinimalMaximumHitTaken,
+        Self::PhysicalDotEHP,
+        Self::LightningDotEHP,
+        Self::ColdDotEHP,
+        Self::FireDotEHP,
+        Self::ChaosDotEHP,
         Self::LifeRecoverable,
         Self::PreventedLifeLoss,
         Self::PreventedLifeLossBelowHalf,
@@ -2912,6 +2949,17 @@ impl OutStat {
             Self::LifeLossLostAvg => "LifeLossLostAvg",
             Self::NetLifeRecoupAndLossLostOverTimeMax => "netLifeRecoupAndLossLostOverTimeMax",
             Self::NetLifeRecoupAndLossLostOverTimeAvg => "netLifeRecoupAndLossLostOverTimeAvg",
+            Self::PhysicalMaximumHitTaken => "PhysicalMaximumHitTaken",
+            Self::LightningMaximumHitTaken => "LightningMaximumHitTaken",
+            Self::ColdMaximumHitTaken => "ColdMaximumHitTaken",
+            Self::FireMaximumHitTaken => "FireMaximumHitTaken",
+            Self::ChaosMaximumHitTaken => "ChaosMaximumHitTaken",
+            Self::SecondMinimalMaximumHitTaken => "SecondMinimalMaximumHitTaken",
+            Self::PhysicalDotEHP => "PhysicalDotEHP",
+            Self::LightningDotEHP => "LightningDotEHP",
+            Self::ColdDotEHP => "ColdDotEHP",
+            Self::FireDotEHP => "FireDotEHP",
+            Self::ChaosDotEHP => "ChaosDotEHP",
             Self::LifeRecoverable => "LifeRecoverable",
             Self::PreventedLifeLoss => "preventedLifeLoss",
             Self::PreventedLifeLossBelowHalf => "preventedLifeLossBelowHalf",
@@ -3729,6 +3777,17 @@ impl OutStat {
             Self::LifeLossLostAvg => OutFamily::HitsToDie,
             Self::NetLifeRecoupAndLossLostOverTimeMax => OutFamily::HitsToDie,
             Self::NetLifeRecoupAndLossLostOverTimeAvg => OutFamily::HitsToDie,
+            Self::PhysicalMaximumHitTaken => OutFamily::MaximumHit,
+            Self::LightningMaximumHitTaken => OutFamily::MaximumHit,
+            Self::ColdMaximumHitTaken => OutFamily::MaximumHit,
+            Self::FireMaximumHitTaken => OutFamily::MaximumHit,
+            Self::ChaosMaximumHitTaken => OutFamily::MaximumHit,
+            Self::SecondMinimalMaximumHitTaken => OutFamily::MaximumHit,
+            Self::PhysicalDotEHP => OutFamily::MaximumHit,
+            Self::LightningDotEHP => OutFamily::MaximumHit,
+            Self::ColdDotEHP => OutFamily::MaximumHit,
+            Self::FireDotEHP => OutFamily::MaximumHit,
+            Self::ChaosDotEHP => OutFamily::MaximumHit,
             Self::LifeRecoverable => OutFamily::EhpPools,
             Self::PreventedLifeLoss => OutFamily::EhpPools,
             Self::PreventedLifeLossBelowHalf => OutFamily::EhpPools,
@@ -4546,6 +4605,17 @@ impl OutStat {
             Self::LifeLossLostAvg => ValueKind::Number,
             Self::NetLifeRecoupAndLossLostOverTimeMax => ValueKind::Number,
             Self::NetLifeRecoupAndLossLostOverTimeAvg => ValueKind::Number,
+            Self::PhysicalMaximumHitTaken => ValueKind::Number,
+            Self::LightningMaximumHitTaken => ValueKind::Number,
+            Self::ColdMaximumHitTaken => ValueKind::Number,
+            Self::FireMaximumHitTaken => ValueKind::Number,
+            Self::ChaosMaximumHitTaken => ValueKind::Number,
+            Self::SecondMinimalMaximumHitTaken => ValueKind::Number,
+            Self::PhysicalDotEHP => ValueKind::Number,
+            Self::LightningDotEHP => ValueKind::Number,
+            Self::ColdDotEHP => ValueKind::Number,
+            Self::FireDotEHP => ValueKind::Number,
+            Self::ChaosDotEHP => ValueKind::Number,
             Self::LifeRecoverable => ValueKind::Number,
             Self::PreventedLifeLoss => ValueKind::Number,
             Self::PreventedLifeLossBelowHalf => ValueKind::Number,
@@ -5017,7 +5087,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
+static OUT_STAT_BY_NAME: [(&str, OutStat); 821] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -5121,6 +5191,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
     ("ChaosCritMin", OutStat::ChaosCritMin),
     ("ChaosDamageReduction", OutStat::ChaosDamageReduction),
     ("ChaosDamageReductionMax", OutStat::ChaosDamageReductionMax),
+    ("ChaosDotEHP", OutStat::ChaosDotEHP),
     ("ChaosEffMult", OutStat::ChaosEffMult),
     ("ChaosEffectiveAppliedArmour", OutStat::ChaosEffectiveAppliedArmour),
     ("ChaosEnemyDamage", OutStat::ChaosEnemyDamage),
@@ -5135,6 +5206,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
     ("ChaosManaEffectiveLife", OutStat::ChaosManaEffectiveLife),
     ("ChaosMax", OutStat::ChaosMax),
     ("ChaosMaxBase", OutStat::ChaosMaxBase),
+    ("ChaosMaximumHitTaken", OutStat::ChaosMaximumHitTaken),
     ("ChaosMin", OutStat::ChaosMin),
     ("ChaosMinBase", OutStat::ChaosMinBase),
     ("ChaosMindOverMatter", OutStat::ChaosMindOverMatter),
@@ -5176,6 +5248,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
     ("ColdCritMin", OutStat::ColdCritMin),
     ("ColdDamageReduction", OutStat::ColdDamageReduction),
     ("ColdDamageReductionMax", OutStat::ColdDamageReductionMax),
+    ("ColdDotEHP", OutStat::ColdDotEHP),
     ("ColdEffMult", OutStat::ColdEffMult),
     ("ColdEffectiveAppliedArmour", OutStat::ColdEffectiveAppliedArmour),
     ("ColdEnemyDamage", OutStat::ColdEnemyDamage),
@@ -5189,6 +5262,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
     ("ColdManaEffectiveLife", OutStat::ColdManaEffectiveLife),
     ("ColdMax", OutStat::ColdMax),
     ("ColdMaxBase", OutStat::ColdMaxBase),
+    ("ColdMaximumHitTaken", OutStat::ColdMaximumHitTaken),
     ("ColdMin", OutStat::ColdMin),
     ("ColdMinBase", OutStat::ColdMinBase),
     ("ColdMindOverMatter", OutStat::ColdMindOverMatter),
@@ -5334,6 +5408,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
     ("FireCritMin", OutStat::FireCritMin),
     ("FireDamageReduction", OutStat::FireDamageReduction),
     ("FireDamageReductionMax", OutStat::FireDamageReductionMax),
+    ("FireDotEHP", OutStat::FireDotEHP),
     ("FireEffMult", OutStat::FireEffMult),
     ("FireEffectiveAppliedArmour", OutStat::FireEffectiveAppliedArmour),
     ("FireEnemyDamage", OutStat::FireEnemyDamage),
@@ -5347,6 +5422,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
     ("FireManaEffectiveLife", OutStat::FireManaEffectiveLife),
     ("FireMax", OutStat::FireMax),
     ("FireMaxBase", OutStat::FireMaxBase),
+    ("FireMaximumHitTaken", OutStat::FireMaximumHitTaken),
     ("FireMin", OutStat::FireMin),
     ("FireMinBase", OutStat::FireMinBase),
     ("FireMindOverMatter", OutStat::FireMindOverMatter),
@@ -5485,6 +5561,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
     ("LightningCritMin", OutStat::LightningCritMin),
     ("LightningDamageReduction", OutStat::LightningDamageReduction),
     ("LightningDamageReductionMax", OutStat::LightningDamageReductionMax),
+    ("LightningDotEHP", OutStat::LightningDotEHP),
     ("LightningEffMult", OutStat::LightningEffMult),
     ("LightningEffectiveAppliedArmour", OutStat::LightningEffectiveAppliedArmour),
     ("LightningEnemyDamage", OutStat::LightningEnemyDamage),
@@ -5498,6 +5575,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
     ("LightningManaEffectiveLife", OutStat::LightningManaEffectiveLife),
     ("LightningMax", OutStat::LightningMax),
     ("LightningMaxBase", OutStat::LightningMaxBase),
+    ("LightningMaximumHitTaken", OutStat::LightningMaximumHitTaken),
     ("LightningMin", OutStat::LightningMin),
     ("LightningMinBase", OutStat::LightningMinBase),
     ("LightningMindOverMatter", OutStat::LightningMindOverMatter),
@@ -5612,6 +5690,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
     ("PhysicalCritMin", OutStat::PhysicalCritMin),
     ("PhysicalDamageReduction", OutStat::PhysicalDamageReduction),
     ("PhysicalDamageReductionMax", OutStat::PhysicalDamageReductionMax),
+    ("PhysicalDotEHP", OutStat::PhysicalDotEHP),
     ("PhysicalEffMult", OutStat::PhysicalEffMult),
     ("PhysicalEffectiveAppliedArmour", OutStat::PhysicalEffectiveAppliedArmour),
     ("PhysicalEnemyDamage", OutStat::PhysicalEnemyDamage),
@@ -5625,6 +5704,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
     ("PhysicalManaEffectiveLife", OutStat::PhysicalManaEffectiveLife),
     ("PhysicalMax", OutStat::PhysicalMax),
     ("PhysicalMaxBase", OutStat::PhysicalMaxBase),
+    ("PhysicalMaximumHitTaken", OutStat::PhysicalMaximumHitTaken),
     ("PhysicalMin", OutStat::PhysicalMin),
     ("PhysicalMinBase", OutStat::PhysicalMinBase),
     ("PhysicalMindOverMatter", OutStat::PhysicalMindOverMatter),
@@ -5688,6 +5768,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
     ("SappedChance", OutStat::SappedChance),
     ("ScaledDamageEffect", OutStat::ScaledDamageEffect),
     ("ScorchChance", OutStat::ScorchChance),
+    ("SecondMinimalMaximumHitTaken", OutStat::SecondMinimalMaximumHitTaken),
     ("SelfStunChance", OutStat::SelfStunChance),
     ("ShieldBlockChance", OutStat::ShieldBlockChance),
     ("ShockChance", OutStat::ShockChance),
@@ -5831,7 +5912,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 810] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 810] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 821] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -6185,6 +6266,17 @@ pub(crate) static OUT_STAT_NAMES: [&str; 810] = [
     "LifeLossLostAvg",
     "netLifeRecoupAndLossLostOverTimeMax",
     "netLifeRecoupAndLossLostOverTimeAvg",
+    "PhysicalMaximumHitTaken",
+    "LightningMaximumHitTaken",
+    "ColdMaximumHitTaken",
+    "FireMaximumHitTaken",
+    "ChaosMaximumHitTaken",
+    "SecondMinimalMaximumHitTaken",
+    "PhysicalDotEHP",
+    "LightningDotEHP",
+    "ColdDotEHP",
+    "FireDotEHP",
+    "ChaosDotEHP",
     "LifeRecoverable",
     "preventedLifeLoss",
     "preventedLifeLossBelowHalf",

@@ -1,6 +1,6 @@
 # 0033 · Defence estimations B: stun, hits to die and the maximum hit (M5-08)
 
-- Status: proposed; implemented by M5-08 (`m5-08a` to `m5-08c`).
+- Status: proposed; implemented by M5-08 (`m5-08a` to `m5-08d`).
 - Task: PLAN M5-08; the rest of `calcs.buildDefenceEstimations` after note 0032
 - Requires: M5-07 (damage taken, taken from hit, the EHP pools)
 - Binding: ADR-0001 §4 and §5, design notes 0002 §9 and 0032, `docs/standards/{architecture,rust}.md`
@@ -12,12 +12,12 @@ All in `Modules/CalcDefence.lua`.
 | What | Lines | Branch |
 |---|---|---|
 | Stun threshold, avoid chance, stun and block duration, self stun chance | `:2711-2827` | a |
-| The enemy's skill time (in `calcs.defence`), `calcs.actionSpeedMod` (`CalcPerform.lua:1231`) | `:1631` | b |
+| The enemy's skill time (in `calcs.defence`), `calcs.actionSpeedMod` (`CalcPerform.lua:1231`) | `:1631` | c |
 | Pool reduction by one hit (`calcs.reducePoolsByDamage`, `calcLifeHitPoolWithLossPrevention`) | `:461-704` | b |
-| Hits to die (`numberOfHitsToDie`), mitigated hits, total hits, total EHP, survival time | `:2021-2187`, `:3214-3412` | b |
-| Life loss prevented over time and its degen | `:3503-3558` | b |
-| Maximum hit per type (`calcs.takenHitFromDamage`, `damageMitigationMultiplierForType`), the second minimum | `:426-459`, `:3608-3833` | c |
-| EHP against damage over time | `:3835-3845` | c |
+| Hits to die (`numberOfHitsToDie`), mitigated hits, total hits, total EHP, survival time | `:2021-2187`, `:3214-3412` | b, c |
+| Life loss prevented over time and its degen | `:3503-3558` | c |
+| Maximum hit per type (`calcs.takenHitFromDamage`, `damageMitigationMultiplierForType`), the second minimum | `:426-459`, `:3608-3833` | d |
+| EHP against damage over time | `:3835-3845` | d |
 
 Done is slice `M5-08`, which each branch extends: every key exact against the golden and the
 trace's `buildDefenceEstimations.exit` capture on the M5-07 fixtures, which already reach stun,
@@ -63,10 +63,15 @@ loss prevented above and below half life, life down to 1, the ward, the rest of 
 overkill. Hits to die repeats it on full pools, gains on block and suppression applied between
 hits, and speeds up with a nested run at `ehpCalcSpeedUp` (4 with life loss prevention, recoup or
 gains), sharing `ehpCalcMaxIterationsToCalc` across the nesting; Vaal Arctic Armour mitigates its
-first hits. The configured damage chance multiplies block, suppression and deflection effects and
+first hits (`m5-08b` adds the block, `m5-08c` the stage). The configured damage chance multiplies block, suppression and deflection effects and
 the chance a type's avoidance fails. The life loss lost over time comes from the mitigated run
 only, as PoB resets it before that run; slice `M5-08-life-loss` holds those keys for the fixtures
 that prevent life loss.
+
+The maximum hit (`tc_core::calc::max_hit`, `m5-08d`) puts the ward, the largest aegis, the shared
+guard (PoB reads only its rate and absorb) and the allies in front of each hit pool, solves each
+type a hit is taken as back from its pool (directly without armour, else the armour quadratic
+within the reduction caps) and refines a split hit by up to `maxHitSmoothingPasses` overkill steps.
 
 ## 5. Reported, not modelled
 

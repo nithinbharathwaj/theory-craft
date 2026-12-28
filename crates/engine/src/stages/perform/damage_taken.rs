@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use std::slice;
 
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
-use tc_core::calc::damage_shift::ShiftTable;
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::scaler::Scaler;
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName};
@@ -14,6 +13,7 @@ use tc_data::GameData;
 use tc_moddb::QueryCfg;
 
 use super::db::{Db, Enemy};
+use super::shift::ShiftNames;
 use super::unmodelled;
 use crate::{
     CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
@@ -147,12 +147,6 @@ impl TakenNames {
     }
 }
 
-#[derive(Debug, Default)]
-struct Shares {
-    over_time: Box<[ModName]>,
-    hits: Box<[ModName]>,
-}
-
 #[derive(Debug)]
 struct TypeNames {
     damage_key: Box<str>,
@@ -164,7 +158,6 @@ struct TypeNames {
     skill_conversion: ModName,
     conversion: ModName,
     gain: [ModName; 2],
-    shares: DamageTypeMap<Shares>,
     taken: TakenNames,
     when_hit: TakenNames,
     reflected: TakenNames,
@@ -184,22 +177,6 @@ impl TypeNames {
             ModName::from_pob("Damage"),
             ModName::from_pob(&format!("{name}Damage")),
         ];
-        let share = |to: DamageType| {
-            if to == kind {
-                return Shares::default();
-            }
-            let to = to.name();
-            let group = |infix: &str| {
-                let own = ModName::from_pob(&format!("{name}{infix}{to}"));
-                let elemental = (kind.is_elemental())
-                    .then(|| ModName::from_pob(&format!("Elemental{infix}{to}")));
-                [own].into_iter().chain(elemental).collect()
-            };
-            Shares {
-                over_time: group("DamageTakenAs"),
-                hits: group("DamageFromHitsTakenAs"),
-            }
-        };
         Self {
             damage_key: format!("enemy{name}Damage").into(),
             pen_key: format!("enemy{name}Pen").into(),
@@ -219,7 +196,6 @@ impl TypeNames {
                 ModName::from_pob(&format!("PhysicalDamageGainAs{name}")),
                 ModName::from_pob(&format!("DamageGainAs{name}")),
             ],
-            shares: DamageTypeMap::from_fn(share),
             taken: TakenNames::new(kind, "DamageTaken"),
             when_hit: TakenNames::new(kind, "DamageTakenWhenHit"),
             reflected: TakenNames::new(kind, "ReflectedDamageTaken"),
@@ -236,9 +212,7 @@ impl TypeNames {
             &self.reflected,
             &self.over_time,
         ];
-        let shares = self.shares.iter();
-        (shares.flat_map(|(_, shares)| shares.over_time.iter().chain(shares.hits.iter())))
-            .chain(groups.into_iter().flat_map(TakenNames::all))
+        (groups.into_iter().flat_map(TakenNames::all))
             .chain([&self.ignore_resist, &self.ignore_reduction])
     }
 }
@@ -248,6 +222,7 @@ impl TypeNames {
 pub struct DamageTaken<'d> {
     placeholders: &'d BTreeMap<Box<str>, f64>,
     names: DamageTypeMap<TypeNames>,
+    shifts: ShiftNames,
     attack_taken: ModName,
     spell_taken: ModName,
     reads: Box<[&'static str]>,
@@ -258,13 +233,16 @@ impl<'d> DamageTaken<'d> {
     #[must_use]
     pub fn new(data: &'d GameData) -> Self {
         let names = DamageTypeMap::from_fn(TypeNames::new);
-        let per_type = unmodelled::stat_names(names.iter().flat_map(|(_, n)| n.player_names()));
+        let shifts = ShiftNames::new();
+        let player = names.iter().flat_map(|(_, n)| n.player_names());
+        let per_type = unmodelled::stat_names(shifts.names().chain(player));
         Self {
             placeholders: &data.config_defaults().placeholders,
             attack_taken: ModName::from_pob("AttackDamageTaken"),
             spell_taken: ModName::from_pob("SpellDamageTaken"),
             reads: READS.into_iter().chain(per_type.iter().copied()).collect(),
             names,
+            shifts,
         }
     }
 }
@@ -509,12 +487,7 @@ impl DamageTaken<'_> {
         db: Db,
         damage: &DamageTypeMap<f64>,
     ) -> Result<(), CalcError> {
-        let table = ShiftTable::try_new(|from, to| {
-            let shares = &self.names[from].shares[to];
-            let over_time = db.sum_names(ctx, ModKind::Base, &shares.over_time)?;
-            Ok::<_, CalcError>(over_time + db.sum_names(ctx, ModKind::Base, &shares.hits)?)
-        })?;
-        let taken = table.taken(damage);
+        let taken = self.shifts.read(ctx, db)?.taken(damage);
         let mut total = 0.0;
         for (kind, value) in taken.iter() {
             ctx.set_stat(db.actor, type_stats(kind).taken, *value)?;

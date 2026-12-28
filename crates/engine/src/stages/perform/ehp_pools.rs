@@ -275,7 +275,7 @@ fn life_pools(ctx: &mut StageCtx<'_>, db: Db) -> Result<Life, CalcError> {
 }
 
 /// `pool` once `protected` of it is behind a share `kept` that the other pool takes.
-fn behind(pool: f64, protected: f64, kept: f64) -> f64 {
+pub(super) fn behind(pool: f64, protected: f64, kept: f64) -> f64 {
     lua::max(pool - protected, 0.0) + lua::min(pool, protected) / kept
 }
 

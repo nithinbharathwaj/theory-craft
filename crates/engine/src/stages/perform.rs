@@ -20,10 +20,12 @@ mod enemy_modifiers;
 mod hit_avoidance;
 mod hits_to_die;
 mod keystones;
+mod maximum_hit;
 mod misc;
 mod mitigation;
 mod pools;
 mod resistances;
+mod shift;
 mod stun;
 mod taken_from_hit;
 pub(in crate::stages) mod unmodelled;
@@ -48,6 +50,7 @@ pub use self::ehp_pools::EhpPools;
 pub use self::hit_avoidance::HitAvoidance;
 pub use self::hits_to_die::HitsToDie;
 pub use self::keystones::{KeystoneMerge, Keystones};
+pub use self::maximum_hit::MaximumHit;
 pub use self::misc::MiscBuffs;
 pub use self::mitigation::Mitigation;
 pub use self::pools::Pools;
@@ -131,16 +134,20 @@ pub struct EstimationStages<'s> {
     pub ehp_pools: &'s dyn Stage,
     /// The hits to die, the effective hit pool and the survival time (`defence.hits_to_die`).
     pub hits_to_die: &'s dyn Stage,
+    /// The maximum hit of each type and the EHP against damage over time
+    /// (`defence.maximum_hit`).
+    pub maximum_hit: &'s dyn Stage,
 }
 
 impl<'s> EstimationStages<'s> {
-    fn in_order(&self) -> [&'s dyn Stage; 5] {
+    fn in_order(&self) -> [&'s dyn Stage; 6] {
         [
             self.damage_taken,
             self.taken_from_hit,
             self.stun,
             self.ehp_pools,
             self.hits_to_die,
+            self.maximum_hit,
         ]
     }
 }

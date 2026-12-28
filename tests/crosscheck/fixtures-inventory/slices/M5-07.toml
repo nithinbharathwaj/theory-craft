@@ -1,16 +1,17 @@
 # Defence estimations (PLAN M5-07, design note 0032): the chances not to be hit and the
 # configured chances, the configured enemy damage per type with its crit, penetration, overwhelm
 # and conversion, damage taken as another type, the damage taken multipliers, and the damage
-# taken from hits per type, and the pools behind each type, on the damage taken fixture and the
-# defence fixtures, against the defaults. PoB writes the guard absorb and the allies' life only
-# while their share is not 0.
+# taken from hits per type, and the pools behind each type, on the damage taken, stun and hits
+# to die fixtures and the defence fixtures, against the defaults. PoB writes the guard absorb and
+# the allies' life only while their share is not 0.
 # The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
 schema = "slice.v1"
 name = "M5-07"
 mode = ["oracle"]
 fixtures = [
   "custom-damage-taken-ranger-l50", "custom-deflection-ranger-l50",
-  "custom-mitigation-warrior-l50", "empty-ranger-l50", "empty-warrior-l50",
+  "custom-hits-to-die-witch-l50", "custom-mitigation-warrior-l50", "custom-stun-ranger-l50",
+  "empty-ranger-l50", "empty-warrior-l50",
   "gear-shield-block-warrior-l50", "port-defence-geofris-sanctuary-warrior-l50",
   "port-itemmods-ironbound-ranger-l90", "port-itemmods-sacrosanctum-warrior-l90",
   "tree-armour-defense-tactician-l90",

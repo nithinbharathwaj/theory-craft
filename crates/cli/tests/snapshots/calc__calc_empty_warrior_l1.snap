@@ -57,6 +57,7 @@ expression: stdout(&out)
 /ChaosBaseTakenHitMult = 1
 /ChaosDamageReduction = 0
 /ChaosDamageReductionMax = 90
+/ChaosDotEHP = 82
 /ChaosEffectiveAppliedArmour = 0
 /ChaosEnemyDamage = 391.78999999999996
 /ChaosEnemyDamageMult = 1
@@ -65,6 +66,7 @@ expression: stdout(&out)
 /ChaosEnergyShieldBypass = 0
 /ChaosGuardAbsorbRate = 0
 /ChaosManaEffectiveLife = 82
+/ChaosMaximumHitTaken = 82
 /ChaosMindOverMatter = 0
 /ChaosMoMHitPool = 82
 /ChaosResist = 0
@@ -89,6 +91,7 @@ expression: stdout(&out)
 /ColdBaseTakenHitMult = 1.5
 /ColdDamageReduction = 0
 /ColdDamageReductionMax = 90
+/ColdDotEHP = 54.666666666666664
 /ColdEffectiveAppliedArmour = 0
 /ColdEnemyDamage = 979.47499999999991
 /ColdEnemyDamageMult = 1
@@ -97,6 +100,7 @@ expression: stdout(&out)
 /ColdEnergyShieldBypass = 0
 /ColdGuardAbsorbRate = 0
 /ColdManaEffectiveLife = 82
+/ColdMaximumHitTaken = 55
 /ColdMindOverMatter = 0
 /ColdMoMHitPool = 82
 /ColdResist = -50
@@ -158,6 +162,7 @@ expression: stdout(&out)
 /FireBaseTakenHitMult = 1.5
 /FireDamageReduction = 0
 /FireDamageReductionMax = 90
+/FireDotEHP = 54.666666666666664
 /FireEffectiveAppliedArmour = 0
 /FireEnemyDamage = 979.47499999999991
 /FireEnemyDamageMult = 1
@@ -166,6 +171,7 @@ expression: stdout(&out)
 /FireEnergyShieldBypass = 0
 /FireGuardAbsorbRate = 0
 /FireManaEffectiveLife = 82
+/FireMaximumHitTaken = 55
 /FireMindOverMatter = 0
 /FireMoMHitPool = 82
 /FireResist = -50
@@ -219,6 +225,7 @@ expression: stdout(&out)
 /LightningBaseTakenHitMult = 1.5
 /LightningDamageReduction = 0
 /LightningDamageReductionMax = 90
+/LightningDotEHP = 54.666666666666664
 /LightningEffectiveAppliedArmour = 0
 /LightningEnemyDamage = 979.47499999999991
 /LightningEnemyDamageMult = 1
@@ -227,6 +234,7 @@ expression: stdout(&out)
 /LightningEnergyShieldBypass = 0
 /LightningGuardAbsorbRate = 0
 /LightningManaEffectiveLife = 82
+/LightningMaximumHitTaken = 55
 /LightningMindOverMatter = 0
 /LightningMoMHitPool = 82
 /LightningResist = -50
@@ -279,6 +287,7 @@ expression: stdout(&out)
 /PhysicalBaseTakenHitMult = 1
 /PhysicalDamageReduction = 0
 /PhysicalDamageReductionMax = 90
+/PhysicalDotEHP = 82
 /PhysicalEffectiveAppliedArmour = 0
 /PhysicalEnemyDamage = 979.47499999999991
 /PhysicalEnemyDamageMult = 1
@@ -287,6 +296,7 @@ expression: stdout(&out)
 /PhysicalEnergyShieldBypass = 0
 /PhysicalGuardAbsorbRate = 0
 /PhysicalManaEffectiveLife = 82
+/PhysicalMaximumHitTaken = 82
 /PhysicalMindOverMatter = 0
 /PhysicalMoMHitPool = 82
 /PhysicalResist = 0
@@ -315,6 +325,7 @@ expression: stdout(&out)
 /RemovableFrenzyCharges = 0
 /RemovablePowerCharges = 0
 /RemovableTotalCharges = 0
+/SecondMinimalMaximumHitTaken = 55
 /SelfStunChance = 100
 /ShieldBlockChance = 0
 /ShowBlockEffect = true

@@ -23,13 +23,14 @@ stages = [
 ]
 boundary = "coupled"
 
-# The defence estimations step (design notes 0032 §2 and 0033 §2). PoB writes the maximum hit
-# after our last stage (M5-08), so the row stays coupled and compares slice keys only.
+# The defence estimations step (design notes 0032 §2 and 0033 §2). PoB writes recoup, degens and
+# net regeneration that no stage models (note 0033 §5), so the row stays coupled and compares
+# slice keys only.
 [[map]]
 pob = { point = "buildDefenceEstimations.exit", actor = "player", pass = "main" }
 ours = { checkpoint = "AfterDefenceEstimations", actor = "player", pass = "main" }
 stages = [
   "defence.damage_taken", "defence.taken_from_hit", "defence.stun", "defence.ehp_pools",
-  "defence.hits_to_die",
+  "defence.hits_to_die", "defence.maximum_hit",
 ]
 boundary = "coupled"

@@ -226,6 +226,17 @@ numbers = [
   "netLifeRecoupAndLossLostOverTimeMax", "netLifeRecoupAndLossLostOverTimeAvg",
 ]
 
+# Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § maximum hit taken
+# (lines 3608-3833), § effective health pool vs dots (lines 3835-3845) @ 868135ae
+[[family]]
+name = "MaximumHit"
+scope = "actor"
+numbers = [
+  "PhysicalMaximumHitTaken", "LightningMaximumHitTaken", "ColdMaximumHitTaken",
+  "FireMaximumHitTaken", "ChaosMaximumHitTaken", "SecondMinimalMaximumHitTaken",
+  "PhysicalDotEHP", "LightningDotEHP", "ColdDotEHP", "FireDotEHP", "ChaosDotEHP",
+]
+
 # Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § life recoverable to the
 # total pool (lines 2829-3213) @ 868135ae
 [[family]]

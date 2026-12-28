@@ -105,7 +105,7 @@ impl<'d> HitsToDie<'d> {
     }
 }
 
-fn whole(value: f64) -> Option<u16> {
+pub(super) fn whole(value: f64) -> Option<u16> {
     if value.fract() != 0.0 || !(0.0..=f64::from(u16::MAX)).contains(&value) {
         return None;
     }

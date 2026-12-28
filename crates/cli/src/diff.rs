@@ -23,8 +23,8 @@ use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, DamageTaken, EhpPools, EstimationStages,
-    HitAvoidance, HitsToDie, KeystoneMerge, Keystones, MiscBuffs, Mitigation, PerformStages, Pools,
-    Resistances, Stun, TakenFromHit,
+    HitAvoidance, HitsToDie, KeystoneMerge, Keystones, MaximumHit, MiscBuffs, Mitigation,
+    PerformStages, Pools, Resistances, Stun, TakenFromHit,
 };
 use tc_engine::{Stage, calculate_with, instances_json};
 
@@ -320,6 +320,7 @@ fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
         stun: Stun::new(data),
         ehp_pools: EhpPools::new(),
         hits_to_die: HitsToDie::new(data),
+        maximum_hit: MaximumHit::new(data),
     }
 }
 
@@ -342,6 +343,7 @@ struct PerformStageSet<'d> {
     stun: Stun<'d>,
     ehp_pools: EhpPools,
     hits_to_die: HitsToDie<'d>,
+    maximum_hit: MaximumHit<'d>,
 }
 
 impl PerformStageSet<'_> {
@@ -365,6 +367,7 @@ impl PerformStageSet<'_> {
                 stun: &self.stun,
                 ehp_pools: &self.ehp_pools,
                 hits_to_die: &self.hits_to_die,
+                maximum_hit: &self.maximum_hit,
             },
         }
     }
@@ -373,7 +376,7 @@ impl PerformStageSet<'_> {
 fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
     let set = perform_stages(data);
     let perform = set.slots();
-    let stages: [&dyn Stage; 15] = [
+    let stages: [&dyn Stage; 16] = [
         perform.attributes,
         perform.charges,
         perform.misc_buffs,
@@ -389,6 +392,7 @@ fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
         perform.estimations.stun,
         perform.estimations.ehp_pools,
         perform.estimations.hits_to_die,
+        perform.estimations.maximum_hit,
     ];
     stages
         .iter()

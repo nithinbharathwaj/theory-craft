@@ -28,29 +28,29 @@ const READS: [&str; 7] = [
 ];
 
 #[derive(Clone, Copy, Debug)]
-struct TypeStats {
+pub(super) struct TypeStats {
     resist: OutStat,
     reduction: OutStat,
-    reduction_when_hit: OutStat,
-    max: OutStat,
+    pub(super) reduction_when_hit: OutStat,
+    pub(super) max: OutStat,
     pen: OutStat,
-    overwhelm: OutStat,
+    pub(super) overwhelm: OutStat,
     damage: OutStat,
     attack: OutStat,
     spell: OutStat,
     reflect: OutStat,
-    flat: OutStat,
-    total_reduction: OutStat,
-    armour: OutStat,
-    resist_mult: OutStat,
-    after_reduction: OutStat,
+    pub(super) flat: OutStat,
+    pub(super) total_reduction: OutStat,
+    pub(super) armour: OutStat,
+    pub(super) resist_mult: OutStat,
+    pub(super) after_reduction: OutStat,
     base_mult: OutStat,
     hit: OutStat,
     hit_mult: OutStat,
 }
 
 #[expect(clippy::too_many_lines, reason = "one table row per damage type")]
-const fn type_stats(kind: DamageType) -> TypeStats {
+pub(super) const fn type_stats(kind: DamageType) -> TypeStats {
     match kind {
         DamageType::Physical => TypeStats {
             resist: OutStat::PhysicalResist,

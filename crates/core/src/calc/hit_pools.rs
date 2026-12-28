@@ -481,7 +481,7 @@ impl Defender {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const LIMITS: Limits = Limits {
@@ -490,7 +490,7 @@ mod tests {
         speed_up: 8.0,
     };
 
-    fn defender(life: f64) -> Defender {
+    pub(crate) fn defender(life: f64) -> Defender {
         Defender {
             allies: Vec::new(),
             aegis: DamageTypeMap::default(),
