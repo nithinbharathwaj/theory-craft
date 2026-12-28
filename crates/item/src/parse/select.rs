@@ -25,6 +25,27 @@ impl<'k, 'c> Reader<'k, 'c> {
             && self.groups.is_empty()
     }
 
+    /// `GetModLineVariantCount`: how many times the item adds the mods of a line limited to
+    /// `selection` and `active` as it is. An item that allows duplicate variants and uses no
+    /// versions or groups adds them once per selected variant of the line's.
+    pub(super) fn copies(&self, selection: &LineSelection, active: bool) -> u32 {
+        let variants = selection
+            .variants
+            .as_ref()
+            .filter(|_| self.allow_duplicate_variants && !self.uses_versions_or_groups());
+        let Some(variants) = variants else {
+            return u32::from(active);
+        };
+        let v = &self.variants;
+        let selected = v.selected.is_some_and(|s| variants.contains(&s));
+        let alternates = v
+            .alternates
+            .iter()
+            .zip(self.alternates_enabled)
+            .filter(|(alt, on)| *on && alt.is_some_and(|a| variants.contains(&a)));
+        alternates.fold(u32::from(selected), |count, _| count.saturating_add(1))
+    }
+
     /// Whether the item's selections include a line limited to `selection`.
     pub(super) fn includes(&self, selection: &LineSelection) -> bool {
         let v = &self.variants;

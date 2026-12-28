@@ -45,10 +45,10 @@ const NOT_A_STATEMENT_START: &[&str] = &["{", "(", "[", ",", "=", "return", "loc
 
 /// What the scanned chunks hold.
 #[derive(Debug, Default)]
-pub(super) struct Findings {
+pub(crate) struct Findings {
     /// Typed path of each key assigned below `output` (`output.X`, `output["X"]`,
     /// `output.MainHand.X`) → `<file>:<line>` sites.
-    pub(super) assigned: BTreeMap<String, Vec<String>>,
+    pub(crate) assigned: BTreeMap<String, Vec<String>>,
     /// Assignments below `output` with a computed key (`output[k] = …`).
     pub(super) dynamic: u64,
     /// `<file>:<line>` of each iteration or raw access over an output table.
@@ -56,7 +56,7 @@ pub(super) struct Findings {
 }
 
 /// Scans the tokens of the chunk `file` into `findings`.
-pub(super) fn scan_chunk(file: &str, tokens: &[Token<'_>], findings: &mut Findings) {
+pub(crate) fn scan_chunk(file: &str, tokens: &[Token<'_>], findings: &mut Findings) {
     let names = Names::of(tokens);
     for at in 0..tokens.len() {
         let site = || format!("{file}:{}", tokens.get(at).map_or(0, |t| t.line));
@@ -193,7 +193,7 @@ fn name_chain<'a>(tokens: &[Token<'a>], mut at: usize) -> Option<(&'a str, usize
 }
 
 /// The text of a quoted string literal without escapes, or `None`.
-fn literal(text: &str) -> Option<&str> {
+pub(crate) fn literal(text: &str) -> Option<&str> {
     let inner = text
         .strip_prefix('"')
         .and_then(|t| t.strip_suffix('"'))
@@ -324,7 +324,7 @@ fn raw_call(tokens: &[Token<'_>], at: usize, names: &Names<'_>) -> bool {
 }
 
 /// The start of each argument of the call whose `(` is at `open`.
-fn arguments(tokens: &[Token<'_>], open: usize) -> Vec<usize> {
+pub(crate) fn arguments(tokens: &[Token<'_>], open: usize) -> Vec<usize> {
     let mut starts = vec![open + 1];
     let mut depth = 0_usize;
     for (at, token) in tokens.iter().enumerate().skip(open) {

@@ -5,7 +5,6 @@ use tc_core::model::{ModName, ModValue, Modifier};
 use tc_moddb::{KindFilter, QueryCfg};
 
 use super::db::Db;
-use crate::stages::setup::new_mod::set_source;
 use crate::{CalcError, StageCtx};
 
 pub(super) fn apply(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
@@ -34,7 +33,7 @@ pub(super) fn apply(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
                 .clone()
                 .or_else(|| row.modifier.source.clone());
             if let Some(source) = source {
-                set_source(&mut nested, source.as_str());
+                nested.set_source(source.as_str());
             }
             Some(nested)
         });
