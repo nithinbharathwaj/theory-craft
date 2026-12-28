@@ -5,11 +5,14 @@
 --                         knows which PoB it talks to
 --   scenario <fixture>    builds the fixture-l4.v1 object as golden.lua does and answers with its
 --                         golden files as strings: build_xml, golden and mods
+--   build <xml> <ops>     loads the build XML, applies the l6-ops.v1 list and answers with the
+--                         build saved as XML: build_xml
 
 require("boot")
 local canon = require("lib.canon")
 local dkjson = require("dkjson")
 local golden_build = require("lib.golden_build")
+local l6_ops = require("lib.l6_ops")
 require("lib.latest_tree")
 
 local MAX_REQUEST = 4 * 1024 * 1024
@@ -32,6 +35,14 @@ local handlers = {
 		return '"op":"scenario","build_xml":' .. canon.encode(files.build_xml)
 			.. ',"golden":' .. canon.encode(files.golden)
 			.. ',"mods":' .. canon.encode(files.mods)
+	end,
+	build = function(request)
+		if type(request.xml) ~= "string" then
+			error("xml must be a string", 0)
+		elseif type(request.ops) ~= "table" then
+			error("ops must be an l6-ops.v1 list", 0)
+		end
+		return '"op":"build","build_xml":' .. canon.encode(l6_ops.build(request.xml, request.ops))
 	end,
 }
 
