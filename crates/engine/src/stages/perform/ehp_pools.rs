@@ -1,6 +1,5 @@
 // Behaviour reference: CalcDefence.lua calcLifeHitPoolWithLossPrevention (lines 461-465),
-// calcs.buildDefenceEstimations § life recoverable to mind over matter, the total pool (lines
-// 2829-3006, 3172-3213) @ 868135ae
+// calcs.buildDefenceEstimations § life recoverable to the total pool (lines 2829-3213) @ 868135ae
 
 use std::slice;
 
@@ -10,17 +9,41 @@ use tc_core::model::{ModKind, ModName};
 
 use super::db::Db;
 use super::unmodelled;
-use crate::{CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId};
+use crate::{
+    CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
+};
 
 const ID: StageId = StageId::new("defence.ehp_pools");
 
-const READS: [&str; 9] = [
+const READS: [&str; 31] = [
     "DamageInsteadReservesLife",
     "LifeLossPrevented",
     "LifeLossBelowHalfPrevented",
     "UnblockedDamageDoesBypassES",
     "DamageTakenFromManaBeforeLife",
     "EnergyShieldProtectsMana",
+    "GuardAbsorbRate",
+    "GuardAbsorbLimit",
+    "GuardMaximumBasedOnEnergyShield",
+    "AegisValue",
+    "ElementalAegisValue",
+    "FrostGlobeHealth",
+    "FrostGlobeDamageMitigation",
+    "TakenFromSpectresBeforeYou",
+    "TotalSpectreLife",
+    "TakenFromTotemsBeforeYou",
+    "TotalTotemLife",
+    "takenFromVaalRejuvenationTotemsBeforeYou",
+    "TotalVaalRejuvenationTotemLife",
+    "takenFromRadianceSentinelBeforeYou",
+    "TotalRadianceSentinelLife",
+    "TakenFromCompanionBeforeYou",
+    "TakenFromCompanionBeforeYouFromDeflected",
+    "TotalCompanionLife",
+    "TakenFromParentESBeforeYou",
+    "TakenFromPartyMemberESBeforeYou",
+    "VaalArcticArmourMaxHits",
+    "VaalArcticArmourMitigation",
     "WardBypass",
     "EternalLife",
     "ChaosNotDoubleESDamage",
@@ -32,6 +55,10 @@ struct TypeStats {
     mind_over_matter: OutStat,
     mana_life: OutStat,
     mana_hit_pool: OutStat,
+    guard_rate: OutStat,
+    guard_absorb: OutStat,
+    aegis: OutStat,
+    aegis_display: Option<OutStat>,
     total_pool: OutStat,
     total_hit_pool: OutStat,
 }
@@ -43,6 +70,10 @@ const fn type_stats(kind: DamageType) -> TypeStats {
             mind_over_matter: OutStat::PhysicalMindOverMatter,
             mana_life: OutStat::PhysicalManaEffectiveLife,
             mana_hit_pool: OutStat::PhysicalMoMHitPool,
+            guard_rate: OutStat::PhysicalGuardAbsorbRate,
+            guard_absorb: OutStat::PhysicalGuardAbsorb,
+            aegis: OutStat::PhysicalAegis,
+            aegis_display: None,
             total_pool: OutStat::PhysicalTotalPool,
             total_hit_pool: OutStat::PhysicalTotalHitPool,
         },
@@ -51,6 +82,10 @@ const fn type_stats(kind: DamageType) -> TypeStats {
             mind_over_matter: OutStat::LightningMindOverMatter,
             mana_life: OutStat::LightningManaEffectiveLife,
             mana_hit_pool: OutStat::LightningMoMHitPool,
+            guard_rate: OutStat::LightningGuardAbsorbRate,
+            guard_absorb: OutStat::LightningGuardAbsorb,
+            aegis: OutStat::LightningAegis,
+            aegis_display: Some(OutStat::LightningAegisDisplay),
             total_pool: OutStat::LightningTotalPool,
             total_hit_pool: OutStat::LightningTotalHitPool,
         },
@@ -59,6 +94,10 @@ const fn type_stats(kind: DamageType) -> TypeStats {
             mind_over_matter: OutStat::ColdMindOverMatter,
             mana_life: OutStat::ColdManaEffectiveLife,
             mana_hit_pool: OutStat::ColdMoMHitPool,
+            guard_rate: OutStat::ColdGuardAbsorbRate,
+            guard_absorb: OutStat::ColdGuardAbsorb,
+            aegis: OutStat::ColdAegis,
+            aegis_display: Some(OutStat::ColdAegisDisplay),
             total_pool: OutStat::ColdTotalPool,
             total_hit_pool: OutStat::ColdTotalHitPool,
         },
@@ -67,6 +106,10 @@ const fn type_stats(kind: DamageType) -> TypeStats {
             mind_over_matter: OutStat::FireMindOverMatter,
             mana_life: OutStat::FireManaEffectiveLife,
             mana_hit_pool: OutStat::FireMoMHitPool,
+            guard_rate: OutStat::FireGuardAbsorbRate,
+            guard_absorb: OutStat::FireGuardAbsorb,
+            aegis: OutStat::FireAegis,
+            aegis_display: Some(OutStat::FireAegisDisplay),
             total_pool: OutStat::FireTotalPool,
             total_hit_pool: OutStat::FireTotalHitPool,
         },
@@ -75,16 +118,44 @@ const fn type_stats(kind: DamageType) -> TypeStats {
             mind_over_matter: OutStat::ChaosMindOverMatter,
             mana_life: OutStat::ChaosManaEffectiveLife,
             mana_hit_pool: OutStat::ChaosMoMHitPool,
+            guard_rate: OutStat::ChaosGuardAbsorbRate,
+            guard_absorb: OutStat::ChaosGuardAbsorb,
+            aegis: OutStat::ChaosAegis,
+            aegis_display: None,
             total_pool: OutStat::ChaosTotalPool,
             total_hit_pool: OutStat::ChaosTotalHitPool,
         },
     }
 }
 
+#[derive(Debug)]
+struct TypeNames {
+    mind_over_matter: ModName,
+    guard_rate: ModName,
+    guard_limit: Box<str>,
+    aegis: ModName,
+}
+
+impl TypeNames {
+    fn new(kind: DamageType) -> Self {
+        let t = kind.name();
+        Self {
+            mind_over_matter: ModName::from_pob(&format!("{t}DamageTakenFromManaBeforeLife")),
+            guard_rate: ModName::from_pob(&format!("{t}GuardAbsorbRate")),
+            guard_limit: format!("{t}GuardAbsorbLimit").into(),
+            aegis: ModName::from_pob(&format!("{t}AegisValue")),
+        }
+    }
+
+    fn all(&self) -> impl Iterator<Item = &ModName> {
+        [&self.mind_over_matter, &self.guard_rate, &self.aegis].into_iter()
+    }
+}
+
 /// The EHP pools stage of one calculation.
 #[derive(Debug)]
 pub struct EhpPools {
-    mind_over_matter: DamageTypeMap<ModName>,
+    names: DamageTypeMap<TypeNames>,
     reads: Box<[&'static str]>,
 }
 
@@ -92,14 +163,14 @@ impl EhpPools {
     /// The stage.
     #[must_use]
     pub fn new() -> Self {
-        let mind_over_matter = DamageTypeMap::from_fn(|kind| {
-            ModName::from_pob(&format!("{}DamageTakenFromManaBeforeLife", kind.name()))
-        });
-        let typed = unmodelled::stat_names(mind_over_matter.iter().map(|(_, name)| name));
-        let bypass = DamageType::ALL.map(bypass_name);
+        let names = DamageTypeMap::from_fn(TypeNames::new);
+        let mut per_type =
+            unmodelled::stat_names(names.iter().flat_map(|(_, names)| names.all())).into_vec();
+        per_type.extend(names.iter().map(|(kind, _)| guard_limit_name(kind)));
+        per_type.extend(names.iter().map(|(kind, _)| bypass_name(kind)));
         Self {
-            reads: READS.into_iter().chain(typed).chain(bypass).collect(),
-            mind_over_matter,
+            reads: READS.into_iter().chain(per_type).collect(),
+            names,
         }
     }
 }
@@ -120,6 +191,16 @@ const fn bypass_name(kind: DamageType) -> &'static str {
     }
 }
 
+const fn guard_limit_name(kind: DamageType) -> &'static str {
+    match kind {
+        DamageType::Physical => "PhysicalGuardAbsorbLimit",
+        DamageType::Lightning => "LightningGuardAbsorbLimit",
+        DamageType::Cold => "ColdGuardAbsorbLimit",
+        DamageType::Fire => "FireGuardAbsorbLimit",
+        DamageType::Chaos => "ChaosGuardAbsorbLimit",
+    }
+}
+
 impl Stage for EhpPools {
     fn id(&self) -> StageId {
         ID
@@ -136,6 +217,14 @@ impl Stage for EhpPools {
         let life = life_pools(ctx, db)?;
         let bypass = bypass(ctx, db)?;
         let mana = self.mind_over_matter(ctx, db, life, &bypass)?;
+        self.guard(ctx, db)?;
+        self.aegis(ctx, db)?;
+        allies(ctx, db)?;
+        let arctic = db.sum(ctx, ModKind::Base, "VaalArcticArmourMaxHits")?;
+        ctx.set_stat(db.actor, OutStat::VaalArcticArmourLife, arctic)?;
+        let mitigation = -db.sum(ctx, ModKind::More, "VaalArcticArmourMitigation")? / 100.0;
+        let mitigation = lua::min(mitigation, 1.0);
+        ctx.set_stat(db.actor, OutStat::VaalArcticArmourMitigation, mitigation)?;
         total_pools(ctx, db, &bypass, &mana)
     }
 }
@@ -310,9 +399,10 @@ impl EhpPools {
         ctx.set_stat(db.actor, OutStat::SharedMoMHitPool, shared_pools.hit_pool)?;
         let mut specific_types = false;
         let mut by_type = DamageTypeMap::default();
-        for (kind, name) in self.mind_over_matter.iter() {
+        for (kind, names) in self.names.iter() {
             let stats = type_stats(kind);
-            let typed = db.sum_names(ctx, ModKind::Base, slice::from_ref(name))?;
+            let typed =
+                db.sum_names(ctx, ModKind::Base, slice::from_ref(&names.mind_over_matter))?;
             let typed = lua::min(typed, 100.0 - shared);
             ctx.set_stat(db.actor, stats.mind_over_matter, typed)?;
             let type_bypass = bypass.by_type[kind];
@@ -346,6 +436,168 @@ impl EhpPools {
         ctx.set_flag(db.actor, OutStat::OnlySharedMindOverMatter, only_shared)?;
         Ok(Mana { by_type })
     }
+
+    fn guard(&self, ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
+        let shared = lua::min(db.sum(ctx, ModKind::Base, "GuardAbsorbRate")?, 100.0);
+        ctx.set_stat(db.actor, OutStat::SharedGuardAbsorbRate, shared)?;
+        if shared > 0.0 {
+            ctx.set_flag(db.actor, OutStat::OnlySharedGuard, true)?;
+            let limit = db.max(ctx, "GuardAbsorbLimit")?.unwrap_or(0.0);
+            let cap = if db.flag(ctx, "GuardMaximumBasedOnEnergyShield")? {
+                db.written(ctx, OutStat::EnergyShield)?
+            } else {
+                db.written(ctx, OutStat::Life)?
+            };
+            ctx.set_stat(
+                db.actor,
+                OutStat::SharedGuardAbsorb,
+                lua::min(limit, 2.0 * cap),
+            )?;
+        }
+        let mut any = false;
+        for (kind, names) in self.names.iter() {
+            let stats = type_stats(kind);
+            let rate = db.sum_names(ctx, ModKind::Base, slice::from_ref(&names.guard_rate))?;
+            let rate = lua::min(rate, 100.0);
+            ctx.set_stat(db.actor, stats.guard_rate, rate)?;
+            if rate > 0.0 {
+                any = true;
+                ctx.set_flag(db.actor, OutStat::EhpSectionAnySpecificTypes, true)?;
+                ctx.set_flag(db.actor, OutStat::OnlySharedGuard, false)?;
+                let absorb = db.val(ctx, &names.guard_limit)?;
+                ctx.set_stat(db.actor, stats.guard_absorb, absorb)?;
+            }
+        }
+        ctx.set_flag(db.actor, OutStat::AnyGuard, any)
+    }
+
+    fn aegis(&self, ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
+        let shared = db.max(ctx, "AegisValue")?.unwrap_or(0.0);
+        let elemental = db.max(ctx, "ElementalAegisValue")?.unwrap_or(0.0);
+        ctx.set_stat(db.actor, OutStat::SharedAegis, shared)?;
+        ctx.set_stat(db.actor, OutStat::SharedElementalAegis, elemental)?;
+        let mut any = shared > 0.0;
+        if elemental > 0.0 {
+            ctx.set_flag(db.actor, OutStat::EhpSectionAnySpecificTypes, true)?;
+            any = true;
+        }
+        for (kind, names) in self.names.iter() {
+            let stats = type_stats(kind);
+            let value = db.max_name(ctx, &names.aegis)?.unwrap_or(0.0);
+            let aegis = if value > 0.0 {
+                ctx.set_flag(db.actor, OutStat::EhpSectionAnySpecificTypes, true)?;
+                any = true;
+                value
+            } else {
+                0.0
+            };
+            ctx.set_stat(db.actor, stats.aegis, aegis)?;
+            if let Some(display) = stats.aegis_display {
+                ctx.set_stat(db.actor, display, aegis + elemental)?;
+            }
+        }
+        ctx.set_flag(db.actor, OutStat::AnyAegis, any)
+    }
+}
+
+fn allies(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
+    let frost_life = db.sum(ctx, ModKind::Base, "FrostGlobeHealth")?;
+    let frost_mitigation = db.sum(ctx, ModKind::Base, "FrostGlobeDamageMitigation")?;
+    ctx.set_stat(db.actor, OutStat::FrostShieldLife, frost_life)?;
+    ctx.set_stat(
+        db.actor,
+        OutStat::FrostShieldDamageMitigation,
+        frost_mitigation,
+    )?;
+    let spectres = db.sum(ctx, ModKind::Base, "TakenFromSpectresBeforeYou")?;
+    ctx.set_stat(db.actor, OutStat::SpectreAllyDamageMitigation, spectres)?;
+    if spectres != 0.0 {
+        let life = override_or_sum(ctx, db, "TotalSpectreLife")?;
+        ctx.set_stat(db.actor, OutStat::TotalSpectreLife, life)?;
+    }
+    let totems = ally(
+        ctx,
+        db,
+        0.0,
+        (
+            "TakenFromTotemsBeforeYou",
+            OutStat::TotemAllyDamageMitigation,
+        ),
+        ("TotalTotemLife", OutStat::TotalTotemLife),
+    )?;
+    ally(
+        ctx,
+        db,
+        totems,
+        (
+            "takenFromVaalRejuvenationTotemsBeforeYou",
+            OutStat::VaalRejuvenationTotemAllyDamageMitigation,
+        ),
+        (
+            "TotalVaalRejuvenationTotemLife",
+            OutStat::TotalVaalRejuvenationTotemLife,
+        ),
+    )?;
+    ally(
+        ctx,
+        db,
+        0.0,
+        (
+            "takenFromRadianceSentinelBeforeYou",
+            OutStat::RadianceSentinelAllyDamageMitigation,
+        ),
+        (
+            "TotalRadianceSentinelLife",
+            OutStat::TotalRadianceSentinelLife,
+        ),
+    )?;
+    let companion = db.sum(ctx, ModKind::Base, "TakenFromCompanionBeforeYou")?;
+    let deflected = db.sum(
+        ctx,
+        ModKind::Base,
+        "TakenFromCompanionBeforeYouFromDeflected",
+    )?;
+    let deflect_chance = db.written(ctx, OutStat::DeflectChance)?;
+    let companion = companion + deflected * deflect_chance / 100.0;
+    ctx.set_stat(db.actor, OutStat::CompanionAllyDamageMitigation, companion)?;
+    if companion != 0.0 {
+        let life = override_or_sum(ctx, db, "TotalCompanionLife")?;
+        ctx.set_stat(db.actor, OutStat::TotalCompanionLife, life)?;
+    }
+    let mut soul_link = db.sum(ctx, ModKind::Base, "TakenFromParentESBeforeYou")?;
+    if soul_link == 0.0 {
+        soul_link = db.sum(ctx, ModKind::Base, "TakenFromPartyMemberESBeforeYou")?;
+        if soul_link != 0.0 {
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic: "party" })?;
+        }
+    }
+    ctx.set_stat(db.actor, OutStat::SoulLinkMitigation, soul_link)?;
+    if soul_link != 0.0 {
+        ctx.set_stat(db.actor, OutStat::AlliedEnergyShield, 0.0)?;
+    }
+    Ok(())
+}
+
+/// Writes an ally's share, its mod's sum plus `base`, and its life while the share is not
+/// `base`; returns the share.
+#[expect(
+    clippy::float_cmp,
+    reason = "PoB compares the share with its base exactly"
+)]
+fn ally(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    base: f64,
+    (share, share_stat): (&str, OutStat),
+    (life, life_stat): (&str, OutStat),
+) -> Result<f64, CalcError> {
+    let mitigation = db.sum(ctx, ModKind::Base, share)? + base;
+    ctx.set_stat(db.actor, share_stat, mitigation)?;
+    if mitigation != base {
+        let life = db.sum(ctx, ModKind::Base, life)?;
+        ctx.set_stat(db.actor, life_stat, life)?;
+    }
+    Ok(mitigation)
 }
 
 fn override_or_sum(ctx: &mut StageCtx<'_>, db: Db, name: &'static str) -> Result<f64, CalcError> {

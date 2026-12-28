@@ -2,7 +2,8 @@
 # configured chances, the configured enemy damage per type with its crit, penetration, overwhelm
 # and conversion, damage taken as another type, the damage taken multipliers, and the damage
 # taken from hits per type, and the pools behind each type, on the damage taken fixture and the
-# defence fixtures, against the defaults.
+# defence fixtures, against the defaults. PoB writes the guard absorb and the allies' life only
+# while their share is not 0.
 # The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
 schema = "slice.v1"
 name = "M5-07"
@@ -59,18 +60,30 @@ keys = [
   "/LifeRecoverable", "/preventedLifeLoss", "/preventedLifeLossBelowHalf",
   "/preventedLifeLossTotal", "/LifeHitPool", "/MinimumBypass", "/AnyBypass",
   "/ehpSectionAnySpecificTypes", "/OnlySharedMindOverMatter", "/AnySpecificMindOverMatter",
-  "/sharedMindOverMatter", "/sharedManaEffectiveLife", "/sharedMoMHitPool",
-  "/PhysicalEnergyShieldBypass", "/LightningEnergyShieldBypass", "/ColdEnergyShieldBypass",
-  "/FireEnergyShieldBypass", "/ChaosEnergyShieldBypass", "/PhysicalMindOverMatter",
-  "/LightningMindOverMatter", "/ColdMindOverMatter", "/FireMindOverMatter",
-  "/ChaosMindOverMatter", "/PhysicalManaEffectiveLife", "/LightningManaEffectiveLife",
-  "/ColdManaEffectiveLife", "/FireManaEffectiveLife", "/ChaosManaEffectiveLife",
-  "/PhysicalMoMHitPool", "/LightningMoMHitPool", "/ColdMoMHitPool", "/FireMoMHitPool",
-  "/ChaosMoMHitPool", "/PhysicalTotalPool", "/LightningTotalPool", "/ColdTotalPool",
-  "/FireTotalPool", "/ChaosTotalPool", "/PhysicalTotalHitPool", "/LightningTotalHitPool",
-  "/ColdTotalHitPool", "/FireTotalHitPool", "/ChaosTotalHitPool",
+  "/sharedMindOverMatter", "/sharedManaEffectiveLife", "/sharedMoMHitPool", "/AnyGuard",
+  "/sharedGuardAbsorbRate", "/AnyAegis", "/sharedAegis", "/sharedElementalAegis",
+  "/FireAegisDisplay", "/ColdAegisDisplay", "/LightningAegisDisplay", "/FrostShieldLife",
+  "/FrostShieldDamageMitigation", "/SpectreAllyDamageMitigation", "/TotemAllyDamageMitigation",
+  "/VaalRejuvenationTotemAllyDamageMitigation", "/RadianceSentinelAllyDamageMitigation",
+  "/CompanionAllyDamageMitigation", "/SoulLinkMitigation", "/VaalArcticArmourLife",
+  "/VaalArcticArmourMitigation", "/PhysicalEnergyShieldBypass", "/LightningEnergyShieldBypass",
+  "/ColdEnergyShieldBypass", "/FireEnergyShieldBypass", "/ChaosEnergyShieldBypass",
+  "/PhysicalMindOverMatter", "/LightningMindOverMatter", "/ColdMindOverMatter",
+  "/FireMindOverMatter", "/ChaosMindOverMatter", "/PhysicalManaEffectiveLife",
+  "/LightningManaEffectiveLife", "/ColdManaEffectiveLife", "/FireManaEffectiveLife",
+  "/ChaosManaEffectiveLife", "/PhysicalMoMHitPool", "/LightningMoMHitPool", "/ColdMoMHitPool",
+  "/FireMoMHitPool", "/ChaosMoMHitPool", "/PhysicalGuardAbsorbRate", "/LightningGuardAbsorbRate",
+  "/ColdGuardAbsorbRate", "/FireGuardAbsorbRate", "/ChaosGuardAbsorbRate", "/PhysicalAegis",
+  "/LightningAegis", "/ColdAegis", "/FireAegis", "/ChaosAegis", "/PhysicalTotalPool",
+  "/LightningTotalPool", "/ColdTotalPool", "/FireTotalPool", "/ChaosTotalPool",
+  "/PhysicalTotalHitPool", "/LightningTotalHitPool", "/ColdTotalHitPool", "/FireTotalHitPool",
+  "/ChaosTotalHitPool",
 ]
 exact_keys = []
 absent_keys = [
   "/Minion",
+  "/OnlySharedGuard", "/sharedGuardAbsorb", "/TotalSpectreLife", "/TotalTotemLife",
+  "/TotalVaalRejuvenationTotemLife", "/TotalRadianceSentinelLife", "/TotalCompanionLife",
+  "/AlliedEnergyShield", "/PhysicalGuardAbsorb", "/LightningGuardAbsorb", "/ColdGuardAbsorb",
+  "/FireGuardAbsorb", "/ChaosGuardAbsorb",
 ]

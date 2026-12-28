@@ -101,6 +101,10 @@ which PoB writes in `calcs.defence` (`:1977`, `:1944`) and the estimations read.
   put the mana, with the energy shield in front of it under `EnergyShieldProtectsMana` and a
   bypass below 100, in front of life. A type has its own pools when it has a typed share or a
   bypass above the minimum while the shared share is set.
+- **Guard, aegis and allies.** Written as PoB writes them; the guard absorb, the allies' life and
+  the allied energy shield only while their share is set (the Vaal Rejuvenation Totem's share
+  starts from the totems'). The companion's share adds its deflected share by `DeflectChance`.
+  The party members' energy shield (soul link) is not modelled: 0, and it reports `party`.
 - **Total pools.** The energy shield (twice the chaos damage unless `ChaosNotDoubleESDamage`,
   all of it under `EternalLife`) in front of the mana pools by the bypass, plus the ward unless
   `WardBypass` for the total pool; the hit pool leaves the ward out.
@@ -118,6 +122,7 @@ penetration and crit placeholders come from `ConfigDefaults::placeholders`, and
 - **`perform.exposure`**: PoB's exposure step between `calcs.defence` and the estimations lowers
   the enemy's resistances and sets `AppliedExposureRecently` when the enemy has an
   `<element>Exposure` mod. The stage reports it when the enemy has one.
+- **`party`**: damage taken from the party members' energy shield first, when set.
 - Stun (`:2711-2827`), hits to die, survival time, the maximum hit and the EHP totals: M5-08.
 - **Glorious Madness stacks.** The config's default ten stacks add `DamageTaken` mods behind
   `AffectedByGloriousMadness` to every build. PoB sets that condition only from the Glorious
@@ -129,7 +134,8 @@ penetration and crit placeholders come from `ConfigDefaults::placeholders`, and
 
 In this area the release changes: the enemy's crit bonus scaling becomes `calcLib.mod` (more
 multipliers too; `enemy_crit_bonus` in `defence.damage_taken`), the companion life weighting by
-`loyaltyRedirect` (f), the stun threshold from energy shield or mana and the stun chance's `>=`
+`loyaltyRedirect` (f; `TotalCompanionLife` in `allies`, where the life sum becomes the weighted
+sum), the stun threshold from energy shield or mana and the stun chance's `>=`
 (M5-08), and only a breakdown graph in the taken-from-hit block. The placeholders come from the
 snapshot, so new defaults arrive with the data.
 
@@ -139,7 +145,8 @@ snapshot, so new defaults arrive with the data.
 defence stages and the new stage on hand-built ModDbs, each branch of §3 with a value that tells
 it apart (shares above 100, an elemental share, a reflected and an over-time multiplier, enemy
 crit flags and conversion); `taken_from_hit.rs` and `ehp_pools.rs` do the same for their stages
-(eternal life, the ward and the mana pools behind a bypass, which no fixture sets).
+(eternal life, the ward, the mana pools behind a bypass, guard, aegis and allies, which no
+fixture sets).
 `m1_slices.rs` runs slice `M5-07` with the real stages and compares
 the `AfterDefenceEstimations` capture with the golden and the trace's
 `buildDefenceEstimations.exit` capture on every key. The fixture `custom-damage-taken-ranger-l50`

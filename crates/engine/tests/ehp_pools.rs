@@ -14,7 +14,7 @@ use tc_engine::{
 };
 
 use common::DATA;
-use common::stage::{PLAYER, modifier, number, run_in, stats};
+use common::stage::{PLAYER, modifier, number, run_in, stats, unsupported};
 
 /// Gives the enemy 1000 accuracy.
 struct Enemy;
@@ -85,8 +85,13 @@ fn defaults_put_the_energy_shield_in_front_of_life_with_nothing_shared() {
     let flags = [
         OutStat::EhpSectionAnySpecificTypes,
         OutStat::OnlySharedMindOverMatter,
+        OutStat::AnyGuard,
+        OutStat::AnyAegis,
     ];
-    assert_eq!(flags.map(|stat| flag_of(&state, stat)), [Some(false); 2]);
+    assert_eq!(flags.map(|stat| flag_of(&state, stat)), [Some(false); 4]);
+    let absent = [OutStat::SharedGuardAbsorb, OutStat::TotalTotemLife];
+    assert_eq!(stats(&state, absent), [None, None]);
+    assert_eq!(flag_of(&state, OutStat::OnlySharedGuard), None);
 }
 
 #[test]
@@ -163,6 +168,84 @@ fn mind_over_matter_behind_protecting_energy_shield_with_a_bypass_takes_typed_sh
     let physical = stat(&state, OutStat::PhysicalTotalPool);
     assert_eq!(physical, behind(shared, protected, es_bypass));
     assert_eq!(stat(&state, OutStat::ChaosTotalPool), chaos);
+}
+
+#[test]
+fn guard_and_aegis_write_their_shares_and_the_typed_values_only_when_set() {
+    let mods = vec![
+        number("GuardAbsorbRate", "BASE", 30.0),
+        number("GuardAbsorbLimit", "MAX", 5000.0),
+        number("ColdGuardAbsorbRate", "BASE", 120.0),
+        number("ColdGuardAbsorbLimit", "BASE", 400.0),
+        number("ColdGuardAbsorbLimit", "INC", 50.0),
+        number("ElementalAegisValue", "MAX", 300.0),
+        number("FireAegisValue", "MAX", 200.0),
+    ];
+    let state = run_case(mods);
+    let life = stat(&state, OutStat::Life);
+    assert_eq!(
+        stat(&state, OutStat::SharedGuardAbsorb),
+        5000.0_f64.min(2.0 * life)
+    );
+    let rates = [OutStat::SharedGuardAbsorbRate, OutStat::ColdGuardAbsorbRate];
+    assert_eq!(stats(&state, rates), [Some(30.0), Some(100.0)]);
+    let absorb = [OutStat::ColdGuardAbsorb, OutStat::FireGuardAbsorb];
+    assert_eq!(stats(&state, absorb), [Some(400.0 * 1.5), None]);
+    let aegis = [
+        OutStat::FireAegis,
+        OutStat::FireAegisDisplay,
+        OutStat::ColdAegisDisplay,
+        OutStat::PhysicalAegis,
+    ];
+    let want = [200.0, 500.0, 300.0, 0.0];
+    assert_eq!(stats(&state, aegis), want.map(Some));
+    let flags = [
+        OutStat::OnlySharedGuard,
+        OutStat::AnyGuard,
+        OutStat::AnyAegis,
+        OutStat::EhpSectionAnySpecificTypes,
+    ];
+    let want = [Some(false), Some(true), Some(true), Some(true)];
+    assert_eq!(flags.map(|stat| flag_of(&state, stat)), want);
+}
+
+#[test]
+fn allies_write_their_life_only_while_their_share_is_set_and_a_party_link_reports_party() {
+    let mods = vec![
+        number("TakenFromTotemsBeforeYou", "BASE", 20.0),
+        number("TotalTotemLife", "BASE", 900.0),
+        number("TotalVaalRejuvenationTotemLife", "BASE", 700.0),
+        number("TakenFromCompanionBeforeYou", "BASE", 10.0),
+        number("TakenFromCompanionBeforeYouFromDeflected", "BASE", 50.0),
+        number("TotalCompanionLife", "OVERRIDE", 1200.0),
+        number("TotalCompanionLife", "BASE", 10.0),
+        number("TakenFromPartyMemberESBeforeYou", "BASE", 15.0),
+        number("VaalArcticArmourMitigation", "MORE", -150.0),
+    ];
+    let state = run_case(mods);
+    let totems = [
+        OutStat::TotemAllyDamageMitigation,
+        OutStat::TotalTotemLife,
+        OutStat::VaalRejuvenationTotemAllyDamageMitigation,
+        OutStat::TotalVaalRejuvenationTotemLife,
+    ];
+    assert_eq!(
+        stats(&state, totems),
+        [Some(20.0), Some(900.0), Some(20.0), None]
+    );
+    let deflect = stat(&state, OutStat::DeflectChance);
+    let companion = [
+        OutStat::CompanionAllyDamageMitigation,
+        OutStat::TotalCompanionLife,
+    ];
+    assert_eq!(
+        stats(&state, companion),
+        [Some(10.0 + 50.0 * deflect / 100.0), Some(1200.0)]
+    );
+    let soul_link = [OutStat::SoulLinkMitigation, OutStat::AlliedEnergyShield];
+    assert_eq!(stats(&state, soul_link), [Some(15.0), Some(0.0)]);
+    assert_eq!(unsupported(&state), ["party"]);
+    assert_eq!(stat(&state, OutStat::VaalArcticArmourMitigation), 1.0);
 }
 
 #[test]

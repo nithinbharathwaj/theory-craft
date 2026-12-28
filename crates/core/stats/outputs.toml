@@ -198,8 +198,8 @@ numbers = [
   "{damage}BaseTakenHitMult", "{damage}TakenHit", "{damage}TakenHitMult", "totalTakenHit",
 ]
 
-# Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § life recoverable to
-# mind over matter, the total pool (lines 2829-3006, 3172-3213) @ 868135ae
+# Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § life recoverable to the
+# total pool (lines 2829-3213) @ 868135ae
 [[family]]
 name = "EhpPools"
 scope = "actor"
@@ -208,11 +208,20 @@ numbers = [
   "LifeHitPool", "MinimumBypass", "{damage}EnergyShieldBypass",
   "sharedMindOverMatter", "sharedManaEffectiveLife", "sharedMoMHitPool",
   "{damage}MindOverMatter", "{damage}ManaEffectiveLife", "{damage}MoMHitPool",
+  "sharedGuardAbsorbRate", "sharedGuardAbsorb", "{damage}GuardAbsorbRate", "{damage}GuardAbsorb",
+  "sharedAegis", "sharedElementalAegis", "{damage}Aegis",
+  "FireAegisDisplay", "ColdAegisDisplay", "LightningAegisDisplay",
+  "FrostShieldLife", "FrostShieldDamageMitigation", "SpectreAllyDamageMitigation",
+  "TotalSpectreLife", "TotemAllyDamageMitigation", "TotalTotemLife",
+  "VaalRejuvenationTotemAllyDamageMitigation", "TotalVaalRejuvenationTotemLife",
+  "RadianceSentinelAllyDamageMitigation", "TotalRadianceSentinelLife",
+  "CompanionAllyDamageMitigation", "TotalCompanionLife", "SoulLinkMitigation",
+  "AlliedEnergyShield", "VaalArcticArmourLife", "VaalArcticArmourMitigation",
   "{damage}TotalPool", "{damage}TotalHitPool",
 ]
 flags = [
   "AnyBypass", "ehpSectionAnySpecificTypes", "OnlySharedMindOverMatter",
-  "AnySpecificMindOverMatter",
+  "AnySpecificMindOverMatter", "AnyGuard", "OnlySharedGuard", "AnyAegis",
 ]
 
 # Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
