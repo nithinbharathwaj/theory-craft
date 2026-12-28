@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 
 use tc_core::budget::RequestBudget;
 use tc_core::calc::dps::HitAverages;
-use tc_core::model::{ModKind, ModValue, Modifier, OutputName, SkillTypeId};
+use tc_core::model::{ModKind, ModValue, Modifier, SkillTypeId};
 use tc_moddb::{Precision, QueryCfg};
 
 use super::*;
@@ -373,10 +373,7 @@ fn a_minion_skill_stores_its_summon_speed() {
         matches!(got, Err(CalcError::NotANumber { stat, .. }) if stat == per_cast),
         "{got:?}"
     );
-    let id = rig.state.actor_id(PLAYER).unwrap();
-    let name = OutputName::from_pob(per_cast);
-    let world = rig.state.world_mut();
-    world.set_stat(id, name, 3.0, &mut rig.budget).unwrap();
+    rig.stats(&[(OutStat::SummonedMinionsPerCast, 3.0)]);
     rig.combine().unwrap();
     let speed = rig.calc().data.number("summonSpeed");
     assert_eq!(speed, Some(3.0 * 2.0 * 1.5));
