@@ -489,7 +489,7 @@ impl World {
     ) -> Result<bool, Error> {
         self.first_in_chain(store, modifier, budget, |mods, modifier, budget| {
             budget.charge_iter(Counter::Iterations, mods.scan_len(&modifier.name))?;
-            Ok(mods.replace(modifier).err())
+            Ok(mods.replace(modifier))
         })
     }
 

@@ -692,7 +692,8 @@ fn has_zero_to(line: &str, percent: bool) -> bool {
 }
 
 /// Whether `line` has a `(min-max)` range: `%((%-?%d+%.?%d*)%-(%-?%d+%.?%d*)%)`.
-pub(crate) fn has_range(line: &str) -> bool {
+#[must_use]
+pub fn has_range(line: &str) -> bool {
     !spans(line, &[]).is_empty()
 }
 
@@ -724,6 +725,7 @@ mod tests {
                     source: None,
                     tags: Box::default(),
                     hidden_tags: Default::default(),
+                    source_slot: None,
                 }]),
                 extra: None,
             }))
