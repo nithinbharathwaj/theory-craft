@@ -1014,6 +1014,7 @@ fn named(
         source: None,
         tags,
         hidden_tags: HiddenTags::default(),
+        source_slot: None,
     };
     cx.budget.reserve_bytes(mod_bytes(&modifier))?;
     Ok(ParseResult {

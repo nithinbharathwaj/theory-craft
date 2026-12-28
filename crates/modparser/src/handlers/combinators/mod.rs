@@ -626,6 +626,7 @@ impl Stat {
             source: self.source.map(ModSource::new),
             tags: Box::default(),
             hidden_tags: HiddenTags::default(),
+            source_slot: None,
         };
         if self.gapped {
             modifier.set_slots(
@@ -658,6 +659,7 @@ impl Stat {
                 .map(|tag| tag.tag(args, cx.tables))
                 .collect::<Result<_, _>>()?,
             hidden_tags: HiddenTags::default(),
+            source_slot: None,
         })
     }
 }

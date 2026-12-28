@@ -18,6 +18,8 @@ const VALUE: &str = "value";
 pub(crate) const FLAGS: &str = "flags";
 pub(crate) const KEYWORD_FLAGS: &str = "keywordFlags";
 const SOURCE: &str = "source";
+const SOURCE_SLOT: &str = "sourceSlot";
+const SOURCE_SLOT_NUM: &str = "sourceSlotNum";
 
 /// How a mod combines with others of the same name: PoB's mod `type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -110,6 +112,19 @@ pub struct Modifier {
     pub tags: Box<[Tag]>,
     /// The tag slots past the first empty one, which PoB keeps but no `ipairs` walk reaches.
     pub hidden_tags: HiddenTags,
+    /// The equipment slot of the item it comes from, if set.
+    pub source_slot: Option<Box<SourceSlot>>,
+}
+
+/// The equipment slot a mod's item sits in: PoB's `sourceSlot` and `sourceSlotNum`, each set
+/// or not.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SourceSlot {
+    /// `sourceSlot`: the slot's name, such as `Ring 2`.
+    pub name: Option<Box<str>>,
+    /// `sourceSlotNum`: the slot's number, which PoB sets on the mods of a jewel in a socket
+    /// that a node holds.
+    pub num: Option<f64>,
 }
 
 /// The tag slots of a mod past its first empty slot: empty for every mod whose tags are numbered
@@ -166,6 +181,18 @@ impl Modifier {
             .iter()
             .map(Some)
             .chain(self.hidden_tags.slots().iter().map(Option::as_ref))
+    }
+
+    /// Sets the source, and the source of a nested mod (`value.mod`), as PoB's `modLib.setSource`
+    /// does.
+    pub fn set_source(&mut self, source: &str) {
+        self.source = Some(Source::new(source));
+        if let ModValue::Table(table) = &mut self.value
+            && let Some(mut nested) = table.set_nested_mod(None)
+        {
+            nested.source = Some(Source::new(source));
+            table.set_nested_mod(Some(nested));
+        }
     }
 
     /// Lua's `#mod`: the tag count, for a mod without a gap. `None` for a gapped mod, whose
@@ -244,6 +271,14 @@ impl From<&Modifier> for CanonValue {
         if let Some(source) = &modifier.source {
             table.insert(field(SOURCE), Self::Str(source.as_str().to_owned()));
         }
+        if let Some(slot) = &modifier.source_slot {
+            if let Some(name) = &slot.name {
+                table.insert(field(SOURCE_SLOT), Self::Str(name.to_string()));
+            }
+            if let Some(num) = slot.num {
+                table.insert(field(SOURCE_SLOT_NUM), Self::Number(num));
+            }
+        }
         // A mod cannot hold 2^53 tag slots, so every index is a valid key.
         let tags = (1..).zip(modifier.slots()).filter_map(|(index, tag)| {
             let tag = tag?;
@@ -264,6 +299,7 @@ pub(crate) struct Fields<V> {
     pub(crate) flags: Option<u64>,
     pub(crate) keyword_flags: Option<u64>,
     pub(crate) source: Option<Source>,
+    pub(crate) source_slot: SourceSlot,
     /// Its tag slots from slot 1 to the last set one, `None` for an empty slot.
     pub(crate) slots: Vec<Option<Tag>>,
     empty_slots: usize,
@@ -283,6 +319,7 @@ impl Modifier {
             source: fields.source,
             tags: Box::default(),
             hidden_tags: HiddenTags::default(),
+            source_slot: fields.source_slot.into_option(),
         };
         modifier.set_slots(fields.slots);
         Ok(modifier)
@@ -306,6 +343,7 @@ impl<V> Fields<V> {
             flags: None,
             keyword_flags: None,
             source: None,
+            source_slot: SourceSlot::default(),
             slots: Vec::new(),
             empty_slots: 0,
         };
@@ -337,6 +375,11 @@ impl<V> Fields<V> {
             FLAGS => self.flags = Some(decode_bits(item)?),
             KEYWORD_FLAGS => self.keyword_flags = Some(decode_bits(item)?),
             SOURCE => self.source = Some(Source::new(string(item)?)),
+            SOURCE_SLOT => self.source_slot.name = Some(string(item)?.into()),
+            SOURCE_SLOT_NUM => match item {
+                CanonValue::Number(num) => self.source_slot.num = Some(*num),
+                _ => return Err(Fault::new(ModProblem::WrongType)),
+            },
             _ => return Err(Fault::new(ModProblem::UnexpectedField)),
         }
         Ok(())
@@ -377,6 +420,13 @@ pub(crate) fn contiguous(slots: Vec<Option<Tag>>) -> Result<Box<[Tag]>, Fault> {
         Some(key) => gapped.within(CanonKey::Int(key)),
         None => gapped,
     })
+}
+
+impl SourceSlot {
+    /// The slot, boxed, when either part is set.
+    pub(crate) fn into_option(self) -> Option<Box<Self>> {
+        (self.name.is_some() || self.num.is_some()).then(|| Box::new(self))
+    }
 }
 
 /// The fault for the absent mod field `name`.
