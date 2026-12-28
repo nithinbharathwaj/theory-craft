@@ -1,9 +1,78 @@
 // Behaviour reference: Modules/ModParser.lua, the parser it returns (lines 7477-7496) @ 868135ae
 
-use tc_core::{ParseResult, RequestBudget};
+use tc_core::budget::Counter;
+use tc_core::{ModSource, ParseResult, RequestBudget};
 
 use crate::pipeline::{Order, parse_mod};
-use crate::{Error, Rules};
+use crate::{Error, ParseCache, Rules};
+
+/// The stage a budget error names when it runs out while a line is parsed.
+const STAGE: &str = "parse";
+
+/// The parser: answers each line from the compiled `rules`, as PoB's `parseMod` does with its
+/// ModCache set aside, cold or through a [`ParseCache`].
+#[derive(Clone, Copy, Debug)]
+pub struct RustModParser<'a> {
+    rules: &'a Rules,
+    cache: Option<&'a ParseCache>,
+}
+
+impl<'a> RustModParser<'a> {
+    /// A cold parser over `rules`.
+    #[must_use]
+    pub fn new(rules: &'a Rules) -> Self {
+        Self { rules, cache: None }
+    }
+
+    /// A parser over `rules` that answers the lines `cache` holds from it and adds the others.
+    #[must_use]
+    pub fn with_cache(rules: &'a Rules, cache: &'a ParseCache) -> Self {
+        Self {
+            rules,
+            cache: Some(cache),
+        }
+    }
+}
+
+impl ModSource for RustModParser<'_> {
+    fn parse(
+        &self,
+        line: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let outer = budget.enter_stage(STAGE);
+        let answer = answer(self.rules, self.cache, line, budget);
+        budget.enter_stage(outer);
+        answer
+    }
+}
+
+/// [`parse_line`], through `cache` when given, after charging the line, with every failure but
+/// the request's own an unanswered line.
+fn answer(
+    rules: &Rules,
+    cache: Option<&ParseCache>,
+    line: &str,
+    budget: &mut RequestBudget,
+) -> Result<Option<ParseResult>, tc_core::Error> {
+    budget.charge_iter(Counter::ParsedLines, 1)?;
+    let parsed = match cache {
+        Some(cache) => cache.parse(rules, line, budget),
+        None => parse_line(rules, line, budget),
+    };
+    match parsed {
+        Ok(answer) => Ok(answer),
+        Err(Error::Budget(exceeded)) => Err(exceeded.into()),
+        Err(Error::Intern(error)) => Err(error),
+        Err(
+            Error::Pattern { .. }
+            | Error::Prefilter(_)
+            | Error::PrefilterSearch(_)
+            | Error::DuplicateBinding { .. }
+            | Error::Data(_),
+        ) => Ok(None),
+    }
+}
 
 /// PoB's answer for `line`: the first pass, or the second when the first gives a list and any
 /// `extra`, whitespace-only included. `None` when the pass that decides has no answer.
@@ -11,13 +80,6 @@ use crate::{Error, Rules};
 /// # Errors
 ///
 /// [`Error::Budget`] when the budget runs out.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "RustModParser (design note 0007 §4.1) is the first caller"
-    )
-)]
 pub(crate) fn parse_line(
     rules: &Rules,
     line: &str,
@@ -47,7 +109,7 @@ fn retries(first: Option<&ParseResult>) -> bool {
 mod tests {
     use std::collections::BTreeMap;
 
-    use tc_core::budget::Counter;
+    use tc_core::budget::{BudgetLimits, Counter};
     use tc_core::model::{ModName, OneOrList};
     use tc_data::{Form, Fragment, NameEntry, ParserTables};
     use tc_luapat::Search;
@@ -154,19 +216,63 @@ mod tests {
         }
     }
 
+    #[test]
+    fn rust_mod_parser_answers_as_parse_line_and_charges_one_parsed_line() {
+        let rules = crate::testing::rules();
+        let line = "10% increased Fire Damage";
+        let budget = &mut RequestBudget::default();
+        budget.enter_stage("setup.tree");
+        let got = RustModParser::new(&rules).parse(line, budget).unwrap();
+        assert_eq!(got, parse(&rules, line));
+        assert!(got.unwrap().mods.is_some());
+        assert_eq!(budget.used(Counter::ParsedLines), 1);
+        assert_eq!(budget.stage(), "setup.tree");
+    }
+
+    #[test]
+    fn rust_mod_parser_with_a_cache_answers_and_charges_as_the_cold_parser() {
+        let rules = crate::testing::rules();
+        let cache = ParseCache::new();
+        let line = "10% increased Fire Damage";
+        let cold = &mut RequestBudget::default();
+        let want = RustModParser::new(&rules).parse(line, cold).unwrap();
+        for _ in 0..2 {
+            let budget = &mut RequestBudget::default();
+            let got = RustModParser::with_cache(&rules, &cache).parse(line, budget);
+            assert_eq!(got.unwrap(), want);
+            for counter in [Counter::ParsedLines, Counter::Iterations, Counter::Memory] {
+                assert_eq!(budget.used(counter), cold.used(counter), "{counter:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn rust_mod_parser_out_of_budget_names_the_parse_stage_and_restores_the_outer_one() {
+        let rules = crate::testing::rules();
+        for counter in [Counter::ParsedLines, Counter::Memory, Counter::Iterations] {
+            let limits = tc_core::budget::BudgetLimits::default().with(counter, 0);
+            let budget = &mut RequestBudget::new(limits);
+            let got = RustModParser::new(&rules).parse("10% increased Fire Damage", budget);
+            let Err(tc_core::Error::BudgetExceeded(exceeded)) = got else {
+                panic!("{counter:?}: {got:?}");
+            };
+            assert_eq!((exceeded.stage, exceeded.counter), (STAGE, counter));
+            assert_eq!(budget.stage(), tc_core::budget::REQUEST_STAGE);
+        }
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     mod committed {
         use std::collections::BTreeSet;
         use std::sync::{Arc, Mutex};
 
-        use tc_core::canon::{self, CanonKey, CanonValue};
         use tc_core::model::{JewelFuncStage, ModValue};
         use tc_data::Entry;
 
         use super::*;
         use crate::bind;
         use crate::handlers::{Registry, SpecialHandler};
-        use crate::testing::{committed_files, load, same_answer, through_modcache};
+        use crate::testing::{committed_files, load, oracle_lines, same_answer, through_modcache};
 
         /// The keys of the bound functions no oracle line can reach, each with the reason. Every
         /// other bound function needs an oracle line whose mods carry its result, a `bindings` line of
@@ -278,25 +384,19 @@ mod tests {
             same_answer(want, got) || same_answer(want, &through_modcache(got))
         }
 
-        /// The oracle lines of `files`.
-        fn oracle_lines(files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
-            let (_, oracle) = files
-                .iter()
-                .find(|(path, _)| path.starts_with("oracle/"))
-                .unwrap();
-            (oracle.split(|&byte| byte == b'\n'))
-                .filter(|record| !record.is_empty())
-                .map(|record| {
-                    let CanonValue::Object(fields) = canon::decode(record).unwrap() else {
-                        panic!("oracle record is not an object");
-                    };
-                    let Some(CanonValue::Str(line)) = fields.get(&CanonKey::Str("line".into()))
-                    else {
-                        panic!("oracle record has no line");
-                    };
-                    line.to_string()
-                })
-                .collect()
+        #[test]
+        fn load_compiles_the_committed_tables_for_a_parser_answering_as_pob() {
+            let files = committed_files();
+            let (data, _) = load(&files);
+            let rules = Rules::load(&data, |path| files.get(path).map(Vec::as_slice)).unwrap();
+            let line = "+.5 to Strength";
+            let got = RustModParser::new(&rules).parse(line, &mut RequestBudget::default());
+            assert_eq!(got.unwrap().as_ref(), data.oracle().lookup(line).ok());
+            let missing = Rules::load(&data, |path| {
+                (!path.starts_with("parser/patterns"))
+                    .then(|| files.get(path).map(Vec::as_slice))?
+            });
+            assert!(matches!(missing, Err(Error::Data(_))), "{missing:?}");
         }
 
         #[test]
@@ -346,7 +446,35 @@ mod tests {
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3759, 1));
+            assert_eq!((answered, cache_rounded), (3851, 1));
+        }
+
+        #[test]
+        fn parse_line_every_committed_oracle_line_fits_one_default_budget_tenfold() {
+            let files = committed_files();
+            let (data, tables) = load(&files);
+            let (rules, _) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
+            let lines = oracle_lines(&files);
+            assert!(lines.len() >= 3348, "{}", lines.len());
+            let budget = &mut RequestBudget::default();
+            for line in &lines {
+                parse_line(&rules, line, budget).unwrap();
+            }
+            let limits = BudgetLimits::default();
+            for counter in Counter::ALL {
+                let used = budget.used(counter);
+                assert!(used * 10 <= limits.limit(counter), "{counter}: {used}");
+            }
+            for counter in [Counter::Iterations, Counter::Memory] {
+                let limits = limits.with(counter, budget.used(counter) - 1);
+                let short = &mut RequestBudget::new(limits);
+                let got =
+                    (lines.iter()).try_for_each(|line| parse_line(&rules, line, short).map(drop));
+                assert!(
+                    matches!(&got, Err(Error::Budget(e)) if e.counter == counter),
+                    "{counter}: {got:?}"
+                );
+            }
         }
 
         /// A handler counts once it runs in the pass that answers a line with a non-empty mod

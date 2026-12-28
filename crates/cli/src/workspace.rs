@@ -4,9 +4,10 @@
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
-use tc_crosscheck::data::load_dir;
+use tc_crosscheck::data::{load_dir, load_rules};
 use tc_crosscheck::driver::{excerpt, read_capped};
 use tc_data::GameData;
+use tc_modparser::Rules;
 
 use crate::CliError;
 
@@ -86,6 +87,16 @@ impl Workspace {
     pub fn data(&self) -> Result<GameData, CliError> {
         let dir = self.data_dir()?;
         load_dir(&self.path(&dir)).map_err(|err| CliError::corpus(dir, err))
+    }
+
+    /// Loads the parser tables of `data`, the game data, and compiles them for parser mode.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::data_dir`]; [`CliError::Corpus`] when the tables do not load.
+    pub fn rules(&self, data: &GameData) -> Result<Rules, CliError> {
+        let dir = self.data_dir()?;
+        load_rules(&self.path(&dir), data).map_err(|err| CliError::corpus(dir, err))
     }
 
     /// The directory of L4 fixture `id`, relative to the root.
