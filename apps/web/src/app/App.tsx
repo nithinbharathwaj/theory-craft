@@ -2,8 +2,10 @@ import { Navigate, Route, Routes } from "react-router";
 
 import { AboutPage } from "../features/about/AboutPage.tsx";
 import { BuildPage } from "../features/build/BuildPage.tsx";
+import { ComingLaterPage } from "../features/build/ComingLaterPage.tsx";
 import { ImportPage } from "../features/import/ImportPage.tsx";
 import { NewBuildFlow } from "../features/new-build/NewBuildFlow.tsx";
+import { ScoreboardPage } from "../features/scoreboard/ScoreboardPage.tsx";
 import { StartPage } from "../features/start/StartPage.tsx";
 import { Shell } from "./Shell.tsx";
 import { StatusBar } from "./StatusBar.tsx";
@@ -16,7 +18,9 @@ export function App() {
         <Route path="/import" element={<ImportPage />} />
         <Route path="/new" element={<Navigate to="/new/class" replace />} />
         <Route path="/new/:step" element={<NewBuildFlow />} />
+        <Route path="/b/:buildId/:section" element={<ComingLaterPage />} />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/scoreboard" element={<ScoreboardPage />} />
         <Route path="/b/:buildId" element={<BuildPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

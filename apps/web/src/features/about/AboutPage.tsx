@@ -1,4 +1,5 @@
 import { Copy } from "lucide-react";
+import { Link } from "react-router";
 
 import { dataUrl } from "../../engine/dataUrl.ts";
 import {
@@ -53,7 +54,7 @@ export function AboutPage() {
       <PageTitle className="display-title" documentTitle="About · theory-craft">
         About theory-craft
       </PageTitle>
-      <p>theory-craft is a free, open-source build planner for Path of Exile 2.</p>
+      <p>theory-craft is a free, source-available build planner for Path of Exile 2.</p>
       <p>{DISCLAIMER}</p>
       <p>
         Everything runs in your browser. There are no accounts, no ads and no tracking, and your
@@ -94,7 +95,8 @@ export function AboutPage() {
       <p>
         Calculations follow{" "}
         <ExternalLink href={POB_URL}>Path of Building Community (PoE2)</ExternalLink>, MIT licence,
-        and are checked against it continuously.
+        and are checked against it continuously; the <Link to="/scoreboard">parity scoreboard</Link>{" "}
+        shows how closely they match.
       </p>
       <h3 className={styles.credit}>Fonts</h3>
       <p>
@@ -111,7 +113,10 @@ export function AboutPage() {
         <ExternalLink href={LUCIDE_LICENSE_URL}>Lucide</ExternalLink>, ISC licence.
       </p>
       <h3 className={styles.credit}>Licence</h3>
-      <p>theory-craft&apos;s code is MIT licensed. Game art is not covered by that licence.</p>
+      <p>
+        theory-craft&apos;s code is licensed under the Elastic License 2.0. Game art is not covered
+        by that licence.
+      </p>
 
       <div className={styles.links}>
         <ExternalLink href={ISSUES_URL} className={styles.buttonLink}>

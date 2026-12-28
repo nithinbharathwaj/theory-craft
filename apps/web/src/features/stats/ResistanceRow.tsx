@@ -82,7 +82,7 @@ export function ResistanceRow({ row }: { readonly row: ShownResistance }) {
           <TriangleAlert className={styles.alert} size={14} strokeWidth={1.5} aria-hidden="true" />
         )}
         {row.value}
-        {row.overCap !== undefined && <span className={styles.overCap}> {row.overCap}</span>}
+        {row.suffix !== undefined && <span className={styles.overCap}> {row.suffix}</span>}
         {issue !== undefined && <span className="visually-hidden">, {issue}</span>}
       </dd>
     </div>

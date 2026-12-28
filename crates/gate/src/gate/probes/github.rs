@@ -176,6 +176,10 @@ impl Api for SyntheticGithub {
         bail!("synthetic GitHub: no PUT {path}")
     }
 
+    fn create(&self, path: &str, _body: &Value) -> Result<Vec<u8>> {
+        bail!("synthetic GitHub: no POST {path}")
+    }
+
     fn patch(&self, path: &str, _fields: &[(&str, &str)]) -> Result<()> {
         bail!("synthetic GitHub: no PATCH {path}")
     }
