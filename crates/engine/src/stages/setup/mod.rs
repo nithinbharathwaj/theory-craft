@@ -5,6 +5,7 @@ mod base;
 mod character;
 mod config;
 mod custom_mods;
+mod gear;
 pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
@@ -27,6 +28,7 @@ use self::base::{BaseMods, ClassAttributes, Enemy, Level};
 use self::character::Character;
 use self::config::Config;
 use self::custom_mods::CustomMods;
+use self::gear::{Gear, Phase};
 use self::skills::SkillsStage;
 use self::tables::Tables;
 use self::tree::Tree;
@@ -75,7 +77,9 @@ pub struct SetupStages<'d> {
     enemy: Enemy<'d>,
     config: Config<'d>,
     custom_mods: CustomMods<'d>,
+    items: Gear<'d>,
     tree: Tree<'d>,
+    item_bonuses: Gear<'d>,
     skills: SkillsStage<'d>,
 }
 
@@ -116,7 +120,9 @@ impl<'d> SetupStages<'d> {
                 blocks: &build.config.custom_mods,
                 source,
             },
+            items: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
             tree: Tree { setup, source },
+            item_bonuses: Gear::new(build.items.as_ref(), data, setup, source, Phase::Bonuses),
             skills: SkillsStage { setup, data },
         }
     }
@@ -135,7 +141,7 @@ impl<'d> SetupStages<'d> {
         budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
         let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
-        let steps: [(&dyn Stage, ActorRef); 11] = [
+        let steps: [(&dyn Stage, ActorRef); 13] = [
             (&self.class_attributes, player),
             (&self.base_mods, player),
             (&self.level, player),
@@ -145,7 +151,9 @@ impl<'d> SetupStages<'d> {
             (&self.config, player),
             (&self.config, enemy),
             (&self.custom_mods, player),
+            (&self.items, player),
             (&self.tree, player),
+            (&self.item_bonuses, player),
             (&self.skills, player),
         ];
         for (stage, actor) in steps {
