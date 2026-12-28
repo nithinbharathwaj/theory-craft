@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use tc_core::model::{ModValue, OutputName, VarId};
+use tc_data::Colour;
 use tc_moddb::QueryCfg;
 
 use crate::ids::{by_hand, by_hand_mut};
@@ -135,9 +136,24 @@ pub struct SkillCalc {
     pub flags: SkillFlags,
     /// The skill's data, `skillData`.
     pub data: SkillData,
+    /// The supports the skill takes, `activeSkill.supportList`, in its order.
+    pub supports: Box<[SupportGem]>,
     cfg: QueryCfg,
     hands: [Option<HandCfg>; 2],
     base_multiplier: Option<f64>,
+}
+
+/// A support an active skill takes, as offence reads it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SupportGem {
+    /// The support's granted effect id, `grantedEffect.id`.
+    pub skill: Box<str>,
+    /// The colour of the support's gem, `gemData.grantedEffect.color`; none without gem data.
+    pub colour: Option<Colour>,
+    /// The support's level.
+    pub level: f64,
+    /// The support's quality, if it has one.
+    pub quality: Option<f64>,
 }
 
 impl SkillCalc {
@@ -168,6 +184,7 @@ impl SkillCalc {
         Self {
             flags,
             data,
+            supports: Box::default(),
             cfg,
             hands,
             base_multiplier: None,

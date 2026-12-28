@@ -1,0 +1,54 @@
+# Hit damage (PLAN M3-12, design note 0010 §3, §4): a coupled block. The conversion table
+# (M3-11) has no trace boundary, so the injected run builds it from the entry state and runs it
+# with the pass's gain table and hit damage, up to the leech point.
+# The spells and other skills of no weapon: one pass, labelled Skill, writing the actor's
+# output.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-12-skill"
+mode = ["injected"]
+fixtures = [
+  "pass-fulldps-two-skills-sorceress-l50", "pass-minion-enemy-witch-l50",
+  "pass-minion-fulldps-witch-l50", "port-attacks-local-crit-spell-base-monk-l50",
+  "port-attacks-local-crit-spell-local-monk-l50", "port-offence-armour-break-fulldps-witch-l50",
+  "port-offence-conversion-fractional-sorceress-l50",
+  "port-offence-conversion-rounding-sorceress-l50",
+  "port-skills-contagion-cost-efficiency-witch-l50",
+  "port-skills-cost-efficiency-increased-cost-sorceress-l50",
+  "port-skills-cost-efficiency-stacked-sorceress-l50",
+  "port-skills-fractional-count-fulldps-sorceress-l50",
+  "port-skills-full-life-cost-added-sorceress-l50",
+  "port-skills-full-life-cost-reduced-sorceress-l50",
+  "port-skills-inverted-resist-frozen-half-sorceress-l50",
+  "port-skills-inverted-resist-frozen-sorceress-l50",
+  "port-skills-inverted-resist-lowest-sorceress-l50",
+  "port-skills-inverted-resist-penetration-sorceress-l50",
+  "port-skills-life-instead-of-mana-added-sorceress-l50",
+  "port-skills-partial-life-cost-added-sorceress-l50",
+  "port-skills-partial-life-cost-reduced-sorceress-l50",
+  "port-skills-pinnacle-of-power-sorceress-l50",
+  "port-skills-thunderstorm-added-cooldown-sorceress-l50",
+]
+actors = ["player"]
+keys = [
+  "/ChaosCritAverage", "/ChaosCritMax", "/ChaosCritMin", "/ChaosHitAverage", "/ChaosMax",
+  "/ChaosMaxBase", "/ChaosMin", "/ChaosMinBase", "/ChaosStoredCombinedAvg", "/ChaosSummedMaxBase",
+  "/ChaosSummedMinBase", "/ColdCritAverage", "/ColdCritMax", "/ColdCritMin", "/ColdHitAverage",
+  "/ColdMax", "/ColdMaxBase", "/ColdMin", "/ColdMinBase", "/ColdStoredCombinedAvg",
+  "/ColdSummedMaxBase", "/ColdSummedMinBase", "/FireCritAverage", "/FireCritMax", "/FireCritMin",
+  "/FireHitAverage", "/FireMax", "/FireMaxBase", "/FireMin", "/FireMinBase",
+  "/FireStoredCombinedAvg", "/FireSummedMaxBase", "/FireSummedMinBase", "/LightningCritAverage",
+  "/LightningCritMax", "/LightningCritMin", "/LightningHitAverage", "/LightningMax",
+  "/LightningMaxBase", "/LightningMin", "/LightningMinBase", "/LightningStoredCombinedAvg",
+  "/LightningSummedMaxBase", "/LightningSummedMinBase", "/PhysicalCritAverage", "/PhysicalCritMax",
+  "/PhysicalCritMin", "/PhysicalHitAverage", "/PhysicalMax", "/PhysicalMaxBase", "/PhysicalMin",
+  "/PhysicalMinBase", "/PhysicalStoredCombinedAvg", "/PhysicalSummedMaxBase",
+  "/PhysicalSummedMinBase", "/ReservationDpsMultiplier", "/TotalMax", "/TotalMin",
+]
+absent_keys = ["/MainHand", "/OffHand", "/Minion"]
+
+[injected]
+entry = "offence.hit_damage"
+exit = ["offence.leech"]
+pass = "main"
