@@ -12,8 +12,9 @@ use std::path::{Path, PathBuf};
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::canon::{self, CanonValue};
 use tc_engine::{
-    ActorRef, CalcError, Envs, Hand, HandStat, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
-    Schedule, Scope, SkillDpsEntry, Stage, StageCtx, StageId, StatStore, State, ValueKind,
+    ActorRef, CalcError, Envs, Hand, HandStat, InvocationId, Label, OutFamily, OutStat, PassEnv,
+    PassKind, Schedule, Scope, SkillDpsEntry, Stage, StageCtx, StageId, StatStore, State,
+    ValueKind,
 };
 use tc_moddb::Precision;
 
@@ -122,8 +123,12 @@ fn an_empty_store_projects_the_empty_table_and_empty_collections_stay() {
 fn writers_reject_undeclared_families_and_values_of_the_wrong_lua_type() {
     let mut budget = RequestBudget::default();
     let player = ActorRef::Player;
-    let cases: [(&Body<'_>, &str); 5] = [
+    let cases: [(&Body<'_>, &str); 6] = [
         (&|ctx| ctx.set_flag(player, OutStat::Life, true), "Life"),
+        (
+            &|ctx| ctx.set_label(player, OutStat::Life, Label::Text("0".into())),
+            "Life",
+        ),
         (
             &|ctx| ctx.set_flag(player, OutStat::CappingES, true),
             "undeclared",
@@ -159,6 +164,12 @@ fn writers_reject_undeclared_families_and_values_of_the_wrong_lua_type() {
     assert!(
         matches!(err, Err(CalcError::UndeclaredWrite { family, .. }) if family == OutFamily::SkillDps)
     );
+}
+
+#[test]
+fn replay_reads_a_label_leaf_as_the_number_or_string_pob_wrote() {
+    assert_eq!(label(&CanonValue::Number(0.0)), Label::Number(0.0));
+    assert_eq!(label(&CanonValue::Str("0".into())), Label::Text("0".into()));
 }
 
 #[test]
@@ -259,6 +270,14 @@ fn number(leaf: &CanonValue) -> f64 {
     *value
 }
 
+fn label(leaf: &CanonValue) -> Label {
+    match leaf {
+        CanonValue::Number(value) => Label::Number(*value),
+        CanonValue::Str(text) => Label::Text(text.clone()),
+        other => panic!("{other:?} is not a label"),
+    }
+}
+
 fn text(leaf: Option<&&CanonValue>) -> Option<String> {
     leaf.map(|leaf| match leaf {
         CanonValue::Str(text) => text.clone(),
@@ -288,6 +307,7 @@ fn replay(ctx: &mut StageCtx<'_>, output: &BTreeMap<String, CanonValue>) -> Resu
             Some(Target::Stat(stat)) => match (stat.kind(), leaf) {
                 (ValueKind::Bool, CanonValue::Bool(value)) => ctx.set_flag(player, stat, *value)?,
                 (ValueKind::Number, leaf) => ctx.set_stat(player, stat, number(leaf))?,
+                (ValueKind::Label, leaf) => ctx.set_label(player, stat, label(leaf))?,
                 (kind, leaf) => panic!("{path}: {leaf:?} is not a {kind:?}"),
             },
             Some(Target::HandTable(hand)) => ctx.add_hand(player, hand)?,
