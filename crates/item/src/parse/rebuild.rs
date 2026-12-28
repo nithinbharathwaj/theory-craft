@@ -111,6 +111,7 @@ impl Reader<'_, '_> {
             selection: LineSelection::default(),
             corrupted_range: None,
             active: true,
+            copies: 1,
             mods,
             extra,
             value_scalar: 1.0,
