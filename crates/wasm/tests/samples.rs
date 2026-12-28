@@ -43,12 +43,12 @@ fn xml_reply(xml: &str) -> String {
 
 /// A level-1 Witch compared with the same build given `Doubles Elemental Resistances`.
 fn diff_reply() -> String {
-    let life = concat!(
+    let doubled = concat!(
         r#"<Config activeConfigSet="1"><ConfigSet id="1">"#,
         r#"<CustomModifierBlock enabled="true" title="A">Doubles Elemental Resistances</CustomModifierBlock>"#,
         r#"</ConfigSet></Config>"#,
     );
-    let comparison = BaseCache::default().diff(&DATA, DATA.oracle(), &xml(1, ""), &xml(1, life));
+    let comparison = BaseCache::default().diff(&DATA, DATA.oracle(), &xml(1, ""), &xml(1, doubled));
     comparison.map_or_else(
         |error| error.to_json(),
         |comparison| comparison_json(&comparison),
