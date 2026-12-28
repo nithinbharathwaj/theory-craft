@@ -1,5 +1,12 @@
 [files]
-extend-exclude = ["Cargo.lock", "pnpm-lock.yaml", "data/", "tests/crosscheck/golden/"]
+extend-exclude = [
+    "Cargo.lock",
+    "pnpm-lock.yaml",
+    "data/",
+    "tests/crosscheck/golden/",
+    # PoB mechanic names, generated verbatim (PoB spells some of them its own way).
+    "tests/crosscheck/meta/mechanic_discovery.toml",
+]
 
 # Domain terms (game items, rendering).
 [default.extend-words]
