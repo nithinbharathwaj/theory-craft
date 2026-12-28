@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import type { Output } from "../../engine/contract.ts";
@@ -30,13 +31,20 @@ const OUTPUT: Output = {
 };
 
 function renderTiles(output: Output | undefined) {
-  render(
+  const tiles = (
     <>
       <ResistancesTile output={output} />
       <AttributesTile output={output} />
       <DefencesTile output={output} />
       <PoolsTile output={output} history={{}} />
-    </>,
+    </>
+  );
+  render(
+    <MemoryRouter initialEntries={["/b/b1"]}>
+      <Routes>
+        <Route path="/b/:buildId" element={tiles} />
+      </Routes>
+    </MemoryRouter>,
   );
 }
 
@@ -65,6 +73,15 @@ describe("stat tiles", () => {
     expect(within(resistances).getByRole("meter", { name: "Fire" })).toHaveAttribute(
       "aria-valuetext",
       "-50%, Below 0%",
+    );
+  });
+
+  it("links the resistances to the fire resistance breakdown", () => {
+    renderTiles(OUTPUT);
+
+    expect(within(tile("Resistances")).getByRole("link", { name: "Breakdown" })).toHaveAttribute(
+      "href",
+      "/b/b1/calcs?stat=FireResist",
     );
   });
 
