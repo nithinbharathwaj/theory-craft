@@ -656,6 +656,7 @@ fn abyssal_resistance(
         source: None,
         tags: Box::default(),
         hidden_tags: HiddenTags::default(),
+        source_slot: None,
     };
     let mut grant = fields([("applyToEnemy", Some(ModValue::Bool(true)))])?;
     grant.set_nested_mod(Some(resist));

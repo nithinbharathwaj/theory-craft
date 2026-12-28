@@ -48,6 +48,7 @@ fn world() -> (World, StoreId) {
             source: Some(Source::new("Tree:1")),
             tags: Box::new([]),
             hidden_tags: Default::default(),
+            source_slot: None,
         };
         let store = if index % 4 == 0 { skill } else { base };
         world.add_mod(store, modifier, &mut budget()).unwrap();
