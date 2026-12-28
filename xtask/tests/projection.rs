@@ -104,12 +104,23 @@ fn m1_slices() -> Vec<toml::Table> {
     slices
 }
 
-fn kind_of(leaf: &CanonValue) -> Option<ValueKind> {
-    match leaf {
-        CanonValue::Number(_) => Some(ValueKind::Number),
-        CanonValue::Bool(_) => Some(ValueKind::Bool),
-        _ => None,
-    }
+/// Whether `leaf` is a value of Lua type `kind`: a label holds a number or a string.
+fn fits(kind: ValueKind, leaf: &CanonValue) -> bool {
+    matches!(
+        (kind, leaf),
+        (ValueKind::Number, CanonValue::Number(_))
+            | (ValueKind::Bool, CanonValue::Bool(_))
+            | (ValueKind::Label, CanonValue::Number(_) | CanonValue::Str(_))
+    )
+}
+
+#[test]
+fn fits_admits_a_number_or_a_string_for_a_label_only() {
+    let (zero, text) = (CanonValue::Number(0.0), CanonValue::Str("0".into()));
+    assert!(fits(ValueKind::Label, &zero) && fits(ValueKind::Label, &text));
+    assert!(!fits(ValueKind::Label, &CanonValue::Bool(true)));
+    assert!(fits(ValueKind::Number, &zero) && !fits(ValueKind::Number, &text));
+    assert!(!fits(ValueKind::Bool, &zero));
 }
 
 #[test]
@@ -125,7 +136,8 @@ fn every_applicable_slice_key_is_a_declared_stat_of_the_type_pob_writes() {
             let stat = key.strip_prefix('/').and_then(OutStat::from_pob);
             let stat = stat.unwrap_or_else(|| panic!("{name}: {key} is not a declared OutStat"));
             for output in &outputs {
-                assert_eq!(kind_of(&output[&key]), Some(stat.kind()), "{name}: {key}");
+                let leaf = &output[&key];
+                assert!(fits(stat.kind(), leaf), "{name}: {key}: {leaf:?}");
             }
         }
         for key in strings(slice.get("absent_keys")) {

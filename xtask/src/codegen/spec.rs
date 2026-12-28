@@ -42,6 +42,8 @@ struct FamilyFile {
     numbers: Vec<String>,
     #[serde(default)]
     flags: Vec<String>,
+    #[serde(default)]
+    labels: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -104,6 +106,8 @@ impl Scope {
 pub(super) enum Kind {
     Number,
     Bool,
+    /// A Lua number or string.
+    Label,
 }
 
 /// The Lua type of a collection field.
@@ -249,11 +253,20 @@ fn scope_stats(file: &SpecFile, scope: Scope) -> Result<Vec<Stat>> {
     let mut stats = Vec::new();
     for family in file.families.iter().filter(|family| family.scope == scope) {
         ensure!(
-            !family.numbers.is_empty() || !family.flags.is_empty(),
+            !family.numbers.is_empty() || !family.flags.is_empty() || !family.labels.is_empty(),
             "family {} declares no stat",
             family.name
         );
-        let kinds = [(Kind::Number, &family.numbers), (Kind::Bool, &family.flags)];
+        ensure!(
+            scope == Scope::Actor || family.labels.is_empty(),
+            "family {} declares labels in a hand table, which holds only numbers",
+            family.name
+        );
+        let kinds = [
+            (Kind::Number, &family.numbers),
+            (Kind::Bool, &family.flags),
+            (Kind::Label, &family.labels),
+        ];
         for (kind, templates) in kinds {
             for template in templates {
                 for pob in expand(template, &file.dimensions)
@@ -547,6 +560,7 @@ name = "Resists"
 scope = "actor"
 numbers = ["{element}Resist", "Gear:Armour", "ArmourOn{slot}"]
 flags = ["LifeHasOverride"]
+labels = ["ChainMaxString"]
 [[family]]
 name = "HandHits"
 scope = "hand"
@@ -590,6 +604,7 @@ closed = true
                 ("Gear:Armour", "GearArmour", Kind::Number),
                 ("ArmourOnBody Armour", "ArmourOnBodyArmour", Kind::Number),
                 ("LifeHasOverride", "LifeHasOverride", Kind::Bool),
+                ("ChainMaxString", "ChainMaxString", Kind::Label),
             ]
         );
         assert_eq!(spec.stats[1].1[0].ident, "AllMult");
@@ -648,6 +663,8 @@ closed = true
         ("\"Gear:Armour\"", "\"FireResist\"", "declared twice"),
         ("\"Gear:Armour\"", "\"Gear_Armour\", \"GearArmour\"", "declared twice"),
         ("\"Gear:Armour\"", "\"Self\"", "reserved identifier"),
+        ("[\"ChainMaxString\"]", "[\"FireResist\"]", "declared twice"),
+        ("[\"allMult\"]", "[\"allMult\"]\nlabels = [\"ForkCountString\"]", "declares labels in a hand table"),
         ("identity = [\"name\"]", "identity = [\"dps\"]", "is not a field"),
         ("identity = [\"name\"]", "identity = []", "identity is empty"),
         ("pob = \"skillPart\"", "pob = \"skill_part\"", "not camelCase"),
