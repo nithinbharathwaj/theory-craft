@@ -11,7 +11,7 @@ use tc_data::AltQuality;
 use tc_moddb::{Rounding, World};
 
 use crate::StageId;
-use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry, ValueKind};
+use tc_core::stats::{Hand, HandStat, Label, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{
     ActiveSkill, ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId,
@@ -254,6 +254,29 @@ impl<'a> StageCtx<'a> {
         Ok(stats.set_flag(stat, value, self.budget)?)
     }
 
+    /// Sets `actor`'s label `stat`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UndeclaredWrite`] when the stage does not declare `stat`'s family;
+    /// [`CalcError::WrongKind`] when `stat` is not a label;
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
+    pub fn set_label(
+        &mut self,
+        actor: ActorRef,
+        stat: OutStat,
+        value: Label,
+    ) -> Result<(), CalcError> {
+        self.check_write(
+            stat.pob_name(),
+            stat.family(),
+            stat.kind(),
+            ValueKind::Label,
+        )?;
+        let stats = self.state.stats_mut(actor)?;
+        Ok(stats.set_label(stat, value, self.budget)?)
+    }
+
     /// Adds `actor`'s table of `hand`, which PoB's output holds even with no stat in it. An
     /// existing table is kept.
     ///
@@ -404,6 +427,11 @@ impl<'a> StageCtx<'a> {
         source
             .parse(line, self.budget)
             .map_err(|source| self.source_error(source))
+    }
+
+    /// The request's budget, for a library call that meters its own work and memory.
+    pub(crate) fn budget(&mut self) -> &mut RequestBudget {
+        self.budget
     }
 
     /// The error that ends the request when a mod source fails in this stage.
