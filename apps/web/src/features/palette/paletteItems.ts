@@ -22,6 +22,12 @@ export const COMMANDS: readonly PaletteItem[] = [
     action: { kind: "navigate", to: "/about" },
   },
   {
+    id: "scoreboard",
+    group: "Commands",
+    label: "Parity scoreboard",
+    action: { kind: "navigate", to: "/scoreboard" },
+  },
+  {
     id: "shortcuts",
     group: "Commands",
     label: "Keyboard shortcuts",
