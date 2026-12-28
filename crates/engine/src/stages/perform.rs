@@ -22,7 +22,7 @@ mod mitigation;
 mod pools;
 mod resistances;
 mod taken_from_hit;
-mod unmodelled;
+pub(in crate::stages) mod unmodelled;
 mod warcry;
 
 use std::fmt;

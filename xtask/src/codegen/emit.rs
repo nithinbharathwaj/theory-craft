@@ -176,7 +176,7 @@ fn stat_enum(out: &mut Out, name: &str, doc: &str, stats: &[Stat]) {
         "/// Every `{name}` by its PoB output key, in byte order."
     ));
     out.line(&format!(
-        "const {table}: [(&str, {name}); {}] = [",
+        "static {table}: [(&str, {name}); {}] = [",
         sorted.len()
     ));
     for stat in sorted {
@@ -489,7 +489,7 @@ mod tests {
             "            Self::LifeHasOverride => ValueKind::Bool,",
             "            Self::ForkCountString => ValueKind::Label,",
             "            Self::Mana => OutFamily::Pools,",
-            "const OUT_STAT_BY_NAME: [(&str, OutStat); 4] = [",
+            "static OUT_STAT_BY_NAME: [(&str, OutStat); 4] = [",
         ] {
             assert!(source.contains(line), "{line}\n{source}");
         }
