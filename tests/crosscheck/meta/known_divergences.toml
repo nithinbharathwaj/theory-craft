@@ -1,0 +1,43 @@
+# What each stage or parser test measures to differ from PoB at `pob_commit`, and the tallies it
+# pins. Each test reads its check by name and fails when a listed id no longer diverges, an
+# unlisted one does, or a tally moves. A pin bump re-measures this file and sets `pob_commit`;
+# crates/crosscheck/tests/known_divergences.rs checks it against harness/pob.lock.toml.
+schema = "known-divergences.v1"
+pob_commit = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9"
+
+# crates/engine/tests/offence_crit.rs: fixtures whose crit captures cannot match yet, and the
+# captures that match or are blocked.
+[[check]]
+name = "offence.crit"
+diverging = [
+  { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
+]
+counts = { passed = 75, blocked = 2 }
+
+# crates/engine/tests/offence_skill_data.rs: each problem of a run, as `<fixture> <skill> <pass>:
+# <problem>`, blocked by what the stage cannot read yet.
+[[check]]
+name = "offence.skill_data"
+diverging = [
+  { id = 'pass-minion-enemy-witch-l50 RaiseZombiePlayer main: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-enemy-witch-l50 RaiseZombiePlayer main: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 RaiseZombiePlayer skill: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 RaiseZombiePlayer skill: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
+  { id = 'port-attacks-integrated-efficiency-crit-chance-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-crit-chance-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-damage-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-damage-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-speed-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-speed-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-spell-damage-to-attacks-witch-l50 MeleeUnarmedPlayer main: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of spell damage applying to attacks" },
+  { id = 'port-skills-barrage-ice-shot-ranger-l50 IceShotPlayer main: ModDb { stage: Some(StageId("offence.skill_data")), source: UnknownTag { problem: UnexpectedShape } }', reason = "a Multiplier tag with scalar on Barrage's mods, which the mod model does not evaluate yet" },
+  { id = 'port-skills-barrage-spiral-volley-ranger-l50 SpiralVolleyPlayer main: ModDb { stage: Some(StageId("offence.skill_data")), source: UnknownTag { problem: UnexpectedShape } }', reason = "a Multiplier tag with scalar on Barrage's mods, which the mod model does not evaluate yet" },
+]
+
+# crates/modparser/src/driver.rs: of the committed oracle lines, those the parser answers, and
+# those it answers only as ModCache rounds them.
+[[check]]
+name = "modparser.oracle_lines"
+counts = { answered = 3851, cache_rounded = 1 }

@@ -8,6 +8,7 @@
 pub mod attribution;
 pub mod data;
 pub mod injected;
+pub mod known_divergences;
 pub mod l0_luapat;
 pub mod l0_moddb;
 pub mod l1_parser;
