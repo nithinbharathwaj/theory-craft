@@ -157,15 +157,16 @@ not change the answer; trace completeness is checked separately, per slice.
   - **Release commits only.** The pin is always a PoB2 release commit (the `Release x.y.z` commit
     on `master`), never a `dev` commit. Each release matches a game patch, so a bump never lands
     mid-change. The 0.28.1 bump pins `60e8e7c4b`.
-  - **Known divergences live in one file.** Exact lists of cases that are known not to match PoB
+  - **Pin divergences live in one file.** Exact lists of cases that are known not to match PoB
     yet (upstream divergences, blocked fixtures, the parser's answered-line pin, fixture counts)
-    live in `tests/crosscheck/meta/known_divergences.toml`, which the engine tests read. Tests
+    live in `tests/crosscheck/meta/pin_divergences.toml`, which the engine and parser tests read;
+    it is not the gate's scoring file `tests/crosscheck/known-divergences.toml`. Tests
     that depend on the pin read `harness/pob.lock.toml` and `data/` rather than literals. A bump
     then re-measures that file inside its scope and needs no inventory approval.
   - **Fix forward.** A bump may lower the headline score. Each BASE `PASS` it loses needs a
     regression approval on the exact head, as in any PR. The engine changes that match PoB only
     at the new pin follow in separate catch-up PRs, and each one removes its entries from
-    `known_divergences.toml`. Releases and Pages deploys of new engine behaviour stay frozen until
+    `pin_divergences.toml`. Releases and Pages deploys of new engine behaviour stay frozen until
     the headline score is back at its pre-bump level.
   - **Timing.** Bump only when no open branch touches `tests/crosscheck/golden/` or `data/`.
 

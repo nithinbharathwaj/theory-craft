@@ -1232,16 +1232,16 @@ M5-32) against the new pin. Each catch-up brief names the changed PoB locations 
 1. `harness/pob.lock.toml` pins `60e8e7c4b`. Data, goldens, capture points and the asset package
    are at the new pin.
 2. The headline score is at least its pre-bump level, and the release freeze is lifted.
-3. Every entry the bump added to `tests/crosscheck/meta/known_divergences.toml` is removed or has a
+3. Every entry the bump added to `tests/crosscheck/meta/pin_divergences.toml` is removed or has a
    reviewed reason.
 
 | ID | Title | Deps (impl / gate) | Size |
 |---|---|---|---|
 | PB-P1 | Pin from the lock ∥: tests that hard-code the pin (Rust and web) read `harness/pob.lock.toml` and derive `data/pob-<sha8>` through one helper | — / — | M |
-| PB-P2 | Known divergences file ∥: the exact pinned lists in the engine tests (offence hit and non-damaging upstream lists, crit and skill-data blocked runs, speed blockers, the parser's answered-line pin, fixture counts) move into `tests/crosscheck/meta/known_divergences.toml`, which the tests read | — / — | M |
+| PB-P2 | Pin divergences file ∥: the exact pinned lists in the engine tests (offence hit and non-damaging upstream lists, crit and skill-data blocked runs, speed blockers, the parser's answered-line pin, fixture counts) move into `tests/crosscheck/meta/pin_divergences.toml`, which the tests read | — / — | M |
 | PB-P3 | DDS tree atlases ∥: the asset package reads `ddsCoords` texture arrays next to WebP (the 0.28.1 tree has no WebP); synthetic DDS tree fixture | — / — | M |
 | PB-P4 | Forward-compatible names ∥: shield and quarterstaff helpers that accept old and new base types, a `ModFlag::QUARTERSTAFF` alias, optional rampage constants, the new optional dump tables, skill data that accepts `hit = false`, `fakeHit` and `additionalAttackTime` | — / — | M |
-| PB-00 | The bump (`pob-bump-0.28.1`): busted suite in the pinned image, lock, data, all L4 goldens and traces, L0–L3 and numerics corpora, meta scans with `--update`, the 12 offence capture points re-located, `known_divergences.toml` re-measured. In scope (pin, `data/`, `tests/crosscheck/`), with a regression approval on the exact head | PB-P1…PB-P4 / the queue holds no golden- or `data/`-touching branch | S + generated |
+| PB-00 | The bump (`pob-bump-0.28.1`): busted suite in the pinned image, lock, data, all L4 goldens and traces, L0–L3 and numerics corpora, meta scans with `--update`, the 12 offence capture points re-located, `pin_divergences.toml` re-measured. In scope (pin, `data/`, `tests/crosscheck/`), with a regression approval on the exact head | PB-P1…PB-P4 / the queue holds no golden- or `data/`-touching branch | S + generated |
 | PB-A1 | Asset release at the new pin; `apps/web/assets.lock.json`; class art | PB-00, PB-P3 / — | S |
 | PB-C1…C4 | Catch-up, setup ∥: base and character (C1); tree and build tree (C2); gear: new shield and quarterstaff types, charms, socket and affinity multipliers (C3); Wildwood charm empowerments (C4) | PB-00 / — | S–M each |
 | PB-C5…C7 | Catch-up, skill setup: default attacks (C5a/b, after the default-attacks stack); grants and supports (C6); active-skill flags, `fakeHit`, `additionalAttackTime` (C7) | PB-00 / — | M each |
@@ -1252,7 +1252,7 @@ M5-32) against the new pin. Each catch-up brief names the changed PoB locations 
 | PB-C21 | Catch-up, web: slot rules for the new item types; the renderer's DDS art, quest-reward node size and hidden connections; config screen changes | PB-A1 / — | M |
 | PB-C22 | Catch-up, fixtures: re-port the changed TestAttacks, TestDefence, TestLeech and TestAilments specs; new fixtures for shields, quarterstaffs, Aftershock, `fakeHit` ignite and Mysticism | PB-00 / — | M |
 
-Each catch-up PR removes its entries from `known_divergences.toml`.
+Each catch-up PR removes its entries from `pin_divergences.toml`.
 
 ---
 
@@ -1320,8 +1320,8 @@ outside its scope (engine code and tests) with an inventory approval on its head
 lists them as warnings. Any regression in the `regression` run still needs a regression approval.
 Engine changes that are additive at the old pin land first, in their own PRs (ADR-0003 §7).
 
-Since the amendment of 2026-12-28: pin only PoB release commits; known divergences live in
-`tests/crosscheck/meta/known_divergences.toml`; the bump stays in scope, takes a regression
+Since the amendment of 2026-12-28: pin only PoB release commits; pin divergences live in
+`tests/crosscheck/meta/pin_divergences.toml`; the bump stays in scope, takes a regression
 approval for the score it loses, and the engine catches up in later PRs (see PB). PB-P1 makes the
 pin-coupled tests read the lock and `data/`.
 
