@@ -184,7 +184,7 @@ fn mismatches(
 }
 
 #[test]
-fn the_entry_states_table_gives_every_passs_summed_base_damage() {
+fn the_entry_states_table_gives_each_pass_its_summed_base_damage() {
     let mut compared = Vec::new();
     let mut failures = Vec::new();
     for (id, bytes) in fixtures() {
