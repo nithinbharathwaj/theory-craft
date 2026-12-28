@@ -8,3 +8,4 @@ src/engine/wasm/pkg
 .playwright-browsers
 test-results
 playwright-report
+src/features/stats/pob/displayStats.pob.json

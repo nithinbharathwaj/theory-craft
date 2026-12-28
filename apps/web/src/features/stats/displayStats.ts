@@ -58,6 +58,8 @@ export interface StatRowDef {
   readonly zeroIsNegative?: true;
   readonly lowerIsBetter?: true;
   readonly compPercent?: true;
+  readonly hidden?: true;
+  readonly child?: true;
 }
 
 export interface ResistanceRowDef {
@@ -181,6 +183,10 @@ function resistance(element: Element): ResistanceRowDef {
     colour: ELEMENT_COLOUR[element],
     cond: always,
   };
+}
+
+function overMax(element: Element): StatRowDef {
+  return row(`${element}ResistOverCap`, `${element} Res. Over Max`, "d%%", { hidden: true });
 }
 
 const castRate: Check = (value, output) =>
@@ -470,10 +476,12 @@ export const STAT_GROUPS: readonly StatGroup[] = [
     title: "Accuracy",
     rows: [
       row("MainHandAccuracy", "MH Accuracy", "d", {
+        child: true,
         cond: flagged("PreciseTechnique"),
         warn: lowAccuracy,
       }),
       row("OffHandAccuracy", "OH Accuracy", "d", {
+        child: true,
         cond: flagged("PreciseTechnique"),
         warn: lowAccuracy,
       }),
@@ -651,13 +659,17 @@ export const STAT_GROUPS: readonly StatGroup[] = [
     title: "Resistances",
     rows: [
       resistance("Fire"),
+      overMax("Fire"),
       resistance("Cold"),
+      overMax("Cold"),
       resistance("Lightning"),
+      overMax("Lightning"),
       {
         ...resistance("Chaos"),
         immune: (output: Output) => output.ChaosInoculation === true,
         cond: (_, output) => output.ChaosInoculation !== true,
       },
+      overMax("Chaos"),
     ],
   },
   {
@@ -690,7 +702,7 @@ function passes(def: StatRowDef, value: number, output: Output): boolean {
 /** Report whether a stat row is shown: the stat exists and passes its `cond`, or is non-zero when it has none. */
 export function isShown(def: StatRowDef, output: Output): boolean {
   const value = output[def.stat];
-  if (value === undefined) return false;
+  if (value === undefined || def.hidden === true) return false;
   return passes(def, value, output) && (def.cond !== undefined || value !== 0);
 }
 

@@ -25,7 +25,8 @@
     "test": "pnpm generate && vitest run",
     "e2e": "playwright test",
     "e2e:deployed": "playwright test --config playwright.deployed.config.ts",
-    "perf:hover": "node scripts/perf-hover.ts"
+    "perf:hover": "node scripts/perf-hover.ts",
+    "pob:display-stats": "node src/features/stats/pob/regenerate.ts"
   },
   "dependencies": {
     "comlink": "4.4.2",
