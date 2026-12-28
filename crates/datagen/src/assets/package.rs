@@ -841,6 +841,33 @@ mod tests {
     }
 
     #[test]
+    fn pack_layers_non_square_cells_over_several_rows_offset_by_width_and_height() {
+        let dds = rgba_array(1366, 2, 5);
+        let array = TextureArray::parse(&dds).unwrap();
+        let named = placements(&[
+            ("first", Placement::Layer(1)),
+            ("second", Placement::Layer(2)),
+            ("third", Placement::Layer(3)),
+            ("fourth", Placement::Layer(4)),
+            ("fifth", Placement::Rect([1, 1, 3, 1, 5])),
+        ]);
+        let pages = pack_layers(&array, &named).unwrap();
+        assert_eq!(pages.len(), 1);
+        let Page { image, sprites } = &pages[0];
+        assert_eq!(image.dimensions(), (2732, 6));
+        let want = BTreeMap::from([
+            ("fifth".to_owned(), sprite(1, 5, 3, 1)),
+            ("first".to_owned(), sprite(0, 0, 1366, 2)),
+            ("fourth".to_owned(), sprite(1366, 2, 1366, 2)),
+            ("second".to_owned(), sprite(1366, 0, 1366, 2)),
+            ("third".to_owned(), sprite(0, 2, 1366, 2)),
+        ]);
+        assert_eq!(sprites, &want);
+        let pixels = [image.get_pixel(1367, 3).0, image.get_pixel(2, 5).0];
+        assert_eq!(pixels, [[4; 4], [5; 4]]);
+    }
+
+    #[test]
     fn pack_layers_past_one_page_continues_on_the_next() {
         let dds = rgba_array(2049, 2049, 2);
         let array = TextureArray::parse(&dds).unwrap();

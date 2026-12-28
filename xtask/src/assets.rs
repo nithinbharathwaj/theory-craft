@@ -251,7 +251,25 @@ mod tests {
         assert_eq!(sprite("ClassesWitch")["w"], 1500);
         assert_eq!(sprite("BGTree")["w"], 3999);
         assert_eq!(sprite("AscendancyMiddle")["h"], 90);
+        let pattern = "Art/2DArt/UIImages/InGame/PassiveMastery/MasteryBackgroundGraphic/MasteryAttackPattern";
+        let mastery = &atlases["tree/mastery-active-effect_784_776_BC7-1"]["sprites"][pattern];
+        assert_eq!(
+            mastery,
+            &serde_json::json!({"x": 0, "y": 776, "w": 774, "h": 766})
+        );
         assert!(atlases.contains_key("tree/skills_128_128_BC1"));
+        for keystone in ["EternalYouth", "GlancingBlows", "MiracleMaker"] {
+            let name = format!("Art/2DArt/SkillIcons/passives/{keystone}.dds");
+            let holders: Vec<&String> = atlases
+                .iter()
+                .filter(|(_, atlas)| atlas["sprites"].get(&name).is_some())
+                .map(|(key, _)| key)
+                .collect();
+            assert_eq!(
+                holders,
+                ["tree/legion_128_128_BC1", "tree/skills_128_128_BC1"]
+            );
+        }
         assert!(
             !atlases
                 .keys()
