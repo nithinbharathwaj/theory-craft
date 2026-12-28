@@ -1,3 +1,5 @@
+//! The stun stage: the stun threshold, the chance to avoid stuns, their durations and the chance
+//! an average hit stuns.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
