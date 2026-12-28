@@ -69,26 +69,44 @@ instance) and the gem instance's `triggerChance` for item-granted skills
 A handler needs other skills' finished calculations. PoB computes them on demand, inside the
 perform. The engine splits each handler in two:
 
-- **`select`** (`stages/triggers/select.rs`): a pure function of the state
-  and a `SourceLookup`. It runs the handler's control flow **up to and including its last
-  source read**, with every exit in PoB's order: the entry rule (§2), `maxEnergy <= 0`, the
+- **`select`** (`stages/triggers/select.rs`): a pure function of the state and the run's answer
+  list over the current pass's cache. It runs the handler's control flow **up to and including
+  its last source read**, with every exit in PoB's order: the entry rule (§2), `maxEnergy <= 0`, the
   invocation capacity, the energy function (block, dodge and charm read no source), the
   candidate loops of `hitEnergy` (`:322-345`), `defaultTriggerHandler` (`:776-788`),
   Doom Blast's Hexblast search (`:1029-1035`, only when `doomBlastSource` is `hexblast` and the
   curse is not a curse zone) and Plague Bearer (`:1083-1094`), including their comparisons. It
-  returns `Selected(TriggerSelection)`, an exit, or `NeedSource(candidate)` the first time a
-  lookup has no entry.
-- **`apply`** (the stage): runs `select` again (every lookup now answers), then the rest of the
-  handler from the selection: trigger mods, rates, cooldowns, chances, outputs and data.
+  returns `Selected(TriggerSelection)`, an exit, or `NeedSource(candidate)` at the first lookup
+  the answer list (below) cannot answer.
+- **`apply`** (the stage): runs `select` again over the same answer list (every lookup now
+  answers), then the rest of the handler from the selection: trigger mods, rates, cooldowns,
+  chances, outputs and data.
 
-**The root's loop.** After the actor's defence steps, the root calls `select` with the lookup of
-the current pass. On `NeedSource(c)` it ends the current pass, runs the `skill` pass for `c`
-(note 0030 §7: fresh env, `SetupOverride` of `c`'s group, main skill := `c`, `skip_ehp`, the
-caller's mode, limited set = the caller's plus the caller's main skill), resumes the pass,
-records the entry, and calls `select` again from the start. When `select` returns anything
-else, the root pushes `triggers` and the offence stages. Candidates are thus decided **one at a
-time**: a source pass may record entries (its own trigger sources) that a later candidate then
-finds, as in PoB. The resumable pass stack of note 0030 (`m5-32e`) carries the nesting
+**The answer list.** For each handler run (one `triggers` invocation, or one Living Lightning
+check, §4) the root keeps `SourceAnswers`: an ordered list with one answer per lookup, in call
+order, each `Entry(CachedSkill)` or `NoEntry`. The `n`-th lookup of a run of `select` takes the
+`n`-th answer; no lookup is ever answered by uuid from an earlier position. A lookup past the end
+of the list is answered, then appended, as `getSourceData` does (`:296-314`):
+
+1. in a pass with a cache (the main pass and `Main` `skill` passes: the `SkillCache`'s
+   `(Main, uuid)` entry; the Full DPS env: its trigger source cache), a cache hit is appended as
+   `Entry` without a pass;
+2. otherwise (a cache miss, or a `Calculator` `skill` pass, which has no source cache) `select`
+   returns `NeedSource(candidate)`. The root ends the current pass, runs the `skill` pass for the
+   candidate (note 0030 §7: fresh env, `SetupOverride` of its group, main skill := it, `skip_ehp`,
+   the caller's mode, limited set = the caller's plus the caller's main skill), resumes the pass,
+   and appends what the `SkillCache` then holds for `(mode, uuid)`: `Entry`, or `NoEntry` when
+   `buildActiveSkill` found no skill and nothing is cached (`Calcs.lua:509-517`). In `Calculator`
+   mode that may be an older entry of the same uuid, as in PoB. In the Full DPS env an `Entry` is
+   also stored in the trigger source cache.
+
+**The root's loop.** After the actor's defence steps the root calls `select` with an empty list,
+and after each appended pass answer calls it again from the start. Each run consumes the whole
+list and adds at most one pass, so the loop ends, and every new lookup position that misses runs
+exactly one pass: PoB's pass count, also where PoB recomputes the same source twice. When
+`select` returns anything but `NeedSource`, the root pushes `triggers` (which reads the same
+list) and the offence stages. Candidates are thus decided **one at a time**: a source pass may
+record entries (its own trigger sources) that a later candidate then finds, as in PoB. The resumable pass stack of note 0030 (`m5-32e`) carries the nesting
 (round → source pass → nested source pass); the limited set grows by one per level, so the depth
 is at most the number of skills, and every pass is charged to the budget.
 
@@ -98,7 +116,7 @@ is at most the number of skills, and every pass is charged to the budget.
 |---|---|---|
 | main pass, or a `skill` pass in `Main` mode | any `(Main, uuid)` entry of the `SkillCache` | the `SkillCache` (every perform records itself, note 0030 §7) |
 | the Full DPS env (rounds and rebuilds), `Calculator` | only an entry of this call's **trigger source cache**, filled by `getSourceData`'s own passes, never by a round's perform | the trigger source cache and the `SkillCache` |
-| a `skill` pass in `Calculator` mode (a nested source) | none: PoB gives it no source cache and recomputes each source (`:301-303`) | the `SkillCache` only |
+| a `skill` pass in `Calculator` mode (a nested source) | none: PoB gives it no source cache and recomputes each lookup (`:301-303`) | the `SkillCache` only |
 
 **What a source carries.** `SourceSkill { candidate: SkillRef, cached: CachedSkill }`:
 `candidate` is the skill in the **current** state, whose per-perform mod list gives the
@@ -170,17 +188,28 @@ order, the second the final sums.
 table layout for number keys (the array part with slot 0 and its sizing on rehash, the hash part's
 power-of-two size, the main position from the key's bits, collision chains and the free-slot
 cursor, re-insertion order on resize) and iterates in `lj_tab_next` order (array part, then hash
-nodes). `refund_outcomes` and `events_per_trigger` are a line-for-line mirror over it. It is
-tested against a fixture of `pairs` orders dumped by a Lua script in the harness image (tables of
-1 to 200 keys from the refund generator and from random integer and half-integer keys), with the
-script and its regeneration command beside the fixture. No `Unsupported` report is needed. If a
+nodes). Over it:
+
+- `refund_outcomes`: each table (`refunds`, then each `nextRefunds`, a new empty `NumberTable`
+  per socketed skill) is iterated in `NumberTable` order; for each key and each outcome with a
+  positive chance, in outcome order, `chance × outcome chance` is added to the next table's value
+  for the key `amount + outcome cost`, the key compared as an exact `f64` (a new key is inserted,
+  an existing one updated in place);
+- `events_per_trigger`: `events` and `averageCost` are summed in **one** shared pass over the
+  final table in `NumberTable` order, as `:517-521` does.
+
+The order script, its fixture and the regeneration command live in `crates/core/tests/`
+(`lua_table_order.lua`, `lua_table_order.json`, the command in the test's doc comment); the
+script runs in the harness image pinned in `harness/pob.lock.toml`, through `heavy.sh`. It dumps
+`pairs` orders for tables of 1 to 200 keys from the refund generator and from random integer and
+half-integer keys. Nothing goes under `harness/`. No `Unsupported` report is needed. If a
 future LuaJIT in the harness changes the order, the fixture test fails at the pin bump.
 
 ## 6. Diagnostics (`Unsupported`)
 
 | Mechanic | When | Until |
 |---|---|---|
-| `triggers.meta_gem`, `triggers.config` | from `m5-17a`, a main skill a handler would treat | M5-17d, M5-18a lift them |
+| `triggers.meta_gem`, `triggers.config` | from `m5-17a`, a main skill a handler would treat | `m5-17e`, `m5-18a` lift them |
 | `triggers.block_energy` | a block meta gem while the engine writes no block or evade chances | M5-06 |
 
 PoB's self-cast results (§2 rules 3 and 5, and the handlers' `assumeSelfCast` exits) are
@@ -196,8 +225,12 @@ skill no longer gives a silent self-cast result. Each id joins `MECHANIC_MESSAGE
 - **Selection:** each exit in order on hand-built states; the entry rule (rule 3 keeps
   `triggered`, rule 5 clears it); `NeedSource` for the first missing candidate only; a second call
   after the import continues past it; a source recorded by an earlier source pass is used without
-  a pass in `Main` mode; `Calculator` uses only the trigger source cache in the Full DPS env and
-  no cache in a `skill` pass; trigger mods read from the current state's candidate.
+  a pass in `Main` mode; `Calculator` uses only the trigger source cache in the Full DPS env; in a
+  `Calculator` `skill` pass with no source cache, every lookup position runs its own pass (two
+  lookups of one uuid run two passes) and the loop ends; a failed pass (no skill found, nothing
+  cached) appends `NoEntry`, the candidate is skipped and the loop ends, and in `Calculator` mode
+  an older entry of that uuid is returned instead; `apply` sees the same answers as the last
+  `select`; trigger mods read from the current state's candidate.
 - **Schedule:** the instances of a fixture whose source needs a `skill` pass, and of one whose
   source pass needs another, equal PoB's.
 - **Production and crosscheck:** slices `M5-17` and `M5-18`, keys `SkillTriggerRate`,
@@ -210,6 +243,8 @@ skill no longer gives a silent self-cast result. Each id joins `MECHANIC_MESSAGE
 - A separate trigger plan copying the handlers' exits: two copies of the control flow drift; the
   selection function is the handler's own first half.
 - Deciding all source passes up front: a source pass can record another candidate's entry.
+- Answering lookups by uuid: a `Calculator` pass without a source cache, or a pass that caches
+  nothing, would ask for the same pass forever, and PoB's repeated passes would be skipped.
 - A fixed or ascending refund order, or an `Unsupported` report on order-sensitive cases: the
   measurement shows misses beyond tolerance with three or more socketed skills, which builds use.
 - A global cache across calculations: PoB's is per process; ours is per request (note 0030 §7).
@@ -223,8 +258,8 @@ Each at most 1,000 changed lines, after the pin bump; engine branches start from
 |---|---|---|---|
 | `m5-17a-trigger-stage` | `triggered_by`, `triggerChance`, `trigger_info`, the `triggers` stage for the player with the §6 reports, checkpoint rows for `triggers.exit` | the bump (parallel to M5-32) | schedule test; report on a meta fixture |
 | `m5-17b-trigger-blocks` | `tc_core::calc::trigger` (§4) without the refund blocks | — (parallel) | units |
-| `m5-17c-lua-number-table` | `tc_core::lua_table::NumberTable`, the order fixture and its harness script, `refund_outcomes`, `events_per_trigger` | — (parallel) | fixture test; refund units |
-| `m5-17d-trigger-select` | `select` with `SourceLookup`, the root's loop over the pass stack, the trigger source cache, `SourceSkill` import, the `CachedSkill` fields of §3 | `m5-32e`, `m5-17a` | selection and schedule tests |
+| `m5-17c-lua-number-table` | `tc_core::lua_table::NumberTable`; `crates/core/tests/lua_table_order.{lua,json}` (script run in the pinned harness image through `heavy.sh`, command in the test's doc comment); `refund_outcomes`, `events_per_trigger` | — (parallel) | fixture test; refund units |
+| `m5-17d-trigger-select` | `select` over `SourceAnswers`, the root's loop over the pass stack, the trigger source cache, `SourceSkill` import, the `CachedSkill` fields of §3 | `m5-32e`, `m5-17a` | selection and schedule tests |
 | `m5-17e-meta-handler` | meta `apply` and the nine configs; lifts `triggers.meta_gem` | b, c, d | meta fixtures |
 | `m5-18a-default-handler` | default `apply`, the 29 configs, `sourceRate`, Plague Bearer; lifts `triggers.config` | d | config fixtures |
 | `m5-18b-living-lightning` | `can_trigger_living_bolt` and its use in the Full DPS plan; lifts `fulldps.living_lightning` | d, `m5-32d1` | Living Lightning fixture |
