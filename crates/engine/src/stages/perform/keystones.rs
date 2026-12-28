@@ -15,7 +15,6 @@ use tc_moddb::{KindFilter, QueryCfg};
 
 use super::db::Db;
 use super::unmodelled;
-use crate::stages::setup::new_mod::set_source;
 use crate::stages::setup::tree::{node_effect, node_mod_list};
 use crate::{CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId};
 
@@ -100,7 +99,7 @@ impl Stage for Keystones<'_> {
             }
             for mut modifier in mods {
                 if let Some(source) = &from_elsewhere {
-                    set_source(&mut modifier, source.as_str());
+                    modifier.set_source(source.as_str());
                 }
                 ctx.add_mod(db.actor, modifier)?;
             }

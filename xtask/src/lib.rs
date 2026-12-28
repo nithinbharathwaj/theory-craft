@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod assets;
 pub mod class_art;
 pub mod codegen;
 pub mod crosscheck;
@@ -12,6 +13,7 @@ pub mod fixture;
 pub mod freshness;
 pub mod harness;
 pub mod headline_keys;
+pub mod mechanics;
 pub mod model_roundtrip;
 pub mod numerics;
 pub mod parser_sections;

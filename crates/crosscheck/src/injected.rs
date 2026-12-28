@@ -104,6 +104,7 @@ fn decode(bytes: &[u8], key: &InstanceKey, data: Option<&GameData>) -> Result<Ch
             layers: pool.mod_db_layers(id)?,
             stats: stats(output)?,
             weapons: [None, None],
+            weapon_ranges: [None, None],
         });
         layer_ids.insert(name, id.as_str());
     }
@@ -119,11 +120,11 @@ fn decode(bytes: &[u8], key: &InstanceKey, data: Option<&GameData>) -> Result<Ch
                 .map_err(|_| Error::invalid("skill", skill.as_str()))?;
             let mut calc = None;
             if let (Some(data), Some(state)) = (data, state["data"].get("skill")) {
-                let (decoded, weapons) =
+                let (decoded, (weapons, ranges)) =
                     skill_state::decode(&canon_of(state, "skill state")?, &refs, &pool, data)?;
                 calc = Some(decoded);
                 if let Some(entry) = actors.iter_mut().find(|entry| entry.actor == actor) {
-                    entry.weapons = weapons;
+                    (entry.weapons, entry.weapon_ranges) = (weapons, ranges);
                 }
             }
             Some(SkillCheckpoint {
@@ -340,22 +341,23 @@ fn stats(output: &Value) -> Result<Vec<(OutputName, f64)>, Error> {
 pub struct InjectedPoints {
     /// The point whose state is injected.
     pub entry: Name,
-    /// The point whose output the run is compared with.
-    pub exit: Name,
+    /// The points the run may leave at: an entry instance's exit is the next capture of its
+    /// actor, skill and pass at the entry point or one of these.
+    pub exit: Vec<Name>,
     /// The pass both instances belong to.
     pub pass: Name,
 }
 
-/// The `(entry, exit)` instance pairs of `actor` in `points.pass` in the trace `bytes`: each
-/// entry instance with the exit instance of the same skill, hand and occurrence, in capture
-/// order.
+/// The `(entry, exit)` instance pairs of `actor` in `points.pass` in the trace `bytes`, in
+/// capture order: each entry instance with the next capture of the same skill at the entry
+/// point or an exit point, which must be at an exit point.
 ///
 /// # Errors
 ///
 /// Every error of [`parse_trace_captures`]; [`Error::Invalid`] for a trace that is not
 /// `trace.v2`, when the entry point has no instance of `actor` in the pass, an entry instance
-/// carries no state, an entry instance has no exit instance or an exit instance no entry
-/// instance, or an exit instance is captured before its entry instance.
+/// carries no state, or the next capture after an entry instance is missing or not at an exit
+/// point.
 pub fn instance_pairs(
     bytes: &[u8],
     points: &InjectedPoints,
@@ -368,54 +370,36 @@ pub fn instance_pairs(
             &trace["schema"].to_string(),
         ));
     }
-    let captures = trace["captures"].as_array().into_iter().flatten();
-    let raw: BTreeMap<String, (usize, &Value)> = captures
-        .enumerate()
-        .map(|(at, capture)| (instance_id(capture), (at, capture)))
-        .collect();
-    let capture = |key: &InstanceKey| {
-        let id = key.to_string();
-        raw.get(&id)
-            .copied()
-            .ok_or_else(|| Error::invalid("capture", &id))
-    };
-    let keys: Vec<InstanceKey> = parse_trace_captures(bytes)?
+    let captures = trace["captures"].as_array().map_or(&[][..], Vec::as_slice);
+    let at_points: Vec<(InstanceKey, bool)> = parse_trace_captures(bytes)?
         .into_iter()
-        .map(|instance| instance.key)
-        .filter(|key| key.actor == *actor && key.pass == points.pass)
+        .zip(captures)
+        .map(|(instance, capture)| (instance.key, capture.get("state").is_some()))
+        .filter(|(key, _)| {
+            key.actor == *actor
+                && key.pass == points.pass
+                && (key.point == points.entry || points.exit.contains(&key.point))
+        })
         .collect();
-    let at = |point: &Name| -> Vec<InstanceKey> {
-        keys.iter()
-            .filter(|key| key.point == *point)
-            .cloned()
-            .collect()
-    };
-    let entries = at(&points.entry);
-    let mut exits = at(&points.exit);
-    if entries.is_empty() {
-        return Err(Error::invalid("injected entry", &points.entry.to_string()));
-    }
-    let mut pairs = Vec::with_capacity(entries.len());
-    for entry in entries {
-        let (entry_at, entry_capture) = capture(&entry)?;
-        if entry_capture.get("state").is_none() {
+    let mut pairs = Vec::new();
+    for (at, (entry, has_state)) in at_points.iter().enumerate() {
+        if entry.point != points.entry {
+            continue;
+        }
+        if !has_state {
             return Err(Error::invalid("injected entry state", &entry.to_string()));
         }
-        let partner = InstanceKey {
-            point: points.exit.clone(),
-            ..entry.clone()
-        };
-        let Some(at) = exits.iter().position(|exit| *exit == partner) else {
-            return Err(Error::invalid("injected exit", &entry.to_string()));
-        };
-        let exit = exits.remove(at);
-        if capture(&exit)?.0 <= entry_at {
-            return Err(Error::invalid("injected exit order", &exit.to_string()));
-        }
-        pairs.push((entry, exit));
+        let exit = at_points
+            .iter()
+            .skip(at + 1)
+            .map(|(key, _)| key)
+            .find(|key| key.skill == entry.skill)
+            .filter(|key| points.exit.contains(&key.point))
+            .ok_or_else(|| Error::invalid("injected exit", &entry.to_string()))?;
+        pairs.push((entry.clone(), exit.clone()));
     }
-    match exits.first() {
-        Some(exit) => Err(Error::invalid("injected entry", &exit.to_string())),
-        None => Ok(pairs),
+    if pairs.is_empty() {
+        return Err(Error::invalid("injected entry", &points.entry.to_string()));
     }
+    Ok(pairs)
 }

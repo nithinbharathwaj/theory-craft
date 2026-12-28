@@ -15,6 +15,12 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "defence.skill_reservation": "Reservation by skills isn't calculated yet.",
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
+    "offence.disabled_skill": "Disabled skills aren't calculated yet.",
+    "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
+    "offence.skill_mod_conversion":
+      "Some effects that convert or add to a skill's modifiers aren't calculated yet.",
+    "offence.skill_type_stats":
+      "Stats of traps, mines, totems, brands, warcries, corpses, remnants and hazards aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
     "perform.keystones_legacy": "Keystones from legacy passive trees aren't calculated yet.",
     "perform.main_skill_conditions":
