@@ -23,8 +23,8 @@ Each step must be merged and green before the next:
   scope changes. It needs an inventory approval before it can pass.
 - **`scoreboard` environment.** Create it (Settings → Environments) with deployment branches
   limited to `main`. The `crosscheck-scoreboard` `append` job runs in it.
-- **`scoreboard` branch.** Create an orphan branch `scoreboard`, and give it a ruleset that blocks
-  force-push and deletion. The nightly `append` job writes `history.jsonl` there.
+- **`scoreboard` branch.** The first nightly `append` job creates it as an orphan branch holding
+  `history.jsonl`. Then give it a ruleset that blocks force-push and deletion.
 - **Merge order.** The M1-21 stack (#227–#232) merges in order, a through f, each green first.
 
 ## Branch protection on `main`
