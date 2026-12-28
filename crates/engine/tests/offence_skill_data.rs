@@ -263,11 +263,7 @@ fn skill_data_outputs_match_offence_costs_on_every_stateful_fixture() {
             match run_pair(&bytes, &doc, entry, exit) {
                 problems if problems.is_empty() => passed += 1,
                 problems => {
-                    let at = format!(
-                        "{id} {} {}",
-                        entry.skill.as_ref().unwrap().as_str(),
-                        entry.pass
-                    );
+                    let at = format!("{id} {entry}");
                     failures.extend(
                         problems
                             .into_iter()

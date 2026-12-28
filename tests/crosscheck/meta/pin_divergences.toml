@@ -15,27 +15,27 @@ diverging = [
 ]
 counts = { passed = 75, blocked = 2 }
 
-# Each problem of a run, as `<fixture> <skill> <pass>: <problem>`, blocked by what the stage
-# cannot read yet.
+# Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
+# the stage cannot read yet.
 [[check]]
 name = "offence.skill_data"
 owner = "crates/engine/tests/offence_skill_data.rs"
 diverging = [
-  { id = 'pass-minion-enemy-witch-l50 RaiseZombiePlayer main: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
-  { id = 'pass-minion-enemy-witch-l50 RaiseZombiePlayer main: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
-  { id = 'pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
-  { id = 'pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
-  { id = 'pass-minion-fulldps-witch-l50 RaiseZombiePlayer skill: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
-  { id = 'pass-minion-fulldps-witch-l50 RaiseZombiePlayer skill: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
-  { id = 'port-attacks-integrated-efficiency-crit-chance-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
-  { id = 'port-attacks-integrated-efficiency-crit-chance-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
-  { id = 'port-attacks-integrated-efficiency-damage-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
-  { id = 'port-attacks-integrated-efficiency-damage-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
-  { id = 'port-attacks-integrated-efficiency-speed-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
-  { id = 'port-attacks-integrated-efficiency-speed-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
-  { id = 'port-attacks-spell-damage-to-attacks-witch-l50 MeleeUnarmedPlayer main: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of spell damage applying to attacks" },
-  { id = 'port-skills-barrage-ice-shot-ranger-l50 IceShotPlayer main: ModDb { stage: Some(StageId("offence.skill_data")), source: UnknownTag { problem: UnexpectedShape } }', reason = "a Multiplier tag with scalar on Barrage's mods, which the mod model does not evaluate yet" },
-  { id = 'port-skills-barrage-spiral-volley-ranger-l50 SpiralVolleyPlayer main: ModDb { stage: Some(StageId("offence.skill_data")), source: UnknownTag { problem: UnexpectedShape } }', reason = "a Multiplier tag with scalar on Barrage's mods, which the mod model does not evaluate yet" },
+  { id = 'pass-minion-enemy-witch-l50 offence.entry|player|RaiseZombiePlayer|-|main|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-enemy-witch-l50 offence.entry|player|RaiseZombiePlayer|-|main|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|fulldps|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|fulldps|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|skill|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|skill|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
+  { id = 'port-attacks-integrated-efficiency-crit-chance-mercenary-l50 offence.entry|player|MeleeQuarterstaffPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-crit-chance-mercenary-l50 offence.entry|player|FallingThunderPlayer|-|skill|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-damage-mercenary-l50 offence.entry|player|MeleeQuarterstaffPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-damage-mercenary-l50 offence.entry|player|FallingThunderPlayer|-|skill|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-speed-mercenary-l50 offence.entry|player|MeleeQuarterstaffPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-speed-mercenary-l50 offence.entry|player|FallingThunderPlayer|-|skill|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-spell-damage-to-attacks-witch-l50 offence.entry|player|MeleeUnarmedPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of spell damage applying to attacks" },
+  { id = 'port-skills-barrage-ice-shot-ranger-l50 offence.entry|player|IceShotPlayer|-|main|1: ModDb { stage: Some(StageId("offence.skill_data")), source: UnknownTag { problem: UnexpectedShape } }', reason = "a Multiplier tag with scalar on Barrage's mods, which the mod model does not evaluate yet" },
+  { id = 'port-skills-barrage-spiral-volley-ranger-l50 offence.entry|player|SpiralVolleyPlayer|-|main|1: ModDb { stage: Some(StageId("offence.skill_data")), source: UnknownTag { problem: UnexpectedShape } }', reason = "a Multiplier tag with scalar on Barrage's mods, which the mod model does not evaluate yet" },
 ]
 
 # Of the committed oracle lines, those the parser answers, and those it answers only as ModCache

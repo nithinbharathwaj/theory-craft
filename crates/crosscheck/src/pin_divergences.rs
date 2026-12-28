@@ -37,6 +37,8 @@ pub struct Drift {
     pub stale: Vec<String>,
     /// Diverging ids that are not listed.
     pub unlisted: Vec<String>,
+    /// Ids measured more than once, which a test must tell apart.
+    pub repeated: Vec<String>,
     /// Each tally whose measured value is not the listed one: its name, the listed value and the
     /// measured value, `None` where one side lacks it.
     pub counts: Vec<(String, Option<u64>, Option<u64>)>,
@@ -141,6 +143,12 @@ impl PinDivergences {
         (self.checks.iter()).map(|(name, check)| (name.as_str(), check.owner.as_str()))
     }
 
+    /// Whether the test source `source` reads the check `name`: it calls `check("<name>")`.
+    #[must_use]
+    pub fn reads(source: &str, name: &str) -> bool {
+        source.contains(&format!("check(\"{name}\")"))
+    }
+
     /// The check named `name`.
     ///
     /// # Errors
@@ -162,16 +170,23 @@ impl Check {
     ///
     /// # Errors
     ///
-    /// The [`Drift`] when a listed id no longer diverges or an unlisted one does.
+    /// The [`Drift`] when a listed id no longer diverges, an unlisted one does, or an id is
+    /// measured twice.
     pub fn verify<I>(&self, diverging: I) -> Result<(), Drift>
     where
         I: IntoIterator,
         I::Item: AsRef<str>,
     {
-        let measured: BTreeSet<String> = (diverging.into_iter())
-            .map(|id| id.as_ref().to_owned())
-            .collect();
+        let mut measured = BTreeSet::new();
+        let mut repeated = BTreeSet::new();
+        for id in diverging {
+            let id = id.as_ref();
+            if !measured.insert(id.to_owned()) {
+                repeated.insert(id.to_owned());
+            }
+        }
         let drift = Drift {
+            repeated: repeated.into_iter().collect(),
             stale: (self.diverging.keys())
                 .filter(|id| !measured.contains(*id))
                 .cloned()
@@ -232,6 +247,9 @@ impl fmt::Display for Drift {
         }
         for id in &self.unlisted {
             writeln!(f, "  diverges, not listed: {id}")?;
+        }
+        for id in &self.repeated {
+            writeln!(f, "  measured more than once: {id}")?;
         }
         for (name, listed, measured) in &self.counts {
             writeln!(
@@ -322,7 +340,25 @@ mod tests {
     fn verify_accepts_exactly_the_listed_ids_in_any_order() {
         let a = known();
         let a = a.check("a").unwrap();
-        assert_eq!(a.verify(["y", "x", "x"]), Ok(()));
+        assert_eq!(a.verify(["y", "x"]), Ok(()));
+    }
+
+    #[test]
+    fn verify_names_an_id_measured_twice() {
+        let a = known();
+        let drift = a.check("a").unwrap().verify(["x", "y", "x"]).unwrap_err();
+        assert_eq!(drift.repeated, ["x"]);
+        assert!(drift.stale.is_empty() && drift.unlisted.is_empty());
+    }
+
+    #[test]
+    fn reads_needs_the_check_call_not_only_the_name() {
+        assert!(PinDivergences::reads(
+            "known.check(\"a.b\").unwrap()",
+            "a.b"
+        ));
+        assert!(!PinDivergences::reads("match name { \"a.b\" => 1 }", "a.b"));
+        assert!(!PinDivergences::reads("known.check(\"a.bc\")", "a.b"));
     }
 
     #[test]
@@ -355,6 +391,6 @@ mod tests {
                 ("passed".to_owned(), Some(3), Some(4)),
             ]
         );
-        assert!(drift.stale.is_empty() && drift.unlisted.is_empty());
+        assert!(drift.stale.is_empty() && drift.unlisted.is_empty() && drift.repeated.is_empty());
     }
 }

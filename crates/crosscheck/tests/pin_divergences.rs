@@ -24,7 +24,7 @@ fn committed_pin_divergences_each_name_an_owner_that_reads_them() {
     for (name, owner) in known.owners() {
         let source = fs::read_to_string(root.join(owner)).unwrap();
         assert!(
-            source.contains(&format!("\"{name}\"")),
+            PinDivergences::reads(&source, name),
             "{owner} does not read {name}"
         );
     }
