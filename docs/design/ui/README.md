@@ -11,6 +11,7 @@ start here.
 | [components.md](components.md) | Core components and their states |
 | [tree-style.md](tree-style.md) | The passive tree in asset and fallback modes: states, edges, glow, LOD, performance |
 | [class-art.md](class-art.md) | Class and ascendancy art: source files at the PoB pin, build-time decode and WebP export, size budget, loading, fallback, credit |
+| [asset-package.md](asset-package.md) | The asset package: tree, gem and UI art from the data pin, manifest, reproducible build, release, lock, fetch and fallback |
 | [a11y-contrast.md](a11y-contrast.md) | WCAG 2.2 contrast of every token pair (generated) and the colour rules |
 | [scripts/contrast.mjs](scripts/contrast.mjs) | The contrast check |
 | [delivery-2.1.md](delivery-2.1.md) | How the 2.0 and 2.1 refresh ships: ordered tasks, each one PR |
