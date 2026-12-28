@@ -5,6 +5,7 @@ import { BuildPage } from "../features/build/BuildPage.tsx";
 import { ComingLaterPage } from "../features/build/ComingLaterPage.tsx";
 import { ImportPage } from "../features/import/ImportPage.tsx";
 import { NewBuildFlow } from "../features/new-build/NewBuildFlow.tsx";
+import { ScoreboardPage } from "../features/scoreboard/ScoreboardPage.tsx";
 import { SkillsPage } from "../features/skills/SkillsPage.tsx";
 import { StartPage } from "../features/start/StartPage.tsx";
 import { Shell } from "./Shell.tsx";
@@ -21,6 +22,7 @@ export function App() {
         <Route path="/b/:buildId/skills" element={<SkillsPage />} />
         <Route path="/b/:buildId/:section" element={<ComingLaterPage />} />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/scoreboard" element={<ScoreboardPage />} />
         <Route path="/b/:buildId" element={<BuildPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
