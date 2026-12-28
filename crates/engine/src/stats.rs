@@ -1,9 +1,10 @@
 //! Typed calculation results, per actor.
 
 use tc_core::budget::{BudgetExceeded, BudgetedMap, BudgetedVec, RequestBudget};
-use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry};
+use tc_core::stats::{Hand, HandStat, Label, OutFamily, OutStat, SkillDpsEntry};
 
-/// One actor's calculated results: numbers and flags, the hand tables and the `SkillDPS` list.
+/// One actor's calculated results: numbers, flags and labels, the hand tables and the
+/// `SkillDPS` list.
 ///
 /// Stages write it only through [`StageCtx`](crate::StageCtx), which checks each stat's family
 /// against the stage's declared families. [`project`](Self::project) turns it into PoB's
@@ -12,6 +13,7 @@ use tc_core::stats::{Hand, HandStat, OutFamily, OutStat, SkillDpsEntry};
 pub struct StatStore {
     values: BudgetedMap<OutStat, f64>,
     flags: BudgetedMap<OutStat, bool>,
+    labels: BudgetedMap<OutStat, Label>,
     hands: BudgetedMap<Hand, BudgetedMap<HandStat, f64>>,
     skill_dps: Option<BudgetedVec<SkillDpsEntry>>,
 }
@@ -27,6 +29,12 @@ impl StatStore {
     #[must_use]
     pub fn flag(&self, stat: OutStat) -> Option<bool> {
         self.flags.get(&stat).copied()
+    }
+
+    /// The value of the label `stat`, if it has been written.
+    #[must_use]
+    pub fn label(&self, stat: OutStat) -> Option<&Label> {
+        self.labels.get(&stat)
     }
 
     /// The value of `stat` in the table of `hand`, if it has been written.
@@ -56,6 +64,17 @@ impl StatStore {
         budget: &mut RequestBudget,
     ) -> Result<(), BudgetExceeded> {
         self.flags.insert(stat, value, budget).map(drop)
+    }
+
+    /// Sets the label `stat`, reserving its text first.
+    pub(crate) fn set_label(
+        &mut self,
+        stat: OutStat,
+        value: Label,
+        budget: &mut RequestBudget,
+    ) -> Result<(), BudgetExceeded> {
+        budget.reserve_bytes(value.heap_bytes())?;
+        self.labels.insert(stat, value, budget).map(drop)
     }
 
     /// Adds the table of `hand`, empty until a stat is set in it; an existing table is kept.
@@ -106,6 +125,8 @@ impl StatStore {
             .retain(|stat, _| !families.contains(&stat.family()));
         self.flags
             .retain(|stat, _| !families.contains(&stat.family()));
+        self.labels
+            .retain(|stat, _| !families.contains(&stat.family()));
         self.hands.retain(|_, table| {
             table.retain(|stat, _| !families.contains(&stat.family()));
             !table.is_empty()
@@ -123,6 +144,10 @@ impl StatStore {
         self.flags.iter().map(|(stat, value)| (*stat, *value))
     }
 
+    pub(crate) fn labels(&self) -> impl Iterator<Item = (OutStat, &Label)> {
+        self.labels.iter().map(|(stat, value)| (*stat, value))
+    }
+
     pub(crate) fn skill_dps(&self) -> Option<&[SkillDpsEntry]> {
         self.skill_dps.as_ref().map(BudgetedVec::as_slice)
     }
@@ -130,6 +155,8 @@ impl StatStore {
 
 #[cfg(test)]
 mod tests {
+    use tc_core::budget::{BudgetLimits, Counter};
+
     use super::*;
 
     #[test]
@@ -150,5 +177,23 @@ mod tests {
         assert_eq!(stats.iter().collect::<Vec<_>>(), [(OutStat::Life, 10.0)]);
         assert_eq!(stats.hands().count(), 0);
         assert_eq!(stats.skill_dps(), None);
+    }
+
+    #[test]
+    fn set_label_reserves_its_text_and_keeps_the_value() {
+        let text = Label::Text("Cannot chain".into());
+        let mut store = StatStore::default();
+        let mut budget = RequestBudget::default();
+        store
+            .set_label(OutStat::Life, text.clone(), &mut budget)
+            .unwrap();
+        assert_eq!(store.label(OutStat::Life), Some(&text));
+        assert_eq!(store.label(OutStat::Mana), None);
+        assert!(budget.used(Counter::Memory) >= u64::try_from("Cannot chain".len()).unwrap());
+
+        let mut short = RequestBudget::new(BudgetLimits::default().with(Counter::Memory, 4));
+        let mut store = StatStore::default();
+        assert!(store.set_label(OutStat::Life, text, &mut short).is_err());
+        assert_eq!(store.label(OutStat::Life), None);
     }
 }
