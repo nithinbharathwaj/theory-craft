@@ -24,8 +24,9 @@ use tc_engine::{ActorRef, DiagnosticKind, InvocationId, OutFamily, OutStat, Pass
 use tc_moddb::Precision;
 
 /// The runs blocked by what the stage cannot read, each with its problems: the minion data
-/// of a summoning skill, the support colours of Integrated Efficiency, and a `Multiplier` tag
-/// with `scalar` on Barrage's mods, which the mod model does not evaluate yet.
+/// of a summoning skill, the skill mod conversion of Integrated Efficiency and of spell damage
+/// applying to attacks, and a `Multiplier` tag with `scalar` on Barrage's mods, which the mod
+/// model does not evaluate yet.
 const BLOCKED: [&str; 15] = [
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: Unsupported offence.minion_data",
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: /ActiveMinionLimit: Missing",
