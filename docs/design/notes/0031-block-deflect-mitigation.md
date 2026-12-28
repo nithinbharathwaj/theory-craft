@@ -1,4 +1,4 @@
-# 0028 · Block, deflection, mitigation and damage-taken conversion (M5-06)
+# 0031 · Block, deflection, mitigation and damage-taken conversion (M5-06)
 
 - Status: proposed; implemented by M5-06.
 - Task: PLAN M5-06; extends the defence stages of design note 0004 §7 and the block stage of
