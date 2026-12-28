@@ -20,7 +20,7 @@ mod misc;
 mod mitigation;
 mod pools;
 mod resistances;
-mod unmodelled;
+pub(in crate::stages) mod unmodelled;
 mod warcry;
 
 use std::fmt;
