@@ -16,7 +16,7 @@ use tc_core::canon::{self, CanonValue};
 use tc_crosscheck::attribution::{
     CheckpointMap, Instance, InstanceKey, Row, Side, parse_instances, parse_trace_captures,
 };
-use tc_engine::perform::{DEFAULT_MAIN_SKILL, PerformStages};
+use tc_engine::perform::{DEFAULT_MAIN_SKILL, EstimationStages, PerformStages};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
     ActorRef, CalcError, Capture, Envs, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
@@ -53,7 +53,7 @@ const fn stub(id: &'static str) -> Stub {
 }
 
 /// Stubs under the stage ids the checkpoint map names.
-const STUBS: [Stub; 12] = [
+const STUBS: [Stub; 13] = [
     stub("perform.keystones"),
     stub("perform.attributes"),
     stub("perform.keystones_after_buffs"),
@@ -66,9 +66,10 @@ const STUBS: [Stub; 12] = [
     stub("defence.base_defences"),
     stub("defence.hit_avoidance"),
     stub("defence.mitigation"),
+    stub("defence.damage_taken"),
 ];
 
-fn stages(stubs: &[Stub; 12]) -> PerformStages<'_> {
+fn stages(stubs: &[Stub; 13]) -> PerformStages<'_> {
     PerformStages {
         keystones: &stubs[0],
         attributes: &stubs[1],
@@ -82,6 +83,9 @@ fn stages(stubs: &[Stub; 12]) -> PerformStages<'_> {
         base_defences: &stubs[9],
         hit_avoidance: &stubs[10],
         mitigation: &stubs[11],
+        estimations: EstimationStages {
+            damage_taken: &stubs[12],
+        },
     }
 }
 
@@ -111,7 +115,7 @@ fn schedule<'s>(
     schedule
 }
 
-fn captured(stubs: &[Stub; 12], budget: &mut RequestBudget) -> Result<Vec<Capture>, CalcError> {
+fn captured(stubs: &[Stub; 13], budget: &mut RequestBudget) -> Result<Vec<Capture>, CalcError> {
     let (state, main) = state(&mut RequestBudget::default());
     let stages = stages(stubs);
     let schedule = schedule(&stages, &main, &mut RequestBudget::default());
@@ -137,10 +141,17 @@ fn run_captured_takes_each_checkpoint_output_when_its_step_runs() {
         stub("j"),
         stub("k"),
         stub("l"),
+        stub("m"),
     ];
     let captures = captured(&stubs, &mut RequestBudget::default()).unwrap();
     let keys: Vec<String> = captures.iter().map(|c| c.instance.to_string()).collect();
-    assert_eq!(keys, ["AfterDefence|player|MeleeUnarmedPlayer|-|main|1"]);
+    assert_eq!(
+        keys,
+        [
+            "AfterDefence|player|MeleeUnarmedPlayer|-|main|1",
+            "AfterDefenceEstimations|player|MeleeUnarmedPlayer|-|main|1",
+        ]
+    );
     assert_eq!(
         canon::encode_flat(&captures[0].output).unwrap(),
         r#"{"/Str":3}"#

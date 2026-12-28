@@ -16,9 +16,11 @@ use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare
 use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
+use tc_engine::CheckpointId;
 use tc_engine::perform::{
-    AFTER_DEFENCE, ArmourItems, Attributes, BaseDefences, Block, Charges, HitAvoidance,
-    KeystoneMerge, Keystones, MiscBuffs, Mitigation, PerformStages, Pools, Resistances,
+    AFTER_DEFENCE, AFTER_DEFENCE_ESTIMATIONS, ArmourItems, Attributes, BaseDefences, Block,
+    Charges, DamageTaken, EstimationStages, HitAvoidance, KeystoneMerge, Keystones, MiscBuffs,
+    Mitigation, PerformStages, Pools, Resistances,
 };
 use tc_engine::{
     ActorRef, CalcError, Calculation, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
@@ -63,7 +65,7 @@ impl Stage for Stub {
 }
 
 /// Runs the M1 main pass on fixture `id`'s committed `build.xml`: setup, then `stages`.
-fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 8]) -> Calculation {
+fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 9]) -> Calculation {
     let fixture = repo().join("tests/crosscheck/golden/L4").join(id);
     let xml = fs::read(fixture.join("build.xml")).unwrap();
     let budget = &mut RequestBudget::default();
@@ -77,6 +79,7 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 8]) 
         base_defences,
         hit_avoidance,
         mitigation,
+        damage_taken,
     ] = stages(&DATA);
     let keystones = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::Start);
     let after_buffs = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::AfterBuffs);
@@ -94,14 +97,17 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 8]) 
         base_defences: base_defences.as_ref(),
         hit_avoidance: hit_avoidance.as_ref(),
         mitigation: mitigation.as_ref(),
+        estimations: EstimationStages {
+            damage_taken: damage_taken.as_ref(),
+        },
     };
     calculate_with(&build, &DATA, mod_source(&DATA), perform, budget).unwrap()
 }
 
-/// The player's output at the `AfterDefence` checkpoint of `run`.
-fn after_defence(run: &Calculation) -> &CanonValue {
+/// The player's output at checkpoint `checkpoint` of `run`.
+fn captured(run: &Calculation, checkpoint: CheckpointId) -> &CanonValue {
     let capture = run.captures().iter().find(|capture| {
-        capture.instance.checkpoint == AFTER_DEFENCE && capture.instance.actor == ActorRef::Player
+        capture.instance.checkpoint == checkpoint && capture.instance.actor == ActorRef::Player
     });
     &capture.unwrap().output
 }
@@ -147,21 +153,32 @@ fn golden_output(id: &str) -> CanonValue {
     canon::decode_flat(&output).unwrap()
 }
 
-/// PoB's player output at fixture `id`'s `defence.exit` capture of the main pass, which the
-/// checkpoint map maps to `AfterDefence`, as a table.
-fn pob_defence_exit(id: &str) -> CanonValue {
+/// PoB's player output at fixture `id`'s `point` capture of the main pass, as a table.
+fn pob_capture(id: &str, point: &str) -> CanonValue {
     let path = repo().join(format!("tests/crosscheck/golden/L4/{id}/trace.json"));
     let trace: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     let captures = trace["captures"].as_array().unwrap();
     let exits: Vec<&serde_json::Value> = captures
         .iter()
-        .filter(|c| c["point"] == "defence.exit" && c["actor"] == "player" && c["pass"] == "main")
+        .filter(|c| c["point"] == point && c["actor"] == "player" && c["pass"] == "main")
         .collect();
     let [exit] = exits.as_slice() else {
-        panic!("{id}: {} defence.exit captures", exits.len());
+        panic!("{id}: {} {point} captures", exits.len());
     };
     assert_eq!(exit["occurrence"], 1, "{id}");
     canon::decode_flat(&serde_json::to_vec(&exit["output"]).unwrap()).unwrap()
+}
+
+/// PoB's `defence.exit` capture of fixture `id`, which the checkpoint map maps to
+/// `AfterDefence`.
+fn pob_defence_exit(id: &str) -> CanonValue {
+    pob_capture(id, "defence.exit")
+}
+
+/// PoB's `buildDefenceEstimations.exit` capture of fixture `id`, which the checkpoint map maps to
+/// `AfterDefenceEstimations`.
+fn pob_estimations_exit(id: &str) -> CanonValue {
+    pob_capture(id, "buildDefenceEstimations.exit")
 }
 
 /// Whether a fixture's diagnostics fail its slice.
@@ -176,7 +193,7 @@ enum Diagnostics {
 /// Every failed assertion and every diagnostic of slice `name`'s fixtures, run with `stages`.
 fn slice_failures(
     name: &str,
-    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 8],
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 9],
 ) -> Vec<String> {
     failures_against(name, stages, golden_output, Diagnostics::Fail)
 }
@@ -184,18 +201,30 @@ fn slice_failures(
 /// As [`slice_failures`], comparing with `expected`'s output of each fixture.
 fn failures_against(
     name: &str,
-    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 8],
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 9],
+    expected: impl Fn(&str) -> CanonValue,
+    diagnostics: Diagnostics,
+) -> Vec<String> {
+    failures_at(name, AFTER_DEFENCE, stages, expected, diagnostics)
+}
+
+/// As [`failures_against`], comparing our capture at `checkpoint`.
+fn failures_at(
+    name: &str,
+    checkpoint: CheckpointId,
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 9],
     expected: impl Fn(&str) -> CanonValue,
     diagnostics: Diagnostics,
 ) -> Vec<String> {
     let slice = slice(name);
     assert!(!slice.fixtures.is_empty(), "{name} has no fixtures");
-    failures_on(&slice, stages, expected, diagnostics)
+    failures_on(&slice, checkpoint, stages, expected, diagnostics)
 }
 
 fn failures_on(
     slice: &Slice,
-    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 8],
+    checkpoint: CheckpointId,
+    stages: impl Fn(&'static GameData) -> [Box<dyn Stage>; 9],
     expected: impl Fn(&str) -> CanonValue,
     diagnostics: Diagnostics,
 ) -> Vec<String> {
@@ -211,7 +240,7 @@ fn failures_on(
     for id in &slice.fixtures {
         let run = run(id, &stages);
         let golden = expected(id);
-        let actual = canon::flatten(after_defence(&run)).unwrap();
+        let actual = canon::flatten(captured(&run, checkpoint)).unwrap();
         let comparison = compare(
             &tolerance,
             &scope,
@@ -235,7 +264,7 @@ fn failures_on(
 
 /// The M1-18 stages: the attribute stage, and stubs for the pools, resistances and base
 /// defences.
-fn m1_18(data: &'static GameData) -> [Box<dyn Stage>; 8] {
+fn m1_18(data: &'static GameData) -> [Box<dyn Stage>; 9] {
     [
         Box::new(Attributes::new(data)),
         Box::new(Stub("defence.armour_items")),
@@ -245,6 +274,7 @@ fn m1_18(data: &'static GameData) -> [Box<dyn Stage>; 8] {
         Box::new(Stub("defence.base_defences")),
         Box::new(Stub("defence.hit_avoidance")),
         Box::new(Stub("defence.mitigation")),
+        Box::new(Stub("defence.damage_taken")),
     ]
 }
 
@@ -256,7 +286,7 @@ fn slice_m1_18_attribute_keys_match_every_golden_byte_for_byte() {
 
 /// The M1-19 stages: the attribute and pool stages, and stubs for the resistances and base
 /// defences.
-fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 8] {
+fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 9] {
     [
         Box::new(Attributes::new(data)),
         Box::new(Stub("defence.armour_items")),
@@ -266,6 +296,7 @@ fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 8] {
         Box::new(Stub("defence.base_defences")),
         Box::new(Stub("defence.hit_avoidance")),
         Box::new(Stub("defence.mitigation")),
+        Box::new(Stub("defence.damage_taken")),
     ]
 }
 
@@ -275,8 +306,9 @@ fn slice_m1_19_pool_keys_match_every_golden_byte_for_byte() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// The M1 perform stages: attributes, pools, resistances and base defences.
-fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 8] {
+/// The M1 perform stages: attributes, pools, resistances and base defences, and the defence
+/// estimations.
+fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 9] {
     [
         Box::new(Attributes::new(data)),
         Box::new(ArmourItems),
@@ -286,6 +318,7 @@ fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 8] {
         Box::new(BaseDefences::new()),
         Box::new(HitAvoidance::new(data)),
         Box::new(Mitigation::new(data)),
+        Box::new(DamageTaken::new()),
     ]
 }
 
@@ -364,7 +397,13 @@ fn charge_warcry_and_misc_buff_keys_match_every_m1_golden_byte_for_byte() {
         fixtures,
         applicable,
     };
-    let failures = failures_on(&perform, m1_20, golden_output, Diagnostics::Fail);
+    let failures = failures_on(
+        &perform,
+        AFTER_DEFENCE,
+        m1_20,
+        golden_output,
+        Diagnostics::Fail,
+    );
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
@@ -376,5 +415,15 @@ fn slice_m5_06_block_avoidance_and_mitigation_keys_match_every_golden_and_pob_de
             let failures = failures_against(name, m1_20, expected, Diagnostics::Ignore);
             assert!(failures.is_empty(), "{name}: {failures:#?}");
         }
+    }
+}
+
+#[test]
+fn slice_m5_07_damage_taken_keys_match_every_golden_and_pob_estimations_exit() {
+    let expected: [fn(&str) -> CanonValue; 2] = [golden_output, pob_estimations_exit];
+    for expected in expected {
+        let estimations = AFTER_DEFENCE_ESTIMATIONS;
+        let failures = failures_at("M5-07", estimations, m1_20, expected, Diagnostics::Ignore);
+        assert!(failures.is_empty(), "{failures:#?}");
     }
 }

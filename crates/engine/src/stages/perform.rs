@@ -12,6 +12,7 @@ mod base_defences;
 mod block;
 mod charges;
 mod charms;
+mod damage_taken;
 mod db;
 mod enemy_modifiers;
 mod hit_avoidance;
@@ -37,6 +38,7 @@ pub use self::attributes::Attributes;
 pub use self::base_defences::BaseDefences;
 pub use self::block::Block;
 pub use self::charges::Charges;
+pub use self::damage_taken::DamageTaken;
 pub use self::hit_avoidance::HitAvoidance;
 pub use self::keystones::{KeystoneMerge, Keystones};
 pub use self::misc::MiscBuffs;
@@ -63,6 +65,10 @@ pub(crate) fn added_after_reading(modifier: &Modifier) -> bool {
 
 /// The checkpoint after the defence stages, per actor: PoB's `calcs.defence` exit.
 pub const AFTER_DEFENCE: CheckpointId = CheckpointId::new("AfterDefence");
+
+/// The checkpoint after the defence estimations, per actor: PoB's `calcs.buildDefenceEstimations`
+/// exit.
+pub const AFTER_DEFENCE_ESTIMATIONS: CheckpointId = CheckpointId::new("AfterDefenceEstimations");
 
 /// The granted effect id of the skill PoB makes main when the build has none: the unarmed
 /// attack. Perform-level instances carry the main skill's id.
@@ -98,6 +104,22 @@ pub struct PerformStages<'s> {
     pub hit_avoidance: &'s dyn Stage,
     /// Damage reduction, recovery on block and damage avoidance (`defence.mitigation`).
     pub mitigation: &'s dyn Stage,
+    /// The defence estimations, after [`AFTER_DEFENCE`].
+    pub estimations: EstimationStages<'s>,
+}
+
+/// The stages of the defence estimations step, in the order they run.
+#[derive(Clone, Copy)]
+pub struct EstimationStages<'s> {
+    /// The enemy's damage, damage taken as another type and the damage taken multipliers
+    /// (`defence.damage_taken`).
+    pub damage_taken: &'s dyn Stage,
+}
+
+impl<'s> EstimationStages<'s> {
+    fn in_order(&self) -> [&'s dyn Stage; 1] {
+        [self.damage_taken]
+    }
 }
 
 impl<'s> PerformStages<'s> {
@@ -118,7 +140,11 @@ impl<'s> PerformStages<'s> {
         for stage in self.in_order() {
             schedule.invoke(stage, scope.clone(), budget)?;
         }
-        schedule.checkpoint(AFTER_DEFENCE, scope, budget)
+        schedule.checkpoint(AFTER_DEFENCE, scope.clone(), budget)?;
+        for stage in self.estimations.in_order() {
+            schedule.invoke(stage, scope.clone(), budget)?;
+        }
+        schedule.checkpoint(AFTER_DEFENCE_ESTIMATIONS, scope, budget)
     }
 
     fn in_order(&self) -> [&'s dyn Stage; 12] {
@@ -142,6 +168,10 @@ impl<'s> PerformStages<'s> {
 impl fmt::Debug for PerformStages<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let ids = self.in_order().map(|stage| stage.id());
-        f.debug_tuple("PerformStages").field(&ids).finish()
+        let estimations = self.estimations.in_order().map(|stage| stage.id());
+        f.debug_tuple("PerformStages")
+            .field(&ids)
+            .field(&estimations)
+            .finish()
     }
 }

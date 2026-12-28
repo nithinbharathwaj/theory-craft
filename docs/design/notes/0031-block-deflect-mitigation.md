@@ -60,7 +60,8 @@ PoB builds the damage shift tables and the damage taken multipliers only in
 derives. The shift table itself is no output: PoB writes it only through `<type>TakenDamage`,
 which needs the configured enemy damage. It is therefore a stage of the defence estimations
 schedule step, with its own checkpoint mapped to `buildDefenceEstimations.exit`, built with EHP A
-(M5-07): this task leaves it unwritten rather than modelling a table no output checks.
+(M5-07, design note 0032): this task leaves it unwritten rather than modelling a table no output
+checks.
 
 ## 4. Reported, not modelled
 

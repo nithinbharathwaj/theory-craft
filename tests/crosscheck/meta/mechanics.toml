@@ -82,6 +82,7 @@ description = "Several mechanics in one custom mod block"
 task = "M1-17"
 cases = [
   { fixture = "custom-attributes-huntress-l1", control = "empty-huntress-l1" },
+  { fixture = "custom-damage-taken-ranger-l50", control = "empty-ranger-l50" },
   { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
   { fixture = "custom-deflection-ranger-l50", control = "empty-ranger-l50" },
   { fixture = "custom-mana-spirit-druid-l50", control = "empty-druid-l50" },
@@ -753,6 +754,54 @@ description = "Deflection Rating, flat and gained from Evasion Rating, the chanc
 task = "M5-06"
 cases = [
   { fixture = "custom-deflection-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "defence.damage_taken_as"
+description = "Damage of one type taken as another, from hits and over time"
+task = "M5-07"
+cases = [
+  { fixture = "custom-damage-taken-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "defence.damage_taken_multipliers"
+description = "Increased and more damage taken, from hits, attacks, spells, reflection and over time"
+task = "M5-07"
+cases = [
+  { fixture = "custom-damage-taken-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "defence.enemy_crit"
+description = "The enemy's critical hit chance and damage bonus against you"
+task = "M5-07"
+cases = [
+  { fixture = "custom-damage-taken-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "defence.enemy_overwhelm"
+description = "The enemy's hits overwhelming your damage reduction"
+task = "M5-07"
+cases = [
+  { fixture = "custom-damage-taken-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "defence.armour_applies"
+description = "Armour applying to the damage reduction of other damage types"
+task = "M5-07"
+cases = [
+  { fixture = "custom-damage-taken-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "defence.damage_pools"
+description = "Life loss prevention, energy shield bypass and damage taken from mana first"
+task = "M5-07"
+cases = [
+  { fixture = "custom-damage-taken-ranger-l50", control = "empty-ranger-l50" },
 ]
 
 # The mapping of tests/crosscheck/meta/mechanic_discovery.toml: each entry is matched by exactly

@@ -168,6 +168,17 @@ numbers = [
 ]
 flags = ["specificTypeAvoidance"]
 
+# Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § chance to not be hit
+# (lines 2201-2228) @ 868135ae
+[[family]]
+name = "DamageTaken"
+scope = "actor"
+numbers = [
+  "MeleeNotHitChance", "ProjectileNotHitChance", "SpellNotHitChance",
+  "SpellProjectileNotHitChance", "UntypedNotHitChance", "AverageNotHitChance",
+  "AverageEvadeChance", "ConfiguredNotHitChance", "ConfiguredEvadeChance",
+]
+
 # Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
 # @ 0ed218c5
 [[family]]

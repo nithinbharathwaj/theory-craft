@@ -30,6 +30,8 @@ pub enum OutFamily {
     HitAvoidance,
     /// The `Mitigation` family of `outputs.toml`.
     Mitigation,
+    /// The `DamageTaken` family of `outputs.toml`.
+    DamageTaken,
     /// The `Defences` family of `outputs.toml`.
     Defences,
     /// The `HandOffence` family of `outputs.toml`.
@@ -48,7 +50,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -60,6 +62,7 @@ impl OutFamily {
         Self::Block,
         Self::HitAvoidance,
         Self::Mitigation,
+        Self::DamageTaken,
         Self::Defences,
         Self::HandOffence,
         Self::Offence,
@@ -84,6 +87,7 @@ impl OutFamily {
             Self::Block => "Block",
             Self::HitAvoidance => "HitAvoidance",
             Self::Mitigation => "Mitigation",
+            Self::DamageTaken => "DamageTaken",
             Self::Defences => "Defences",
             Self::HandOffence => "HandOffence",
             Self::Offence => "Offence",
@@ -556,6 +560,24 @@ pub enum OutStat {
     AvoidAllDamageFromHitsChance,
     /// PoB's `specificTypeAvoidance`, in family `Mitigation`.
     SpecificTypeAvoidance,
+    /// PoB's `MeleeNotHitChance`, in family `DamageTaken`.
+    MeleeNotHitChance,
+    /// PoB's `ProjectileNotHitChance`, in family `DamageTaken`.
+    ProjectileNotHitChance,
+    /// PoB's `SpellNotHitChance`, in family `DamageTaken`.
+    SpellNotHitChance,
+    /// PoB's `SpellProjectileNotHitChance`, in family `DamageTaken`.
+    SpellProjectileNotHitChance,
+    /// PoB's `UntypedNotHitChance`, in family `DamageTaken`.
+    UntypedNotHitChance,
+    /// PoB's `AverageNotHitChance`, in family `DamageTaken`.
+    AverageNotHitChance,
+    /// PoB's `AverageEvadeChance`, in family `DamageTaken`.
+    AverageEvadeChance,
+    /// PoB's `ConfiguredNotHitChance`, in family `DamageTaken`.
+    ConfiguredNotHitChance,
+    /// PoB's `ConfiguredEvadeChance`, in family `DamageTaken`.
+    ConfiguredEvadeChance,
     /// PoB's `Gear:Armour`, in family `Defences`.
     GearArmour,
     /// PoB's `Gear:Evasion`, in family `Defences`.
@@ -1206,7 +1228,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 552] = [
+    pub const ALL: [Self; 561] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1436,6 +1458,15 @@ impl OutStat {
         Self::AvoidProjectilesChance,
         Self::AvoidAllDamageFromHitsChance,
         Self::SpecificTypeAvoidance,
+        Self::MeleeNotHitChance,
+        Self::ProjectileNotHitChance,
+        Self::SpellNotHitChance,
+        Self::SpellProjectileNotHitChance,
+        Self::UntypedNotHitChance,
+        Self::AverageNotHitChance,
+        Self::AverageEvadeChance,
+        Self::ConfiguredNotHitChance,
+        Self::ConfiguredEvadeChance,
         Self::GearArmour,
         Self::GearEvasion,
         Self::GearEnergyShield,
@@ -1994,6 +2025,15 @@ impl OutStat {
             Self::AvoidProjectilesChance => "AvoidProjectilesChance",
             Self::AvoidAllDamageFromHitsChance => "AvoidAllDamageFromHitsChance",
             Self::SpecificTypeAvoidance => "specificTypeAvoidance",
+            Self::MeleeNotHitChance => "MeleeNotHitChance",
+            Self::ProjectileNotHitChance => "ProjectileNotHitChance",
+            Self::SpellNotHitChance => "SpellNotHitChance",
+            Self::SpellProjectileNotHitChance => "SpellProjectileNotHitChance",
+            Self::UntypedNotHitChance => "UntypedNotHitChance",
+            Self::AverageNotHitChance => "AverageNotHitChance",
+            Self::AverageEvadeChance => "AverageEvadeChance",
+            Self::ConfiguredNotHitChance => "ConfiguredNotHitChance",
+            Self::ConfiguredEvadeChance => "ConfiguredEvadeChance",
             Self::GearArmour => "Gear:Armour",
             Self::GearEvasion => "Gear:Evasion",
             Self::GearEnergyShield => "Gear:EnergyShield",
@@ -2553,6 +2593,15 @@ impl OutStat {
             Self::AvoidProjectilesChance => OutFamily::Mitigation,
             Self::AvoidAllDamageFromHitsChance => OutFamily::Mitigation,
             Self::SpecificTypeAvoidance => OutFamily::Mitigation,
+            Self::MeleeNotHitChance => OutFamily::DamageTaken,
+            Self::ProjectileNotHitChance => OutFamily::DamageTaken,
+            Self::SpellNotHitChance => OutFamily::DamageTaken,
+            Self::SpellProjectileNotHitChance => OutFamily::DamageTaken,
+            Self::UntypedNotHitChance => OutFamily::DamageTaken,
+            Self::AverageNotHitChance => OutFamily::DamageTaken,
+            Self::AverageEvadeChance => OutFamily::DamageTaken,
+            Self::ConfiguredNotHitChance => OutFamily::DamageTaken,
+            Self::ConfiguredEvadeChance => OutFamily::DamageTaken,
             Self::GearArmour => OutFamily::Defences,
             Self::GearEvasion => OutFamily::Defences,
             Self::GearEnergyShield => OutFamily::Defences,
@@ -3112,6 +3161,15 @@ impl OutStat {
             Self::AvoidProjectilesChance => ValueKind::Number,
             Self::AvoidAllDamageFromHitsChance => ValueKind::Number,
             Self::SpecificTypeAvoidance => ValueKind::Bool,
+            Self::MeleeNotHitChance => ValueKind::Number,
+            Self::ProjectileNotHitChance => ValueKind::Number,
+            Self::SpellNotHitChance => ValueKind::Number,
+            Self::SpellProjectileNotHitChance => ValueKind::Number,
+            Self::UntypedNotHitChance => ValueKind::Number,
+            Self::AverageNotHitChance => ValueKind::Number,
+            Self::AverageEvadeChance => ValueKind::Number,
+            Self::ConfiguredNotHitChance => ValueKind::Number,
+            Self::ConfiguredEvadeChance => ValueKind::Number,
             Self::GearArmour => ValueKind::Number,
             Self::GearEvasion => ValueKind::Number,
             Self::GearEnergyShield => ValueKind::Number,
@@ -3449,7 +3507,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 552] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 561] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -3486,7 +3544,9 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 552] = [
     ("AuraEffectMod", OutStat::AuraEffectMod),
     ("AverageBurstHits", OutStat::AverageBurstHits),
     ("AverageDamage", OutStat::AverageDamage),
+    ("AverageEvadeChance", OutStat::AverageEvadeChance),
     ("AverageHit", OutStat::AverageHit),
+    ("AverageNotHitChance", OutStat::AverageNotHitChance),
     ("AvoidAllDamageFromHitsChance", OutStat::AvoidAllDamageFromHitsChance),
     ("AvoidChaosDamageChance", OutStat::AvoidChaosDamageChance),
     ("AvoidColdDamageChance", OutStat::AvoidColdDamageChance),
@@ -3581,6 +3641,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 552] = [
     ("ColdStoredHitMin", OutStat::ColdStoredHitMin),
     ("ColdSummedMaxBase", OutStat::ColdSummedMaxBase),
     ("ColdSummedMinBase", OutStat::ColdSummedMinBase),
+    ("ConfiguredEvadeChance", OutStat::ConfiguredEvadeChance),
+    ("ConfiguredNotHitChance", OutStat::ConfiguredNotHitChance),
     ("Cooldown", OutStat::Cooldown),
     ("CrabBarriers", OutStat::CrabBarriers),
     ("CrabBarriersMax", OutStat::CrabBarriersMax),
@@ -3849,6 +3911,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 552] = [
     ("MaximumRage", OutStat::MaximumRage),
     ("MeleeEvadeChance", OutStat::MeleeEvadeChance),
     ("MeleeEvasion", OutStat::MeleeEvasion),
+    ("MeleeNotHitChance", OutStat::MeleeNotHitChance),
     ("MissingChaosResist", OutStat::MissingChaosResist),
     ("MissingColdResist", OutStat::MissingColdResist),
     ("MissingFireResist", OutStat::MissingFireResist),
@@ -3898,6 +3961,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 552] = [
     ("ProjectileCount", OutStat::ProjectileCount),
     ("ProjectileEvadeChance", OutStat::ProjectileEvadeChance),
     ("ProjectileEvasion", OutStat::ProjectileEvasion),
+    ("ProjectileNotHitChance", OutStat::ProjectileNotHitChance),
     ("ProjectileSpeedMod", OutStat::ProjectileSpeedMod),
     ("QuantityMultiplier", OutStat::QuantityMultiplier),
     ("Rage", OutStat::Rage),
@@ -3933,9 +3997,11 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 552] = [
     ("SpellDodgeChanceOverCap", OutStat::SpellDodgeChanceOverCap),
     ("SpellEvadeChance", OutStat::SpellEvadeChance),
     ("SpellEvasion", OutStat::SpellEvasion),
+    ("SpellNotHitChance", OutStat::SpellNotHitChance),
     ("SpellProjectileBlockChance", OutStat::SpellProjectileBlockChance),
     ("SpellProjectileEvadeChance", OutStat::SpellProjectileEvadeChance),
     ("SpellProjectileEvasion", OutStat::SpellProjectileEvasion),
+    ("SpellProjectileNotHitChance", OutStat::SpellProjectileNotHitChance),
     ("SpellSuppressionChance", OutStat::SpellSuppressionChance),
     ("SpellSuppressionChanceOverCap", OutStat::SpellSuppressionChanceOverCap),
     ("SpellSuppressionEffect", OutStat::SpellSuppressionEffect),
@@ -3985,6 +4051,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 552] = [
     ("TripleDamageChanceOnCrit", OutStat::TripleDamageChanceOnCrit),
     ("TripleDamageEffect", OutStat::TripleDamageEffect),
     ("TwoAdditionalProjectiles", OutStat::TwoAdditionalProjectiles),
+    ("UntypedNotHitChance", OutStat::UntypedNotHitChance),
     ("WarcryPower", OutStat::WarcryPower),
     ("Ward", OutStat::Ward),
     ("WardOnAllArmourItems", OutStat::WardOnAllArmourItems),
@@ -4005,7 +4072,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 552] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 552] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 561] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -4235,6 +4302,15 @@ pub(crate) static OUT_STAT_NAMES: [&str; 552] = [
     "AvoidProjectilesChance",
     "AvoidAllDamageFromHitsChance",
     "specificTypeAvoidance",
+    "MeleeNotHitChance",
+    "ProjectileNotHitChance",
+    "SpellNotHitChance",
+    "SpellProjectileNotHitChance",
+    "UntypedNotHitChance",
+    "AverageNotHitChance",
+    "AverageEvadeChance",
+    "ConfiguredNotHitChance",
+    "ConfiguredEvadeChance",
     "Gear:Armour",
     "Gear:Evasion",
     "Gear:EnergyShield",

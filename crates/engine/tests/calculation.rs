@@ -9,7 +9,7 @@ mod common;
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{ModName, ModValue};
-use tc_engine::perform::PerformStages;
+use tc_engine::perform::{EstimationStages, PerformStages};
 use tc_engine::{
     CalcError, DiagnosticKind, InvalidBuild, InvocationId, LineOrigin, LineProblem, OutFamily,
     OutStat, Stage, StageCtx, StageId, calculate, calculate_with,
@@ -69,6 +69,7 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
         Stub("defence.base_defences", Some(3.0)),
         Stub("defence.hit_avoidance", None),
         Stub("defence.mitigation", None),
+        Stub("defence.damage_taken", None),
     ];
     let perform = PerformStages {
         keystones: &stubs[0],
@@ -83,6 +84,9 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
         base_defences: &stubs[9],
         hit_avoidance: &stubs[10],
         mitigation: &stubs[11],
+        estimations: EstimationStages {
+            damage_taken: &stubs[12],
+        },
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();
@@ -200,6 +204,7 @@ fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits()
         Stub("defence.base_defences", None),
         Stub("defence.hit_avoidance", None),
         Stub("defence.mitigation", None),
+        Stub("defence.damage_taken", None),
     ];
     let perform = PerformStages {
         keystones: &stubs[0],
@@ -214,6 +219,9 @@ fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits()
         base_defences: &stubs[8],
         hit_avoidance: &stubs[9],
         mitigation: &stubs[10],
+        estimations: EstimationStages {
+            damage_taken: &stubs[11],
+        },
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();

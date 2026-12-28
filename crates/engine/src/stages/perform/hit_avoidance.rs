@@ -6,10 +6,10 @@
 
 use tc_core::calc::avoidance::{deflect_chance, monster_hit_chance, with_luck};
 use tc_core::calc::pob_math::{helpers, lua};
-use tc_core::model::{ActorLink, ModKind, ModName};
+use tc_core::model::{ModKind, ModName};
 use tc_data::GameData;
 
-use super::db::Db;
+use super::db::{Db, Enemy};
 use super::unmodelled;
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
@@ -103,27 +103,13 @@ impl Stage for HitAvoidance<'_> {
         ctx.charge_iter(EVADES.len())?;
         let db = Db::of(ctx, invocation)?;
         unmodelled::report_reads(ctx, db, &READS)?;
-        let enemy = Enemy(db.linked(ctx, ActorLink::Enemy)?);
+        let enemy = Enemy::of(ctx, db)?;
         let accuracy = enemy_accuracy(ctx, db, enemy)?;
         self.evade(ctx, db, enemy, accuracy)?;
         self.deflect(ctx, db, accuracy)?;
         let effective = db.condition(ctx, "Effective")?;
         self.suppression(ctx, db, enemy, effective)?;
         self.dodge(ctx, db, enemy, effective)
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Enemy(Option<Db>);
-
-impl Enemy {
-    fn flag(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<bool, CalcError> {
-        self.0.map_or(Ok(false), |enemy| enemy.flag(ctx, name))
-    }
-
-    fn sum(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<f64, CalcError> {
-        self.0
-            .map_or(Ok(0.0), |enemy| enemy.sum(ctx, ModKind::Base, name))
     }
 }
 
@@ -139,14 +125,6 @@ fn enemy_accuracy(ctx: &mut StageCtx<'_>, db: Db, enemy: Enemy) -> Result<f64, C
     let distance = lua::max(lua::min(distance, 120.0), 20.0);
     let penalty = 1.0 - ((distance - 20.0) / 100.0) * (1.0 - 0.1);
     Ok(lua::floor(accuracy * penalty))
-}
-
-fn written(ctx: &StageCtx<'_>, db: Db, stat: OutStat) -> Result<f64, CalcError> {
-    let value = ctx.state().stats(db.actor)?.get(stat);
-    value.ok_or(CalcError::NotANumber {
-        stage: ID,
-        stat: stat.pob_name(),
-    })
 }
 
 impl HitAvoidance<'_> {
@@ -180,13 +158,13 @@ impl HitAvoidance<'_> {
         let cap = self.tables.constant("misc", "EvadeChanceCap")?;
         let max = db.max(ctx, "EvadeChanceMax")?.unwrap_or(cap);
         let chance = |evasion: f64| 100.0 - (monster_hit_chance(evasion, accuracy) - added) * hit;
-        let mut general = chance(written(ctx, db, OutStat::Evasion)?);
+        let mut general = chance(db.written(ctx, OutStat::Evasion)?);
         let mut chances = [0.0; 4];
         for (((_, rating, _), names), value) in
             EVADES.iter().zip(&self.evade_names).zip(&mut chances)
         {
             let factor = db.scaler_names(ctx, names)?.factor();
-            let raw = chance(written(ctx, db, *rating)?) * factor;
+            let raw = chance(db.written(ctx, *rating)?) * factor;
             *value = lua::max(0.0, lua::min(max, raw));
         }
         let [melee, projectile, spell, spell_projectile] = chances;
@@ -212,9 +190,9 @@ impl HitAvoidance<'_> {
 
     fn deflect(&self, ctx: &mut StageCtx<'_>, db: Db, accuracy: f64) -> Result<(), CalcError> {
         let flat = db.sum(ctx, ModKind::Base, "DeflectionRating")?;
-        let evasion = written(ctx, db, OutStat::Evasion)?;
+        let evasion = db.written(ctx, OutStat::Evasion)?;
         let from_evasion = evasion * db.sum(ctx, ModKind::Base, "EvasionGainAsDeflection")? / 100.0;
-        let armour = written(ctx, db, OutStat::Armour)?;
+        let armour = db.written(ctx, OutStat::Armour)?;
         let from_armour = armour * db.sum(ctx, ModKind::Base, "ArmourGainAsDeflection")? / 100.0;
         let factor = db.scaler(ctx, "DeflectionRating")?.factor();
         let rating = flat + (from_evasion + from_armour) * factor;

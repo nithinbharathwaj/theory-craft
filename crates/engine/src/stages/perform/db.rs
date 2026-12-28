@@ -8,7 +8,7 @@ use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Numeral, Source, Var
 use tc_moddb::calc::calc_val;
 use tc_moddb::{KindFilter, ModLookup, QueryCfg, StoreId};
 
-use crate::{ActorRef, CalcError, InvocationId, StageCtx, StageId};
+use crate::{ActorRef, CalcError, InvocationId, OutStat, StageCtx, StageId};
 
 /// One actor's main ModDb, queried for one stage invocation.
 #[derive(Clone, Copy, Debug)]
@@ -200,6 +200,14 @@ impl Db {
         Ok(Scaler::new(increased, more))
     }
 
+    pub(super) fn written(self, ctx: &StageCtx<'_>, stat: OutStat) -> Result<f64, CalcError> {
+        let value = ctx.state().stats(self.actor)?.get(stat);
+        value.ok_or(CalcError::NotANumber {
+            stage: self.stage,
+            stat: stat.pob_name(),
+        })
+    }
+
     /// `calcLib.val(modDB, name)`.
     pub(super) fn val(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<f64, CalcError> {
         let name = ModName::from_pob(name);
@@ -317,6 +325,34 @@ impl Db {
             ModValue::Number(number) => Some(*number),
             _ => None,
         })
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Enemy(pub(super) Option<Db>);
+
+impl Enemy {
+    pub(super) fn of(ctx: &StageCtx<'_>, db: Db) -> Result<Self, CalcError> {
+        db.linked(ctx, ActorLink::Enemy).map(Self)
+    }
+
+    pub(super) fn flag(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<bool, CalcError> {
+        self.0.map_or(Ok(false), |enemy| enemy.flag(ctx, name))
+    }
+
+    pub(super) fn sum(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<f64, CalcError> {
+        self.0
+            .map_or(Ok(0.0), |enemy| enemy.sum(ctx, ModKind::Base, name))
+    }
+
+    pub(super) fn has_mod(
+        self,
+        ctx: &mut StageCtx<'_>,
+        kind: ModKind,
+        name: &str,
+    ) -> Result<bool, CalcError> {
+        self.0
+            .map_or(Ok(false), |enemy| enemy.has_mod(ctx, kind, name))
     }
 }
 

@@ -1,0 +1,44 @@
+# The defence estimations: damage taken as another type, the damage taken multipliers (hits,
+# attacks, spells, reflected, over time, an elemental group), the enemy's crit and overwhelm,
+# armour applying to other types, life loss prevention, energy shield bypass and damage taken
+# from mana first, on a Ranger whose evade chance scales the enemy's crit chance.
+# Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "custom-damage-taken-ranger-l50"
+description = "Level 50 Ranger with damage taken, enemy crit and damage pool mods"
+mechanics = [
+  "config.custom_mods", "defence.damage_taken_as", "defence.damage_taken_multipliers",
+  "defence.enemy_crit", "defence.enemy_overwhelm", "defence.armour_applies",
+  "defence.damage_pools",
+]
+attribution = ""
+items = []
+skills = []
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++2000 to Evasion Rating
++400 to Armour
++100 to maximum Energy Shield
+20% of Cold Damage taken as Lightning
+30% of Physical Damage from Hits taken as Damage of a Random Element
+10% increased Damage taken
+15% reduced Fire Damage taken from Hits
+10% less Elemental Damage taken from Hits
+8% increased Attack Damage taken
+6% reduced Spell Damage taken
+20% reduced Chaos Damage taken over Time
+40% reduced Reflected Physical Damage taken
+Hits have 20% increased Critical Hit Chance against you
+Hits against you have 50% reduced Critical Damage Bonus
+Enemy Critical Hit Chance against you is Unlucky
+Hits against you overwhelm 10% of Physical Damage Reduction
++20% of Armour also applies to Chaos Damage
++15% of Armour also applies to Fire Damage
+25% of Life Loss from Hits is prevented, then that much Life is lost over 4 seconds instead
+10% of Damage taken bypasses Energy Shield
+8% of Damage is taken from Mana before Life
+"""
+input = {}
