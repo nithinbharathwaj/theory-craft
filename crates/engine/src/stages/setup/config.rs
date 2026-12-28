@@ -18,7 +18,6 @@ use tc_data::{ConfigDefaults, ConfigInput};
 
 use self::rules::Effect;
 use self::tab::Applied;
-use super::new_mod::set_source;
 use super::tables::Tables;
 use crate::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId,
@@ -133,7 +132,7 @@ impl Config<'_> {
                     extra: None,
                 }) => {
                     for mut modifier in mods {
-                        set_source(&mut modifier, source);
+                        modifier.set_source(source);
                         ctx.add_mod(ActorRef::Player, modifier)?;
                     }
                 }
