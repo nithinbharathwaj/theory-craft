@@ -8,8 +8,8 @@ use anyhow::{Context, Result, bail};
 use xtask::crosscheck::{self, HostProducer};
 use xtask::{
     assets, class_art, codegen, coverage_check, data, deps_check, doc_examples, fixture, harness,
-    headline_keys, model_roundtrip, numerics, parser_sections, pob, stages, trace_aggregate,
-    trace_mods,
+    headline_keys, mechanics, model_roundtrip, numerics, parser_sections, pob, stages,
+    trace_aggregate, trace_mods,
 };
 
 const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> \
@@ -26,6 +26,7 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                      | trace aggregate [--check] | trace mods | stages scan [--check] \
                      | headline-keys [--check] | parser-sections [--check] \
                      | codegen [--check] | class-art [--check] \
+                     | mechanics <discover [--check] | check> \
                      | assets [--pob <checkout>] [--check] \
                      | gate <plan | collect | evaluate | approve | selftest> ... \
                      | guard --base <sha> --head <sha> --repository <owner/name> --pr <n>>";
@@ -63,6 +64,8 @@ fn main() -> Result<()> {
         ["parser-sections", "--check"] => parser_sections::run(&root, &["--check"]),
         ["codegen", "--check"] => codegen::run(&root, &["--check"]),
         ["class-art", rest @ ..] => class_art::run(&root, rest),
+        ["mechanics", "discover", "--check"] => mechanics::run(&root, &["discover", "--check"]),
+        ["mechanics", "check"] => mechanics::run(&root, &["check"]),
         ["assets", rest @ ..] => assets::run(&root, rest),
         ["guard", rest @ ..] => tc_gate::guard::run(&root, rest),
         #[cfg(unix)]
