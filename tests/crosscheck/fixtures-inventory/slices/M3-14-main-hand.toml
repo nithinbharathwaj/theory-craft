@@ -1,0 +1,37 @@
+# Speed and hit chance (PLAN M3-14, design note 0010 §3): the pass list, loop A for every pass
+# and combine A, from the pass list point to the first pass's hand buffs.
+# The attacks: the main hand's keys and the skill-level keys, on every attack.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-14-main-hand"
+mode = ["injected"]
+fixtures = [
+  "offence-conversion-skill-global-ranger-l50", "pass-dual-wield-maces-warrior-l50",
+  "port-attacks-accuracy-long-distance-warrior-l50", "port-attacks-crit-damage-ranger-l50",
+  "port-attacks-crit-damage-static-ranger-l50", "port-attacks-drillneck-pierce-ranger-l50",
+  "port-attacks-dual-wield-alternating-warrior-l50", "port-attacks-dual-wield-double-warrior-l50",
+  "port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50",
+  "port-attacks-heavy-bow-crit-chance-ranger-l50", "port-attacks-heavy-bow-crit-damage-ranger-l50",
+  "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50",
+  "port-attacks-inevitable-crit-zero-chance-ranger-l50",
+  "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
+  "port-attacks-integrated-efficiency-damage-mercenary-l50",
+  "port-attacks-integrated-efficiency-speed-mercenary-l50",
+  "port-attacks-life-added-chaos-warrior-l50", "port-attacks-spell-damage-to-attacks-witch-l50",
+  "port-skills-barrage-ice-shot-ranger-l50", "port-skills-barrage-spiral-volley-ranger-l50",
+  "port-skills-culmination-combo-cap-monk-l50", "port-skills-flame-breath-attack-speed-druid-l50",
+  "port-skills-flicker-strike-power-charges-monk-l50",
+]
+actors = ["player"]
+keys = [
+  "/AccuracyHitChance", "/HitChance", "/MainHand/Accuracy", "/MainHand/AccuracyHitChance",
+  "/MainHand/CastRate", "/MainHand/HitChance", "/MainHand/Repeats", "/MainHand/Speed",
+  "/MainHand/Time", "/MainHand/enemyBlockChance", "/Speed", "/Time",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.pass_list"
+exit = ["offence.hand_buffs"]
+pass = "main"

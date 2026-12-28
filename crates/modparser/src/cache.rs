@@ -62,13 +62,6 @@ impl ParseCache {
         }
     }
 
-    #[cfg_attr(
-        not(any(test, feature = "fuzzing")),
-        expect(
-            dead_code,
-            reason = "RustModParser (design note 0007 §4.1) is the first caller"
-        )
-    )]
     pub(crate) fn parse(
         &self,
         rules: &Rules,

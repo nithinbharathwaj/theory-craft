@@ -2,6 +2,7 @@
 
 pub mod area;
 pub mod conversion;
+pub mod cost;
 pub mod crit;
 pub mod damage;
 pub mod hands;
