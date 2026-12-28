@@ -1,0 +1,22 @@
+# Defence estimations B (PLAN M5-08, design note 0033): the stun threshold, the chance to avoid
+# stuns, the stun and block durations and the chance an average hit stuns, on the stun fixture,
+# the damage taken and hits to die fixtures and the defence fixtures, against the defaults.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M5-08"
+mode = ["oracle"]
+fixtures = [
+  "custom-damage-taken-ranger-l50", "custom-deflection-ranger-l50",
+  "custom-hits-to-die-witch-l50", "custom-mitigation-warrior-l50", "custom-stun-ranger-l50",
+  "empty-ranger-l50", "empty-warrior-l50",
+  "gear-shield-block-warrior-l50", "port-defence-geofris-sanctuary-warrior-l50",
+  "port-itemmods-ironbound-ranger-l90", "port-itemmods-sacrosanctum-warrior-l90",
+  "tree-armour-defense-tactician-l90",
+]
+actors = ["player"]
+keys = [
+  "/StunThreshold", "/StunAvoidChance", "/StunDuration", "/BlockDuration",
+  "/InterruptStunAvoidChance", "/SelfStunChance",
+]
+exact_keys = []
+absent_keys = ["/Minion"]

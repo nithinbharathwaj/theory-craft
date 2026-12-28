@@ -42,6 +42,7 @@ expression: stdout(&out)
 /BlockChance = 0
 /BlockChanceMax = 50
 /BlockChanceOverCap = 0
+/BlockDuration = 0.52800000000000002
 /BlockEffect = 100
 /BloodCharges = 5
 /BloodChargesMax = 5
@@ -196,6 +197,7 @@ expression: stdout(&out)
 /InspirationCharges = 5
 /InspirationChargesMax = 5
 /Int = 7
+/InterruptStunAvoidChance = 0
 /Life = 82
 /LifeCancellableReservation = 100
 /LifeHasOverride = false
@@ -309,6 +311,7 @@ expression: stdout(&out)
 /RemovableFrenzyCharges = 0
 /RemovablePowerCharges = 0
 /RemovableTotalCharges = 0
+/SelfStunChance = 100
 /ShieldBlockChance = 0
 /ShowBlockEffect = true
 /SiphoningCharges = 0
@@ -342,6 +345,9 @@ expression: stdout(&out)
 /SpiritUnreserved = 100
 /SpiritUnreservedPercent = 100
 /Str = 15
+/StunAvoidChance = 0
+/StunDuration = 0.52800000000000002
+/StunThreshold = 82
 /SurroundedRadius = 30
 /SurroundedRadiusMetres = 3
 /TotalAttr = 29

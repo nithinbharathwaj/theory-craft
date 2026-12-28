@@ -198,6 +198,16 @@ numbers = [
   "{damage}BaseTakenHitMult", "{damage}TakenHit", "{damage}TakenHitMult", "totalTakenHit",
 ]
 
+# Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § stun (lines 2711-2827)
+# @ 868135ae
+[[family]]
+name = "Stun"
+scope = "actor"
+numbers = [
+  "StunThreshold", "StunAvoidChance", "StunDuration", "BlockDuration", "InterruptStunAvoidChance",
+  "SelfStunChance",
+]
+
 # Behaviour reference: CalcDefence.lua calcs.buildDefenceEstimations § life recoverable to the
 # total pool (lines 2829-3213) @ 868135ae
 [[family]]

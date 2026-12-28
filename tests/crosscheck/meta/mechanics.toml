@@ -85,8 +85,10 @@ cases = [
   { fixture = "custom-damage-taken-ranger-l50", control = "empty-ranger-l50" },
   { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
   { fixture = "custom-deflection-ranger-l50", control = "empty-ranger-l50" },
+  { fixture = "custom-hits-to-die-witch-l50", control = "empty-witch-l50" },
   { fixture = "custom-mana-spirit-druid-l50", control = "empty-druid-l50" },
   { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
+  { fixture = "custom-stun-ranger-l50", control = "empty-ranger-l50" },
 ]
 
 [[mechanic]]
@@ -802,6 +804,30 @@ description = "Life loss prevention, energy shield bypass and damage taken from 
 task = "M5-07"
 cases = [
   { fixture = "custom-damage-taken-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "defence.stun"
+description = "Stun threshold, the chance to avoid stuns, stun and block recovery, and the chance a hit stuns"
+task = "M5-08"
+cases = [
+  { fixture = "custom-stun-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "defence.hits_to_die"
+description = "The number of hits to die and the effective hit pool behind energy shield, mana, ward and life loss prevention"
+task = "M5-08"
+cases = [
+  { fixture = "custom-hits-to-die-witch-l50", control = "empty-witch-l50" },
+]
+
+[[mechanic]]
+id = "defence.maximum_hit"
+description = "The largest hit of each type survived, with flat damage taken and damage taken as another type"
+task = "M5-08"
+cases = [
+  { fixture = "custom-hits-to-die-witch-l50", control = "empty-witch-l50" },
 ]
 
 # The mapping of tests/crosscheck/meta/mechanic_discovery.toml: each entry is matched by exactly

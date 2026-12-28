@@ -101,6 +101,7 @@
 {"line":"+100 to maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"+100 to maximum Runic Ward","mods":[{"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":100}],"origin":"fixture"}
 {"line":"+1000 Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":1000}],"origin":"fixture"}
+{"line":"+1000 to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":1000}],"origin":"fixture"}
 {"line":"+1000 to maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1000}],"origin":"fixture"}
 {"line":"+12 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":12}],"origin":"tree"}
 {"line":"+12 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":12}],"origin":"tree"}
@@ -126,6 +127,7 @@
 {"line":"+15% to Fire Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":15}],"origin":"fixture"}
 {"line":"+15% to all Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":15}],"origin":"fixture"}
 {"line":"+150 to Deflection Rating","mods":[{"flags":0,"keywordFlags":0,"name":"DeflectionRating","type":"BASE","value":150}],"origin":"fixture"}
+{"line":"+150 to Ward","mods":[{"flags":0,"keywordFlags":0,"name":"Ward","type":"BASE","value":150}],"origin":"fixture"}
 {"line":"+150% to Cold Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":150}],"origin":"fixture"}
 {"line":"+16 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":16}],"origin":"tree"}
 {"line":"+17% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":17}],"origin":"fixture"}
@@ -167,6 +169,7 @@
 {"line":"+200 to Armour for each Connected Notable Passive Skill Allocated","mods":[{"#1":{"type":"Multiplier","var":"AllocatedConnectedNotable"},"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":200}],"origin":"tree"}
 {"line":"+200 to maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":200}],"origin":"tree"}
 {"line":"+2000 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":2000}],"origin":"fixture"}
+{"line":"+20000 to Stun Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"BASE","value":20000}],"origin":"fixture"}
 {"line":"+225 Energy Shield gained on killing a Shocked enemy","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Shocked"},"flags":0,"keywordFlags":0,"name":"EnergyShieldOnKill","type":"BASE","value":225}],"origin":"bindings"}
 {"line":"+23 Mana gained on Killing a Frozen Enemy","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"ManaOnKill","type":"BASE","value":23}],"origin":"bindings"}
 {"line":"+23% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":23}],"origin":"fixture"}
@@ -202,6 +205,7 @@
 {"line":"+30% of Armour also applies to Lightning Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":30}],"origin":"tree"}
 {"line":"+30% to Critical Damage Bonus with Two Handed Melee Weapons","mods":[{"flags":38654705668,"keywordFlags":0,"name":"CritMultiplier","type":"BASE","value":30}],"origin":"tree"}
 {"line":"+30% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":30}],"origin":"fixture"}
+{"line":"+300 to maximum Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":300}],"origin":"fixture"}
 {"line":"+4 to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":4}],"origin":"tree"}
 {"line":"+4 to Maximum Rage","mods":[{"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":4}],"origin":"tree"}
 {"line":"+4 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":4}],"origin":"tree"}
@@ -248,6 +252,7 @@
 {"line":"+50% to Critical Damage Bonus","mods":[{"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"BASE","value":50}],"origin":"fixture"}
 {"line":"+50% to critical hit chance","mods":[{"flags":0,"keywordFlags":0,"name":"CritChance","type":"BASE","value":50}],"origin":"fixture"}
 {"line":"+500 to Armour while Frozen","mods":[{"#1":{"type":"Condition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":500}],"origin":"tree"}
+{"line":"+500 to maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":500}],"origin":"fixture"}
 {"line":"+6% of Armour also applies to Elemental Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":6},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":6},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":6}],"origin":"tree"}
 {"line":"+6% to Thorns Critical Hit Chance","mods":[{"flags":32,"keywordFlags":0,"name":"CritChance","type":"BASE","value":6}],"origin":"tree"}
 {"line":"+60 to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":60}],"origin":"fixture"}
@@ -270,6 +275,7 @@
 {"line":"+8% to Fire Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":8}],"origin":"tree"}
 {"line":"+8% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":8}],"origin":"tree"}
 {"line":"+80 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":80}],"origin":"fixture"}
+{"line":"+8000 to maximum Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE","value":8000}],"origin":"fixture"}
 {"line":"+90 to maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"BASE","value":90}],"origin":"fixture"}
 {"line":"+90% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":90}],"origin":"fixture"}
 {"line":"-.5 to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":-0.5}],"origin":"forms"}
@@ -281,6 +287,7 @@
 {"line":"-1000% to cold resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":-1000}],"origin":"fixture"}
 {"line":"-20% to all Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":-20}],"origin":"tree"}
 {"line":"-4% to all Elemental Resistances per non-Idol Augment in your Equipment","mods":[{"#1":{"actor":"player","type":"Multiplier","var":"NonIdolAugmentsInEquipment"},"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":-4}],"origin":"tree"}
+{"line":"-40 Physical Damage taken from Hits","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageTakenWhenHit","type":"BASE","value":-40}],"origin":"fixture"}
 {"line":"-5% to amount of Damage Prevented by Deflection","mods":[{"flags":0,"keywordFlags":0,"name":"DeflectEffect","type":"BASE","value":-5}],"origin":"tree"}
 {"line":"-7% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":-7}],"origin":"tree"}
 {"line":". Fire Damage taken per second","mods":[{"flags":0,"keywordFlags":0,"name":"FireDegen","type":"BASE","value":"."}],"origin":"forms"}
@@ -960,6 +967,7 @@
 {"line":"20% chance for Damage with Hits to be Lucky","mods":[{"flags":0,"keywordFlags":0,"name":"LuckyHitsChance","type":"BASE","value":20}],"origin":"tree"}
 {"line":"20% chance for Flasks you use to not consume Charges","mods":[{"flags":0,"keywordFlags":0,"name":"FlaskChanceNotConsumeCharges","type":"BASE","value":20}],"origin":"tree"}
 {"line":"20% chance for Lightning Skills to Chain an additional time","mods":[{"flags":0,"keywordFlags":128,"name":"ChainChance","type":"BASE","value":20}],"origin":"tree"}
+{"line":"20% chance to Avoid being Stunned","mods":[{"flags":0,"keywordFlags":0,"name":"AvoidStun","type":"BASE","value":20}],"origin":"fixture"}
 {"extra":"a Power Charge when your Shades die ","line":"20% chance to gain a Power Charge when your Shades die","origin":"tree"}
 {"extra":" when you gain a Frenzy Charge to gain an additional Frenzy Charge ","line":"20% chance when you gain a Frenzy Charge to gain an additional Frenzy Charge","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":" when you gain a Power Charge to gain an additional Power Charge ","line":"20% chance when you gain a Power Charge to gain an additional Power Charge","mods":{"$t":"empty"},"origin":"tree"}
@@ -1344,6 +1352,7 @@
 {"line":"25% of Life Loss from Hits is prevented, then that much Life is lost over 4 seconds instead","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLossPrevented","type":"BASE","value":25}],"origin":"tree"}
 {"line":"25% of Maximum Life taken as Chaos Damage per second","mods":[{"#1":{"percent":25,"stat":"Life","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"ChaosDegen","type":"BASE","value":1}],"origin":"bindings"}
 {"line":"25% of Physical Damage Converted to Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageConvertToCold","type":"BASE","value":25}],"origin":"fixture"}
+{"line":"25% of Physical Damage taken as Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageTakenAsCold","type":"BASE","value":25}],"origin":"fixture"}
 {"line":"25% of Spell Mana Cost Converted to Life Cost","mods":[{"#1":{"skillType":2,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"HybridManaAndLifeCost_Life","type":"BASE","value":25}],"origin":"tree"}
 {"extra":"  Break taken ","line":"25% reduced Armour Break taken","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":-25}],"origin":"tree"}
 {"extra":"  Break taken Banner Skills have 15% increased Aura Magnitudes ","line":"25% reduced Armour Break taken Banner Skills have 15% increased Aura Magnitudes","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":-25}],"origin":"tree"}
@@ -1360,6 +1369,7 @@
 {"line":"25% reduced Reservation Efficiency of Minion Skills","mods":[{"#1":{"skillType":6,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"ReservationEfficiency","type":"INC","value":-25}],"origin":"tree"}
 {"line":"25% reduced Shock duration on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfShockDuration","type":"INC","value":-25}],"origin":"tree"}
 {"line":"25% reduced Spirit","mods":[{"flags":0,"keywordFlags":0,"name":"Spirit","type":"INC","value":-25}],"origin":"tree"}
+{"line":"25% reduced Stun Duration on you","mods":[{"flags":0,"keywordFlags":0,"name":"StunDuration","type":"INC","value":-25}],"origin":"fixture"}
 {"line":"25% reduced attack speed","mods":[{"flags":1,"keywordFlags":0,"name":"Speed","type":"INC","value":-25}],"origin":"fixture"}
 {"line":"25% reduced duration of Ailments on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfAilmentDuration","type":"INC","value":-25}],"origin":"tree"}
 {"line":"25% reduced effect of Curses on you","mods":[{"flags":0,"keywordFlags":0,"name":"CurseEffectOnSelf","type":"INC","value":-25}],"origin":"tree"}
@@ -1416,6 +1426,7 @@
 {"extra":"% Surpassing Chance for Fissures to Branch an additional time ","line":"30% Surpassing Chance for Fissures to Branch an additional time","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":"% Surpassing Chance to create an additional Fissure ","line":"30% Surpassing Chance to create an additional Fissure","mods":{"$t":"empty"},"origin":"tree"}
 {"line":"30% chance for Lightning Damage with Hits to be Lucky","mods":[{"flags":0,"keywordFlags":0,"name":"LightningLuckyHitsChance","type":"BASE","value":30}],"origin":"tree"}
+{"line":"30% chance to Avoid interruption from Stuns while Casting","mods":[{"flags":0,"keywordFlags":0,"name":"AvoidInterruptStun","type":"BASE","value":30}],"origin":"fixture"}
 {"line":"30% chance to Pierce an Enemy","mods":[{"flags":0,"keywordFlags":0,"name":"PierceChance","type":"BASE","value":30}],"origin":"tree"}
 {"extra":"a random Elemental Infusion when you use a Mana Flask ","line":"30% chance to gain a random Elemental Infusion when you use a Mana Flask","origin":"tree"}
 {"line":"30% chance when you Reload a Crossbow to be immediate","mods":[{"flags":0,"keywordFlags":0,"name":"InstantReloadChance","type":"BASE","value":30}],"origin":"tree"}
@@ -1434,6 +1445,7 @@
 {"line":"30% increased Attack Damage against Bleeding Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Bleeding"},"flags":1,"keywordFlags":0,"name":"Damage","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased Attack Damage if you've Cast a Spell Recently","mods":[{"#1":{"type":"Condition","var":"CastSpellRecently"},"flags":1,"keywordFlags":0,"name":"Damage","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased Ballista Critical Damage Bonus","mods":[{"#1":{"type":"Condition","var":"BallistaSkill"},"flags":0,"keywordFlags":16384,"name":"CritMultiplier","type":"INC","value":30}],"origin":"tree"}
+{"line":"30% increased Block Recovery","mods":[{"flags":0,"keywordFlags":0,"name":"BlockRecovery","type":"INC","value":30}],"origin":"fixture"}
 {"line":"30% increased Block chance","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChance","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased Block chance while Surrounded","mods":[{"#1":{"type":"Condition","var":"Surrounded"},"flags":0,"keywordFlags":0,"name":"BlockChance","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":30}],"origin":"tree"}
@@ -1550,6 +1562,7 @@
 {"line":"30% more Stun Buildup with Critical Hits","mods":[{"#1":{"type":"Condition","var":"CriticalStrike"},"flags":0,"keywordFlags":0,"name":"EnemyHeavyStunBuildup","type":"MORE","value":30}],"origin":"tree"}
 {"line":"30% of Damage from Hits is taken from your nearest Totem's Life before you","mods":[{"#1":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"TakenFromTotemsBeforeYou","type":"BASE","value":30}],"origin":"tree"}
 {"line":"30% of Damage taken Recouped as Life while Channelling","mods":[{"#1":{"type":"Condition","var":"Channelling"},"flags":0,"keywordFlags":0,"name":"LifeRecoup","type":"BASE","value":30}],"origin":"tree"}
+{"line":"30% of Damage taken bypasses Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalEnergyShieldBypass","type":"BASE","value":30},{"flags":0,"keywordFlags":0,"name":"LightningEnergyShieldBypass","type":"BASE","value":30},{"flags":0,"keywordFlags":0,"name":"ColdEnergyShieldBypass","type":"BASE","value":30},{"flags":0,"keywordFlags":0,"name":"FireEnergyShieldBypass","type":"BASE","value":30},{"flags":0,"keywordFlags":0,"name":"ChaosEnergyShieldBypass","type":"BASE","value":30}],"origin":"fixture"}
 {"line":"30% of Mana Leeched from targets affected by Abyssal Wasting is Instant","mods":[{"flags":0,"keywordFlags":0,"name":"AbyssalWastingAlsoGrants","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"InstantManaLeech","type":"BASE","value":30},"unscalable":true}}],"origin":"bindings"}
 {"extra":"  also applies to Life ","line":"30% of Mana Recovery from Flasks also applies to Life","mods":[{"flags":0,"keywordFlags":0,"name":"FlaskManaRecovery","type":"BASE","value":30}],"origin":"tree"}
 {"line":"30% of Physical Damage from Hits taken as Damage of a Random Element","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageFromHitsTakenAsFire","type":"BASE","value":10},{"flags":0,"keywordFlags":0,"name":"PhysicalDamageFromHitsTakenAsCold","type":"BASE","value":10},{"flags":0,"keywordFlags":0,"name":"PhysicalDamageFromHitsTakenAsLightning","type":"BASE","value":10}],"origin":"fixture"}
@@ -1874,6 +1887,7 @@
 {"extra":"   while you have at least two different active Offerings ","line":"50% increased Minion Damage while you have at least two different active Offerings","mods":[{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":50}}}],"origin":"tree"}
 {"line":"50% increased Shock Chance against Electrocuted Enemies","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Electrocuted"},"flags":0,"keywordFlags":0,"name":"EnemyShockChance","type":"INC","value":50}],"origin":"tree"}
 {"line":"50% increased Shock Duration","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyShockDuration","type":"INC","value":50}],"origin":"tree"}
+{"line":"50% increased Stun Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":50}],"origin":"fixture"}
 {"line":"50% increased Stun Threshold while Channelling","mods":[{"#1":{"type":"Condition","var":"Channelling"},"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":50}],"origin":"tree"}
 {"line":"50% increased Surrounded Area of Effect","mods":[{"flags":0,"keywordFlags":0,"name":"SurroundedArea","type":"INC","value":50}],"origin":"tree"}
 {"line":"50% increased attack speed","mods":[{"flags":1,"keywordFlags":0,"name":"Speed","type":"INC","value":50}],"origin":"fixture"}
@@ -3749,6 +3763,7 @@
 {"extra":"When a Banner expires, recover 15% of the Glory required for that Banner ","line":"When a Banner expires, recover 15% of the Glory required for that Banner","origin":"tree"}
 {"extra":"When collecting an Elemental Infusion, gain another different Elemental Infusion ","line":"When collecting an Elemental Infusion, gain another different Elemental Infusion","origin":"tree"}
 {"line":"When taking damage from Hits, 20% of Life Loss is prevented, then 150% of Life Loss prevented this way is Lost over 4 seconds","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLossPrevented","type":"BASE","value":20},{"flags":0,"keywordFlags":0,"name":"LifeLossLost","type":"BASE","value":"150"}],"origin":"bindings"}
+{"line":"When taking damage from hits, 20% of life loss is prevented, then 50% of life loss prevented this way is lost over 4 seconds","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLossPrevented","type":"BASE","value":20},{"flags":0,"keywordFlags":0,"name":"LifeLossLost","type":"BASE","value":"50"}],"origin":"fixture"}
 {"extra":"When you Consume a Charge, Trigger Elemental Surge to gain 1 Cold Surge ","line":"When you Consume a Charge, Trigger Elemental Surge to gain 1 Cold Surge","origin":"tree"}
 {"extra":"When you Consume a Charge, Trigger Elemental Surge to gain 1 Cold Surge When you Consume a Charge, Trigger Elemental Surge to gain 1 Lightning Surge ","line":"When you Consume a Charge, Trigger Elemental Surge to gain 1 Cold Surge When you Consume a Charge, Trigger Elemental Surge to gain 1 Lightning Surge","origin":"tree"}
 {"extra":"When you Consume a Charge, Trigger Elemental Surge to gain 1 Cold Surge When you Consume a Charge, Trigger Elemental Surge to gain 1 Lightning Surge Grants Skill: Elemental Surge ","line":"When you Consume a Charge, Trigger Elemental Surge to gain 1 Cold Surge When you Consume a Charge, Trigger Elemental Surge to gain 1 Lightning Surge Grants Skill: Elemental Surge","origin":"tree"}

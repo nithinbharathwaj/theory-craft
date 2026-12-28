@@ -1,0 +1,27 @@
+# Hits to die and the maximum hit: energy shield partly bypassed, damage taken from mana first,
+# life loss prevented with part of it lost over time, runic ward, flat physical damage taken from
+# hits, and physical damage taken as cold, which makes the maximum hit an approximation.
+# Control: empty-witch-l50.
+schema = "fixture-l4.v1"
+id = "custom-hits-to-die-witch-l50"
+description = "Level 50 Witch with energy shield, mana, ward and life loss prevention"
+mechanics = ["config.custom_mods", "defence.hits_to_die", "defence.maximum_hit"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++300 to maximum Energy Shield
++500 to maximum Mana
++150 to Ward
++1000 to Armour
+20% of Damage is taken from Mana before Life
+30% of Damage taken bypasses Energy Shield
+When taking damage from hits, 20% of life loss is prevented, then 50% of life loss prevented this way is lost over 4 seconds
+-40 Physical Damage taken from Hits
+25% of Physical Damage taken as Cold Damage
+"""
+input = {}

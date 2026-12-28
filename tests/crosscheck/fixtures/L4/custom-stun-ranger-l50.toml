@@ -1,0 +1,27 @@
+# The stun estimations: a flat, increased stun threshold, the chance to avoid stuns halved by
+# an energy shield above the damage taken from a hit, stun and block recovery, the stun duration
+# on you and the chance to avoid interruption, with a threshold high enough that an average hit
+# stuns with a chance between the minimum and 100%.
+# Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "custom-stun-ranger-l50"
+description = "Level 50 Ranger with stun threshold, avoidance and recovery mods"
+mechanics = ["config.custom_mods", "defence.stun"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++20000 to Stun Threshold
+50% increased Stun Threshold
+20% chance to Avoid being Stunned
+30% chance to Avoid interruption from Stuns while Casting
+40% increased Stun Recovery
+30% increased Block Recovery
+25% reduced Stun Duration on you
++8000 to maximum Energy Shield
+"""
+input = {}

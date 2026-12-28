@@ -34,6 +34,8 @@ pub enum OutFamily {
     DamageTaken,
     /// The `TakenFromHit` family of `outputs.toml`.
     TakenFromHit,
+    /// The `Stun` family of `outputs.toml`.
+    Stun,
     /// The `EhpPools` family of `outputs.toml`.
     EhpPools,
     /// The `Defences` family of `outputs.toml`.
@@ -54,7 +56,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -68,6 +70,7 @@ impl OutFamily {
         Self::Mitigation,
         Self::DamageTaken,
         Self::TakenFromHit,
+        Self::Stun,
         Self::EhpPools,
         Self::Defences,
         Self::HandOffence,
@@ -95,6 +98,7 @@ impl OutFamily {
             Self::Mitigation => "Mitigation",
             Self::DamageTaken => "DamageTaken",
             Self::TakenFromHit => "TakenFromHit",
+            Self::Stun => "Stun",
             Self::EhpPools => "EhpPools",
             Self::Defences => "Defences",
             Self::HandOffence => "HandOffence",
@@ -778,6 +782,18 @@ pub enum OutStat {
     ChaosTakenHitMult,
     /// PoB's `totalTakenHit`, in family `TakenFromHit`.
     TotalTakenHit,
+    /// PoB's `StunThreshold`, in family `Stun`.
+    StunThreshold,
+    /// PoB's `StunAvoidChance`, in family `Stun`.
+    StunAvoidChance,
+    /// PoB's `StunDuration`, in family `Stun`.
+    StunDuration,
+    /// PoB's `BlockDuration`, in family `Stun`.
+    BlockDuration,
+    /// PoB's `InterruptStunAvoidChance`, in family `Stun`.
+    InterruptStunAvoidChance,
+    /// PoB's `SelfStunChance`, in family `Stun`.
+    SelfStunChance,
     /// PoB's `LifeRecoverable`, in family `EhpPools`.
     LifeRecoverable,
     /// PoB's `preventedLifeLoss`, in family `EhpPools`.
@@ -1596,7 +1612,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 741] = [
+    pub const ALL: [Self; 747] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1931,6 +1947,12 @@ impl OutStat {
         Self::FireTakenHitMult,
         Self::ChaosTakenHitMult,
         Self::TotalTakenHit,
+        Self::StunThreshold,
+        Self::StunAvoidChance,
+        Self::StunDuration,
+        Self::BlockDuration,
+        Self::InterruptStunAvoidChance,
+        Self::SelfStunChance,
         Self::LifeRecoverable,
         Self::PreventedLifeLoss,
         Self::PreventedLifeLossBelowHalf,
@@ -2678,6 +2700,12 @@ impl OutStat {
             Self::FireTakenHitMult => "FireTakenHitMult",
             Self::ChaosTakenHitMult => "ChaosTakenHitMult",
             Self::TotalTakenHit => "totalTakenHit",
+            Self::StunThreshold => "StunThreshold",
+            Self::StunAvoidChance => "StunAvoidChance",
+            Self::StunDuration => "StunDuration",
+            Self::BlockDuration => "BlockDuration",
+            Self::InterruptStunAvoidChance => "InterruptStunAvoidChance",
+            Self::SelfStunChance => "SelfStunChance",
             Self::LifeRecoverable => "LifeRecoverable",
             Self::PreventedLifeLoss => "preventedLifeLoss",
             Self::PreventedLifeLossBelowHalf => "preventedLifeLossBelowHalf",
@@ -3426,6 +3454,12 @@ impl OutStat {
             Self::FireTakenHitMult => OutFamily::TakenFromHit,
             Self::ChaosTakenHitMult => OutFamily::TakenFromHit,
             Self::TotalTakenHit => OutFamily::TakenFromHit,
+            Self::StunThreshold => OutFamily::Stun,
+            Self::StunAvoidChance => OutFamily::Stun,
+            Self::StunDuration => OutFamily::Stun,
+            Self::BlockDuration => OutFamily::Stun,
+            Self::InterruptStunAvoidChance => OutFamily::Stun,
+            Self::SelfStunChance => OutFamily::Stun,
             Self::LifeRecoverable => OutFamily::EhpPools,
             Self::PreventedLifeLoss => OutFamily::EhpPools,
             Self::PreventedLifeLossBelowHalf => OutFamily::EhpPools,
@@ -4174,6 +4208,12 @@ impl OutStat {
             Self::FireTakenHitMult => ValueKind::Number,
             Self::ChaosTakenHitMult => ValueKind::Number,
             Self::TotalTakenHit => ValueKind::Number,
+            Self::StunThreshold => ValueKind::Number,
+            Self::StunAvoidChance => ValueKind::Number,
+            Self::StunDuration => ValueKind::Number,
+            Self::BlockDuration => ValueKind::Number,
+            Self::InterruptStunAvoidChance => ValueKind::Number,
+            Self::SelfStunChance => ValueKind::Number,
             Self::LifeRecoverable => ValueKind::Number,
             Self::PreventedLifeLoss => ValueKind::Number,
             Self::PreventedLifeLossBelowHalf => ValueKind::Number,
@@ -4595,7 +4635,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-static OUT_STAT_BY_NAME: [(&str, OutStat); 741] = [
+static OUT_STAT_BY_NAME: [(&str, OutStat); 747] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -4666,6 +4706,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 741] = [
     ("BlockChance", OutStat::BlockChance),
     ("BlockChanceMax", OutStat::BlockChanceMax),
     ("BlockChanceOverCap", OutStat::BlockChanceOverCap),
+    ("BlockDuration", OutStat::BlockDuration),
     ("BlockEffect", OutStat::BlockEffect),
     ("BloodCharges", OutStat::BloodCharges),
     ("BloodChargesMax", OutStat::BloodChargesMax),
@@ -4985,6 +5026,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 741] = [
     ("InspirationCharges", OutStat::InspirationCharges),
     ("InspirationChargesMax", OutStat::InspirationChargesMax),
     ("Int", OutStat::Int),
+    ("InterruptStunAvoidChance", OutStat::InterruptStunAvoidChance),
     ("KnockbackChance", OutStat::KnockbackChance),
     ("KnockbackChanceOnCrit", OutStat::KnockbackChanceOnCrit),
     ("KnockbackChanceOnHit", OutStat::KnockbackChanceOnHit),
@@ -5218,6 +5260,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 741] = [
     ("SappedChance", OutStat::SappedChance),
     ("ScaledDamageEffect", OutStat::ScaledDamageEffect),
     ("ScorchChance", OutStat::ScorchChance),
+    ("SelfStunChance", OutStat::SelfStunChance),
     ("ShieldBlockChance", OutStat::ShieldBlockChance),
     ("ShockChance", OutStat::ShockChance),
     ("ShockChanceOnCrit", OutStat::ShockChanceOnCrit),
@@ -5264,6 +5307,9 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 741] = [
     ("StoredUses", OutStat::StoredUses),
     ("Str", OutStat::Str),
     ("StrikeTargets", OutStat::StrikeTargets),
+    ("StunAvoidChance", OutStat::StunAvoidChance),
+    ("StunDuration", OutStat::StunDuration),
+    ("StunThreshold", OutStat::StunThreshold),
     ("SummonedMinionsPerCast", OutStat::SummonedMinionsPerCast),
     ("SurroundedMod", OutStat::SurroundedMod),
     ("SurroundedRadius", OutStat::SurroundedRadius),
@@ -5340,7 +5386,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 741] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 741] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 747] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -5675,6 +5721,12 @@ pub(crate) static OUT_STAT_NAMES: [&str; 741] = [
     "FireTakenHitMult",
     "ChaosTakenHitMult",
     "totalTakenHit",
+    "StunThreshold",
+    "StunAvoidChance",
+    "StunDuration",
+    "BlockDuration",
+    "InterruptStunAvoidChance",
+    "SelfStunChance",
     "LifeRecoverable",
     "preventedLifeLoss",
     "preventedLifeLossBelowHalf",
