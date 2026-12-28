@@ -1,4 +1,5 @@
 import { Copy } from "lucide-react";
+import { Link } from "react-router";
 
 import { dataUrl } from "../../engine/dataUrl.ts";
 import {
@@ -94,7 +95,8 @@ export function AboutPage() {
       <p>
         Calculations follow{" "}
         <ExternalLink href={POB_URL}>Path of Building Community (PoE2)</ExternalLink>, MIT licence,
-        and are checked against it continuously.
+        and are checked against it continuously; the <Link to="/scoreboard">parity scoreboard</Link>{" "}
+        shows how closely they match.
       </p>
       <h3 className={styles.credit}>Fonts</h3>
       <p>
