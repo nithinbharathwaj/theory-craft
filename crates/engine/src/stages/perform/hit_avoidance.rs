@@ -1,5 +1,5 @@
 //! The hit avoidance stage, `defence.hit_avoidance`: the chances to evade and deflect the
-//! enemy's hits, spell suppression and dodge (design note 0028).
+//! enemy's hits, spell suppression and dodge (design note 0031).
 
 // Behaviour reference: CalcDefence.lua calcs.defence § Primary defences, the evade and deflect
 // chances (lines 1487-1578), § Dodge (lines 1580-1629) @ 868135ae

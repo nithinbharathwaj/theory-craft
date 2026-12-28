@@ -200,7 +200,10 @@ Behaviour reference (PoB @ 0ed218c5): `CalcPerform.lua` `calcs.perform` (outputs
   engine never runs. Setup comes first in the same pass, since a request builds one schedule (§3);
   M1-17's `SetupStages::schedule` should push into a given schedule rather than build its own.
 - **Stage ids,** fixed by the map row: `perform.attributes`, `defence.pools`, `defence.resists`,
-  `defence.base_defences`.
+  `defence.base_defences`. Later tasks add slots in PoB's order (`tests/crosscheck/meta/
+  checkpoint_map.toml` lists the current set): the keystone merges, charges and misc buffs
+  (notes 0018, 0021), `defence.armour_items` and `defence.block` (M2-31), and
+  `defence.hit_avoidance` and `defence.mitigation` (note 0031), all before `AfterDefence`.
 - **Main skill.** Perform-level instances carry the player's main skill (§4). M1 fixtures have no
   skill, so PoB's default unarmed attack is main: `DEFAULT_MAIN_SKILL` is `MeleeUnarmedPlayer`
   until skill setup (M3-04) chooses it.

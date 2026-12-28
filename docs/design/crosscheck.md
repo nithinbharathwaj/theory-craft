@@ -1001,7 +1001,11 @@ boundary = "reliable"
 [[map]]
 pob = { point = "defence.exit", actor = "player", pass = "main" }
 ours = { checkpoint = "AfterDefence", actor = "player", pass = "main" }
-stages = ["perform.attributes", "defence.pools", "defence.resists", "defence.base_defences"]
+stages = [
+  "perform.keystones", "perform.attributes", "perform.keystones_after_buffs", "perform.charges",
+  "perform.misc_buffs", "defence.armour_items", "defence.pools", "defence.resists",
+  "defence.block", "defence.base_defences", "defence.hit_avoidance", "defence.mitigation",
+]
 boundary = "coupled"
 ```
 

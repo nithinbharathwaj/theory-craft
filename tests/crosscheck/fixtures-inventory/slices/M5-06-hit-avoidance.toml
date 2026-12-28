@@ -1,4 +1,4 @@
-# Hit avoidance stage (PLAN M5-06, design note 0028): the evade chances, deflection rating,
+# Hit avoidance stage (PLAN M5-06, design note 0031): the evade chances, deflection rating,
 # chance and effect, spell suppression and dodge, on the evasion and deflection fixtures and
 # controls at the defaults. Every fixture's evade chances agree, so PoB writes noSplitEvade and
 # never splitEvade.

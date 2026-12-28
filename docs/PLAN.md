@@ -1176,8 +1176,8 @@ its slice, created by M5-27.
 | M5-03 | Curses and debuffs stages | M5-02 / M5-27 | M |
 | M5-04 | Charges and misc stages | M1-18 / M5-27 | M |
 | M5-05 | Reservation stage (full) | M3-07 / M5-27 | M |
-| M5-06 | Block, deflect, mitigation, damage-taken conversion stages | M2-31 / M5-27 | M |
-| M5-07 | EHP A (pool reduction, taken-from-hit) | M5-06 / M5-27 | M |
+| M5-06 | Block, deflect, mitigation, damage-taken conversion stages: `defence.block` effective chances and block effect, `defence.hit_avoidance`, `defence.mitigation` (design note 0031); slices `M5-06` and `M5-06-hit-avoidance`. Damage taken as another type and the damage taken multipliers are deferred to M5-07 (note 0031 §3) | M2-31 / M5-27 | M |
+| M5-07 | EHP A (pool reduction, taken-from-hit), including the damage shift tables and damage taken multipliers deferred from M5-06 (note 0031 §3) | M5-06 / M5-27 | M |
 | M5-08 | EHP B (estimations, hits to die) | M5-07 / M5-27 | M |
 | M5-09 | Leech stage | M3-16 / M5-27 | M |
 | M5-10 | Ignite stage(s) | M3-16 / M5-27 | M |
