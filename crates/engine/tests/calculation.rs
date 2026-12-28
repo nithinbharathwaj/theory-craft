@@ -67,6 +67,7 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
         Stub("defence.resists", None),
         Stub("defence.block", None),
         Stub("defence.base_defences", Some(3.0)),
+        Stub("defence.mitigation", None),
     ];
     let perform = PerformStages {
         keystones: &stubs[0],
@@ -79,6 +80,7 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
         resistances: &stubs[7],
         block: &stubs[8],
         base_defences: &stubs[9],
+        mitigation: &stubs[10],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();
@@ -194,6 +196,7 @@ fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits()
         Stub("defence.resists", None),
         Stub("defence.block", None),
         Stub("defence.base_defences", None),
+        Stub("defence.mitigation", None),
     ];
     let perform = PerformStages {
         keystones: &stubs[0],
@@ -206,6 +209,7 @@ fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits()
         resistances: &stubs[6],
         block: &stubs[7],
         base_defences: &stubs[8],
+        mitigation: &stubs[9],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&witch(""), &DATA, DATA.oracle(), perform, budget).unwrap();

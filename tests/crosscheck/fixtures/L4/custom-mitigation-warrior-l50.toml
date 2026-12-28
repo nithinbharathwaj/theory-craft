@@ -1,0 +1,31 @@
+# Damage reduction with a lower maximum for one type, block effect, lucky block, recovery on
+# block and a chance to avoid a damage type, on a shield wearer.
+# Control: gear-shield-block-warrior-l50.
+schema = "fixture-l4.v1"
+id = "custom-mitigation-warrior-l50"
+description = "Level 50 Warrior with a shield and damage reduction, block and avoidance mods"
+mechanics = ["config.custom_mods", "defence.damage_reduction", "defence.block_effect", "defence.block_luck", "defence.block_recovery", "defence.damage_avoidance"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+
+[config]
+custom_mods = """
+8% additional Physical Damage Reduction
+5% additional Physical Damage Reduction from Hits
+4% additional Elemental Damage Reduction
+Maximum Fire Damage Reduction is 3%
+You take 40% of Damage from Blocked Hits
+Your chance to Block is Lucky
+Recover 20 Life when you Block
++15 Mana gained when you Block
+10% chance to Avoid Fire Damage from Hits
+"""
+input = {}
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Splintered Tower Shield
+"""

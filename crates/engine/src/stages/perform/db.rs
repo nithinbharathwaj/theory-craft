@@ -1,5 +1,7 @@
 //! The ModDb queries the perform stages make on one actor's main ModDb, with PoB's `nil` cfg.
 
+use std::slice;
+
 use tc_core::budget::Counter;
 use tc_core::calc::scaler::Scaler;
 use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Numeral, Source, VarId};
@@ -112,6 +114,16 @@ impl Db {
     /// `modDB:Max(nil, name)`: the largest value above 0, if any.
     pub(super) fn max(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<Option<f64>, CalcError> {
         self.max_cfg(ctx, &QueryCfg::default(), name)
+    }
+
+    /// `modDB:Max(nil, name)` for a name built at run time.
+    pub(super) fn max_name(
+        self,
+        ctx: &mut StageCtx<'_>,
+        name: &ModName,
+    ) -> Result<Option<f64>, CalcError> {
+        let cfg = QueryCfg::default();
+        ctx.query(|world, budget| world.max(self.store, &cfg, slice::from_ref(name), budget))
     }
 
     pub(super) fn max_cfg(
