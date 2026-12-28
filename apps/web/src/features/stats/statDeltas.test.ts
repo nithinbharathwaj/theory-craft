@@ -64,6 +64,25 @@ describe("rowDeltas compares rows as PoB's CompareStatList does", () => {
     expect(compared([delta("AverageDamage", 1, 2), delta("Unlisted", 1, 2)])).toEqual([]);
   });
 
+  it("compares Chaos Resistance only without Chaos Inoculation on either side", () => {
+    const chaos = delta("ChaosResist", 0, 7);
+    expect(compared([chaos], { ChaosInoculation: true }, { ChaosInoculation: true })).toEqual([]);
+    expect(compared([chaos], { ChaosInoculation: true }, {})).toEqual([
+      ["Chaos Resistance", "+7%", undefined, true, true],
+    ]);
+  });
+
+  it("compares PoB's hidden over-max rows and leaves out its child-table accuracy rows", () => {
+    const precise = { PreciseTechnique: true };
+    expect(
+      compared(
+        [delta("FireResistOverCap", 0, 5), delta("MainHandAccuracy", 100, 200)],
+        precise,
+        precise,
+      ),
+    ).toEqual([["Fire Res. Over Max", "+5%", undefined, true, true]]);
+  });
+
   it("compares resistances at d%%", () => {
     expect(compared([delta("FireResist", -50, -40)])).toEqual([
       ["Fire Resistance", "+10%", undefined, true, true],

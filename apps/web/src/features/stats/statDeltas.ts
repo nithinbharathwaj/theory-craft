@@ -25,8 +25,8 @@ function rowDelta(
   compare: Output,
 ): RowDelta | undefined {
   const stat = def.kind === "stat" ? def : undefined;
-  if (stat?.flag !== undefined) return undefined;
-  const cond = stat?.cond;
+  if (stat?.flag !== undefined || stat?.child === true) return undefined;
+  const { cond } = def;
   if (cond !== undefined && !cond(delta.compare, compare) && !cond(delta.base, base)) {
     return undefined;
   }

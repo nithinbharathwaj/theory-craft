@@ -14,7 +14,8 @@ import {
   createBuildStore,
 } from "../../stores/build.tsx";
 import { CALC_RESULT, TREE, WITCH, fakeEngine } from "../../test/fakeEngine.ts";
-import type { CalcResult, TreeChange } from "../../engine/contract.ts";
+import type { CalcResult, Comparison, TreeChange } from "../../engine/contract.ts";
+import { NUMBER } from "../../styles/tokens.ts";
 import { type TreeModel, type TreeNode, buildTreeModel } from "./render/model.ts";
 import type { TreeControllerDeps } from "./render/TreeController.ts";
 import type { CreateTreeRenderer } from "./TreeCanvas.tsx";
@@ -368,6 +369,52 @@ describe("TreeScreen interaction", () => {
       await within(tooltip).findByText("No changes from removing this passive"),
     ).toBeInTheDocument();
     expect(asked).toEqual([[{ kind: "dealloc", node: 2 }]]);
+  });
+
+  it("a preview that resolves after a later hover's does not replace the later hover's deltas", async () => {
+    const pending: ((comparison: Comparison) => void)[] = [];
+    const { deps } = await openTree({
+      treePath: () => Promise.resolve({ path: [3] }),
+      editTree: () => Promise.resolve({ ops: [{ op: "dealloc", node_id: 2 }] }),
+      diff: () =>
+        new Promise((resolve) => {
+          pending.push(resolve);
+        }),
+    });
+    const life = (compare: number): Comparison => ({
+      deltas: [{ stat: "Life", base: 100, compare }],
+      result: { ...AFTER, output: { Life: compare } },
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const hover = async (node: number) => {
+        act(() => {
+          deps.onHover?.({ node, at: AT });
+        });
+        await act(() => vi.advanceTimersByTimeAsync(NUMBER["motion.tree.hoverDebounceMs"]));
+      };
+      await hover(3);
+      await hover(2);
+      const [first, second] = pending;
+      if (first === undefined || second === undefined) throw new Error("expected two previews");
+
+      await act(async () => {
+        second(life(95));
+        await Promise.resolve();
+      });
+      await act(async () => {
+        first(life(112));
+        await Promise.resolve();
+      });
+
+      const sidebar = screen.getByRole("complementary", { name: "Build stats" });
+      expect(
+        within(sidebar).getByRole("img", { name: /^Total Life decreases by 5,/ }),
+      ).toBeVisible();
+      expect(screen.queryByRole("img", { name: /^Total Life increases/ })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a preview the engine cannot calculate says so and marks no row", async () => {

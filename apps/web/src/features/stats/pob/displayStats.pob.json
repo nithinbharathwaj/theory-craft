@@ -1,0 +1,1222 @@
+{
+  "pob": "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9",
+  "rows": [
+    {
+      "stat": "ActiveMinionLimit",
+      "label": "Active Minion Limit",
+      "fmt": "d"
+    },
+    {
+      "stat": "AverageHit",
+      "label": "Average Hit",
+      "fmt": ".1f",
+      "compPercent": true
+    },
+    {
+      "stat": "PvpAverageHit",
+      "label": "PvP Average Hit",
+      "fmt": ".1f",
+      "flag": "isPvP",
+      "compPercent": true
+    },
+    {
+      "stat": "AverageDamage",
+      "label": "Average Damage",
+      "fmt": ".1f",
+      "flag": "attack",
+      "compPercent": true
+    },
+    {
+      "stat": "AverageDamage",
+      "label": "Average Damage",
+      "fmt": ".1f",
+      "flag": "monsterExplode",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "AverageBurstDamage",
+      "label": "Average Burst Damage",
+      "fmt": ".1f",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "PvpAverageDamage",
+      "label": "PvP Average Damage",
+      "fmt": ".1f",
+      "flag": "attackPvP",
+      "compPercent": true
+    },
+    {
+      "stat": "Speed",
+      "label": "Attack Rate",
+      "fmt": ".2f",
+      "flag": "attack",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "Speed",
+      "label": "Cast Rate",
+      "fmt": ".2f",
+      "flag": "spell",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "Speed",
+      "label": "Effective Trigger Rate",
+      "fmt": ".2f",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "WarcryCastTime",
+      "label": "Cast Time",
+      "fmt": ".2fs",
+      "flag": "warcry",
+      "lowerIsBetter": true,
+      "compPercent": true
+    },
+    {
+      "stat": "ChannelTime",
+      "label": "Channel Time",
+      "fmt": ".2fs",
+      "flag": "channelRelease",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "HitSpeed",
+      "label": "Hit Rate",
+      "fmt": ".2f",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ChannelTimeToTrigger",
+      "label": "Channel Time",
+      "fmt": ".2fs",
+      "lowerIsBetter": true,
+      "compPercent": true
+    },
+    {
+      "stat": "TrapThrowingTime",
+      "label": "Trap Throwing Time",
+      "fmt": ".2fs",
+      "lowerIsBetter": true,
+      "compPercent": true
+    },
+    {
+      "stat": "TrapCooldown",
+      "label": "Trap Cooldown",
+      "fmt": ".3fs",
+      "lowerIsBetter": true
+    },
+    {
+      "stat": "MineLayingTime",
+      "label": "Mine Throwing Time",
+      "fmt": ".2fs",
+      "lowerIsBetter": true,
+      "compPercent": true
+    },
+    {
+      "stat": "TrapThrowCount",
+      "label": "Avg. Traps per Throw",
+      "fmt": ".2f"
+    },
+    {
+      "stat": "MineThrowCount",
+      "label": "Avg. Mines per Throw",
+      "fmt": ".2f"
+    },
+    {
+      "stat": "TotemPlacementTime",
+      "label": "Totem Placement Time",
+      "fmt": ".2fs",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "FiringRate",
+      "label": "Firing Rate",
+      "fmt": ".2f",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ReloadTime",
+      "label": "Reload Time",
+      "fmt": ".2fs",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "PreEffectiveCritChance",
+      "label": "Crit Chance",
+      "fmt": ".2f%%",
+      "flag": "hit"
+    },
+    {
+      "stat": "CritChance",
+      "label": "Effective Crit Chance",
+      "fmt": ".2f%%",
+      "flag": "hit",
+      "cond": true
+    },
+    {
+      "stat": "CritBifurcates",
+      "label": "Crit Bifurcate Chance",
+      "fmt": ".2f%%",
+      "flag": "hit",
+      "cond": true
+    },
+    {
+      "stat": "CritMultiplier",
+      "label": "Crit Multiplier",
+      "fmt": "d%%",
+      "pc": true,
+      "cond": true
+    },
+    {
+      "stat": "HitChance",
+      "label": "Hit Chance",
+      "fmt": ".0f%%",
+      "flag": "attack"
+    },
+    {
+      "stat": "HitChance",
+      "label": "Hit Chance",
+      "fmt": ".0f%%",
+      "cond": true
+    },
+    {
+      "stat": "AccuracyHitChanceUncapped",
+      "label": "Uncap. Hit Chance",
+      "fmt": ".0f%%",
+      "flag": "attack",
+      "cond": true
+    },
+    {
+      "stat": "TotalDPS",
+      "label": "Hit DPS",
+      "fmt": ".1f",
+      "flag": "notAverage",
+      "compPercent": true
+    },
+    {
+      "stat": "PvpTotalDPS",
+      "label": "PvP Hit DPS",
+      "fmt": ".1f",
+      "flag": "notAveragePvP",
+      "compPercent": true
+    },
+    {
+      "stat": "TotalDPS",
+      "label": "Hit DPS",
+      "fmt": ".1f",
+      "flag": "showAverage",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "TotalDot",
+      "label": "DoT DPS",
+      "fmt": ".1f",
+      "compPercent": true
+    },
+    {
+      "stat": "WithDotDPS",
+      "label": "Total DPS inc. DoT",
+      "fmt": ".1f",
+      "flag": "notAverage",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "BleedDPS",
+      "label": "Bleed DPS",
+      "fmt": ".1f",
+      "compPercent": true,
+      "warn": true
+    },
+    {
+      "stat": "CorruptingBloodDPS",
+      "label": "Corrupting Blood DPS",
+      "fmt": ".1f",
+      "compPercent": true,
+      "warn": true
+    },
+    {
+      "stat": "BleedDamage",
+      "label": "Total Damage per Bleed",
+      "fmt": ".1f",
+      "flag": "showAverage",
+      "compPercent": true
+    },
+    {
+      "stat": "WithBleedDPS",
+      "label": "Total DPS inc. Bleed",
+      "fmt": ".1f",
+      "flag": "notAverage",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "IgniteDPS",
+      "label": "Ignite DPS",
+      "fmt": ".1f",
+      "compPercent": true,
+      "warn": true
+    },
+    {
+      "stat": "IgniteDamage",
+      "label": "Total Damage per Ignite",
+      "fmt": ".1f",
+      "flag": "showAverage",
+      "compPercent": true
+    },
+    {
+      "stat": "BurningGroundDPS",
+      "label": "Burning Ground DPS",
+      "fmt": ".1f",
+      "compPercent": true,
+      "warn": true
+    },
+    {
+      "stat": "WithIgniteDPS",
+      "label": "Total DPS inc. Ignite",
+      "fmt": ".1f",
+      "flag": "notAverage",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "PoisonDPS",
+      "label": "Poison DPS",
+      "fmt": ".1f",
+      "compPercent": true,
+      "warn": true
+    },
+    {
+      "stat": "CausticGroundDPS",
+      "label": "Caustic Ground DPS",
+      "fmt": ".1f",
+      "compPercent": true,
+      "warn": true
+    },
+    {
+      "stat": "PoisonDamage",
+      "label": "Total Damage per Poison",
+      "fmt": ".1f",
+      "flag": "showAverage",
+      "compPercent": true
+    },
+    {
+      "stat": "WithPoisonDPS",
+      "label": "Total DPS inc. Poison",
+      "fmt": ".1f",
+      "flag": "notAverage",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "DecayDPS",
+      "label": "Decay DPS",
+      "fmt": ".1f",
+      "compPercent": true
+    },
+    {
+      "stat": "DecayInflictedTotal",
+      "label": "Decay Inflicted/s",
+      "fmt": ".1f",
+      "flag": "decayInteraction",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "DecayUptimeRatio",
+      "label": "Decay Uptime",
+      "fmt": "d%%",
+      "flag": "removesDecay"
+    },
+    {
+      "stat": "TotalDotDPS",
+      "label": "Total DoT DPS",
+      "fmt": ".1f",
+      "compPercent": true,
+      "cond": true,
+      "warn": true
+    },
+    {
+      "stat": "ImpaleDPS",
+      "label": "Impale Damage",
+      "fmt": ".1f",
+      "flag": "showAverage",
+      "compPercent": true
+    },
+    {
+      "stat": "WithImpaleDPS",
+      "label": "Damage inc. Impale",
+      "fmt": ".1f",
+      "flag": "showAverage",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ImpaleDPS",
+      "label": "Impale DPS",
+      "fmt": ".1f",
+      "flag": "notAverage",
+      "compPercent": true
+    },
+    {
+      "stat": "WithImpaleDPS",
+      "label": "Total DPS inc. Impale",
+      "fmt": ".1f",
+      "flag": "notAverage",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "CullingDPS",
+      "label": "Culling DPS",
+      "fmt": ".1f",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ReservationDPS",
+      "label": "Reservation DPS",
+      "fmt": ".1f",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "CombinedDPS",
+      "label": "Combined DPS",
+      "fmt": ".1f",
+      "flag": "notAverage",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "CombinedAvg",
+      "label": "Combined Total Damage",
+      "fmt": ".1f",
+      "flag": "showAverage",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ExplodeChance",
+      "label": "Total Explode Chance",
+      "fmt": ".0f%%"
+    },
+    {
+      "stat": "CombinedAvgToMonsterLife",
+      "label": "Enemy Life Equivalent",
+      "fmt": ".1f%%"
+    },
+    {
+      "stat": "Cooldown",
+      "label": "Skill Cooldown",
+      "fmt": ".3fs",
+      "lowerIsBetter": true
+    },
+    {
+      "stat": "SealCooldown",
+      "label": "Seal Gain Frequency",
+      "fmt": ".2fs",
+      "lowerIsBetter": true
+    },
+    {
+      "stat": "SealMax",
+      "label": "Max Number of Seals",
+      "fmt": "d"
+    },
+    {
+      "stat": "TimeMaxSeals",
+      "label": "Time to Gain Max Seals",
+      "fmt": ".2fs",
+      "lowerIsBetter": true
+    },
+    {
+      "stat": "AreaOfEffectRadiusMetres",
+      "label": "AoE Radius",
+      "fmt": ".1fm"
+    },
+    {
+      "stat": "BrandAttachmentRangeMetre",
+      "label": "Attachment Range",
+      "fmt": ".1fm",
+      "flag": "brand"
+    },
+    {
+      "stat": "BrandTicks",
+      "label": "Activations per Brand",
+      "fmt": "d",
+      "flag": "brand"
+    },
+    {
+      "stat": "ManaCost",
+      "label": "Mana Cost",
+      "fmt": "d",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ManaPercentCost",
+      "label": "Mana Cost",
+      "fmt": "d%%",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ManaPerSecondCost",
+      "label": "Mana Cost per second",
+      "fmt": ".2f",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ManaPercentPerSecondCost",
+      "label": "Mana Cost per second",
+      "fmt": ".2f%%",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "LifeCost",
+      "label": "Life Cost",
+      "fmt": "d",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "LifePercentCost",
+      "label": "Life Cost",
+      "fmt": "d%%",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "LifePerSecondCost",
+      "label": "Life Cost per second",
+      "fmt": ".2f",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "LifePercentPerSecondCost",
+      "label": "Life Cost per second",
+      "fmt": ".2f%%",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ESCost",
+      "label": "Energy Shield Cost",
+      "fmt": "d",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ESPerSecondCost",
+      "label": "ES Cost per second",
+      "fmt": ".2f",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ESPercentPerSecondCost",
+      "label": "ES Cost per second",
+      "fmt": ".2f%%",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "WardCost",
+      "label": "Runic Ward Cost",
+      "fmt": "d",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "WardPercentCost",
+      "label": "Runic Ward Cost",
+      "fmt": "d%%",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "WardPerSecondCost",
+      "label": "Runic Ward Cost / s",
+      "fmt": ".2f",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "RageCost",
+      "label": "Rage Cost",
+      "fmt": "d",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "RagePerSecondCost",
+      "label": "Rage Cost per second",
+      "fmt": ".2f",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "SoulCost",
+      "label": "Soul Cost",
+      "fmt": "d",
+      "lowerIsBetter": true,
+      "compPercent": true,
+      "cond": true
+    },
+    {},
+    {
+      "stat": "Str",
+      "label": "Strength",
+      "fmt": "d"
+    },
+    {
+      "stat": "ReqStr",
+      "label": "Strength Required",
+      "fmt": "d",
+      "lowerIsBetter": true,
+      "cond": true,
+      "warn": true
+    },
+    {
+      "stat": "Dex",
+      "label": "Dexterity",
+      "fmt": "d"
+    },
+    {
+      "stat": "ReqDex",
+      "label": "Dexterity Required",
+      "fmt": "d",
+      "lowerIsBetter": true,
+      "cond": true,
+      "warn": true
+    },
+    {
+      "stat": "Int",
+      "label": "Intelligence",
+      "fmt": "d"
+    },
+    {
+      "stat": "ReqInt",
+      "label": "Intelligence Required",
+      "fmt": "d",
+      "lowerIsBetter": true,
+      "cond": true,
+      "warn": true
+    },
+    {},
+    {
+      "stat": "Devotion",
+      "label": "Devotion",
+      "fmt": "d"
+    },
+    {
+      "stat": "Tribute",
+      "label": "Tribute",
+      "fmt": "d"
+    },
+    {},
+    {
+      "stat": "TotalEHP",
+      "label": "Effective Hit Pool",
+      "fmt": ".0f",
+      "compPercent": true
+    },
+    {
+      "stat": "PvPTotalTakenHit",
+      "label": "PvP Hit Taken",
+      "fmt": ".1f",
+      "flag": "isPvP",
+      "lowerIsBetter": true
+    },
+    {
+      "stat": "PhysicalMaximumHitTaken",
+      "label": "Phys Max Hit",
+      "fmt": ".0f",
+      "compPercent": true
+    },
+    {
+      "stat": "LightningMaximumHitTaken",
+      "label": "Elemental Max Hit",
+      "fmt": ".0f",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "FireMaximumHitTaken",
+      "label": "Fire Max Hit",
+      "fmt": ".0f",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ColdMaximumHitTaken",
+      "label": "Cold Max Hit",
+      "fmt": ".0f",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "LightningMaximumHitTaken",
+      "label": "Lightning Max Hit",
+      "fmt": ".0f",
+      "compPercent": true,
+      "cond": true
+    },
+    {
+      "stat": "ChaosMaximumHitTaken",
+      "label": "Chaos Max Hit",
+      "fmt": ".0f",
+      "compPercent": true
+    },
+    {},
+    {
+      "stat": "MainHand",
+      "label": "MH Accuracy",
+      "fmt": "d",
+      "childStat": "Accuracy",
+      "cond": true,
+      "warn": true
+    },
+    {
+      "stat": "OffHand",
+      "label": "OH Accuracy",
+      "fmt": "d",
+      "childStat": "Accuracy",
+      "cond": true,
+      "warn": true
+    },
+    {},
+    {
+      "stat": "Nightguard",
+      "label": "Total Nightguard",
+      "fmt": "d"
+    },
+    {
+      "stat": "ReservedNightguard",
+      "label": "Reserved Nightguard",
+      "fmt": "d"
+    },
+    {},
+    {
+      "stat": "Spirit",
+      "label": "Total Spirit",
+      "fmt": "d",
+      "compPercent": true
+    },
+    {
+      "stat": "SpiritUnreserved",
+      "label": "Unreserved Spirit",
+      "fmt": "d",
+      "compPercent": true,
+      "cond": true,
+      "warn": true
+    },
+    {
+      "stat": "SpiritUnreservedPercent",
+      "label": "Unreserved Spirit",
+      "fmt": "d%%",
+      "cond": true
+    },
+    {},
+    {
+      "stat": "Life",
+      "label": "Total Life",
+      "fmt": "d",
+      "compPercent": true
+    },
+    {
+      "stat": "Spec:LifeInc",
+      "label": "%Inc Life",
+      "fmt": "d%%",
+      "cond": true
+    },
+    {
+      "stat": "LifeUnreserved",
+      "label": "Unreserved Life",
+      "fmt": "d",
+      "compPercent": true,
+      "cond": true,
+      "warn": true
+    },
+    {
+      "stat": "LifeRecoverable",
+      "label": "Life Recoverable",
+      "fmt": "d",
+      "cond": true
+    },
+    {
+      "stat": "LifeUnreservedPercent",
+      "label": "Unreserved Life",
+      "fmt": "d%%",
+      "cond": true
+    },
+    {
+      "stat": "LifeRegenRecovery",
+      "label": "Life Regen",
+      "fmt": ".1f",
+      "cond": true
+    },
+    {
+      "stat": "LifeRegenRecovery",
+      "label": "Life Recovery",
+      "fmt": ".1f",
+      "cond": true
+    },
+    {
+      "stat": "LifeLeechGainRate",
+      "label": "Life Leech/On Hit Rate",
+      "fmt": ".1f",
+      "compPercent": true
+    },
+    {
+      "stat": "LifeLeechGainPerHit",
+      "label": "Life Leech/Gain per Hit",
+      "fmt": ".1f",
+      "compPercent": true
+    },
+    {
+      "stat": "LifeLeechAmountTotal",
+      "label": "Life Leech Amount",
+      "fmt": ".1f",
+      "compPercent": true,
+      "hideStat": true
+    },
+    {
+      "stat": "LifeLeechDuration",
+      "label": "Life Leech Duration",
+      "fmt": ".2fs",
+      "hideStat": true,
+      "cond": true
+    },
+    {},
+    {
+      "stat": "Mana",
+      "label": "Total Mana",
+      "fmt": "d",
+      "compPercent": true
+    },
+    {
+      "stat": "Spec:ManaInc",
+      "label": "%Inc Mana from Tree",
+      "fmt": "d%%"
+    },
+    {
+      "stat": "ManaUnreserved",
+      "label": "Unreserved Mana",
+      "fmt": "d",
+      "compPercent": true,
+      "cond": true,
+      "warn": true
+    },
+    {
+      "stat": "ManaUnreservedPercent",
+      "label": "Unreserved Mana",
+      "fmt": "d%%",
+      "cond": true
+    },
+    {
+      "stat": "ManaRegenRecovery",
+      "label": "Mana Regen",
+      "fmt": ".1f",
+      "cond": true
+    },
+    {
+      "stat": "ManaRegenRecovery",
+      "label": "Mana Recovery",
+      "fmt": ".1f",
+      "cond": true
+    },
+    {
+      "stat": "ManaLeechGainRate",
+      "label": "Mana Leech/On Hit Rate",
+      "fmt": ".1f",
+      "compPercent": true
+    },
+    {
+      "stat": "ManaLeechGainPerHit",
+      "label": "Mana Leech/Gain per Hit",
+      "fmt": ".1f",
+      "compPercent": true
+    },
+    {
+      "stat": "ManaLeechAmountTotal",
+      "label": "Mana Leech Amount",
+      "fmt": ".1f",
+      "compPercent": true,
+      "hideStat": true
+    },
+    {
+      "stat": "ManaLeechDuration",
+      "label": "Mana Leech Duration",
+      "fmt": ".2fs",
+      "hideStat": true,
+      "cond": true
+    },
+    {},
+    {
+      "stat": "EnergyShield",
+      "label": "Energy Shield",
+      "fmt": "d",
+      "compPercent": true
+    },
+    {
+      "stat": "EnergyShieldRecoveryCap",
+      "label": "Recoverable ES",
+      "fmt": "d",
+      "cond": true
+    },
+    {
+      "stat": "Spec:EnergyShieldInc",
+      "label": "%Inc ES from Tree",
+      "fmt": "d%%"
+    },
+    {
+      "stat": "EnergyShieldRegenRecovery",
+      "label": "ES Regen",
+      "fmt": ".1f",
+      "cond": true
+    },
+    {
+      "stat": "EnergyShieldRegenRecovery",
+      "label": "ES Recovery",
+      "fmt": ".1f",
+      "cond": true
+    },
+    {
+      "stat": "EnergyShieldLeechGainRate",
+      "label": "ES Leech/On Hit Rate",
+      "fmt": ".1f",
+      "compPercent": true
+    },
+    {
+      "stat": "EnergyShieldLeechGainPerHit",
+      "label": "ES Leech/Gain per Hit",
+      "fmt": ".1f",
+      "compPercent": true
+    },
+    {
+      "stat": "EnergyShieldLeechAmountTotal",
+      "label": "ES Leech Amount",
+      "fmt": ".1f",
+      "compPercent": true,
+      "hideStat": true
+    },
+    {
+      "stat": "EnergyShieldLeechDuration",
+      "label": "ES Leech Duration",
+      "fmt": ".2fs",
+      "hideStat": true,
+      "cond": true
+    },
+    {},
+    {
+      "stat": "Ward",
+      "label": "Runic Ward",
+      "fmt": "d",
+      "compPercent": true
+    },
+    {
+      "stat": "WardRegenRecovery",
+      "label": "Runic Ward Regen",
+      "fmt": ".1f",
+      "cond": true
+    },
+    {
+      "stat": "WardRegenRecovery",
+      "label": "Runic Ward Recovery",
+      "fmt": ".1f",
+      "cond": true
+    },
+    {
+      "stat": "sharedGuardAbsorb",
+      "label": "Guard",
+      "fmt": "d",
+      "compPercent": true
+    },
+    {},
+    {
+      "stat": "Rage",
+      "label": "Rage",
+      "fmt": "d",
+      "compPercent": true
+    },
+    {
+      "stat": "RageRegenRecovery",
+      "label": "Rage Regen",
+      "fmt": ".1f",
+      "compPercent": true
+    },
+    {},
+    {
+      "stat": "TotalBuildDegen",
+      "label": "Total Degen",
+      "fmt": ".1f",
+      "lowerIsBetter": true
+    },
+    {
+      "stat": "TotalNetRegen",
+      "label": "Total Net Recovery",
+      "fmt": "+.1f"
+    },
+    {
+      "stat": "NetLifeRegen",
+      "label": "Net Life Recovery",
+      "fmt": "+.1f"
+    },
+    {
+      "stat": "NetManaRegen",
+      "label": "Net Mana Recovery",
+      "fmt": "+.1f"
+    },
+    {
+      "stat": "NetWardRegen",
+      "label": "Net Runic Ward Recovery",
+      "fmt": "+.1f"
+    },
+    {
+      "stat": "NetEnergyShieldRegen",
+      "label": "Net ES Recovery",
+      "fmt": "+.1f"
+    },
+    {},
+    {
+      "stat": "Evasion",
+      "label": "Evasion rating",
+      "fmt": "d",
+      "compPercent": true
+    },
+    {
+      "stat": "Spec:EvasionInc",
+      "label": "%Inc Evasion from Tree",
+      "fmt": "d%%"
+    },
+    {
+      "stat": "EvadeChance",
+      "label": "Evade Chance",
+      "fmt": "d%%",
+      "cond": true
+    },
+    {
+      "stat": "MeleeEvadeChance",
+      "label": "Melee Evade Chance",
+      "fmt": "d%%",
+      "cond": true
+    },
+    {
+      "stat": "ProjectileEvadeChance",
+      "label": "Projectile Evade Chance",
+      "fmt": "d%%",
+      "cond": true
+    },
+    {
+      "stat": "SpellEvadeChance",
+      "label": "Spell Evade Chance",
+      "fmt": "d%%",
+      "cond": true
+    },
+    {
+      "stat": "SpellProjectileEvadeChance",
+      "label": "Spell Proj. Evade Chance",
+      "fmt": "d%%",
+      "cond": true
+    },
+    {
+      "stat": "DeflectionRating",
+      "label": "Deflection Rating",
+      "fmt": "d",
+      "compPercent": true
+    },
+    {
+      "stat": "DeflectChance",
+      "label": "Deflect Chance",
+      "fmt": "d%%",
+      "compPercent": true
+    },
+    {},
+    {
+      "stat": "Armour",
+      "label": "Armour",
+      "fmt": "d",
+      "compPercent": true
+    },
+    {
+      "stat": "Spec:ArmourInc",
+      "label": "%Inc Armour from Tree",
+      "fmt": "d%%"
+    },
+    {
+      "stat": "PhysicalDamageReduction",
+      "label": "Phys. Damage Reduction",
+      "fmt": "d%%",
+      "cond": true
+    },
+    {},
+    {
+      "stat": "EffectiveBlockChance",
+      "label": "Block Chance",
+      "fmt": ".3f%%",
+      "overCapStat": "BlockChanceOverCap"
+    },
+    {
+      "stat": "EffectiveSpellBlockChance",
+      "label": "Spell Block Chance",
+      "fmt": ".3f%%",
+      "overCapStat": "SpellBlockChanceOverCap"
+    },
+    {
+      "stat": "AttackDodgeChance",
+      "label": "Attack Dodge Chance",
+      "fmt": "d%%",
+      "overCapStat": "AttackDodgeChanceOverCap"
+    },
+    {
+      "stat": "SpellDodgeChance",
+      "label": "Spell Dodge Chance",
+      "fmt": "d%%",
+      "overCapStat": "SpellDodgeChanceOverCap"
+    },
+    {
+      "stat": "EffectiveSpellSuppressionChance",
+      "label": "Spell Suppression Chance",
+      "fmt": ".2f%%",
+      "overCapStat": "SpellSuppressionChanceOverCap"
+    },
+    {},
+    {
+      "stat": "FireResist",
+      "label": "Fire Resistance",
+      "fmt": "d%%",
+      "overCapStat": "FireResistOverCap",
+      "cond": true
+    },
+    {
+      "stat": "FireResistOverCap",
+      "label": "Fire Res. Over Max",
+      "fmt": "d%%",
+      "hideStat": true
+    },
+    {
+      "stat": "ColdResist",
+      "label": "Cold Resistance",
+      "fmt": "d%%",
+      "overCapStat": "ColdResistOverCap",
+      "cond": true
+    },
+    {
+      "stat": "ColdResistOverCap",
+      "label": "Cold Res. Over Max",
+      "fmt": "d%%",
+      "hideStat": true
+    },
+    {
+      "stat": "LightningResist",
+      "label": "Lightning Resistance",
+      "fmt": "d%%",
+      "overCapStat": "LightningResistOverCap",
+      "cond": true
+    },
+    {
+      "stat": "LightningResistOverCap",
+      "label": "Lightning Res. Over Max",
+      "fmt": "d%%",
+      "hideStat": true
+    },
+    {
+      "stat": "ChaosResist",
+      "label": "Chaos Resistance",
+      "fmt": "d%%",
+      "overCapStat": "ChaosResistOverCap",
+      "cond": true
+    },
+    {
+      "stat": "ChaosResistOverCap",
+      "label": "Chaos Res. Over Max",
+      "fmt": "d%%",
+      "hideStat": true
+    },
+    {
+      "label": "Chaos Resistance",
+      "labelStat": "ChaosResist",
+      "val": "Immune",
+      "cond": true
+    },
+    {},
+    {
+      "stat": "EffectiveMovementSpeedMod",
+      "label": "Movement Speed Modifier",
+      "fmt": "+.1f%%",
+      "mod": true,
+      "cond": true
+    },
+    {
+      "stat": "MovementSpeedWhileUsingSkill",
+      "label": "Skill Movement Speed",
+      "fmt": "+.1f%%",
+      "mod": true,
+      "cond": true
+    },
+    {},
+    {
+      "stat": "PresenceRadiusMetres",
+      "label": "Presence Radius",
+      "fmt": ".1fm",
+      "compPercent": true
+    },
+    {},
+    {
+      "stat": "FullDPS",
+      "label": "Full DPS",
+      "fmt": ".1f",
+      "compPercent": true
+    },
+    {
+      "stat": "FullDotDPS",
+      "label": "Full Dot DPS",
+      "fmt": ".1f",
+      "compPercent": true,
+      "cond": true,
+      "warn": true
+    },
+    {},
+    {
+      "stat": "SkillDPS",
+      "label": "Skill DPS",
+      "cond": true
+    }
+  ]
+}
