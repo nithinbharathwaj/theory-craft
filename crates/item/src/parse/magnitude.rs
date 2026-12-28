@@ -360,6 +360,7 @@ mod tests {
             selection: selection.clone(),
             corrupted_range: None,
             active: true,
+            copies: 1,
             mods: Vec::new(),
             extra: None,
             value_scalar: 1.0,
