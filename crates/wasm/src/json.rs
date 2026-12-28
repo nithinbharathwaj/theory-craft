@@ -303,6 +303,7 @@ fn line_origin(origin: LineOrigin) -> String {
     match origin {
         LineOrigin::Custom { block } => Object::kind("Custom").int("block", block),
         LineOrigin::TreeNode { node } => Object::kind("TreeNode").int("node", node),
+        LineOrigin::Item { slot } => Object::kind("Item").text("slot", slot),
         _ => Object::kind("Other"),
     }
     .finish()
@@ -404,9 +405,9 @@ mod tests {
         let rows = [
             (
                 DiagnosticKind::Unsupported {
-                    mechanic: "tree.keystones",
+                    mechanic: "tree.explode",
                 },
-                r#"{"kind":"Unsupported","mechanic":"tree.keystones","invocation":"setup.tree|player|-|-|main|1"}"#,
+                r#"{"kind":"Unsupported","mechanic":"tree.explode","invocation":"setup.tree|player|-|-|main|1"}"#,
             ),
             (
                 DiagnosticKind::ModLine {
