@@ -939,3 +939,27 @@ reason = "Damage over time taken, read for the enemy by the DoT sections of calc
 entries = ["mod_name:Physical|fire|cold|lightning|chaosLuckyHitsChance"]
 status = "non_mechanic"
 reason = "The literal text of the ModParser.lua:4338 key, whose `|` alternation Lua patterns lack, prefixed to LuckyHitsChance; no code reads the name"
+
+[[mapping]]
+entries = ["mod_name:ExtraSkillVariant"]
+status = "deferred"
+issue = "M3-04"
+reason = "The variant of a skill an item grants, read when the item lists its granted skills (Item.lua:3014), which skill setup does not apply yet"
+
+[[mapping]]
+entries = ["mod_name:LinkedSupport"]
+status = "deferred"
+issue = "M3-05"
+reason = "Support gems linked to the skills of another slot (CalcSetup.lua:2224); skill setup applies them, with no fixture case yet"
+
+[[mapping]]
+entries = ["mod_name:ExtraSkillStat"]
+status = "deferred"
+issue = "M3-07"
+reason = "Extra stats merged into the active skill's mod list (CalcActiveSkill.lua:832); skill setup applies them, with no fixture case yet"
+
+[[mapping]]
+entries = ["mod_name:ElementalPenetrationMinimum"]
+status = "deferred"
+issue = "M3-12"
+reason = "The minimum elemental penetration of the hit damage passes of calcs.offence (CalcOffence.lua:4509, :4516)"
