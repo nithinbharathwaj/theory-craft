@@ -46,7 +46,7 @@ pub use ids::{
     SkillRef, StageId,
 };
 pub use offence_call::{OffenceCall, StoredAccuracy};
-pub use schedule::{Envs, Schedule, Scope, Step};
+pub use schedule::{Envs, Progress, Schedule, Scope, Step};
 pub use skill_calc::{CfgSel, SkillCalc, SkillData, SupportGem};
 pub use stage::{OffenceAt, Stage, StageCtx};
 pub use stages::{offence, perform, setup};
