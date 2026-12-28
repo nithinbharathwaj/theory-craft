@@ -11,7 +11,7 @@ mod common;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_data::GameData;
-use tc_wasm::{BuildInput, Error, calculate, calculation_json};
+use tc_wasm::{BaseCache, BuildInput, Error, calculate, calculation_json, comparison_json};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -39,6 +39,20 @@ fn reply(input: BuildInput<'_>, budget: &mut RequestBudget) -> String {
 
 fn xml_reply(xml: &str) -> String {
     reply(BuildInput::Xml(xml), &mut RequestBudget::default())
+}
+
+/// A level-1 Witch compared with the same build given `Doubles Elemental Resistances`.
+fn diff_reply() -> String {
+    let life = concat!(
+        r#"<Config activeConfigSet="1"><ConfigSet id="1">"#,
+        r#"<CustomModifierBlock enabled="true" title="A">Doubles Elemental Resistances</CustomModifierBlock>"#,
+        r#"</ConfigSet></Config>"#,
+    );
+    let comparison = BaseCache::default().diff(&DATA, DATA.oracle(), &xml(1, ""), &xml(1, life));
+    comparison.map_or_else(
+        |error| error.to_json(),
+        |comparison| comparison_json(&comparison),
+    )
 }
 
 /// Each sample's file name and the payload it holds.
@@ -76,6 +90,7 @@ fn samples() -> Vec<(&'static str, String)> {
                 &mut RequestBudget::new(one_node),
             ),
         ),
+        ("diff/result.json", diff_reply()),
     ]
 }
 

@@ -20,17 +20,19 @@
 
 #![deny(clippy::indexing_slicing)]
 
+mod diff;
 mod error;
 mod geometry;
 #[cfg(target_arch = "wasm32")]
 mod js;
 mod json;
 
+pub use diff::{BaseCache, Comparison};
 pub use error::Error;
 pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;
-pub use json::{calculation_json, explanation_json};
+pub use json::{calculation_json, comparison_json, explanation_json};
 pub use tc_modparser::{Rules, RustModParser};
 
 use tc_build::{Build, Limits, decode};

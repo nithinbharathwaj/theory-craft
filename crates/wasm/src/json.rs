@@ -15,18 +15,42 @@ use tc_engine::{
     InvalidBuild, LineOrigin, StageId, Term,
 };
 
-use crate::Error;
+use crate::{Comparison, Error};
 
 /// `calculation` as `{"output":…,"diagnostics":[…]}`: the player's output table in the nested
 /// canon form (`docs/design/crosscheck.md` §3.3) and each diagnostic as a typed object, in the
 /// order the stages reported them.
 #[must_use]
 pub fn calculation_json(calculation: &Calculation) -> String {
+    calculation_fields(Object::new(), calculation).finish()
+}
+
+/// `comparison` as `{"deltas":[{"stat":…,"base":…,"compare":…},…],"output":…,"diagnostics":[…]}`:
+/// each changed stat by its PoB output key with its base and candidate values, then the
+/// candidate's calculation as [`calculation_json`] writes it.
+#[must_use]
+pub fn comparison_json(comparison: &Comparison) -> String {
+    let number = |value| canon::encode(&CanonValue::Number(value));
+    let deltas: Vec<String> = comparison
+        .deltas
+        .iter()
+        .map(|delta| {
+            Object::new()
+                .text("stat", delta.stat.pob_name())
+                .raw("base", &number(delta.base))
+                .raw("compare", &number(delta.compare))
+                .finish()
+        })
+        .collect();
+    let deltas = Object::new().raw("deltas", &format!("[{}]", deltas.join(",")));
+    calculation_fields(deltas, &comparison.candidate).finish()
+}
+
+fn calculation_fields(object: Object, calculation: &Calculation) -> Object {
     let diagnostics: Vec<String> = calculation.diagnostics().iter().map(diagnostic).collect();
-    Object::new()
+    object
         .raw("output", &canon::encode(calculation.output()))
         .raw("diagnostics", &format!("[{}]", diagnostics.join(",")))
-        .finish()
 }
 
 /// A stat's breakdown, as [`Calculation::explain`] gives it: `null` when the stat cannot be
