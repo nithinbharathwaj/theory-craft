@@ -5,7 +5,7 @@
 // (lines 760-764) @ 868135ae
 
 use tc_core::model::SkillTypeId;
-use tc_data::{Colour, GameData};
+use tc_data::{Colour, GameData, Skill};
 
 use super::Unsupported;
 use super::build::Effect;
@@ -40,10 +40,10 @@ pub(super) fn totem_base(
         let value = tables.constant("SkillType", name)?;
         Ok(SkillTypeId::from_pob(value).is_some_and(|id| types.contains(&id)))
     };
-    // The totem type of the skill that summons the totems, when PoB keeps it as the base, and
-    // the level its totems take.
-    let (base_totem_id, level) = if has(types, "SummonsTotem")? {
-        (effect.gem.and(effect.skill.skill_totem_id), Some(level))
+    // The skill whose totem type the skill falls back to, besides its own, and the level its
+    // totems take.
+    let (base, level) = if has(types, "SummonsTotem")? {
+        (None, Some(level))
     } else if !has(types, "UsedByTotem")? {
         (None, None)
     } else if has(&effect.skill.skill_types, "UsedByTotem")? {
@@ -53,7 +53,7 @@ pub(super) fn totem_base(
                 .map_err(CalcError::SkillData)?,
             None => None,
         };
-        (base.and_then(|base| base.skill_totem_id), Some(level))
+        (base, Some(level))
     } else {
         unsupported.add("skills.totem_base");
         return Ok(None);
@@ -62,20 +62,24 @@ pub(super) fn totem_base(
         Some(index) => tables.optional_entry("minionLevelTable", index)?,
         None => None,
     };
-    let skill_totem_id =
-        effect
-            .skill
-            .skill_totem_id
-            .or(base_totem_id)
-            .unwrap_or(match effect.skill.colour {
-                Some(Colour::Green) => 2,
-                Some(Colour::Blue) => 3,
-                Some(Colour::Red | Colour::White) | None => 1,
-            });
     Ok(Some(TotemBase {
         level: totem_level.unwrap_or(1.0),
-        skill_totem_id,
+        skill_totem_id: skill_totem_id(effect.skill, base.as_ref()),
     }))
+}
+
+/// `activeSkill.skillTotemId` of a totem skill whose granted effect is `skill`, with the granted
+/// effect of its totem base when PoB keeps one.
+#[must_use]
+pub fn skill_totem_id(skill: &Skill, base: Option<&Skill>) -> u32 {
+    skill
+        .skill_totem_id
+        .or(base.and_then(|base| base.skill_totem_id))
+        .unwrap_or(match skill.colour {
+            Some(Colour::Green) => 2,
+            Some(Colour::Blue) => 3,
+            Some(Colour::Red | Colour::White) | None => 1,
+        })
 }
 
 /// Notes Spell Totem's totem limit, which PoB reads from the stats of its gem's granted effect,

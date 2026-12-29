@@ -131,7 +131,7 @@ fn same(got: Option<&CanonValue>, want: Option<&serde_json::Value>) -> bool {
 #[test]
 fn ailment_outputs_match_every_golden_where_the_hit_damage_matches() {
     let ids = traced_fixtures();
-    assert_eq!(ids.len(), 60);
+    assert_eq!(ids.len(), 62);
     let mut mismatched = Vec::new();
     let mut igniting = 0;
     let mut dealing: BTreeMap<&str, Vec<&str>> = BTreeMap::new();

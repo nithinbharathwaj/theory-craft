@@ -28,7 +28,7 @@ const UPSTREAM: [(&str, &str); 1] = [(
 )];
 
 /// The fixtures whose inputs to the stages match PoB's, so every stage output must too.
-const COMPARED: [&str; 51] = [
+const COMPARED: [&str; 53] = [
     "offence-bleed-base-duration-warrior-l50",
     "offence-bleed-crit-magnitude-warrior-l50",
     "offence-boneshatter-club-warrior-l50",
@@ -42,6 +42,8 @@ const COMPARED: [&str; 51] = [
     "offence-poison-chaos-doubled-warrior-l50",
     "offence-poison-single-chaos-warrior-l50",
     "offence-poison-stack-warrior-l50",
+    "offence-totem-shockwave-warrior-l50",
+    "offence-warcry-infernal-warrior-l50",
     "pass-dual-wield-maces-warrior-l50",
     "pass-fulldps-two-skills-sorceress-l50",
     "pass-minion-enemy-witch-l50",
@@ -266,7 +268,7 @@ fn positive(value: Option<&serde_json::Value>) -> bool {
 #[test]
 fn nondamaging_outputs_match_every_golden_whose_inputs_match() {
     let ids = traced_fixtures();
-    assert_eq!(ids.len(), 60);
+    assert_eq!(ids.len(), 62);
     let (mut compared, mut diverging, mut upstream) = (Vec::new(), 0, Vec::new());
     let mut positives: BTreeMap<String, usize> = BTreeMap::new();
     for id in &ids {

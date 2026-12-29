@@ -8,6 +8,7 @@ use tc_core::calc::damage::DamageType;
 use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_core::model::{KeywordFlags, ModFlags, ModValue, SkillTypeId, VarId};
 use tc_data::GameData;
+use tc_engine::setup::skill_totem_id;
 use tc_engine::testkit::{CfgCheckpoint, SkillCalcCheckpoint};
 use tc_engine::{Hand, SkillData, SkillFlags, SupportGem, WeaponSource, gem_cfg};
 use tc_moddb::SkillCfg;
@@ -72,8 +73,14 @@ pub(super) fn decode(
             Some(_) => return Err(Error::invalid("weapon range", hand_ref.pob_name())),
         };
     }
+    let flags = flags(field("flags"))?;
+    let skill_totem_id = if flags.contains("totem") {
+        Some(totem_id(cfg.skill.id.as_deref(), refs, data)?)
+    } else {
+        None
+    };
     let calc = SkillCalcCheckpoint {
-        flags: flags(field("flags"))?,
+        flags,
         data: skill_data(field("data"))?,
         cfg,
         hands,
@@ -85,6 +92,7 @@ pub(super) fn decode(
                     .map_err(|_| Error::invalid("skill level", "above u32"))?,
             ),
         },
+        skill_totem_id,
         attached,
     };
     Ok((calc, (weapons, ranges)))
@@ -116,12 +124,41 @@ fn flags(value: &CanonValue) -> Result<SkillFlags, Error> {
     Ok(names.iter().map(String::as_str).collect())
 }
 
+// Behaviour reference: src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList (lines
+// 685-695) @ 868135ae
+fn totem_id(
+    skill: Option<&str>,
+    refs: &BTreeMap<String, String>,
+    data: &GameData,
+) -> Result<u32, Error> {
+    let record = |id: &str| {
+        data.skill(id)
+            .ok()
+            .flatten()
+            .ok_or_else(|| Error::invalid("totem skill", id))
+    };
+    let skill = record(skill.ok_or_else(|| Error::invalid("totem skill", "none"))?)?;
+    let base = match refs.get("/skill/data/totemBase/grantedEffect") {
+        Some(target) => {
+            let id = target.strip_prefix("skill:");
+            Some(record(
+                id.ok_or_else(|| Error::invalid("totem base", target))?,
+            )?)
+        }
+        None => None,
+    };
+    Ok(skill_totem_id(&skill, base.as_ref()))
+}
+
 fn skill_data(value: &CanonValue) -> Result<SkillData, Error> {
     let mut entries = BTreeMap::new();
     for (name, value) in table(value) {
         let CanonKey::Str(name) = name else {
             return Err(Error::invalid("skill data key", &format!("{name:?}")));
         };
+        if name == "totemBase" {
+            continue;
+        }
         let value = ModValue::try_from(&value).map_err(|_| Error::invalid("skill data", &name))?;
         entries.insert(name.into_boxed_str(), value);
     }

@@ -726,6 +726,22 @@ cases = [
   { fixture = "port-skills-fractional-count-fulldps-sorceress-l50", control = "empty-sorceress-l50" },
 ]
 
+[[mechanic]]
+id = "offence.totem"
+description = "A totem skill's placement speed, totem limit, totems summoned and totem life"
+task = "M5-19"
+cases = [
+  { fixture = "offence-totem-shockwave-warrior-l50", control = "offence-boneshatter-club-warrior-l50" },
+]
+
+[[mechanic]]
+id = "offence.warcry"
+description = "A warcry's cast time, effect modifier, empowered attacks and buff on the player"
+task = "M5-19"
+cases = [
+  { fixture = "offence-warcry-infernal-warrior-l50", control = "empty-warrior-l50" },
+]
+
 # The mapping of tests/crosscheck/meta/mechanic_discovery.toml: each entry is matched by exactly
 # one mapping. `cargo xtask mechanics check` lists the entries no mapping matches yet.
 

@@ -124,6 +124,8 @@ pub struct SkillCalcCheckpoint {
     pub supports: Box<[SupportGem]>,
     /// `activeEffect.level`.
     pub level: Option<u32>,
+    /// `activeSkill.skillTotemId`.
+    pub skill_totem_id: Option<u32>,
     /// Whether each hand cfg's `skillStats` is the hand's output table.
     pub attached: [bool; 2],
 }
@@ -185,6 +187,7 @@ impl From<&SkillCalcCheckpoint> for SkillCalc {
         );
         calc.supports = checkpoint.supports.clone();
         calc.level = checkpoint.level;
+        calc.skill_totem_id = checkpoint.skill_totem_id;
         for (hand, attached) in Hand::ALL.into_iter().zip(checkpoint.attached) {
             if attached {
                 calc.attach(hand);
@@ -209,6 +212,7 @@ impl From<&SkillCalc> for SkillCalcCheckpoint {
             hands,
             supports: calc.supports.clone(),
             level: calc.level,
+            skill_totem_id: calc.skill_totem_id,
             attached: Hand::ALL.map(|hand| calc.attached(hand)),
         }
     }
@@ -888,6 +892,7 @@ mod tests {
                 quality: Some(0.0),
             }]),
             level: Some(20),
+            skill_totem_id: Some(3),
             attached: [true, false],
         }
     }

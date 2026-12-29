@@ -16,7 +16,7 @@ mod variants;
 mod walk;
 
 pub use resolve::{AllocatedNode, Notables, Setup, resolve};
-pub use skills::{GemInstance, Group, SkillSetup};
+pub use skills::{GemInstance, Group, SkillSetup, skill_totem_id};
 
 use tc_build::Build;
 use tc_core::model::ActorLink;

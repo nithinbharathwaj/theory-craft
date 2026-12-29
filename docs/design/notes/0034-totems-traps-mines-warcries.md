@@ -124,7 +124,8 @@ and belong to M5-07.
 - Stage: the totem base (each branch), the perform limit from the main skill, totem auras with a
   scaled resistance, a warcry buff's empowers and uptime.
 - Crosscheck: the two fixtures above, compared omission-sensitively against their goldens for
-  §2's keys, and the trace's state after `perform.buffs`.
+  §2's keys (`crates/engine/tests/totems_warcries.rs`), and the warcry buff, empowers and enemy
+  totem count perform leaves against the traced `offence.entry` state.
 
 ## 7. Pin catch-up (868135ae → 60e8e7c4b)
 

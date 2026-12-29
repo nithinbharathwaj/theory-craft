@@ -1,0 +1,28 @@
+# Shockwave Totem at level 10 from a Wooden Club, its totem the main skill, with increased totem
+# life and placement speed and an extra totem: the totem's placement speed, limit, life, energy
+# shield, armour and block chance, the totems summoned and the totem resistances
+# (CalcActiveSkill.lua:677-697, CalcOffence.lua:2069-2111, CalcPerform.lua:1507-1513). Not a port.
+schema = "fixture-l4.v1"
+id = "offence-totem-shockwave-warrior-l50"
+description = "Level 50 Warrior with Shockwave Totem and totem life, speed and limit mods"
+mechanics = ["offence.totem"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = """
+Shockwave Totem 10/0  1
+"""
+main = true
+
+[config]
+custom_mods = """
+30% increased Totem Life
+20% increased Totem Placement speed
++1 to maximum number of Summoned Totems
+"""
+input = {}

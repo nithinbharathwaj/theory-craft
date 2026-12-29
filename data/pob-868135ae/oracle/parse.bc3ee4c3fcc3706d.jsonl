@@ -818,6 +818,7 @@
 {"line":"15% increased Stun Threshold if you've been Stunned Recently","mods":[{"#1":{"type":"Condition","var":"StunnedRecently"},"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":15}],"origin":"tree"}
 {"line":"15% increased Totem Damage","mods":[{"flags":0,"keywordFlags":16384,"name":"Damage","type":"INC","value":15}],"origin":"tree"}
 {"line":"15% increased Warcry Duration","mods":[{"flags":0,"keywordFlags":4,"name":"Duration","type":"INC","value":15}],"origin":"tree"}
+{"line":"15% increased Warcry Effect","mods":[{"flags":0,"keywordFlags":4,"name":"BuffEffect","type":"INC","value":15}],"origin":"fixture"}
 {"line":"15% increased amount of Life Leeched","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"INC","value":15}],"origin":"tree"}
 {"line":"15% increased amount of Life Leeched while Shapeshifted","mods":[{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"INC","value":15}],"origin":"tree"}
 {"line":"15% increased chance to Shock","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyShockChance","type":"INC","value":15}],"origin":"tree"}
@@ -1522,6 +1523,7 @@
 {"line":"30% increased Stun Threshold","mods":[{"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased Stun Threshold while on Full Life","mods":[{"#1":{"type":"Condition","var":"FullLife"},"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased Thorns Critical Damage Bonus","mods":[{"flags":32,"keywordFlags":0,"name":"CritMultiplier","type":"INC","value":30}],"origin":"tree"}
+{"line":"30% increased Totem Life","mods":[{"flags":0,"keywordFlags":0,"name":"TotemLife","type":"INC","value":30}],"origin":"fixture"}
 {"line":"30% increased Totem Placement speed","mods":[{"flags":0,"keywordFlags":0,"name":"TotemPlacementSpeed","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased amount of Life Leeched if you've used a Life Flask in the past 8 seconds","mods":[{"#1":{"type":"Condition","var":"UsingLifeFlask"},"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"INC","value":30}],"origin":"tree"}
 {"line":"30% increased amount of Mana Leeched","mods":[{"flags":0,"keywordFlags":0,"name":"ManaLeechAmount","type":"INC","value":30}],"origin":"tree"}
@@ -1552,6 +1554,7 @@
 {"line":"30% reduced Magnitude of Ignite on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfIgniteEffect","type":"INC","value":-30}],"origin":"tree"}
 {"extra":" Sand Disk Travel Distance ","line":"30% reduced Sand Disk Travel Distance","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":" Sand Disk Travel Distance 10% increased  ","line":"30% reduced Sand Disk Travel Distance 10% increased Physical Damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamage","type":"INC","value":-30}],"origin":"tree"}
+{"line":"30% reduced Skill Effect Duration","mods":[{"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":-30}],"origin":"fixture"}
 {"line":"30% reduced effect of Curses on you","mods":[{"flags":0,"keywordFlags":0,"name":"CurseEffectOnSelf","type":"INC","value":-30}],"origin":"tree"}
 {"line":"30% reduced effect of Shock on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfShockEffect","type":"INC","value":-30}],"origin":"tree"}
 {"line":"30% reduced maximum Mana","mods":[{"flags":0,"keywordFlags":0,"name":"Mana","type":"INC","value":-30}],"origin":"tree"}

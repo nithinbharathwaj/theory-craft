@@ -436,6 +436,18 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "offence-totem-shockwave-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-warcry-infernal-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "pass-dual-wield-maces-warrior-l50"
 level = "L4"
 status = "active"
