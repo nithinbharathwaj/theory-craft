@@ -34,11 +34,11 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let traces = traces::load(root)?;
     let files = [
         Rendered {
-            path: WRITERS,
+            path: WRITERS.to_owned(),
             text: writers(&traces)?,
         },
         Rendered {
-            path: DISPATCH,
+            path: DISPATCH.to_owned(),
             text: dispatch(&traces)?,
         },
     ];
