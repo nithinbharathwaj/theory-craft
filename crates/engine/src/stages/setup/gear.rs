@@ -200,6 +200,15 @@ struct Equipped<'d> {
     mods: Option<SlotMods>,
 }
 
+/// A jewel in an allocated tree socket, as `initEnv` equips it.
+#[derive(Debug)]
+pub(super) struct TreeJewel<'d> {
+    pub(super) socket: u32,
+    pub(super) item: Item,
+    pub(super) base: &'d ItemBase,
+    pub(super) mods: Vec<Modifier>,
+}
+
 /// An item in a hand slot of the active weapon set, PoB's `itemList["Weapon 1"]` or
 /// `itemList["Weapon 2"]`.
 #[derive(Debug)]
@@ -227,6 +236,27 @@ impl<'d> Gear<'d> {
             });
         }
         Ok(hands)
+    }
+
+    /// The jewels of the allocated tree sockets, in socket order, whatever the gear's phase.
+    pub(super) fn tree_jewels(
+        &self,
+        ctx: &mut StageCtx<'_>,
+    ) -> Result<Vec<TreeJewel<'d>>, CalcError> {
+        let (Some(items), Some(data)) = (self.items, &self.data) else {
+            return Ok(Vec::new());
+        };
+        let equipped = self.equip(ctx, items, data, Report::Quiet)?;
+        Ok((equipped.into_iter())
+            .filter_map(|equipped| {
+                Some(TreeJewel {
+                    socket: equipped.socket?,
+                    item: equipped.item,
+                    base: equipped.base,
+                    mods: equipped.mods.map(|mods| mods.mods).unwrap_or_default(),
+                })
+            })
+            .collect())
     }
 
     fn equip(
@@ -501,13 +531,6 @@ fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static st
         (
             "items.jewels",
             &*base.kind == "Jewel" && equipped.socket.is_none(),
-        ),
-        (
-            "items.radius_jewels",
-            base.sub_type.as_deref() == Some("Timeless")
-                || mods
-                    .iter()
-                    .any(|m| m.name == ModName::from_pob("JewelFunc")),
         ),
         (
             "items.jewel_effects",

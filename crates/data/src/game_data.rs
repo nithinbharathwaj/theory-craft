@@ -1,5 +1,7 @@
 //! Loading a whole data directory from bytes.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tc_core::canon::{self, CanonValue, TypedPath};
@@ -16,6 +18,7 @@ use crate::manifest::{FileName, Manifest};
 use crate::minion::Minion;
 use crate::node::{Node, NodeId};
 use crate::oracle::OracleModSource;
+use crate::parser::HandlerRef;
 use crate::read::{At, Problem};
 use crate::scalability::ModScalability;
 use crate::skill::{EmbeddedFunction, Gem, Skill};
@@ -47,6 +50,7 @@ pub struct GameData {
     skill_stat_map: StatMap,
     minions: Box<[Minion]>,
     functions: Box<[EmbeddedFunction]>,
+    jewel_functions: BTreeMap<Box<str>, HandlerRef>,
 }
 
 impl GameData {
@@ -99,7 +103,7 @@ impl GameData {
             |(stat, _)| &**stat,
         )?);
         let minions = read_keyed(&manifest, FileName::Minions, &file, Minion::read, |m| &m.id)?;
-        let functions: Box<[EmbeddedFunction]> = identities(&manifest, FileName::Functions, &file)?;
+        let (functions, jewel_functions) = read_functions(&manifest, &file)?;
         let listed = manifest.counts;
         let counts = [
             (Counted::Classes, classes.len(), listed.classes),
@@ -143,6 +147,7 @@ impl GameData {
             skill_stat_map,
             minions: minions.into_boxed_slice(),
             functions,
+            jewel_functions,
         })
     }
 
@@ -387,7 +392,45 @@ impl GameData {
     pub fn functions(&self) -> &[EmbeddedFunction] {
         &self.functions
     }
+
+    /// The functions file's record of a `jewelFuncList` function, or of a closure or shared
+    /// helper one reaches, by key.
+    #[must_use]
+    pub fn jewel_function(&self, key: &str) -> Option<&HandlerRef> {
+        self.jewel_functions.get(key)
+    }
 }
+
+/// The functions file: every function's identity, and the records of the `jewelFuncList`
+/// functions and the closures and helpers they reach.
+type Functions = (Box<[EmbeddedFunction]>, BTreeMap<Box<str>, HandlerRef>);
+
+fn read_functions<'a>(
+    manifest: &Manifest,
+    file: &impl Fn(&str) -> Option<&'a [u8]>,
+) -> Result<Functions, Error> {
+    let records = records(manifest, FileName::Functions, file)?;
+    let functions = (1..)
+        .zip(&records)
+        .map(|(record, value)| {
+            let at = At::root(value);
+            let function = || -> Result<EmbeddedFunction, Problem> {
+                Ok(EmbeddedFunction {
+                    key: at.field("key")?.text()?,
+                    site: at.field("site")?.text()?,
+                })
+            };
+            function().map_err(in_record(FileName::Functions, record))
+        })
+        .collect::<Result<_, Error>>()?;
+    let jewel = crate::parser::handlers_of(&records, |key| {
+        key.starts_with(JEWEL_FUNCTIONS) || key.starts_with("local:")
+    })?;
+    Ok((functions, jewel))
+}
+
+/// The key prefix of the `jewelFuncList` functions and the closures they capture.
+const JEWEL_FUNCTIONS: &str = "parser:jewelFuncList/";
 
 /// Places a record problem in record `record` (one-based) of `file`.
 pub(crate) fn in_record(file: FileName, record: usize) -> impl FnOnce(Problem) -> Error {

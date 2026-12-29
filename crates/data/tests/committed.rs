@@ -801,3 +801,25 @@ fn committed_oracle_answers_a_radius_jewel_line_with_its_entry_and_captures() {
     let want = ["small", "2% increased flask effect duration"].map(|c| Some(c.into()));
     assert_eq!(captures[..2], want);
 }
+
+#[test]
+fn committed_jewel_functions_hold_their_records_and_the_closures_they_reach() {
+    let data = load(&files());
+    let entry =
+        "parser:jewelFuncList/1% increased evasion rating per 3 dexterity allocated in radius/func";
+    let per_stat = data.jewel_function(entry).unwrap();
+    assert_eq!(&*per_stat.site, "Modules/ModParser.lua:7295");
+    let names: Vec<_> = per_stat.upvalues.iter().map(|u| &*u.name).collect();
+    assert_eq!(names, ["stat", "dst", "modType", "factor", "flags"]);
+    let wrapper = "parser:jewelFuncList/notable passive skills in radius grant nothing/func";
+    let wrapper = data.jewel_function(wrapper).unwrap();
+    let Captured::Value(CanonValue::Function { key, .. }) = &wrapper.upvalues[0].value else {
+        panic!("{wrapper:?}");
+    };
+    assert_eq!(
+        &*data.jewel_function(key).unwrap().site,
+        "Modules/ModParser.lua:7256"
+    );
+    assert!(data.jewel_function("local:getSimpleConv").is_some());
+    assert!(data.jewel_function("parser:specialModList/^x$").is_none());
+}

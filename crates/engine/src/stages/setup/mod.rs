@@ -8,6 +8,7 @@ mod custom_mods;
 mod gear;
 pub(in crate::stages) mod new_mod;
 mod prune;
+mod radius;
 mod resolve;
 mod skills;
 pub(crate) mod tables;
@@ -125,7 +126,12 @@ impl<'d> SetupStages<'d> {
                 source,
             },
             items: Gear::new(build, data, setup, source, Phase::Items),
-            tree: Tree { setup, source },
+            tree: Tree {
+                setup,
+                data,
+                source,
+                gear: Gear::new(build, data, setup, source, Phase::Items),
+            },
             item_bonuses: Gear::new(build, data, setup, source, Phase::Bonuses),
             skills: SkillsStage {
                 setup,

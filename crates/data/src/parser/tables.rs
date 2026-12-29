@@ -217,7 +217,9 @@ impl ParserTables {
         manifest: &Manifest,
         file: impl Fn(&str) -> Option<&'a [u8]>,
     ) -> Result<Self, Error> {
-        let handlers = handlers(manifest, &file)?;
+        let handlers = handlers(manifest, &file, |key| {
+            key.starts_with("parser:") || key.starts_with("local:")
+        })?;
         let mut tables = Self::default();
         let name = FileName::ParserPatterns;
         let mut counts = BTreeMap::new();
@@ -395,15 +397,23 @@ fn named<'a, T>(
 fn handlers<'a>(
     manifest: &Manifest,
     file: &impl Fn(&str) -> Option<&'a [u8]>,
+    keep: impl Fn(&str) -> bool,
+) -> Result<BTreeMap<Box<str>, HandlerRef>, Error> {
+    handlers_of(&records(manifest, FileName::Functions, file)?, keep)
+}
+
+/// [`handlers`] of the functions file's records `values`.
+pub(crate) fn handlers_of(
+    values: &[CanonValue],
+    keep: impl Fn(&str) -> bool,
 ) -> Result<BTreeMap<Box<str>, HandlerRef>, Error> {
     let name = FileName::Functions;
-    let values = records(manifest, name, file)?;
     let mut handlers = BTreeMap::new();
-    for (record, value) in (1..).zip(&values) {
+    for (record, value) in (1..).zip(values) {
         let at = At::root(value);
         let read = || -> Result<Option<HandlerRef>, Problem> {
             let key = at.field("key")?.text()?;
-            if !key.starts_with("parser:") && !key.starts_with("local:") {
+            if !keep(&key) {
                 return Ok(None);
             }
             handler_ref(&at, key).map(Some)
@@ -412,7 +422,7 @@ fn handlers<'a>(
             handlers.insert(handler.key.clone(), handler);
         }
     }
-    for (record, value) in (1..).zip(&values) {
+    for (record, value) in (1..).zip(values) {
         let at = At::root(value);
         let key = at.field("key").and_then(|key| key.text());
         if key.is_ok_and(|key| handlers.contains_key(&key)) {

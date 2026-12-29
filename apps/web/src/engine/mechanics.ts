@@ -33,8 +33,6 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "items.jewels": "Jewels in item sockets aren't calculated yet.",
     "items.mod_range":
       "Some saved item modifier rolls differ from the item text, so item stats may differ.",
-    "items.radius_jewels":
-      "Jewels that change passive skills in their radius aren't calculated yet.",
     "items.rejected": "Some items couldn't be read, so they're ignored.",
     "items.slot_weapon_data": "Weapon modifiers that apply in only one hand aren't calculated yet.",
     "items.special_uniques": "Some uniques with special handling aren't calculated yet.",
@@ -126,7 +124,10 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "tree.gapped_tags": "Some passive modifiers aren't limited to their weapon set yet.",
     "tree.granted_nodes": "Passives allocated by items or other effects aren't calculated yet.",
     "tree.node_effects": "Passives that change other passives' effects aren't calculated yet.",
+    "tree.radius_function":
+      "Some jewels that change passive skills in their radius aren't calculated yet.",
     "tree.small_passive_effect": "Increased effect of small passives isn't calculated yet.",
+    "tree.timeless_jewels": "Timeless jewels aren't calculated yet.",
     "tree.unlock_constraint":
       "Some passive tree connections aren't checked yet, so allocated passives may differ.",
     "tree.weapon_sets": "Weapon set passives aren't calculated yet.",

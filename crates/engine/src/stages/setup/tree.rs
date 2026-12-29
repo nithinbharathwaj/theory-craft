@@ -14,11 +14,15 @@ use std::fmt;
 use tc_build::{Element, Node as XmlNode};
 use tc_core::ModSource;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber, tostring};
-use tc_core::model::{ModKind, ModName, ModValue, Modifier, Tag, TagKind, VarId, VarSet};
-use tc_data::{AltQuality, Node, NodeId, NodeKind};
+use tc_core::model::{
+    JewelFunc, ModKind, ModName, ModValue, Modifier, Tag, TagKind, VarId, VarSet,
+};
+use tc_data::{AltQuality, GameData, JewelSocket, Node, NodeId, NodeKind};
 use tc_moddb::QueryCfg;
 
+use super::gear::{Gear, TreeJewel};
 use super::new_mod::{NewMod, condition};
+use super::radius::{RadiusJewel, RadiusJewels};
 use super::walk::{Walk, walk};
 use super::{AllocatedNode, Setup};
 use crate::{
@@ -45,7 +49,9 @@ const GRANTED_NODES: [&str; 2] = ["GrantedPassive", "GrantedAscendancyNode"];
 /// `Condition:WeaponSet<n>`, then every allocated node's mods in PoB's `pairs` order.
 pub(super) struct Tree<'d> {
     pub(super) setup: &'d Setup<'d>,
+    pub(super) data: &'d GameData,
     pub(super) source: &'d dyn ModSource,
+    pub(super) gear: Gear<'d>,
 }
 
 impl fmt::Debug for Tree<'_> {
@@ -101,17 +107,16 @@ impl Stage for Tree<'_> {
                 nodes: setup.pruned().into(),
             })?;
         }
+        let jewels = self.gear.tree_jewels(ctx)?;
+        let mut radius = self.radius_jewels(ctx, &jewels)?;
         ctx.charge_iter(setup.allocated().len())?;
         let mut reported = Vec::new();
         for allocated in setup.allocated() {
-            let Some(mods) = self.node_mods(ctx, allocated)? else {
+            let Some(mods) = self.node_mods(ctx, allocated, &mut radius, &mut reported)? else {
                 continue;
             };
             for mechanic in mods.iter().filter_map(node_effect) {
-                if !reported.contains(&mechanic) {
-                    reported.push(mechanic);
-                    ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
-                }
+                report(ctx, &mut reported, mechanic)?;
             }
             if mods.iter().any(is_gemling_quality) {
                 ctx.set_alt_quality(AltQuality::With);
@@ -120,18 +125,102 @@ impl Stage for Tree<'_> {
                 ctx.add_mod(actor, modifier)?;
             }
         }
+        let allocated = |id: NodeId| setup.allocated().iter().any(|node| node.node.id == id);
+        let extra = radius.extra_nodes(allocated);
+        ctx.charge_iter(extra.len())?;
+        for id in extra {
+            let Some(node) = self.data.node(id) else {
+                continue;
+            };
+            let mods = if node.kind == NodeKind::Keystone {
+                node.keystone_mod.iter().cloned().collect()
+            } else {
+                let Some(mods) = node_mod_list(ctx, self.source, node)? else {
+                    continue;
+                };
+                mods
+            };
+            if radius.second_pass(id, false, &mods).is_err() {
+                report(ctx, &mut reported, "tree.radius_function")?;
+            }
+        }
+        for modifier in radius.finish() {
+            ctx.add_mod(actor, modifier)?;
+        }
         Ok(())
     }
 }
 
+/// Reports `mechanic` once per run.
+fn report(
+    ctx: &mut StageCtx<'_>,
+    reported: &mut Vec<&'static str>,
+    mechanic: &'static str,
+) -> Result<(), CalcError> {
+    if !reported.contains(&mechanic) {
+        reported.push(mechanic);
+        ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+    }
+    Ok(())
+}
+
 impl<'d> Tree<'d> {
+    /// PoB's radius jewel list: one entry per function of each jewel with a radius in an
+    /// allocated socket that is not sinister. A timeless jewel, a `Variable` radius and a
+    /// function the engine does not bind are reported.
+    fn radius_jewels(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        jewels: &[TreeJewel<'d>],
+    ) -> Result<RadiusJewels<'d>, CalcError> {
+        let mut radius = Vec::new();
+        for jewel in jewels {
+            if jewel.base.sub_type.as_deref() == Some("Timeless") {
+                ctx.diagnose(DiagnosticKind::Unsupported {
+                    mechanic: "tree.timeless_jewels",
+                })?;
+            }
+            let Some(socket) = self.data.node(NodeId::new(jewel.socket)) else {
+                continue;
+            };
+            let Some(label) = jewel.item.jewel_radius_label.as_deref() else {
+                continue;
+            };
+            if socket.socket == Some(JewelSocket::Sinister) || label.starts_with("Variable") {
+                continue;
+            }
+            let Some(index) = self.data.jewel_radii().by_label(label) else {
+                continue;
+            };
+            let funcs: Vec<&JewelFunc> = (jewel.mods.iter())
+                .filter_map(|modifier| match &modifier.value {
+                    ModValue::JewelFunc(func) => Some(&**func),
+                    _ => None,
+                })
+                .collect();
+            radius.push(RadiusJewel {
+                socket,
+                radius: index,
+                funcs,
+            });
+        }
+        let (radius, unbound) = RadiusJewels::new(self.data, &radius);
+        for mechanic in unbound.into_iter().take(1) {
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+        }
+        Ok(radius)
+    }
+
     /// The mods `buildModListForNode` gives `allocated`: a keystone's own mod, or the mods of
-    /// its stat lines and its `ConnectedTo` flags, with the weapon set it is allocated for.
-    /// `None` when the mod source has no answer for one of its lines, which is reported.
+    /// its stat lines and its `ConnectedTo` flags, after the second radius pass, with the weapon
+    /// set it is allocated for. `None` when the mod source has no answer for one of its lines,
+    /// which is reported.
     fn node_mods(
         &self,
         ctx: &mut StageCtx<'_>,
         allocated: &AllocatedNode<'d>,
+        radius: &mut RadiusJewels<'_>,
+        reported: &mut Vec<&'static str>,
     ) -> Result<Option<Vec<Modifier>>, CalcError> {
         let node = allocated.node;
         let mut mods = if node.kind == NodeKind::Keystone {
@@ -150,6 +239,9 @@ impl<'d> Tree<'d> {
             }
             mods
         };
+        if radius.second_pass(node.id, true, &mods).is_err() {
+            report(ctx, reported, "tree.radius_function")?;
+        }
         let Some(mode) = allocated.alloc_mode() else {
             let mechanic = "tree.weapon_sets";
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
