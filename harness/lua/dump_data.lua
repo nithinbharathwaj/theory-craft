@@ -3,8 +3,9 @@
 -- (crosscheck.md §3.3) written through lib/emit.lua under .cache/harness/dump_data/.
 --
 -- Files (each one canon document; a .jsonl file has one per line):
---   constants.json               data.misc, every table of Data/Misc.lua, data.weaponTypeInfo and
---                                data.unarmedWeaponData, each under its data.* name
+--   constants.json               data.misc, every table of Data/Misc.lua, data.weaponTypeInfo,
+--                                data.unarmedWeaponData, data.costs and the ailment tables of
+--                                Modules/Data.lua, each under its data.* name
 --   enums.json                   ModFlag, KeywordFlag, SkillType
 --   classes.json                 {"classes": tree.classes} after PoB's processing (by integerId)
 --   high_precision_mods.json     data.highPrecisionMods, data.defaultHighPrecision and
@@ -23,6 +24,8 @@
 --   gems.jsonl                   one gem per line (data.gems), ascending by id, its skills named by
 --                                id in grantedEffectIds instead of PoB's skill tables
 --   skill_stat_map.jsonl         one stat per line: {stat, map} (data.skillStatMap), ascending
+--   minions.jsonl                one minion per line (data.minions, the spectres included), ascending
+--                                by id, with its key as id
 --   config_defaults.json         the config tab of a new build: its player and enemy mods, enemy
 --                                level and placeholders (design note 0003 §5.3)
 --   nodes/part-NNN.jsonl         one node per line, ascending by id, split below PART_BYTES
@@ -144,6 +147,18 @@ end
 -- Behaviour reference: Modules/Data.lua (data.weaponTypeInfo, data.unarmedWeaponData) @ 868135ae
 constants.weaponTypeInfo = data.weaponTypeInfo
 constants.unarmedWeaponData = data.unarmedWeaponData
+-- Behaviour reference: Modules/Data.lua (ailment tables, data.costs) @ 868135ae
+for _, name in ipairs({
+	"ailmentTypeList",
+	"elementalAilmentTypeList",
+	"nonElementalAilmentTypeList",
+	"nonDamagingAilment",
+	"buildupTypes",
+	"defaultAilmentDamageTypes",
+	"costs",
+}) do
+	constants[name] = data[name]
+end
 write_json("constants.json", plain(constants, "constants"))
 
 -- Behaviour reference: Data/Global.lua ModFlag, KeywordFlag, SkillType @ 0ed218c5
@@ -343,6 +358,17 @@ for _, stat in ipairs(sorted_keys(data.skillStatMap)) do
 end
 counts.skill_stat_map = #stat_map
 write_lines("skill_stat_map.jsonl", stat_map)
+
+-- Each minion with its key as id; its mods carry the source Data.lua gives them.
+-- Behaviour reference: Modules/Data.lua (data.minions, data.spectres) @ 868135ae
+local minions = {}
+for _, id in ipairs(sorted_keys(data.minions)) do
+	local minion = plain(data.minions[id], "minion:" .. id)
+	minion.id = id
+	minions[#minions + 1] = minion
+end
+counts.minions = #minions
+write_lines("minions.jsonl", minions)
 
 -- The config tab of a new build, which every M1 build keeps: BuildModList's player and enemy
 -- lists in insertion order, the enemy level it sets, and the inputs (the options' default
