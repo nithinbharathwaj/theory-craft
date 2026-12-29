@@ -10,6 +10,7 @@ pub mod damage;
 pub mod damage_shift;
 pub mod hands;
 pub mod hit_chance;
+pub mod hit_damage;
 pub mod hit_pools;
 pub mod max_hit;
 pub mod pob_math;

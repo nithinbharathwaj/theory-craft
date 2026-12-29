@@ -54,13 +54,15 @@ pub enum OutFamily {
     OffenceCosts,
     /// The `OffenceSpeed` family of `outputs.toml`.
     OffenceSpeed,
+    /// The `OffenceHitDamage` family of `outputs.toml`.
+    OffenceHitDamage,
     /// The `SkillDps` family of `outputs.toml`.
     SkillDps,
 }
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -84,6 +86,7 @@ impl OutFamily {
         Self::OffenceSkill,
         Self::OffenceCosts,
         Self::OffenceSpeed,
+        Self::OffenceHitDamage,
         Self::SkillDps,
     ];
 
@@ -114,6 +117,7 @@ impl OutFamily {
             Self::OffenceSkill => "OffenceSkill",
             Self::OffenceCosts => "OffenceCosts",
             Self::OffenceSpeed => "OffenceSpeed",
+            Self::OffenceHitDamage => "OffenceHitDamage",
             Self::SkillDps => "SkillDps",
         }
     }
@@ -1766,11 +1770,13 @@ pub enum OutStat {
     EnemyHasSpellBlock,
     /// PoB's `PreciseTechnique`, in family `OffenceSpeed`.
     PreciseTechnique,
+    /// PoB's `ReservationDpsMultiplier`, in family `OffenceHitDamage`.
+    ReservationDpsMultiplier,
 }
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 822] = [
+    pub const ALL: [Self; 823] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -2593,6 +2599,7 @@ impl OutStat {
         Self::SustainableTrauma,
         Self::EnemyHasSpellBlock,
         Self::PreciseTechnique,
+        Self::ReservationDpsMultiplier,
     ];
 
     /// PoB's output key: the projection table.
@@ -3421,6 +3428,7 @@ impl OutStat {
             Self::SustainableTrauma => "SustainableTrauma",
             Self::EnemyHasSpellBlock => "enemyHasSpellBlock",
             Self::PreciseTechnique => "PreciseTechnique",
+            Self::ReservationDpsMultiplier => "ReservationDpsMultiplier",
         }
     }
 
@@ -4250,6 +4258,7 @@ impl OutStat {
             Self::SustainableTrauma => OutFamily::OffenceSpeed,
             Self::EnemyHasSpellBlock => OutFamily::OffenceSpeed,
             Self::PreciseTechnique => OutFamily::OffenceSpeed,
+            Self::ReservationDpsMultiplier => OutFamily::OffenceHitDamage,
         }
     }
 
@@ -5079,6 +5088,7 @@ impl OutStat {
             Self::SustainableTrauma => ValueKind::Number,
             Self::EnemyHasSpellBlock => ValueKind::Bool,
             Self::PreciseTechnique => ValueKind::Bool,
+            Self::ReservationDpsMultiplier => ValueKind::Number,
         }
     }
 
@@ -5093,7 +5103,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-static OUT_STAT_BY_NAME: [(&str, OutStat); 822] = [
+static OUT_STAT_BY_NAME: [(&str, OutStat); 823] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -5771,6 +5781,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 822] = [
     ("RemovableTotalCharges", OutStat::RemovableTotalCharges),
     ("RepeatCount", OutStat::RepeatCount),
     ("Repeats", OutStat::Repeats),
+    ("ReservationDpsMultiplier", OutStat::ReservationDpsMultiplier),
     ("ReserveDuration", OutStat::ReserveDuration),
     ("SappedChance", OutStat::SappedChance),
     ("ScaledDamageEffect", OutStat::ScaledDamageEffect),
@@ -5919,7 +5930,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 822] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 822] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 823] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -6742,6 +6753,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 822] = [
     "SustainableTrauma",
     "enemyHasSpellBlock",
     "PreciseTechnique",
+    "ReservationDpsMultiplier",
 ];
 
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.
