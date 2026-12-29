@@ -25,6 +25,10 @@ test.describe("offline app", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Plan your build" })).toBeVisible();
     await expectEngineReady(page);
     await expect(page.getByRole("contentinfo")).toContainText("Offline");
+    const iconType = await page.evaluate(async () =>
+      (await fetch("icons/icon-192.png")).headers.get("content-type"),
+    );
+    expect(iconType).toBe("image/png");
 
     await page.goto("./about");
     await expect(page.getByRole("heading", { level: 1, name: "About theory-craft" })).toBeVisible();
