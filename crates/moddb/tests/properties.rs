@@ -38,6 +38,7 @@ fn life(k: i32) -> Modifier {
         source: None,
         tags: Box::new([]),
         hidden_tags: Default::default(),
+        source_slot: None,
     }
 }
 
