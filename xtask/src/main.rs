@@ -8,8 +8,8 @@ use anyhow::{Context, Result, bail};
 use xtask::crosscheck::{self, HostProducer};
 use xtask::{
     assets, class_art, codegen, coverage_check, data, deps_check, doc_examples, fixture, harness,
-    headline_keys, mechanics, model_roundtrip, numerics, parser_sections, pob, stages,
-    trace_aggregate, trace_mods,
+    headline_keys, mechanics, model_roundtrip, numerics, parser_handlers, parser_sections, pob,
+    stages, trace_aggregate, trace_mods,
 };
 
 const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> \
@@ -24,6 +24,7 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                      | model-roundtrip [--dir <dump directory>] | data <regen | check> \
                      | trace aggregate [--check] | trace mods | stages scan [--check] \
                      | headline-keys [--check] | parser-sections [--check] \
+                     | parser-handlers [--check | --list] \
                      | codegen [--check] | class-art [--check] \
                      | mechanics <discover [--check] | check> \
                      | assets [--pob <checkout>] [--check] \
@@ -60,6 +61,8 @@ fn main() -> Result<()> {
         ["stages", "scan", "--check"] => stages::run(&root, &["--check"]),
         ["headline-keys", "--check"] => headline_keys::run(&root, &["--check"]),
         ["parser-sections", "--check"] => parser_sections::run(&root, &["--check"]),
+        ["parser-handlers", "--check"] => parser_handlers::run(&root, &["--check"]),
+        ["parser-handlers", "--list"] => parser_handlers::run(&root, &["--list"]),
         ["codegen", "--check"] => codegen::run(&root, &["--check"]),
         ["class-art", rest @ ..] => class_art::run(&root, rest),
         ["mechanics", "discover", "--check"] => mechanics::run(&root, &["discover", "--check"]),
