@@ -37,7 +37,8 @@ use std::collections::BTreeMap;
 use std::io;
 
 use tc_data::{
-    CONFIG_DEFAULTS_MOD_PATHS, Counts, FileEntry, FileName, GameData, Manifest, ParserFiles,
+    CONFIG_DEFAULTS_MOD_PATHS, Counts, FileEntry, FileName, GameData, MINION_MOD_PATHS, Manifest,
+    ParserFiles,
 };
 
 pub use error::{Error, ParserProblem};
@@ -190,19 +191,23 @@ fn read_data_dump(
 }
 
 /// The mod paths of each group of dump files: the dump manifest's, whose schema names only the
-/// node mod paths, and the config defaults', which are tc-data's.
+/// node mod paths, and the config defaults' and the minions', which are tc-data's.
 fn mod_paths(dump: &DumpManifest) -> Result<BTreeMap<String, Vec<String>>, Error> {
     let mut mod_paths = dump.mod_paths.clone();
-    let group = FileName::ConfigDefaults.stem();
-    if mod_paths.contains_key(group) {
-        return Err(Error::ModPathGroupReserved {
-            group: group.to_owned(),
-        });
+    let reserved: [(FileName, &[&str]); 2] = [
+        (FileName::ConfigDefaults, &CONFIG_DEFAULTS_MOD_PATHS),
+        (FileName::Minions, &MINION_MOD_PATHS),
+    ];
+    for (file, paths) in reserved {
+        let group = file.stem();
+        if mod_paths.contains_key(group) {
+            return Err(Error::ModPathGroupReserved {
+                group: group.to_owned(),
+            });
+        }
+        let paths = paths.iter().map(|&path| path.to_owned()).collect();
+        mod_paths.insert(group.to_owned(), paths);
     }
-    mod_paths.insert(
-        group.to_owned(),
-        CONFIG_DEFAULTS_MOD_PATHS.map(str::to_owned).to_vec(),
-    );
     Ok(mod_paths)
 }
 
@@ -273,6 +278,7 @@ mod tests {
             "skills",
             "gems",
             "skill_stat_map",
+            "minions",
         ];
         let line_paths = lines.map(|name| format!("{name}.jsonl"));
         [MANIFEST.to_owned()]
@@ -343,7 +349,7 @@ mod tests {
     #[test]
     fn generate_fixture_dump_keeps_its_bytes_under_content_addressed_names() {
         let dir = generate_from(pin(), &dump()).unwrap();
-        assert_eq!((dir.name.as_str(), dir.mods), ("pob-0ed218c5", 11));
+        assert_eq!((dir.name.as_str(), dir.mods), ("pob-0ed218c5", 12));
         let manifest = Manifest::parse(&dir.files[MANIFEST]).unwrap();
         assert_eq!(manifest.pob_commit, COMMIT);
         assert_eq!(manifest.pob_image, "image@sha256:00");
@@ -434,6 +440,23 @@ mod tests {
         assert_eq!(
             dir.files[&config.path],
             dump()["config_defaults.json"].as_bytes()
+        );
+    }
+
+    #[test]
+    fn generate_round_trips_the_minion_mods() {
+        let err = edited("minions.jsonl", r#""name":"Speed","#, "");
+        assert!(
+            matches!(&err, Err(Error::InvalidMod { path, at, .. })
+                if path == "minions.jsonl" && at.as_str() == "/modList/#1"),
+            "{err:?}"
+        );
+        let nodes = r#"{"nodes":["#;
+        let reserved = r#"{"minions":["/modList/*"],"nodes":["#;
+        let err = edited(MANIFEST, nodes, reserved);
+        assert!(
+            matches!(&err, Err(Error::ModPathGroupReserved { group }) if group == "minions"),
+            "{err:?}"
         );
     }
 
@@ -842,6 +865,10 @@ mod tests {
             "\n"
         )
         .to_owned();
+        let minions = dump.get_mut("minions.jsonl").unwrap();
+        let mods =
+            &minions[minions.find(r#""modList":["#).unwrap()..minions.find("],").unwrap() + 2];
+        *minions = minions.replacen(mods, r#""modList":{"$t":"empty"},"#, 1);
         let err = generate_from(pin(), &dump).unwrap_err();
         assert!(matches!(err, Error::NoMods), "{err:?}");
         let err = edited(MANIFEST, r#""/keystoneMod","#, "").unwrap_err();
