@@ -2,6 +2,7 @@
 //! 0011 §2, §3): the capture's state, with its references resolved through the object pool, in
 //! the form [`tc_engine::testkit::ctx_from_checkpoint`] builds a state from.
 
+mod pass_state;
 mod skill_state;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,7 +12,7 @@ use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{Modifier, OutputName, VarId};
 use tc_data::GameData;
 use tc_engine::testkit::{ActorCheckpoint, Checkpoint, Layer, SkillCheckpoint};
-use tc_engine::{ActorRef, SkillId};
+use tc_engine::{ActorRef, Hand, HandStat, OutStat, SkillId, ValueKind};
 
 use crate::Error;
 use crate::attribution::{INSTANCES_CAP, InstanceKey, Name, parse_trace_captures};
@@ -86,6 +87,53 @@ fn decode(bytes: &[u8], key: &InstanceKey, data: Option<&GameData>) -> Result<Ch
         return Err(Error::invalid("actor layers", &wanted));
     }
     let pool = Pool(trace["objects"].as_object());
+    let (mut actors, layer_ids) = env_actors(capture, key, &refs, &pool)?;
+    let skill = match (&key.skill, refs.get("/skill/modList")) {
+        (Some(skill), Some(id)) => {
+            let actor = ACTORS
+                .iter()
+                .find(|(name, _)| *name == key.actor.as_str())
+                .map(|(_, actor)| *actor)
+                .ok_or_else(|| Error::invalid("skill actor", key.actor.as_str()))?;
+            let mod_db = layer_ids.get(key.actor.as_str()).copied();
+            let skill_id = SkillId::new(skill.as_str())
+                .map_err(|_| Error::invalid("skill", skill.as_str()))?;
+            let entry = actors.iter_mut().find(|entry| entry.actor == actor);
+            let calc = match data {
+                Some(data) => skill_calc(&state["data"], key, &refs, &pool, data, entry)?,
+                None => None,
+            };
+            Some(SkillCheckpoint {
+                id: skill_id,
+                actor,
+                layers: pool.skill_layers(id, mod_db)?,
+                calc,
+            })
+        }
+        (Some(_), None) => return Err(Error::invalid("skill modList", &wanted)),
+        (None, _) => None,
+    };
+    let (env, locals) = match data {
+        Some(_) => (env(&state["data"])?, locals(&state["data"])?),
+        None => (None, Vec::new()),
+    };
+    Ok(Checkpoint {
+        actors,
+        skill,
+        env,
+        locals,
+    }
+    .canonical())
+}
+
+/// The env actors of `capture` with their layers and outputs, and each one's layer id.
+fn env_actors<'r>(
+    capture: &Value,
+    key: &InstanceKey,
+    refs: &'r BTreeMap<String, String>,
+    pool: &Pool<'_>,
+) -> Result<(Vec<ActorCheckpoint>, BTreeMap<&'static str, &'r str>), Error> {
+    let state = &capture["state"];
     let mut actors = Vec::new();
     let mut layer_ids = BTreeMap::new();
     for (name, actor) in ACTORS {
@@ -99,45 +147,76 @@ fn decode(bytes: &[u8], key: &InstanceKey, data: Option<&GameData>) -> Result<Ch
                 .get(name)
                 .ok_or_else(|| Error::invalid("actor stats", name))?
         };
+        let outputs = outputs(output)?;
         actors.push(ActorCheckpoint {
             actor,
             layers: pool.mod_db_layers(id)?,
-            stats: stats(output)?,
+            stats: outputs.numbers,
             weapons: [None, None],
             weapon_ranges: [None, None],
+            flags: outputs.flags,
+            hands: outputs.hands,
+            offence: None,
         });
         layer_ids.insert(name, id.as_str());
     }
-    let skill = match (&key.skill, refs.get("/skill/modList")) {
-        (Some(skill), Some(id)) => {
-            let actor = ACTORS
-                .iter()
-                .find(|(name, _)| *name == key.actor.as_str())
-                .map(|(_, actor)| *actor)
-                .ok_or_else(|| Error::invalid("skill actor", key.actor.as_str()))?;
-            let mod_db = layer_ids.get(key.actor.as_str()).copied();
-            let skill_id = SkillId::new(skill.as_str())
-                .map_err(|_| Error::invalid("skill", skill.as_str()))?;
-            let mut calc = None;
-            if let (Some(data), Some(state)) = (data, state["data"].get("skill")) {
-                let (decoded, (weapons, ranges)) =
-                    skill_state::decode(&canon_of(state, "skill state")?, &refs, &pool, data)?;
-                calc = Some(decoded);
-                if let Some(entry) = actors.iter_mut().find(|entry| entry.actor == actor) {
-                    (entry.weapons, entry.weapon_ranges) = (weapons, ranges);
-                }
-            }
-            Some(SkillCheckpoint {
-                id: skill_id,
-                actor,
-                layers: pool.skill_layers(id, mod_db)?,
-                calc,
-            })
-        }
-        (Some(_), None) => return Err(Error::invalid("skill modList", &wanted)),
-        (None, _) => None,
+    Ok((actors, layer_ids))
+}
+
+/// The skill's calc from the capture's skill state, if captured, with its actor's weapons and
+/// offence call set on `actor`.
+fn skill_calc(
+    data: &Value,
+    key: &InstanceKey,
+    refs: &BTreeMap<String, String>,
+    pool: &Pool<'_>,
+    game: &GameData,
+    actor: Option<&mut ActorCheckpoint>,
+) -> Result<Option<tc_engine::testkit::SkillCalcCheckpoint>, Error> {
+    let Some(skill_state) = data.get("skill") else {
+        return Ok(None);
     };
-    Ok(Checkpoint { actors, skill }.canonical())
+    let skill_state = canon_of(skill_state, "skill state")?;
+    let (calc, weapons) = skill_state::decode(&skill_state, refs, pool, game, key.actor.as_str())?;
+    let offence = offence(data, key, &calc.flags)?;
+    if let Some(actor) = actor {
+        (actor.weapons, actor.weapon_ranges) = weapons;
+        actor.offence = offence;
+    }
+    Ok(Some(calc))
+}
+
+/// The offence call the capture's locals hold: the pass list, checked against the current
+/// pass, if the point lists it.
+fn offence(
+    data: &Value,
+    key: &InstanceKey,
+    flags: &tc_engine::SkillFlags,
+) -> Result<Option<tc_engine::testkit::OffenceCheckpoint>, Error> {
+    let locals = &data["locals"];
+    if let Some(pass) = locals.get("pass") {
+        let hand = key.hand.as_ref().map(Name::as_str);
+        pass_state::check_pass(&canon_of(pass, "pass")?, hand)?;
+    }
+    let Some(passes) = locals.get("passList") else {
+        return Ok(None);
+    };
+    pass_state::offence(&canon_of(passes, "pass list")?, flags).map(Some)
+}
+
+/// The capture's env inputs, if captured.
+fn env(data: &Value) -> Result<Option<tc_engine::testkit::EnvCheckpoint>, Error> {
+    data.get("env")
+        .map(|env| pass_state::env(&canon_of(env, "env")?))
+        .transpose()
+}
+
+/// The capture's number locals.
+fn locals(data: &Value) -> Result<Vec<(Box<str>, f64)>, Error> {
+    match data.get("locals") {
+        Some(locals) => Ok(pass_state::number_locals(&canon_of(locals, "locals")?)),
+        None => Ok(Vec::new()),
+    }
 }
 
 /// The id `point|actor|skill|hand|pass|occurrence` of a capture.
@@ -319,21 +398,61 @@ fn items(value: &CanonValue) -> Vec<&CanonValue> {
     }
 }
 
-/// The numbers at the top level of a flattened output, by name; none for an absent or empty
-/// output.
-fn stats(output: &Value) -> Result<Vec<(OutputName, f64)>, Error> {
+/// What a flattened output holds that the engine state models.
+#[derive(Default)]
+struct Outputs {
+    /// The numbers at the top level, by name.
+    numbers: Vec<(OutputName, f64)>,
+    /// The flags at the top level.
+    flags: Vec<(OutStat, bool)>,
+    /// The hand tables.
+    hands: [Option<Vec<(HandStat, f64)>>; 2],
+}
+
+/// The numbers, flags and hand tables of a flattened output; none for an absent or empty output.
+/// Top-level values the engine state does not model, strings, other tables and booleans that
+/// are not flags, are left out.
+fn outputs(output: &Value) -> Result<Outputs, Error> {
+    let mut outputs = Outputs::default();
     if !output.as_object().is_some_and(|o| !o.contains_key("$t")) {
-        return Ok(Vec::new());
+        return Ok(outputs);
     }
     let nested = canon::decode_flat(output.to_string().as_bytes())
         .map_err(|_| Error::invalid("output", "not in the flattened form"))?;
-    Ok(table(&nested)
+    for (key, value) in table(&nested) {
+        let CanonKey::Str(name) = key else { continue };
+        let hand = Hand::ALL.into_iter().find(|hand| hand.pob_name() == name);
+        match (value, hand) {
+            (CanonValue::Number(n), None) => outputs.numbers.push((OutputName::from_pob(&name), n)),
+            (CanonValue::Bool(set), None) => {
+                if let Some(stat) = OutStat::from_pob(&name).filter(|s| s.kind() == ValueKind::Bool)
+                {
+                    outputs.flags.push((stat, set));
+                }
+            }
+            (value, Some(hand)) => {
+                outputs.hands[usize::from(hand == Hand::OffHand)] = Some(hand_table(&value, hand)?);
+            }
+            _ => {}
+        }
+    }
+    Ok(outputs)
+}
+
+/// The stats of `hand`'s table `value`, each a number.
+fn hand_table(value: &CanonValue, hand: Hand) -> Result<Vec<(HandStat, f64)>, Error> {
+    table(value)
         .into_iter()
-        .filter_map(|(key, value)| match (key, value) {
-            (CanonKey::Str(name), CanonValue::Number(n)) => Some((OutputName::from_pob(&name), n)),
-            _ => None,
+        .map(|(key, value)| {
+            let at = format!("{}/{key:?}", hand.pob_name());
+            match (key, value) {
+                (CanonKey::Str(name), CanonValue::Number(n)) => HandStat::from_pob(&name)
+                    .map(|stat| (stat, n))
+                    .ok_or_else(|| Error::invalid("hand stat", &at)),
+                _ => Err(Error::invalid("hand stat", &at)),
+            }
         })
-        .collect())
+        .collect()
 }
 
 /// The capture points an injected slice runs between (docs/design/crosscheck.md §6, §7.4).
