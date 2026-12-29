@@ -50,7 +50,7 @@ fn repo_root() -> Result<PathBuf> {
 /// Held by the tests that write `.cache/harness/dump_data`, which share that directory.
 static DUMP_DATA: Mutex<()> = Mutex::new(());
 
-const DUMP_FILES: [&str; 17] = [
+const DUMP_FILES: [&str; 18] = [
     "constants.json",
     "enums.json",
     "classes.json",
@@ -65,6 +65,7 @@ const DUMP_FILES: [&str; 17] = [
     "skills.jsonl",
     "gems.jsonl",
     "skill_stat_map.jsonl",
+    "minions.jsonl",
     "config_defaults.json",
     "config_options.jsonl",
     "manifest.json",
@@ -310,6 +311,7 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
         ("skills", 1842),
         ("gems", 1244),
         ("skill_stat_map", 1015),
+        ("minions", 641),
         ("config_options", 675),
     ];
     for (name, count) in items {
