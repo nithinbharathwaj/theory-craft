@@ -225,9 +225,9 @@ fn scaled(scale: Scale, value: f64, scalar: f64) -> f64 {
     })
 }
 
-/// The `scalar` of the first of the template's tags that has one: PoB's charge-effect variable
-/// on a `Multiplier` or `MultiplierThreshold` tag.
-fn scalar_var(template: &ModTemplate) -> Option<&'static str> {
+/// The `scalar` of the first of the template's tags that has one: PoB's charge-effect variable,
+/// which only `Multiplier` and `MultiplierThreshold` tags carry.
+fn scalar_var(template: &ModTemplate) -> Option<&str> {
     template
         .tags
         .iter()
@@ -454,6 +454,29 @@ mod tests {
             };
             assert_eq!(*b, 2.0 * a);
         }
+    }
+
+    #[test]
+    fn merge_scales_pinnacle_of_power_damage_by_the_consumed_power_charge_effect() {
+        let pinnacle = DATA.skill("PinnacleOfPowerPlayer").unwrap().unwrap();
+        let damage = |multiplier| {
+            let mut sink = Kept {
+                multiplier,
+                ..Kept::default()
+            };
+            let of = instance(&pinnacle, 20.0);
+            merge(of, Sets::All, &[], &mut sink, &mut Unsupported::default()).unwrap();
+            let name = tc_core::model::ModName::from_pob("Damage");
+            let found = sink.mods.iter().find(|m| m.name == name).unwrap();
+            assert!(
+                sink.asked
+                    .iter()
+                    .any(|var| var == "ConsumedPowerChargeEffect")
+            );
+            found.value.clone()
+        };
+        assert_eq!(damage(0.0), ModValue::Number(15.0));
+        assert_eq!(damage(25.0), ModValue::Number(15.0 * 1.25));
     }
 
     #[test]
