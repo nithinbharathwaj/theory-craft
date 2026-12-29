@@ -7,7 +7,7 @@
 // @ 868135ae. No minion is created yet (M5-15), so an effect name PoB would complete with the
 // minion's name is `skills.minion_buff_name`.
 
-use tc_core::model::{EffectType, GlobalEffectTag, ModKind, ModValue, Modifier, TagKind};
+use tc_core::model::{EffectType, GlobalEffectTag, ModKind, ModValue, Modifier, TableKey, TagKind};
 use tc_data::Skill;
 use tc_moddb::{ModLookup, QueryCfg};
 
@@ -35,12 +35,16 @@ pub(super) fn separate(
     cfg: &QueryCfg,
     unsupported: &mut Unsupported,
 ) -> Result<Vec<SkillBuff>, CalcError> {
-    let tags: Vec<Option<GlobalEffectTag>> = (list.ctx.state().skill_mods(&list.skill)?.iter())
-        .map(|m| first_global_effect(m).cloned())
-        .collect();
+    let tags: Vec<(Option<GlobalEffectTag>, bool)> =
+        (list.ctx.state().skill_mods(&list.skill)?.iter())
+            .map(|m| (first_global_effect(m).cloned(), raw_warcry(m)))
+            .collect();
     list.charge(tags.len())?;
     let mut fates = Vec::with_capacity(tags.len());
-    for tag in tags {
+    for (tag, raw) in tags {
+        if raw {
+            unsupported.add("perform.warcry_buffs");
+        }
         fates.push(fate(list, skill, cfg, tag, unsupported)?);
     }
     let keep: Vec<bool> = fates.iter().map(|f| matches!(f, Fate::Keep)).collect();
@@ -136,6 +140,17 @@ fn first_global_effect(modifier: &Modifier) -> Option<&GlobalEffectTag> {
         TagKind::GlobalEffect(effect) => Some(effect),
         _ => None,
     }
+}
+
+/// Whether the mod's first `GlobalEffect` tag is a warcry's that stays raw, such as one with a
+/// warcry power `div`, whose buff PoB builds but the engine does not.
+fn raw_warcry(modifier: &Modifier) -> bool {
+    let tag = modifier.tags.iter().find(|tag| tag.is_global_effect());
+    let Some(TagKind::Unknown(raw)) = tag.map(|tag| &tag.kind) else {
+        return false;
+    };
+    let effect_type = raw.table.get(&TableKey::Str("effectType".into()));
+    effect_type == Some(&ModValue::Str("Warcry".into()))
 }
 
 #[cfg(test)]

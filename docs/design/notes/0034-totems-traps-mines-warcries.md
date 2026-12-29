@@ -80,7 +80,8 @@ More(ExtraEmpoweredAttacks)` as `Num<Name>Empowers` and, once per buff name, 1 t
 `CannotGainWarcryBuffs` or `applyNotPlayer`, the player gains `AffectedBy<Name>` and the buff's mods
 scaled by `(1 + inc/100) × more × Magnitude × uptime` of `BuffEffect`, `BuffEffectOnSelf` and
 `BuffEffectOnPlayer` (more without the last). `warcryPowerBonus` (a `div` on the tag, which
-keeps the engine's tag raw) stays `perform.warcry_buffs`; no warcry at the pin has a `div` and
+keeps the engine's tag raw, so the mod never leaves the skill's list) is reported as
+`perform.warcry_buffs` when setup separates the global effects; no warcry at the pin has a `div` and
 Rallying Cry is not in the data. The minion side and the party export follow the buff loop's
 other effects, which the minion and party mechanics report.
 
