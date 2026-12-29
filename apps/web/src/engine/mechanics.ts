@@ -62,7 +62,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Some effects that convert or add to a skill's modifiers aren't calculated yet.",
     "offence.skill_type_stats":
       "Stats of brands, corpses, remnants, hazards and crossbow ammunition aren't calculated yet.",
-    "offence.warcries": "Warcry and exert effects on your attacks aren't calculated yet.",
+    "offence.warcries":
+      "Exerts for minions, Seismic Cry's added area and Intimidating, Rallying or Battlemage's Cry aren't calculated yet.",
     "perform.buff_keystones": "Keystones granted by buffs aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
     "perform.curse_priority":

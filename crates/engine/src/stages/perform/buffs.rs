@@ -764,6 +764,7 @@ impl Stage for Buffs<'_> {
         };
         if self.mode.has_buffs() {
             self.count_heralds_and_auras(ctx)?;
+            warcry::infernal_fire(ctx, &player)?;
         }
         let mut gathered = Gathered::default();
         let aura = self.types()?.aura;

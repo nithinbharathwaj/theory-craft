@@ -742,6 +742,14 @@ cases = [
   { fixture = "offence-warcry-infernal-warrior-l50", control = "empty-warrior-l50" },
 ]
 
+[[mechanic]]
+id = "offence.exert"
+description = "Warcries exerting the main attack: their uptimes, Infernal Cry's fire gain and empowered damage"
+task = "M5-19"
+cases = [
+  { fixture = "offence-exert-earthquake-warrior-l50", control = "offence-boneshatter-club-warrior-l50" },
+]
+
 # The mapping of tests/crosscheck/meta/mechanic_discovery.toml: each entry is matched by exactly
 # one mapping. `cargo xtask mechanics check` lists the entries no mapping matches yet.
 

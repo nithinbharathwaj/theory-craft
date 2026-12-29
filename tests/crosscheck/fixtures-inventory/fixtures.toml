@@ -388,6 +388,12 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "offence-exert-earthquake-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "offence-knockback-pin-warrior-l50"
 level = "L4"
 status = "active"

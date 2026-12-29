@@ -51,7 +51,8 @@ pub(super) fn run(
         totems::run(run, ctx)?;
     }
     if run.skill_flag(ctx, "warcry")? {
-        warcry_cast_time(run, ctx, tick)?;
+        let time = warcry_cast_time(run, ctx, tick)?;
+        run.set(ctx, OutStat::WarcryCastTime, time)?;
     }
     for flag in ["brand", "corpse"] {
         if run.skill_flag(ctx, flag)? {
@@ -63,13 +64,16 @@ pub(super) fn run(
 
 /// `calcWarcryCastTime`: the base time scaled by warcry and action speed, at most one per
 /// server tick, and 0 for an instant or autoexerted warcry.
-fn warcry_cast_time(run: &Run<'_>, ctx: &mut StageCtx<'_>, tick: f64) -> Result<(), CalcError> {
+pub(super) fn warcry_cast_time(
+    run: &Run<'_>,
+    ctx: &mut StageCtx<'_>,
+    tick: f64,
+) -> Result<f64, CalcError> {
     let base = 1.0 / run.sum(ctx, &["WarcryCastTime"])?;
     let action = run.action_speed(ctx)?;
     let speed = lua::min(base * run.modifier(ctx, &["WarcrySpeed"])? * action, tick);
     let instant = run.flag(ctx, "InstantWarcry")? || run.truthy(ctx, "SupportedByAutoexertion")?;
-    let time = if instant { 0.0 } else { 1.0 / speed };
-    run.set(ctx, OutStat::WarcryCastTime, time)
+    Ok(if instant { 0.0 } else { 1.0 / speed })
 }
 
 /// The minions a cast summons; the minion limit reads minion data the game data lacks.

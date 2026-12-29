@@ -338,8 +338,15 @@ numbers = [
   "GlobalWarcryUptimeRatio", "FistOfWarCooldown", "AncestralCallCooldown",
   "ExertedAttackUptimeRatio", "ExertedAttackAvgDmg", "ExertedAttackHitEffect",
   "ExertedAttackMaxHitEffect", "BoostedAttackUptimeRatio",
+  "AncestralCryDuration", "AncestralCryCooldown", "AncestralCryCastTime", "AncestralExertsCount",
+  "AncestralUpTimeRatio", "InfernalCryDuration", "InfernalCryCooldown", "InfernalCryCastTime",
+  "InfernalEmpoweredCount", "InfernalCryUptimeRatio", "SeismicCryDuration", "SeismicCryCooldown",
+  "SeismicCryCastTime", "SeismicExertsCount", "SeismicUpTimeRatio",
 ]
-flags = ["ExertedAttackUptimeRatioCalculated"]
+flags = [
+  "ExertedAttackUptimeRatioCalculated", "CreateWarcryOffensiveCalcSection",
+  "AncestralCryCalculated", "InfernalCryCalculated", "SeismicCryCalculated",
+]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § double and triple damage, the DPS
 # multiplier and culling (lines 4199-4268) @ 868135ae

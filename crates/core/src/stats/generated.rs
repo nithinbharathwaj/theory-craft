@@ -1450,8 +1450,46 @@ pub enum OutStat {
     ExertedAttackMaxHitEffect,
     /// PoB's `BoostedAttackUptimeRatio`, in family `OffenceHandBuffs`.
     BoostedAttackUptimeRatio,
+    /// PoB's `AncestralCryDuration`, in family `OffenceHandBuffs`.
+    AncestralCryDuration,
+    /// PoB's `AncestralCryCooldown`, in family `OffenceHandBuffs`.
+    AncestralCryCooldown,
+    /// PoB's `AncestralCryCastTime`, in family `OffenceHandBuffs`.
+    AncestralCryCastTime,
+    /// PoB's `AncestralExertsCount`, in family `OffenceHandBuffs`.
+    AncestralExertsCount,
+    /// PoB's `AncestralUpTimeRatio`, in family `OffenceHandBuffs`.
+    AncestralUpTimeRatio,
+    /// PoB's `InfernalCryDuration`, in family `OffenceHandBuffs`.
+    InfernalCryDuration,
+    /// PoB's `InfernalCryCooldown`, in family `OffenceHandBuffs`.
+    InfernalCryCooldown,
+    /// PoB's `InfernalCryCastTime`, in family `OffenceHandBuffs`.
+    InfernalCryCastTime,
+    /// PoB's `InfernalEmpoweredCount`, in family `OffenceHandBuffs`.
+    InfernalEmpoweredCount,
+    /// PoB's `InfernalCryUptimeRatio`, in family `OffenceHandBuffs`.
+    InfernalCryUptimeRatio,
+    /// PoB's `SeismicCryDuration`, in family `OffenceHandBuffs`.
+    SeismicCryDuration,
+    /// PoB's `SeismicCryCooldown`, in family `OffenceHandBuffs`.
+    SeismicCryCooldown,
+    /// PoB's `SeismicCryCastTime`, in family `OffenceHandBuffs`.
+    SeismicCryCastTime,
+    /// PoB's `SeismicExertsCount`, in family `OffenceHandBuffs`.
+    SeismicExertsCount,
+    /// PoB's `SeismicUpTimeRatio`, in family `OffenceHandBuffs`.
+    SeismicUpTimeRatio,
     /// PoB's `ExertedAttackUptimeRatioCalculated`, in family `OffenceHandBuffs`.
     ExertedAttackUptimeRatioCalculated,
+    /// PoB's `CreateWarcryOffensiveCalcSection`, in family `OffenceHandBuffs`.
+    CreateWarcryOffensiveCalcSection,
+    /// PoB's `AncestralCryCalculated`, in family `OffenceHandBuffs`.
+    AncestralCryCalculated,
+    /// PoB's `InfernalCryCalculated`, in family `OffenceHandBuffs`.
+    InfernalCryCalculated,
+    /// PoB's `SeismicCryCalculated`, in family `OffenceHandBuffs`.
+    SeismicCryCalculated,
     /// PoB's `TriggerOverlaps`, in family `OffenceDamageEffects`.
     TriggerOverlaps,
     /// PoB's `CullPercent`, in family `OffenceDamageEffects`.
@@ -1592,7 +1630,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 731] = [
+    pub const ALL: [Self; 750] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -2255,7 +2293,26 @@ impl OutStat {
         Self::ExertedAttackHitEffect,
         Self::ExertedAttackMaxHitEffect,
         Self::BoostedAttackUptimeRatio,
+        Self::AncestralCryDuration,
+        Self::AncestralCryCooldown,
+        Self::AncestralCryCastTime,
+        Self::AncestralExertsCount,
+        Self::AncestralUpTimeRatio,
+        Self::InfernalCryDuration,
+        Self::InfernalCryCooldown,
+        Self::InfernalCryCastTime,
+        Self::InfernalEmpoweredCount,
+        Self::InfernalCryUptimeRatio,
+        Self::SeismicCryDuration,
+        Self::SeismicCryCooldown,
+        Self::SeismicCryCastTime,
+        Self::SeismicExertsCount,
+        Self::SeismicUpTimeRatio,
         Self::ExertedAttackUptimeRatioCalculated,
+        Self::CreateWarcryOffensiveCalcSection,
+        Self::AncestralCryCalculated,
+        Self::InfernalCryCalculated,
+        Self::SeismicCryCalculated,
         Self::TriggerOverlaps,
         Self::CullPercent,
         Self::CullMultiplier,
@@ -2992,7 +3049,26 @@ impl OutStat {
             Self::ExertedAttackHitEffect => "ExertedAttackHitEffect",
             Self::ExertedAttackMaxHitEffect => "ExertedAttackMaxHitEffect",
             Self::BoostedAttackUptimeRatio => "BoostedAttackUptimeRatio",
+            Self::AncestralCryDuration => "AncestralCryDuration",
+            Self::AncestralCryCooldown => "AncestralCryCooldown",
+            Self::AncestralCryCastTime => "AncestralCryCastTime",
+            Self::AncestralExertsCount => "AncestralExertsCount",
+            Self::AncestralUpTimeRatio => "AncestralUpTimeRatio",
+            Self::InfernalCryDuration => "InfernalCryDuration",
+            Self::InfernalCryCooldown => "InfernalCryCooldown",
+            Self::InfernalCryCastTime => "InfernalCryCastTime",
+            Self::InfernalEmpoweredCount => "InfernalEmpoweredCount",
+            Self::InfernalCryUptimeRatio => "InfernalCryUptimeRatio",
+            Self::SeismicCryDuration => "SeismicCryDuration",
+            Self::SeismicCryCooldown => "SeismicCryCooldown",
+            Self::SeismicCryCastTime => "SeismicCryCastTime",
+            Self::SeismicExertsCount => "SeismicExertsCount",
+            Self::SeismicUpTimeRatio => "SeismicUpTimeRatio",
             Self::ExertedAttackUptimeRatioCalculated => "ExertedAttackUptimeRatioCalculated",
+            Self::CreateWarcryOffensiveCalcSection => "CreateWarcryOffensiveCalcSection",
+            Self::AncestralCryCalculated => "AncestralCryCalculated",
+            Self::InfernalCryCalculated => "InfernalCryCalculated",
+            Self::SeismicCryCalculated => "SeismicCryCalculated",
             Self::TriggerOverlaps => "TriggerOverlaps",
             Self::CullPercent => "CullPercent",
             Self::CullMultiplier => "CullMultiplier",
@@ -3730,7 +3806,26 @@ impl OutStat {
             Self::ExertedAttackHitEffect => OutFamily::OffenceHandBuffs,
             Self::ExertedAttackMaxHitEffect => OutFamily::OffenceHandBuffs,
             Self::BoostedAttackUptimeRatio => OutFamily::OffenceHandBuffs,
+            Self::AncestralCryDuration => OutFamily::OffenceHandBuffs,
+            Self::AncestralCryCooldown => OutFamily::OffenceHandBuffs,
+            Self::AncestralCryCastTime => OutFamily::OffenceHandBuffs,
+            Self::AncestralExertsCount => OutFamily::OffenceHandBuffs,
+            Self::AncestralUpTimeRatio => OutFamily::OffenceHandBuffs,
+            Self::InfernalCryDuration => OutFamily::OffenceHandBuffs,
+            Self::InfernalCryCooldown => OutFamily::OffenceHandBuffs,
+            Self::InfernalCryCastTime => OutFamily::OffenceHandBuffs,
+            Self::InfernalEmpoweredCount => OutFamily::OffenceHandBuffs,
+            Self::InfernalCryUptimeRatio => OutFamily::OffenceHandBuffs,
+            Self::SeismicCryDuration => OutFamily::OffenceHandBuffs,
+            Self::SeismicCryCooldown => OutFamily::OffenceHandBuffs,
+            Self::SeismicCryCastTime => OutFamily::OffenceHandBuffs,
+            Self::SeismicExertsCount => OutFamily::OffenceHandBuffs,
+            Self::SeismicUpTimeRatio => OutFamily::OffenceHandBuffs,
             Self::ExertedAttackUptimeRatioCalculated => OutFamily::OffenceHandBuffs,
+            Self::CreateWarcryOffensiveCalcSection => OutFamily::OffenceHandBuffs,
+            Self::AncestralCryCalculated => OutFamily::OffenceHandBuffs,
+            Self::InfernalCryCalculated => OutFamily::OffenceHandBuffs,
+            Self::SeismicCryCalculated => OutFamily::OffenceHandBuffs,
             Self::TriggerOverlaps => OutFamily::OffenceDamageEffects,
             Self::CullPercent => OutFamily::OffenceDamageEffects,
             Self::CullMultiplier => OutFamily::OffenceDamageEffects,
@@ -4468,7 +4563,26 @@ impl OutStat {
             Self::ExertedAttackHitEffect => ValueKind::Number,
             Self::ExertedAttackMaxHitEffect => ValueKind::Number,
             Self::BoostedAttackUptimeRatio => ValueKind::Number,
+            Self::AncestralCryDuration => ValueKind::Number,
+            Self::AncestralCryCooldown => ValueKind::Number,
+            Self::AncestralCryCastTime => ValueKind::Number,
+            Self::AncestralExertsCount => ValueKind::Number,
+            Self::AncestralUpTimeRatio => ValueKind::Number,
+            Self::InfernalCryDuration => ValueKind::Number,
+            Self::InfernalCryCooldown => ValueKind::Number,
+            Self::InfernalCryCastTime => ValueKind::Number,
+            Self::InfernalEmpoweredCount => ValueKind::Number,
+            Self::InfernalCryUptimeRatio => ValueKind::Number,
+            Self::SeismicCryDuration => ValueKind::Number,
+            Self::SeismicCryCooldown => ValueKind::Number,
+            Self::SeismicCryCastTime => ValueKind::Number,
+            Self::SeismicExertsCount => ValueKind::Number,
+            Self::SeismicUpTimeRatio => ValueKind::Number,
             Self::ExertedAttackUptimeRatioCalculated => ValueKind::Bool,
+            Self::CreateWarcryOffensiveCalcSection => ValueKind::Bool,
+            Self::AncestralCryCalculated => ValueKind::Bool,
+            Self::InfernalCryCalculated => ValueKind::Bool,
+            Self::SeismicCryCalculated => ValueKind::Bool,
             Self::TriggerOverlaps => ValueKind::Number,
             Self::CullPercent => ValueKind::Number,
             Self::CullMultiplier => ValueKind::Number,
@@ -4551,7 +4665,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-static OUT_STAT_BY_NAME: [(&str, OutStat); 731] = [
+static OUT_STAT_BY_NAME: [(&str, OutStat); 750] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -4569,8 +4683,14 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 731] = [
     ("AilmentWarcryEffect", OutStat::AilmentWarcryEffect),
     ("AncestralCallCooldown", OutStat::AncestralCallCooldown),
     ("AncestralCallDamageEffect", OutStat::AncestralCallDamageEffect),
+    ("AncestralCryCalculated", OutStat::AncestralCryCalculated),
+    ("AncestralCryCastTime", OutStat::AncestralCryCastTime),
+    ("AncestralCryCooldown", OutStat::AncestralCryCooldown),
+    ("AncestralCryDuration", OutStat::AncestralCryDuration),
     ("AncestralEmpowermentCombinedDamageEffect", OutStat::AncestralEmpowermentCombinedDamageEffect),
     ("AncestralEmpowermentDamageEffect", OutStat::AncestralEmpowermentDamageEffect),
+    ("AncestralExertsCount", OutStat::AncestralExertsCount),
+    ("AncestralUpTimeRatio", OutStat::AncestralUpTimeRatio),
     ("AreaOfEffectMod", OutStat::AreaOfEffectMod),
     ("AreaOfEffectModSecondary", OutStat::AreaOfEffectModSecondary),
     ("AreaOfEffectRadius", OutStat::AreaOfEffectRadius),
@@ -4704,6 +4824,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 731] = [
     ("CorruptingBloodDPS", OutStat::CorruptingBloodDPS),
     ("CrabBarriers", OutStat::CrabBarriers),
     ("CrabBarriersMax", OutStat::CrabBarriersMax),
+    ("CreateWarcryOffensiveCalcSection", OutStat::CreateWarcryOffensiveCalcSection),
     ("CritBifurcates", OutStat::CritBifurcates),
     ("CritChance", OutStat::CritChance),
     ("CritEffect", OutStat::CritEffect),
@@ -4901,6 +5022,12 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 731] = [
     ("ImpaleChance", OutStat::ImpaleChance),
     ("ImpaleChanceOnCrit", OutStat::ImpaleChanceOnCrit),
     ("ImpaleStoredDamage", OutStat::ImpaleStoredDamage),
+    ("InfernalCryCalculated", OutStat::InfernalCryCalculated),
+    ("InfernalCryCastTime", OutStat::InfernalCryCastTime),
+    ("InfernalCryCooldown", OutStat::InfernalCryCooldown),
+    ("InfernalCryDuration", OutStat::InfernalCryDuration),
+    ("InfernalCryUptimeRatio", OutStat::InfernalCryUptimeRatio),
+    ("InfernalEmpoweredCount", OutStat::InfernalEmpoweredCount),
     ("InherentRageLoss", OutStat::InherentRageLoss),
     ("InherentRageLossDelay", OutStat::InherentRageLossDelay),
     ("InspirationCharges", OutStat::InspirationCharges),
@@ -5161,6 +5288,12 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 731] = [
     ("SappedChance", OutStat::SappedChance),
     ("ScaledDamageEffect", OutStat::ScaledDamageEffect),
     ("ScorchChance", OutStat::ScorchChance),
+    ("SeismicCryCalculated", OutStat::SeismicCryCalculated),
+    ("SeismicCryCastTime", OutStat::SeismicCryCastTime),
+    ("SeismicCryCooldown", OutStat::SeismicCryCooldown),
+    ("SeismicCryDuration", OutStat::SeismicCryDuration),
+    ("SeismicExertsCount", OutStat::SeismicExertsCount),
+    ("SeismicUpTimeRatio", OutStat::SeismicUpTimeRatio),
     ("ShockChance", OutStat::ShockChance),
     ("ShockChanceOnCrit", OutStat::ShockChanceOnCrit),
     ("ShockChanceOnHit", OutStat::ShockChanceOnHit),
@@ -5286,7 +5419,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 731] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 731] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 750] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -5949,7 +6082,26 @@ pub(crate) static OUT_STAT_NAMES: [&str; 731] = [
     "ExertedAttackHitEffect",
     "ExertedAttackMaxHitEffect",
     "BoostedAttackUptimeRatio",
+    "AncestralCryDuration",
+    "AncestralCryCooldown",
+    "AncestralCryCastTime",
+    "AncestralExertsCount",
+    "AncestralUpTimeRatio",
+    "InfernalCryDuration",
+    "InfernalCryCooldown",
+    "InfernalCryCastTime",
+    "InfernalEmpoweredCount",
+    "InfernalCryUptimeRatio",
+    "SeismicCryDuration",
+    "SeismicCryCooldown",
+    "SeismicCryCastTime",
+    "SeismicExertsCount",
+    "SeismicUpTimeRatio",
     "ExertedAttackUptimeRatioCalculated",
+    "CreateWarcryOffensiveCalcSection",
+    "AncestralCryCalculated",
+    "InfernalCryCalculated",
+    "SeismicCryCalculated",
     "TriggerOverlaps",
     "CullPercent",
     "CullMultiplier",

@@ -4,6 +4,8 @@
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § exerted attacks and warcries,
 // Ruthless and Ancestral Boost, empowered and boosted attack uptime (lines 3581-3961) @ 868135ae
 
+mod exerts;
+
 use tc_core::calc::hand_buffs::{
     HitCase, RuthlessBlows, RuthlessMode, Uptime, uptime_ratio, uptime_scaled,
 };
@@ -16,8 +18,8 @@ use super::speed::names;
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{
-    ActorRef, CalcError, CfgSel, DiagnosticKind, HandStat, InvocationId, OffenceAt, OutFamily,
-    OutStat, Stage, StageCtx, StageId,
+    CalcError, CfgSel, DiagnosticKind, HandStat, InvocationId, OffenceAt, OutFamily, OutStat,
+    Stage, StageCtx, StageId,
 };
 
 const ID: StageId = StageId::new("offence.hand_buffs");
@@ -231,9 +233,7 @@ impl HandBuffs<'_> {
         {
             return Ok(());
         }
-        if self.uses_a_warcry(ctx, pass)? {
-            ctx.diagnose(DiagnosticKind::Unsupported { mechanic: WARCRIES })?;
-        }
+        self.exerts(ctx, pass)?;
         if pass.max_hit(ctx, &self.names)? == HitCase::Max {
             let skill = &pass.at.skill;
             ctx.set_skill_data(skill, "showAverage", ModValue::Bool(true))?;
@@ -241,35 +241,6 @@ impl HandBuffs<'_> {
             ctx.set_skill_flag(skill, "notAverage", false)?;
         }
         Ok(())
-    }
-
-    fn uses_a_warcry(&self, ctx: &mut StageCtx<'_>, pass: &Pass) -> Result<bool, CalcError> {
-        let types = self.types;
-        if pass.at.actor != ActorRef::Player {
-            return Ok(true);
-        }
-        let effects: Vec<Box<str>> = ctx
-            .state()
-            .effects()
-            .iter()
-            .map(|effect| effect.skill.id.clone())
-            .collect();
-        ctx.charge_iter(effects.len())?;
-        for id in &effects {
-            let needs = match self.skill_name(id)?.as_deref() {
-                Some("Ancestral Cry") => Some(types.melee_single_target),
-                Some("Infernal Cry" | "Intimidating Cry" | "Rallying Cry") => Some(types.melee),
-                Some("Seismic Cry") => Some(types.slam),
-                Some("Battlemage's Cry") => Some(None),
-                _ => None,
-            };
-            match needs {
-                Some(None) => return Ok(true),
-                Some(Some(id)) if pass.has(ctx, Some(id))? => return Ok(true),
-                Some(_) | None => {}
-            }
-        }
-        Ok(false)
     }
 
     fn ruthless(&self, ctx: &mut StageCtx<'_>, pass: &Pass) -> Result<(), CalcError> {

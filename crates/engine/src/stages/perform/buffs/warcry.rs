@@ -1,8 +1,8 @@
 //! A warcry's empowers and its buff on the player, scaled by its uptime (design note 0034 §2).
 
-// Behaviour reference: src/Modules/CalcPerform.lua calcs.perform § buffs, Warcry (lines
-// 2415-2502); src/Modules/CalcOffence.lua calcSkillCooldown (lines 414-438),
-// calcSkillDuration (lines 451-463) @ 868135ae
+// Behaviour reference: src/Modules/CalcPerform.lua calcs.perform § Infernal Cry's extra fire
+// damage (lines 1620-1625), § buffs, Warcry (lines 2415-2502); src/Modules/CalcOffence.lua
+// calcSkillCooldown (lines 414-438), calcSkillDuration (lines 451-463) @ 868135ae
 
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::skill_time::{CooldownInputs, Duration, StoredUses};
@@ -84,6 +84,39 @@ pub(super) fn warcry(
     let scale = (1.0 + inc / 100.0) * more * uptime;
     let src = scaled(ctx, &buff.mods, scale, Rounding::Truncate)?;
     gathered.buffs.merge(&buff.name, src);
+    Ok(())
+}
+
+/// `InfernalExtraFireDamage` on the player from the first Infernal Cry among the player's
+/// warcries, with the main skill's cfg.
+pub(super) fn infernal_fire(ctx: &mut StageCtx<'_>, player: &Player) -> Result<(), CalcError> {
+    let warcries: Vec<SkillRef> = ctx
+        .state()
+        .effects()
+        .iter()
+        .filter(|effect| effect.skill.flags.contains("warcry"))
+        .map(|effect| effect.skill.mod_list.clone())
+        .collect();
+    ctx.charge_iter(warcries.len())?;
+    for skill in &warcries {
+        let name = &ctx.state().skill_calc(skill)?.cfg().skill.name;
+        if name.as_deref() != Some("Infernal Cry") || player.on().flag(ctx, &["InfernalActive"])? {
+            continue;
+        }
+        let main_cfg = match &player.main {
+            Some(main) => ctx.state().skill_calc(main)?.cfg().clone(),
+            None => player.nil.clone(),
+        };
+        let with_main = On {
+            store: ctx.state().skill(skill)?.mod_list(),
+            cfg: &main_cfg,
+        };
+        let gain = with_main.sum_base(ctx, "InfernalExtraFireDamageMultiplier")?;
+        let fire = NewMod::new("InfernalExtraFireDamage", ModKind::Base, gain);
+        ctx.add_mod(ActorRef::Player, fire.build())?;
+        let active = NewMod::new("InfernalActive", ModKind::Flag, true);
+        ctx.add_mod(ActorRef::Player, active.build())?;
+    }
     Ok(())
 }
 

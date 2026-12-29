@@ -1,6 +1,7 @@
-//! Totems, traps, mines and warcries in production `calculate` against the goldens of the totem
-//! and warcry fixtures, both where PoB writes an output and where it does not, and the warcry
-//! buff and totem count perform leaves against the traced offence entry (design note 0034).
+//! Totems, traps, mines, warcries and exerts in production `calculate` against the goldens of the
+//! totem, warcry and exert fixtures, both where PoB writes an output and where it does not, and
+//! the warcry buff and totem count perform leaves against the traced offence entry (design note
+//! 0034).
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -21,9 +22,11 @@ use common::traced::{fixture_xml, golden, player_entries, run_perform_xml};
 
 const TOTEM: &str = "offence-totem-shockwave-warrior-l50";
 const WARCRY: &str = "offence-warcry-infernal-warrior-l50";
+const EXERT: &str = "offence-exert-earthquake-warrior-l50";
 
-/// The outputs the totem, trap, mine and warcry blocks write.
-const OUTPUTS: [&str; 27] = [
+/// The outputs the totem, trap, mine, warcry and exert blocks write, and the DPS the exerts
+/// change.
+const OUTPUTS: [&str; 54] = [
     "ActiveTotemLimit",
     "TotemsSummoned",
     "TotemPlacementSpeed",
@@ -51,6 +54,33 @@ const OUTPUTS: [&str; 27] = [
     "ManaPerSecondCost",
     "LifePerSecondCost",
     "SpiritPerSecondCost",
+    "AncestralCryDuration",
+    "AncestralCryCooldown",
+    "AncestralCryCastTime",
+    "AncestralExertsCount",
+    "AncestralUpTimeRatio",
+    "InfernalCryDuration",
+    "InfernalCryCooldown",
+    "InfernalCryCastTime",
+    "InfernalEmpoweredCount",
+    "InfernalCryUptimeRatio",
+    "SeismicCryDuration",
+    "SeismicCryCooldown",
+    "SeismicCryCastTime",
+    "SeismicExertsCount",
+    "SeismicUpTimeRatio",
+    "GlobalWarcryUptimeRatio",
+    "ExertedAttackUptimeRatio",
+    "ExertedAttackAvgDmg",
+    "ExertedAttackHitEffect",
+    "ExertedAttackMaxHitEffect",
+    "AncestralCryCalculated",
+    "InfernalCryCalculated",
+    "SeismicCryCalculated",
+    "CreateWarcryOffensiveCalcSection",
+    "ExertedAttackUptimeRatioCalculated",
+    "TotalDPS",
+    "AverageHit",
 ];
 
 /// Every leaf of `value` under `prefix`, keyed as the golden keys it.
@@ -97,6 +127,8 @@ fn compare(id: &str) -> (Vec<String>, Vec<String>) {
             let (got, want) = (got.get(**key), want.get(**key));
             !matches!((got, want), (Some(CanonValue::Number(got)), Some(want))
                 if want.as_f64() == Some(*got))
+                && !matches!((got, want), (Some(CanonValue::Bool(got)), Some(want))
+                    if want.as_bool() == Some(*got))
         })
         .map(|key| format!("{key}: want {:?}, got {:?}", want.get(*key), got.get(*key)))
         .collect();
@@ -120,6 +152,31 @@ fn totem_outputs_match_the_golden_of_the_totem_fixture() {
         "/TotemPlacementSpeed",
         "/TotemPlacementTime",
         "/TotemsSummoned",
+    ];
+    assert_eq!(positive, want);
+}
+
+#[test]
+fn exert_outputs_match_the_golden_of_the_exert_fixture() {
+    let (diffs, positive) = compare(EXERT);
+    assert!(diffs.is_empty(), "{diffs:#?}");
+    let want = [
+        "/ExertedAttackAvgDmg",
+        "/ExertedAttackHitEffect",
+        "/ExertedAttackMaxHitEffect",
+        "/ExertedAttackUptimeRatio",
+        "/GlobalWarcryUptimeRatio",
+        "/InfernalCryCastTime",
+        "/InfernalCryCooldown",
+        "/InfernalCryDuration",
+        "/InfernalCryUptimeRatio",
+        "/InfernalEmpoweredCount",
+        "/MainHand/AverageHit",
+        "/MainHand/TotalDPS",
+        "/ManaPerSecondCost",
+        "/SeismicCryCastTime",
+        "/SeismicCryCooldown",
+        "/TotalDPS",
     ];
     assert_eq!(positive, want);
 }
@@ -160,6 +217,11 @@ fn perform_leaves_the_traced_warcry_buff_and_totem_count() {
         (WARCRY, "NumInfernalEmpowers"),
         (WARCRY, "Multiplier:EmpoweringWarcryCount"),
         (WARCRY, "InfernalExtraFireDamageMultiplier"),
+        (WARCRY, "InfernalExtraFireDamage"),
+        (EXERT, "InfernalExtraFireDamage"),
+        (EXERT, "InfernalActive"),
+        (EXERT, "NumInfernalEmpowers"),
+        (EXERT, "NumSeismicEmpowers"),
     ];
     let layer = |id: &str, actor: ActorRef| {
         let entry = player_entries(id).into_iter().next().unwrap();
@@ -204,5 +266,8 @@ fn perform_leaves_the_traced_warcry_buff_and_totem_count() {
         );
         seen.push(!want.is_empty());
     }
-    assert_eq!(seen, [true, true, true, true, false]);
+    assert_eq!(
+        seen,
+        [true, true, true, true, false, true, true, true, true, false]
+    );
 }

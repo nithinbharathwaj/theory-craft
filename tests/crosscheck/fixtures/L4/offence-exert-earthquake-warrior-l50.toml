@@ -1,0 +1,38 @@
+# Earthquake from a Wooden Club, the main skill, with Infernal Cry and Seismic Cry in other
+# groups, an additional empowered attack and increased empowered attack damage: each warcry's
+# duration, cooldown, cast time, empowers and uptime for a melee slam, Infernal Cry's fire gain
+# scaled by its uptime and the empowered attack damage (CalcOffence.lua:3589-3961). Not a port.
+schema = "fixture-l4.v1"
+id = "offence-exert-earthquake-warrior-l50"
+description = "Level 50 Warrior with Earthquake exerted by Infernal Cry and Seismic Cry"
+mechanics = ["offence.exert"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[[items]]
+raw = "Rarity: NORMAL\nWooden Club"
+
+[[skills]]
+paste = """
+Earthquake 10/0  1
+"""
+main = true
+
+[[skills]]
+paste = """
+Infernal Cry 10/0  1
+"""
+
+[[skills]]
+paste = """
+Seismic Cry 10/0  1
+"""
+
+[config]
+custom_mods = """
+Empowered Attacks deal 30% increased Damage
+Warcries Empower an additional Attack
+25% increased Warcry Speed
+"""
+input = {}

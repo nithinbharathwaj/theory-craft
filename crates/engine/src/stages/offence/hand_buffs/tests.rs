@@ -2,8 +2,10 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use tc_core::budget::RequestBudget;
-use tc_core::model::{ActorLink, KeywordFlags, Modifier, OutputName};
+use tc_core::model::{ActorLink, KeywordFlags, Modifier};
 use tc_moddb::{Precision, QueryCfg};
+
+use tc_core::calc::pob_math::lua;
 
 use super::*;
 use crate::test_data::DATA;
@@ -81,7 +83,7 @@ impl Rig {
         Self::new("ArcPlayer", &[], &[])
     }
 
-    fn with_effect(&mut self, id: &str) -> &mut Self {
+    fn push_effect(&mut self, id: &str, mod_list: SkillRef) -> &mut Self {
         let effect = EffectState {
             effect: 0,
             level: 1.0,
@@ -97,7 +99,7 @@ impl Rig {
                 mod_flags: ModFlags::empty(),
                 keyword_flags: KeywordFlags::empty(),
                 disabled: None,
-                mod_list: self.skill.clone(),
+                mod_list,
                 buffs: Box::new([]),
             },
         };
@@ -105,18 +107,53 @@ impl Rig {
         self
     }
 
-    fn skill_mod(&mut self, modifier: Modifier) -> &mut Self {
-        let store = self.state.skill(&self.skill).unwrap().mod_list();
+    /// Adds the player's warcry `id` as an effect with its own skill data and mod list.
+    fn with_warcry(&mut self, id: &str, data: &[(&str, f64)], mods: &[Modifier]) -> &mut Self {
+        let skill = SkillId::new(id).unwrap();
+        let skill = self
+            .state
+            .add_skill(PLAYER, skill, &mut self.budget)
+            .unwrap();
+        let entries: BTreeMap<Box<str>, ModValue> = data
+            .iter()
+            .map(|(key, value)| (Box::from(*key), ModValue::Number(*value)))
+            .collect();
+        let data = SkillData::try_from(entries).unwrap();
+        let calc = SkillCalc::new(SkillFlags::default(), data, QueryCfg::table(), [None, None]);
+        self.state
+            .set_skill_calc(&skill, calc, &mut self.budget)
+            .unwrap();
+        let store = self.state.skill(&skill).unwrap().mod_list();
+        for modifier in mods {
+            let world = self.state.world_mut();
+            world
+                .add_mod(store, modifier.clone(), &mut self.budget)
+                .unwrap();
+        }
+        self.push_effect(id, skill)
+    }
+
+    fn player_mod(&mut self, modifier: Modifier) -> &mut Self {
+        let store = self.state.mod_db(PLAYER).unwrap();
         let world = self.state.world_mut();
         world.add_mod(store, modifier, &mut self.budget).unwrap();
         self
     }
 
-    fn untyped(&mut self, name: &str, value: f64) -> &mut Self {
-        let id = self.state.actor_id(PLAYER).unwrap();
-        let name = OutputName::from_pob(name);
+    fn set(&mut self, stat: OutStat, value: f64) -> &mut Self {
+        let stats = self.state.stats_mut(PLAYER).unwrap();
+        stats.set(stat, value, &mut self.budget).unwrap();
+        self
+    }
+
+    fn flag_of(&self, stat: OutStat) -> Option<bool> {
+        self.state.stats(PLAYER).unwrap().flag(stat)
+    }
+
+    fn skill_mod(&mut self, modifier: Modifier) -> &mut Self {
+        let store = self.state.skill(&self.skill).unwrap().mod_list();
         let world = self.state.world_mut();
-        world.set_stat(id, name, value, &mut self.budget).unwrap();
+        world.add_mod(store, modifier, &mut self.budget).unwrap();
         self
     }
 
@@ -295,7 +332,7 @@ fn a_forced_empowered_uptime_adds_its_damage_and_hit_effect_once() {
 #[test]
 fn an_infernal_cry_uptime_scales_empowered_damage() {
     let mut rig = Rig::spell();
-    rig.untyped("InfernalCryUptimeRatio", 50.0)
+    rig.set(OutStat::InfernalCryUptimeRatio, 50.0)
         .skill_mod(modifier("EmpoweredIncrease", ModKind::Inc, 40.0))
         .run();
     assert_eq!(rig.stat(OutStat::ExertedAttackUptimeRatio), Some(50.0));
@@ -341,22 +378,149 @@ fn an_ancestral_call_on_a_channelled_skill_is_not_boosted() {
     assert_eq!(rig.mechanics(), [ANCESTRAL_BOOST]);
 }
 
+/// The server tick rate, `data.misc.ServerTickRate`.
+const TICK: f64 = 1.0 / 0.033;
+
+/// Infernal Cry with an 8 second cooldown and duration, a 0.8 second cast time and 25%
+/// increased warcry speed: a 0.64 second cast time.
+fn infernal(rig: &mut Rig) -> &mut Rig {
+    let mods = [
+        modifier("WarcryCastTime", ModKind::Base, 0.8),
+        modifier("WarcrySpeed", ModKind::Inc, 25.0),
+    ];
+    let data = [("cooldown", 8.0), ("duration", 8.0), ("storedUses", 1.0)];
+    rig.with_warcry("InfernalCryPlayer", &data, &mods)
+}
+
+/// A melee attack at 2 attacks per second whose player has 3 Infernal empowers and 40% of
+/// damage gained as extra fire from Infernal Cry.
+fn melee_beside_infernal(types: &[&'static str]) -> Rig {
+    let mut rig = Rig::new("Strike", types, &[]);
+    rig.set(OutStat::Speed, 2.0)
+        .set(OutStat::ActionSpeedMod, 1.0)
+        .player_mod(modifier("NumInfernalEmpowers", ModKind::Base, 3.0))
+        .player_mod(modifier("InfernalExtraFireDamage", ModKind::Base, 40.0));
+    infernal(&mut rig);
+    rig
+}
+
+fn melee_fire_gain(rig: &mut Rig) -> f64 {
+    let mut melee = QueryCfg::table();
+    melee.flags = ModFlags::MELEE;
+    rig.skill_sum(ModKind::Base, &melee, "DamageGainAsFire")
+}
+
 #[test]
-fn a_melee_skill_beside_infernal_cry_is_reported_unsupported_in_buffed_modes() {
-    let warcry = "InfernalCryPlayer";
-    let mut rig = Rig::new("Strike", &["Melee"], &[]);
-    rig.with_effect("ArcPlayer").with_effect(warcry).run();
-    assert_eq!(rig.mechanics(), [WARCRIES]);
-    let mut unbuffed = Rig::new("Strike", &["Melee"], &[]);
-    unbuffed.with_effect(warcry);
+fn infernal_cry_exerts_a_melee_attack_for_its_empowers_over_its_cooldown_and_cast_time() {
+    let mut rig = melee_beside_infernal(&["Melee"]);
+    rig.run();
+    let cooldown = (8.0 * TICK).ceil() / TICK;
+    let uptime = lua::min(3.0 / 2.0 / (cooldown + 0.64), 1.0) * 100.0;
+    for (stat, want) in [
+        (OutStat::InfernalCryDuration, 8.0),
+        (OutStat::InfernalCryCooldown, cooldown),
+        (OutStat::InfernalCryCastTime, 0.64),
+        (OutStat::InfernalEmpoweredCount, 3.0),
+        (OutStat::InfernalCryUptimeRatio, uptime),
+        (OutStat::GlobalWarcryUptimeRatio, uptime),
+        (OutStat::ExertedAttackUptimeRatio, uptime),
+    ] {
+        assert_eq!(rig.stat(stat), Some(want), "{stat:?}");
+    }
+    assert_eq!(rig.flag_of(OutStat::InfernalCryCalculated), Some(true));
+    assert_eq!(
+        rig.flag_of(OutStat::CreateWarcryOffensiveCalcSection),
+        Some(true)
+    );
+    assert_eq!(melee_fire_gain(&mut rig), 40.0 * uptime / 100.0);
+    rig.run();
+    assert_eq!(melee_fire_gain(&mut rig), 40.0 * uptime / 100.0);
+    assert!(rig.mechanics().is_empty());
+}
+
+#[test]
+fn infernal_cry_does_not_exert_unbuffed_a_spell_or_a_triggered_attack() {
+    let mut unbuffed = melee_beside_infernal(&["Melee"]);
     unbuffed.run_with(BuffMode::Unbuffed, None).unwrap();
-    assert!(unbuffed.mechanics().is_empty());
-    let mut spell = Rig::spell();
-    spell.with_effect(warcry).run();
-    assert!(spell.mechanics().is_empty());
-    let mut alone = Rig::new("Strike", &["Melee"], &[]);
-    alone.with_effect("ArcPlayer").run();
-    assert!(alone.mechanics().is_empty());
+    let mut spell = melee_beside_infernal(&[]);
+    spell.run();
+    let mut triggered = melee_beside_infernal(&["Melee", "Triggered"]);
+    triggered.run();
+    for rig in [&unbuffed, &spell, &triggered] {
+        assert_eq!(rig.stat(OutStat::InfernalCryUptimeRatio), None);
+        assert_eq!(rig.flag_of(OutStat::InfernalCryCalculated), None);
+        assert!(rig.mechanics().is_empty());
+    }
+}
+
+#[test]
+fn the_warcry_max_hit_gains_all_of_infernal_cry_and_seismic_cry_more_area() {
+    let mut rig = melee_beside_infernal(&["Melee", "Slam"]);
+    let seismic = [modifier("WarcryCastTime", ModKind::Base, 1.0)];
+    rig.with_warcry("SeismicCryPlayer", &[("cooldown", 6.0)], &seismic)
+        .player_mod(modifier("SeismicMoreAoE", ModKind::Base, 50.0))
+        .skill_mod(flag("Condition:WarcryMaxHit"))
+        .run();
+    assert_eq!(melee_fire_gain(&mut rig), 40.0);
+    assert_eq!(rig.skill_more("AreaOfEffect"), 1.5);
+    assert_eq!(rig.stat(OutStat::SeismicExertsCount), Some(0.0));
+    assert_eq!(rig.stat(OutStat::SeismicUpTimeRatio), Some(0.0));
+    assert_eq!(rig.flag_of(OutStat::SeismicCryCalculated), Some(true));
+    assert_eq!(rig.mechanics(), [WARCRIES]);
+}
+
+#[test]
+fn seismic_cry_scales_its_more_area_by_its_uptime_rounded_down_with_its_own_stored_uses() {
+    let mut rig = Rig::new("Slam", &["Slam"], &[]);
+    let seismic = [
+        modifier("WarcryCastTime", ModKind::Base, 1.0),
+        modifier("AdditionalCooldownUses", ModKind::Base, 1.0),
+    ];
+    rig.set(OutStat::Speed, 1.0)
+        .set(OutStat::ActionSpeedMod, 1.0)
+        .with_warcry(
+            "SeismicCryPlayer",
+            &[("cooldown", 4.0), ("storedUses", 1.0)],
+            &seismic,
+        )
+        .player_mod(modifier("NumSeismicExerts", ModKind::Base, 3.0))
+        .player_mod(modifier("SeismicMoreAoE", ModKind::Base, 50.0))
+        .run();
+    let uptime = 3.0 / (4.0 + 1.0) * 100.0;
+    assert_eq!(rig.stat(OutStat::SeismicCryCooldown), Some(4.0));
+    assert_eq!(rig.stat(OutStat::SeismicUpTimeRatio), Some(uptime));
+    let more = (50.0 / 100.0 * uptime).floor();
+    assert_eq!(rig.skill_more("AreaOfEffect"), 1.0 + more / 100.0);
+    assert_eq!(rig.mechanics(), [WARCRIES]);
+}
+
+#[test]
+fn ancestral_cry_exerts_only_a_single_target_melee_attack_times_its_added_uses() {
+    let mods = [
+        modifier("WarcryCastTime", ModKind::Base, 1.0),
+        modifier("AdditionalCooldownUses", ModKind::Base, 2.0),
+    ];
+    let ancestral = |types: &[&'static str]| {
+        let mut rig = Rig::new("Strike", types, &[]);
+        rig.set(OutStat::Speed, 1.0)
+            .set(OutStat::ActionSpeedMod, 1.0)
+            .with_warcry("AncestralCryPlayer", &[("cooldown", 10.0)], &mods)
+            .player_mod(modifier("NumAncestralExerts", ModKind::Base, 4.0))
+            .run();
+        rig
+    };
+    let rig = ancestral(&["MeleeSingleTarget"]);
+    let uptime = lua::min(100.0, lua::min(4.0 / 11.0, 1.0) * 100.0 * 2.0);
+    assert_eq!(rig.stat(OutStat::AncestralCryCooldown), Some(10.0));
+    assert_eq!(rig.stat(OutStat::AncestralCryCastTime), Some(1.0));
+    assert_eq!(rig.stat(OutStat::AncestralExertsCount), Some(4.0));
+    assert_eq!(rig.stat(OutStat::AncestralUpTimeRatio), Some(uptime));
+    assert_eq!(rig.stat(OutStat::GlobalWarcryUptimeRatio), Some(uptime));
+    assert_eq!(rig.flag_of(OutStat::AncestralCryCalculated), Some(true));
+    assert_eq!(rig.flag_of(OutStat::CreateWarcryOffensiveCalcSection), None);
+    assert_eq!(rig.stat(OutStat::ExertedAttackUptimeRatio), Some(0.0));
+    let melee = ancestral(&["Melee"]);
+    assert_eq!(melee.stat(OutStat::AncestralUpTimeRatio), None);
 }
 
 #[test]

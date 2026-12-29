@@ -17,7 +17,7 @@ use super::mods::{Mods, actor_number, lua_number};
 use crate::stages::setup::tables::Tables;
 use crate::{
     ActorRef, CalcError, CfgSel, DiagnosticKind, InvocationId, OffenceAt, OutFamily, OutStat,
-    Stage, StageCtx, StageId,
+    SkillRef, Stage, StageCtx, StageId,
 };
 
 /// The stage's id, which `checkpoint_map.toml` names.
@@ -214,6 +214,47 @@ impl Run<'_> {
             + self.sum(ctx, &["SurpassingProjectileChance"])? / 100.0;
         Ok((base, self.more(ctx, &["ProjectileCount"])?))
     }
+}
+
+/// What the exert loop reads of a warcry of the actor: `calcSkillDuration`,
+/// `calcSkillCooldown`, `calcWarcryCastTime` and its stored uses.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct WarcryTimes {
+    pub(super) duration: f64,
+    pub(super) cooldown: f64,
+    pub(super) cast_time: f64,
+    pub(super) stored_uses: f64,
+}
+
+/// The [`WarcryTimes`] of the warcry `skill` of `actor`, from its own mod list and cfg.
+pub(super) fn warcry_times(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    skill: &SkillRef,
+    data: &GameData,
+) -> Result<WarcryTimes, CalcError> {
+    let run = Run {
+        list: Mods::skill(ctx, skill)?,
+        at: OffenceAt {
+            actor,
+            skill: skill.clone(),
+            hand: None,
+        },
+        tables: Tables::new(data),
+    };
+    let tick = run.constant("ServerTickRate")?;
+    let stored_uses = match run.data(ctx, "storedUses")? {
+        Some(uses) => uses,
+        None => run.sum(ctx, &["AdditionalCooldownUses"])?,
+    };
+    Ok(WarcryTimes {
+        duration: timing::duration(&run, ctx)?,
+        cooldown: skill_types::cooldown_inputs(&run, ctx)?
+            .cooldown(tick)
+            .seconds,
+        cast_time: skill_types::warcry_cast_time(&run, ctx, tick)?,
+        stored_uses,
+    })
 }
 
 /// Reports `mechanic` as not calculated.

@@ -512,6 +512,18 @@ fn buffs_warcry_empowers_by_power_and_scales_its_buff_by_its_uptime() {
 }
 
 #[test]
+fn buffs_infernal_cry_gives_the_player_its_extra_fire_once_in_buffed_modes() {
+    let build = witch(&[INFERNAL, INFERNAL], &[]);
+    let envs = run(&build, BuffMode::Effective);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(values(state, "InfernalExtraFireDamage"), numbers(&[30.0]));
+    assert_eq!(values(state, "InfernalActive"), [CanonValue::Bool(true)]);
+    let unbuffed = run(&build, BuffMode::Unbuffed);
+    let state = unbuffed.get(PassEnv::Main);
+    assert_eq!(values(state, "InfernalExtraFireDamage"), Vec::new());
+}
+
+#[test]
 fn buffs_warcry_that_cannot_be_gained_still_empowers() {
     let envs = infernal(&[line("CannotGainWarcryBuffs", "FLAG", "true")]);
     let state = envs.get(PassEnv::Main);
