@@ -37,8 +37,8 @@ struct SectionsFile<'a> {
 
 /// One section: its heading and its lines, inclusive.
 #[derive(Debug, PartialEq, Eq, Serialize)]
-struct Section {
-    title: String,
+pub(crate) struct Section {
+    pub(crate) title: String,
     first: usize,
     last: usize,
 }
@@ -85,7 +85,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
 }
 
 /// The sections of [`TABLE`] in the Lua source `text`.
-fn sections(text: &str) -> Result<Vec<Section>> {
+pub(crate) fn sections(text: &str) -> Result<Vec<Section>> {
     let tokens = lexer::tokenize(text)?;
     let Some(open) = (0..tokens.len()).find(|at| table_start(&tokens, *at)) else {
         bail!("no `local {TABLE} = {{`");
@@ -136,7 +136,7 @@ fn table_start(tokens: &[Token<'_>], at: usize) -> bool {
 }
 
 /// The nesting depth after `kind`: brackets and Lua blocks.
-fn nest(depth: usize, kind: Kind<'_>) -> Option<usize> {
+pub(crate) fn nest(depth: usize, kind: Kind<'_>) -> Option<usize> {
     match kind {
         Kind::Symbol("{" | "(" | "[") | Kind::Name("function" | "do" | "if" | "repeat") => {
             Some(depth + 1)
