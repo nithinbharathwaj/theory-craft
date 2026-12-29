@@ -11,6 +11,7 @@
 mod curses;
 mod merge;
 mod totem;
+mod warcry;
 
 use tc_core::calc::scaler::Scaler;
 use tc_core::model::{
@@ -124,7 +125,11 @@ impl On<'_> {
     }
 
     fn sum_base(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<f64, CalcError> {
-        let names = mod_names(&[name]);
+        self.sum_base_names(ctx, &[name])
+    }
+
+    fn sum_base_names(self, ctx: &mut StageCtx<'_>, names: &[&str]) -> Result<f64, CalcError> {
+        let names = mod_names(names);
         ctx.query(|world, budget| world.sum(self.store, ModKind::Base, self.cfg, &names, budget))
     }
 
@@ -201,6 +206,7 @@ fn mod_names(names: &[&str]) -> Vec<ModName> {
 
 /// One active skill as the loop reads it.
 struct LoopSkill {
+    skill: SkillRef,
     store: StoreId,
     cfg: QueryCfg,
     totem: bool,
@@ -244,6 +250,7 @@ impl LoopSkill {
         let (totem, cfg) = (calc.flags.contains("totem"), calc.cfg().clone());
         ctx.reserve_bytes(heap)?;
         Ok(Some(Self {
+            skill: mod_list,
             store,
             cfg,
             totem,
@@ -288,6 +295,8 @@ struct Gathered {
     /// Whether an extra aura was scaled by the player's effect on self.
     extra_aura_scaled: bool,
     against_enemy: bool,
+    /// The warcry buffs that counted an `EmpoweringWarcryCount`.
+    warcries: Vec<Box<str>>,
 }
 
 impl Gathered {
@@ -315,6 +324,7 @@ struct Player {
     store: StoreId,
     enemy: StoreId,
     nil: QueryCfg,
+    main: Option<SkillRef>,
     main_totem: Option<SkillRef>,
     mode: BuffMode,
 }
@@ -397,8 +407,8 @@ impl Buffs<'_> {
             }
             EffectType::Aura if has_buffs => aura_on_player(ctx, player, skill, buff, gathered),
             EffectType::Warcry if has_buffs => {
-                gathered.unsupported("perform.warcry_buffs");
-                Ok(())
+                let main = player.main.as_ref();
+                warcry::warcry(ctx, (player, main), (skill, buff), self.tables, gathered)
             }
             EffectType::Debuff | EffectType::AuraDebuff => {
                 gathered.against_enemy = true;
@@ -748,6 +758,7 @@ impl Stage for Buffs<'_> {
             store: ctx.state().mod_db(ActorRef::Player)?,
             enemy: ctx.state().mod_db(ActorRef::Enemy)?,
             nil: QueryCfg::default(),
+            main: main.cloned(),
             main_totem,
             mode: self.mode,
         };

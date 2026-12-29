@@ -79,9 +79,10 @@ More(ExtraEmpoweredAttacks)` as `Num<Name>Empowers` and, once per buff name, 1 t
 `Condition:WarcryMaxHit`, else `min(calcSkillDuration / calcSkillCooldown, 1)`; unless
 `CannotGainWarcryBuffs` or `applyNotPlayer`, the player gains `AffectedBy<Name>` and the buff's mods
 scaled by `(1 + inc/100) × more × Magnitude × uptime` of `BuffEffect`, `BuffEffectOnSelf` and
-`BuffEffectOnPlayer` (more without the last). The minion side, the party export and
-`warcryPowerBonus` (a `div` on the tag) stay `perform.warcry_buffs`; no warcry at the pin has a
-`div` and Rallying Cry is not in the data.
+`BuffEffectOnPlayer` (more without the last). `warcryPowerBonus` (a `div` on the tag, which
+keeps the engine's tag raw) stays `perform.warcry_buffs`; no warcry at the pin has a `div` and
+Rallying Cry is not in the data. The minion side and the party export follow the buff loop's
+other effects, which the minion and party mechanics report.
 
 **Traps and mines** follow PoB's formulas: the throwing (laying) speed is `1 / base time`, over
 the skill's time modifier when it is above 0, times `calcLib.mod` of the speed and the action
@@ -110,7 +111,7 @@ each order-sensitive product in PoB's order. `calcSkillDuration` without tick ro
 |---|---|---|
 | `skills.totem_base` | a totem through a support, Spell Totem's limit | a follow-up task |
 | `offence.warcries` | an attack exerted or empowered by a warcry (`CalcOffence.lua:3581-3961`) | a follow-up task |
-| `perform.warcry_buffs` | a warcry buff on a minion, a `div` power bonus | a follow-up task |
+| `perform.warcry_buffs` | a warcry buff mod whose `GlobalEffect` tag stays raw (a `div` power bonus) | a follow-up task |
 | `offence.skill_type_stats` | brands, corpses, remnants, hazards | M5-19 does not own them |
 
 `TotalTotemLife` and `TotemAllyDamageMitigation` (`CalcDefence.lua:3111-3121`) are EHP inputs

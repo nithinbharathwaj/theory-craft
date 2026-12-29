@@ -227,14 +227,13 @@ fn buffs_guard_takes_its_slot_and_two_other_guards_are_unsupported() {
 #[test]
 fn buffs_effects_the_stage_does_not_apply_are_unsupported_in_the_modes_they_apply() {
     for (fields, mode, want) in [
-        (r#""effectType":"Curse""#, BuffMode::Unbuffed, &[][..]),
+        (
+            r#""effectType":"Curse""#,
+            BuffMode::Unbuffed,
+            &[][..] as &[&str],
+        ),
         (r#""effectType":"Debuff""#, BuffMode::Effective, &[]),
         (r#""effectType":"Debuff""#, BuffMode::Combat, &[]),
-        (
-            r#""effectType":"Warcry""#,
-            BuffMode::Buffed,
-            &["perform.warcry_buffs"],
-        ),
         (r#""effectType":"Warcry""#, BuffMode::Unbuffed, &[]),
         (r#""effectType":"Link""#, BuffMode::Effective, &[]),
     ] {
@@ -467,4 +466,56 @@ fn buffs_main_totem_skill_copies_extra_auras_unscaled_but_not_speed_or_crit() {
         values(state, "Life").last(),
         Some(&CanonValue::Number(15.0))
     );
+}
+
+const INFERNAL: &str = r#"<Gem skillId="InfernalCryPlayer" level="1" quality="0"/>"#;
+
+/// A level-1 Witch with Infernal Cry, whose warcry buff also gives `BuffTest` `BASE` 10, at
+/// warcry power 30 with one extra empower, and the custom mod `lines`.
+fn infernal(lines: &[String]) -> Envs {
+    let mut lines = lines.to_vec();
+    lines.push(
+        r##"{"#1":{"skillId":"InfernalCryPlayer","type":"SkillId"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectName":"Infernal Cry","effectType":"Warcry","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"BuffTest","type":"BASE","value":10}}}"##
+            .to_owned(),
+    );
+    lines.push(line("WarcryPower", "OVERRIDE", "30"));
+    lines.push(line("ExtraEmpoweredAttacks", "BASE", "1"));
+    run(&witch(&[INFERNAL], &lines), BuffMode::Effective)
+}
+
+#[test]
+fn buffs_warcry_empowers_by_power_and_scales_its_buff_by_its_uptime() {
+    let envs = infernal(&[]);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(
+        values(state, "NumInfernalEmpowers"),
+        numbers(&[30.0 / 10.0 + 1.0])
+    );
+    assert_eq!(
+        values(state, "Multiplier:EmpoweringWarcryCount"),
+        numbers(&[1.0])
+    );
+    assert!(condition(state, "AffectedByInfernal"));
+    let tick: f64 = 1.0 / 0.033;
+    let uptime = 8.0 / ((8.0 * tick).ceil() / tick);
+    assert_eq!(
+        values(state, "BuffTest"),
+        numbers(&[((10.0 * uptime * 100.0 + 0.5_f64).floor() / 100.0).trunc()])
+    );
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+
+    let max_hit = infernal(&[line("Condition:WarcryMaxHit", "FLAG", "true")]);
+    assert_eq!(
+        values(max_hit.get(PassEnv::Main), "BuffTest"),
+        numbers(&[10.0])
+    );
+}
+
+#[test]
+fn buffs_warcry_that_cannot_be_gained_still_empowers() {
+    let envs = infernal(&[line("CannotGainWarcryBuffs", "FLAG", "true")]);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(values(state, "NumInfernalEmpowers"), numbers(&[4.0]));
+    assert!(!condition(state, "AffectedByInfernal"));
+    assert_eq!(values(state, "BuffTest"), Vec::new());
 }
