@@ -23,7 +23,8 @@
 | The use rate of a trap, mine or totem's per-second cost | `CalcOffence.lua:6582-6589` |
 | `minionLevelTable`, `monsterAllyLifeTable`, `totemLifeMult`, `TrapTriggerRadiusBase`, `MineDetonationRadiusBase`, `MineAuraRadiusBase` | `constants.json` |
 
-Done means: on `offence-totem-shockwave-warrior-l50` and `offence-warcry-infernal-warrior-l50`
+Done means: on `offence-totem-shockwave-warrior-l50`, `offence-warcry-infernal-warrior-l50` and
+`offence-exert-earthquake-warrior-l50`
 every key of §2's families, the totem resistances and the per-second costs matches PoB bit for
 bit, written where PoB writes it and absent where it does not, and the traces' player state after
 the buffs (the warcry's conditions, multipliers and mods) matches. No skill at the pin sets the
@@ -85,6 +86,21 @@ keeps the engine's tag raw, so the mod never leaves the skill's list) is reporte
 Rallying Cry is not in the data. The minion side and the party export follow the buff loop's
 other effects, which the minion and party mechanics report.
 
+**Exerts**, in buff mode for an attack that is not `NeverExertable`, `Triggered`,
+`OtherThingUsesSkill` or `Retaliation`, walk the player's skills once per skill and warcry:
+Ancestral Cry (for `MeleeSingleTarget`), Infernal Cry (`Melee`) and Seismic Cry (`Slam`) write
+the warcry's `calcSkillDuration`, `calcSkillCooldown` and `calcWarcryCastTime` from its own list,
+its count (`NumAncestralExerts`, `NumInfernalEmpowers`, `NumSeismicExerts` on the player) and its
+uptime `min(100, min(count / Speed / (cooldown + cast time), 1) × 100 × stored uses)`, where the
+stored uses are `storedUses`, else `AdditionalCooldownUses` (PoB's `storedUses or 0 + …`), and add
+it to `GlobalWarcryUptimeRatio`. Infernal Cry adds `InfernalExtraFireDamage` × its uptime (100
+at the warcry max hit) as melee `DamageGainAsFire`; perform puts that extra fire on the player
+from the first Infernal Cry (`CalcPerform.lua:1620-1625`). Seismic Cry adds `AreaOfEffect` MORE
+from `SeismicMoreAoE`, which no mod at the pin gives; a value other than 0 is reported, since the
+area is not recalculated. Only `NumInfernalEmpowers` is written at the pin, so Ancestral and
+Seismic Cry always have no exerts. Intimidating, Rallying and Battlemage's Cry are not in the
+data at either pin; their names are reported.
+
 **Traps and mines** follow PoB's formulas: the throwing (laying) speed is `1 / base time`, over
 the skill's time modifier when it is above 0, times `calcLib.mod` of the speed and the action
 speed; a mine's speed is divided by `1 + 0.1 × (count − 1)` for a count of at least 1; both are
@@ -111,7 +127,7 @@ each order-sensitive product in PoB's order. `calcSkillDuration` without tick ro
 | Mechanic | Reported when | Owner |
 |---|---|---|
 | `skills.totem_base` | a totem through a support, Spell Totem's limit | a follow-up task |
-| `offence.warcries` | an attack exerted or empowered by a warcry (`CalcOffence.lua:3581-3961`) | a follow-up task |
+| `offence.warcries` | a minion's exerts, Seismic Cry's added area, Intimidating, Rallying or Battlemage's Cry (`CalcOffence.lua:3589-3812`) | a follow-up task |
 | `perform.warcry_buffs` | a warcry buff mod whose `GlobalEffect` tag stays raw (a `div` power bonus) | a follow-up task |
 | `offence.skill_type_stats` | brands, corpses, remnants, hazards | M5-19 does not own them |
 
@@ -124,7 +140,8 @@ and belong to M5-07.
   branches no fixture reaches (cooldown, count override, mine throwing traps, the tick cap).
 - Stage: the totem base (each branch), the perform limit from the main skill, totem auras with a
   scaled resistance, a warcry buff's empowers and uptime.
-- Crosscheck: the two fixtures above, compared omission-sensitively against their goldens for
+- Crosscheck: the totem and warcry fixtures above and `offence-exert-earthquake-warrior-l50`
+  (Earthquake exerted by Infernal Cry and Seismic Cry), compared omission-sensitively against their goldens for
   §2's keys (`crates/engine/tests/totems_warcries.rs`), and the warcry buff, empowers and enemy
   totem count perform leaves against the traced `offence.entry` state.
 
@@ -135,5 +152,8 @@ and belong to M5-07.
 - `ThrowsTrap`/`TriggeredByTrap` add the `Trap` keyword (`CalcActiveSkill.lua:704`); skills of
   those types appear, still without the `trap` flag.
 - `SoulEater` adds `WarcrySpeed` per stack (`CalcSetup.lua:1020`).
-- The trap, mine and totem blocks of `CalcOffence.lua`, the totem limit and the warcry buffs of
-  `CalcPerform.lua` do not change.
+- The trap, mine and totem blocks and the exert loop of `CalcOffence.lua`, the totem limit, the
+  warcry buffs and Infernal Cry's extra fire of `CalcPerform.lua` do not change. The mod cache
+  adds parses the exerts read through warcry power and cooldown: "increased total Power counted
+  by Warcries" (`WarcryPower` INC) and "increased Warcry Cooldown Recovery Rate"; the warcries in
+  the data stay Ancestral, Fortifying, Infernal and Seismic Cry.

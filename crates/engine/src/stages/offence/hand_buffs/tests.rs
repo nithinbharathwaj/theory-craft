@@ -484,12 +484,12 @@ fn seismic_cry_scales_its_more_area_by_its_uptime_rounded_down_with_its_own_stor
             &seismic,
         )
         .player_mod(modifier("NumSeismicExerts", ModKind::Base, 3.0))
-        .player_mod(modifier("SeismicMoreAoE", ModKind::Base, 50.0))
+        .player_mod(modifier("SeismicMoreAoE", ModKind::Base, 33.0))
         .run();
     let uptime = 3.0 / (4.0 + 1.0) * 100.0;
     assert_eq!(rig.stat(OutStat::SeismicCryCooldown), Some(4.0));
     assert_eq!(rig.stat(OutStat::SeismicUpTimeRatio), Some(uptime));
-    let more = (50.0 / 100.0 * uptime).floor();
+    let more = (33.0 / 100.0 * uptime).floor();
     assert_eq!(rig.skill_more("AreaOfEffect"), 1.0 + more / 100.0);
     assert_eq!(rig.mechanics(), [WARCRIES]);
 }

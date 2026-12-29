@@ -42,7 +42,7 @@ fn same(got: Option<&CanonValue>, want: &serde_json::Value) -> bool {
 #[test]
 fn costs_per_second_match_every_golden_where_the_speed_matches() {
     let ids = traced_fixtures();
-    assert_eq!(ids.len(), 62);
+    assert_eq!(ids.len(), 63);
     let mut mismatched = Vec::new();
     let mut checked = 0;
     for id in &ids {
@@ -73,5 +73,5 @@ fn costs_per_second_match_every_golden_where_the_speed_matches() {
         }
     }
     assert_eq!(mismatched, WRONG_SPEED);
-    assert_eq!(checked, 62 * 14);
+    assert_eq!(checked, 63 * 14);
 }

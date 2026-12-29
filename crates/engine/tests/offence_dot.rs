@@ -77,7 +77,7 @@ fn same(got: Option<&CanonValue>, want: Option<&serde_json::Value>) -> bool {
 #[test]
 fn dot_and_combined_dps_match_every_golden_where_their_inputs_match() {
     let ids = traced_fixtures();
-    assert_eq!(ids.len(), 62);
+    assert_eq!(ids.len(), 63);
     let type_keys: Vec<String> = TYPES
         .iter()
         .flat_map(|kind| [format!("/{kind}Dot"), format!("/{kind}DotEffMult")])
@@ -114,5 +114,5 @@ fn dot_and_combined_dps_match_every_golden_where_their_inputs_match() {
         }
     }
     assert!(matched.contains(&SKILL_DOT), "{matched:?}");
-    assert_eq!(matched.len(), 53, "{matched:?}");
+    assert_eq!(matched.len(), 54, "{matched:?}");
 }

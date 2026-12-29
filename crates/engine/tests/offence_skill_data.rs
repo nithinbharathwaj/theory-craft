@@ -23,9 +23,14 @@ use tc_engine::testkit::ctx_from_checkpoint;
 use tc_engine::{ActorRef, DiagnosticKind, InvocationId, OutFamily, OutStat, PassKind, Stage};
 use tc_moddb::Precision;
 
-/// The runs blocked by what the stage cannot read, each with its problems: the minion data
-/// of a summoning skill, and the skill mod conversion of spell damage applying to attacks.
-const BLOCKED: [&str; 7] = [
+/// The runs blocked by what the stage cannot read, each with its problems: the tertiary area of
+/// Earthquake's aftershock, the minion data of a summoning skill, and the skill mod conversion
+/// of spell damage applying to attacks.
+const BLOCKED: [&str; 11] = [
+    "offence-exert-earthquake-warrior-l50 EarthquakePlayer main: Unsupported offence.skill_type_stats",
+    "offence-exert-earthquake-warrior-l50 EarthquakePlayer main: /AreaOfEffectModTertiary: Missing",
+    "offence-exert-earthquake-warrior-l50 EarthquakePlayer main: /AreaOfEffectRadiusTertiary: Missing",
+    "offence-exert-earthquake-warrior-l50 EarthquakePlayer main: /AreaOfEffectRadiusTertiaryMetres: Missing",
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: Unsupported offence.minion_data",
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: /ActiveMinionLimit: Missing",
     "pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: Unsupported offence.minion_data",
