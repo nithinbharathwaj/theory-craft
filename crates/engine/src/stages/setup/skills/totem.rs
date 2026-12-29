@@ -9,7 +9,6 @@ use tc_data::{Colour, GameData, Skill};
 
 use super::Unsupported;
 use super::build::Effect;
-use super::mod_list::Taken;
 use crate::calc_env::whole_u32;
 use crate::stages::setup::tables::Tables;
 use crate::{CalcError, SkillFlags};
@@ -21,10 +20,9 @@ pub(super) struct TotemBase {
     pub(super) skill_totem_id: u32,
 }
 
-const SPELL_TOTEM: &str = "SupportMetaTotemSpellTotemPlayer";
-
 /// The totem base of `effect` at `level` when its flags have `totem`, with the skill types its
-/// supports add to; `None` for a base PoB finds through a support, reported.
+/// supports add to; `None` for a base PoB finds through a support, such as Spell Totem's,
+/// reported.
 pub(super) fn totem_base(
     data: &GameData,
     effect: &Effect<'_>,
@@ -82,13 +80,24 @@ pub fn skill_totem_id(skill: &Skill, base: Option<&Skill>) -> u32 {
         })
 }
 
-/// Notes Spell Totem's totem limit, which PoB reads from the stats of its gem's granted effect,
-/// when the skill takes it.
-pub(super) fn note_spell_totem(supports: &[Taken<'_>], unsupported: &mut Unsupported) {
-    if supports
-        .iter()
-        .any(|support| &*support.skill.id == SPELL_TOTEM)
-    {
-        unsupported.add("skills.totem_base");
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_data::DATA;
+
+    fn skill(id: &str) -> Skill {
+        DATA.skill(id).unwrap().unwrap()
+    }
+
+    #[test]
+    fn skill_totem_id_takes_its_own_then_its_base_then_its_colour() {
+        let quake = skill("ShockwaveTotemQuakePlayer");
+        let shockwave = skill("ShockwaveTotemPlayer");
+        assert_eq!(skill_totem_id(&shockwave, None), 5);
+        assert_eq!(skill_totem_id(&quake, Some(&shockwave)), 5);
+        assert_eq!(skill_totem_id(&quake, None), 1);
+        assert_eq!(skill_totem_id(&skill("FlameEffigyPlayer"), None), 3);
+        assert_eq!(skill_totem_id(&skill("SummonBeastPlayer"), None), 2);
+        assert_eq!(skill_totem_id(&skill("MetaMortarCannonPlayer"), None), 1);
     }
 }

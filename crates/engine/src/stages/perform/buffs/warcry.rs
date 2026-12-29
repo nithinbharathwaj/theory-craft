@@ -6,7 +6,7 @@
 
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::skill_time::{CooldownInputs, Duration, StoredUses};
-use tc_core::model::{ModKind, Modifier, TagKind, VarId};
+use tc_core::model::{ModKind, VarId};
 use tc_moddb::Rounding;
 
 use super::{BUFF_EFFECT, BUFF_MORE, Gathered, LoopSkill, On, Player, mod_names, scaled};
@@ -59,9 +59,6 @@ pub(super) fn warcry(
     if nil.flag(ctx, &["CannotShareWarcryBuffs"])? {
         return Ok(());
     }
-    if buff.mods.iter().any(raw_effect) {
-        gathered.unsupported("perform.warcry_buffs");
-    }
     let uptime = if player.on().flag(ctx, &["Condition:WarcryMaxHit"])? {
         1.0
     } else {
@@ -110,15 +107,6 @@ fn warcry_power(ctx: &mut StageCtx<'_>, player: On<'_>) -> Result<f64, CalcError
 /// `buff.name:gsub(" Cry", ""):gsub("'s", ""):gsub(" ", "")`.
 fn warcry_name(name: &str) -> String {
     name.replace(" Cry", "").replace("'s", "").replace(' ', "")
-}
-
-/// Whether a mod's first tag is a `GlobalEffect` the engine keeps raw, such as one with a
-/// warcry power `div`.
-fn raw_effect(modifier: &Modifier) -> bool {
-    modifier
-        .tags
-        .first()
-        .is_some_and(|tag| matches!(tag.kind, TagKind::Unknown(_)) && tag.is_global_effect())
 }
 
 /// `calcSkillDuration` of the warcry: its primary duration before rounding.
