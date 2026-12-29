@@ -27,12 +27,15 @@ struct L1Record<'a> {
     mods: Option<Vec<&'a RawValue>>,
     extra: Option<String>,
     origin: Vec<String>,
+    #[serde(borrow)]
+    jewel: Option<&'a RawValue>,
 }
 
 /// The oracle parse file built from the L1 corpus `corpus`, and its number of lines.
 ///
-/// Each corpus record of an oracle origin becomes one canon record `{extra, line, mods, origin}`,
-/// with `mods` and `extra` left out where PoB returned nil and the first of its oracle origins in
+/// Each corpus record of an oracle origin becomes one canon record `{extra, jewel, line, mods,
+/// origin}`, with `mods` and `extra` left out where PoB returned nil, `jewel` where the record has
+/// none, and the first of its oracle origins in
 /// [`ORACLE_ORIGINS`] order, ascending by line. Every mod must be canonical and
 /// round-trip through the model.
 pub(crate) fn parse_file(corpus: &[u8]) -> Result<(Vec<u8>, usize), Error> {
@@ -65,6 +68,10 @@ pub(crate) fn parse_file(corpus: &[u8]) -> Result<(Vec<u8>, usize), Error> {
         }
         if let Some(extra) = record.extra {
             fields.insert(field("extra"), CanonValue::Str(extra));
+        }
+        if let Some(jewel) = record.jewel {
+            let value = canonical(CORPUS, line, jewel.get().as_bytes())?;
+            fields.insert(field("jewel"), value);
         }
         fields.insert(field("line"), CanonValue::Str(record.line.clone()));
         fields.insert(field("origin"), CanonValue::Str((*origin).to_owned()));
@@ -123,6 +130,18 @@ mod tests {
         assert_eq!(text, format!("{}\n", want.join("\n")));
         assert_eq!(count, 4);
         assert_eq!(generated(&[]).unwrap(), (String::new(), 0));
+    }
+
+    #[test]
+    fn parse_file_keeps_a_records_jewel_identity() {
+        let jewel = r#"{"captures":["20"],"entry":"(%d+)"}"#;
+        let with =
+            record("a", "null", "null").replace(r#""line""#, &format!(r#""jewel":{jewel},"line""#));
+        let (text, _) = generated(&[with]).unwrap();
+        assert_eq!(
+            text,
+            format!("{{\"jewel\":{jewel},\"line\":\"a\",\"origin\":\"tree\"}}\n")
+        );
     }
 
     #[test]

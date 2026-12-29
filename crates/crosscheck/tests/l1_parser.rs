@@ -257,3 +257,26 @@ fn sections_reads_the_first_and_last_line_of_each_section() {
     ));
     assert_eq!(SECTION_LINES.len(), 92);
 }
+
+#[test]
+fn score_fails_a_jewel_func_of_another_entry_or_captures_than_the_record_names() {
+    let line = "20% increased Effect of Small Passive Skills in Radius";
+    let entry = "(%d+)%% increased effect of small passive skills in radius$";
+    let mods = json!([{"flags": 0, "keywordFlags": 0, "name": "JewelFunc", "type": "LIST",
+        "value": {"func": {"$fn": "Modules/ModParser.lua:7456", "key": "l1:0/value/func"},
+        "type": "Other"}}]);
+    let with = |jewel: Value| {
+        let mut r = record(line, &mods);
+        r["jewel"] = jewel;
+        r
+    };
+    let scores = scored(&[
+        record(line, &mods),
+        with(json!({"entry": entry, "captures": ["20"]})),
+        with(json!({"entry": entry, "captures": ["30"]})),
+        with(json!({"entry": entry, "captures": ["20", "x"]})),
+        with(json!({"entry": entry})),
+        with(json!({"entry": "other", "captures": ["20"]})),
+    ]);
+    assert_eq!(scores.overall, tally(2, 0, 0, 4));
+}

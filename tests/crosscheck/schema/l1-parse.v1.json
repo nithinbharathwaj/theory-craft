@@ -18,6 +18,16 @@
     "order_dependent": { "const": true },
     "tie_results": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/answer" } },
     "uncached": { "$ref": "#/$defs/answer" },
+    "jewel": {
+      "description": "For an answer of one JewelFunc mod: the jewelFuncList entry parseMod took, and the captures it passed when it called the entry's function (§9.3).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entry"],
+      "properties": {
+        "entry": { "type": "string" },
+        "captures": { "type": "array", "minItems": 1, "maxItems": 5, "items": { "type": "string" } }
+      }
+    },
     "case": {
       "enum": ["ambiguous", "retry_order1", "retry_order2", "unmatched_suffix", "no_match", "tie_index", "tie_end", "tie_patlen", "tie_full"]
     },

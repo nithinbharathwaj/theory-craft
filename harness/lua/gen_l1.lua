@@ -33,6 +33,8 @@
 -- set aside. A line whose parse ties gets `order_dependent` and every answer of its tie
 -- combinations as `tie_results`; one with more than 64 combinations is left out. Otherwise a
 -- line whose uncached answer differs from its answer gets it as `uncached` (lib/l1_record.lua).
+-- A line answered with one `JewelFunc` mod also gets `jewel`: the `jewelFuncList` entry parseMod
+-- took and, when it called the entry's function, the captures it passed (crosscheck.md §9.3).
 -- The run fails unless a second, unpatched ModParser gives every untied line the same answer.
 
 -- Read before boot: PoB's launch code replaces the global `arg`.
@@ -254,6 +256,39 @@ local function calls(group, line)
 	return false
 end
 
+-- The `jewelFuncList` entry parseMod answers `line` with when `list` is one `JewelFunc` mod, as
+-- { entry, captures }: the one pattern of its first loop that matches with a capture and the
+-- captures it passes, or else the entry keyed by the lowered line, uncalled. Nil for any other
+-- answer, a line two capturing patterns match (pairs() order decides) and a position capture.
+-- Behaviour reference: Modules/ModParser.lua parseMod (the jewelFuncList loop and lookup,
+-- lines 6682-6691) @ 868135ae
+local function jewel_identity(line, list)
+	if not list or #list ~= 1 or list[1].name ~= "JewelFunc" then
+		return nil
+	end
+	local lower, hit, captures = line:lower(), nil, nil
+	for pattern in pairs(parser.tables.jewelFuncList) do
+		local found = { lower:find(pattern, 1) }
+		if found[3] ~= nil then
+			if hit then
+				return nil
+			end
+			hit, captures = pattern, {}
+			for i = 3, 7 do
+				if found[i] ~= nil and type(found[i]) ~= "string" then
+					return nil
+				end
+				captures[i - 2] = found[i]
+			end
+		end
+	end
+	if hit then
+		return { entry = hit, captures = captures }
+	end
+	assert(parser.tables.jewelFuncList[lower], format("gen_l1: %q answers JewelFunc with no entry", line))
+	return { entry = lower }
+end
+
 local summary = {
 	origins = {}, outcomes = {}, forms = {}, special = 0, order_dependent = {}, cache_differs = {},
 	mutates_tables = {}, tie_excluded = 0, raised = raised,
@@ -280,6 +315,10 @@ for _, line in ipairs(sorted_keys(corpus)) do
 		end
 	end
 	local r = l1_record.build(parser, line, origin)
+	local jewel = r and jewel_identity(line, r.list)
+	if jewel then
+		r = l1_record.build(parser, line, origin, { { "jewel", canon.encode(jewel) } })
+	end
 	if not r then
 		assert(not groups[line] and not bound[line], format("gen_l1: %q has too many tie combinations", line))
 		summary.tie_excluded = summary.tie_excluded + 1

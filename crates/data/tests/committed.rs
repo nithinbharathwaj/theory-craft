@@ -12,7 +12,7 @@ use bitflags::Flags;
 
 use tc_core::calc::damage::DamageType;
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_core::model::{KeywordFlags, ModFlags, Modifier};
+use tc_core::model::{JewelFuncStage, KeywordFlags, ModFlags, ModValue, Modifier};
 use tc_data::{
     Captured, Entry, FileName, GameData, MapPart, Node, NodeId, NodeKind, NodeOptions,
     ParserTables, PatternList, RadiusIndex, Skill,
@@ -764,4 +764,29 @@ fn committed_jewel_radii_hold_pobs_radii_and_nodes_in_radius() {
     assert!(small.is_sorted());
     assert!(!small.contains(&socket.id));
     assert_eq!(socket.in_radius(RadiusIndex::new(17)), None);
+}
+
+#[test]
+fn committed_oracle_answers_a_radius_jewel_line_with_its_entry_and_captures() {
+    let data = load(&files());
+    let answer = data
+        .oracle()
+        .lookup("Small Passive Skills in Radius also grant 2% increased Flask Effect Duration")
+        .unwrap();
+    let [modifier] = answer.mods.as_deref().unwrap() else {
+        panic!("not one mod");
+    };
+    let ModValue::JewelFunc(func) = &modifier.value else {
+        panic!("not a jewel func: {modifier:?}");
+    };
+    assert_eq!(
+        &*func.entry,
+        "^(%w+) passive skills in radius also grant (.*)$"
+    );
+    assert_eq!(&*func.site, "Modules/ModParser.lua:7456");
+    let JewelFuncStage::Called { captures } = &func.stage else {
+        panic!("not called");
+    };
+    let want = ["small", "2% increased flask effect duration"].map(|c| Some(c.into()));
+    assert_eq!(captures[..2], want);
 }

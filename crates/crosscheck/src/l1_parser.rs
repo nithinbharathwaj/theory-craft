@@ -16,7 +16,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::Value;
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_core::model::Modifier;
+use tc_core::model::{JewelFuncStage, ModValue, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{Entry, ParserTables};
 use tc_modparser::{ORACLE_FALLBACK, Rules, RustModParser, handler_group};
@@ -54,6 +54,16 @@ struct Record {
     tie_results: Vec<Answer>,
     uncached: Option<Answer>,
     case: Option<String>,
+    jewel: Option<Jewel>,
+}
+
+/// The `jewelFuncList` entry a record's `JewelFunc` answer comes from, and the captures PoB
+/// passed its function.
+#[derive(Debug, Deserialize)]
+struct Jewel {
+    entry: String,
+    #[serde(default)]
+    captures: Vec<String>,
 }
 
 /// An allowed answer of a record: `{mods, extra}`.
@@ -222,6 +232,11 @@ fn status(record: &Record, got: Option<&ParseResult>) -> Result<Status, Error> {
     let Some(got) = got else {
         return Ok(Status::Unanswered);
     };
+    if let Some(jewel) = &record.jewel
+        && !same_jewel_func(jewel, got)
+    {
+        return Ok(Status::Wrong);
+    }
     let got = compared(got);
     if !record.tie_results.is_empty() {
         for allowed in &record.tie_results {
@@ -268,6 +283,25 @@ fn decode(mods: Option<&[Value]>, extra: Option<&str>) -> Result<Compared, Error
         })
         .transpose()?;
     Ok((mods, extra.map(str::to_owned)))
+}
+
+/// Whether `got` is one `JewelFunc` mod of the entry `jewel` names, called with its captures
+/// (crosscheck §9.3), which the compared encoding does not hold.
+fn same_jewel_func(jewel: &Jewel, got: &ParseResult) -> bool {
+    let Some([modifier]) = got.mods.as_deref() else {
+        return false;
+    };
+    let ModValue::JewelFunc(func) = &modifier.value else {
+        return false;
+    };
+    let captures: Vec<&str> = match &func.stage {
+        JewelFuncStage::Entry => Vec::new(),
+        JewelFuncStage::Called { captures } => {
+            captures.iter().map_while(Option::as_deref).collect()
+        }
+    };
+    let called = matches!(func.stage, JewelFuncStage::Called { .. });
+    *func.entry == jewel.entry && called != jewel.captures.is_empty() && captures == jewel.captures
 }
 
 fn without_jewel_key(mut modifier: CanonValue) -> CanonValue {

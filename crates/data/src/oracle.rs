@@ -5,7 +5,9 @@ use std::mem::size_of;
 
 use tc_core::budget::Counter;
 use tc_core::canon::CanonKey;
-use tc_core::model::Modifier;
+use tc_core::model::{
+    JEWEL_FUNC_ARGS, JewelFunc, JewelFuncKind, JewelFuncStage, ModValue, Modifier, TableKey,
+};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 
 use tc_core::canon::{CanonValue, TypedPath};
@@ -135,15 +137,23 @@ impl OracleModSource {
     }
 
     /// Reads one record of the oracle parse file: the `line`, PoB's `mods` and `extra` for it,
-    /// each absent when PoB returned nil, and the line's `origin`.
+    /// each absent when PoB returned nil, and the line's `origin`. A record with a `jewel` field
+    /// answers with its one `JewelFunc` mod typed as the entry and captures it names
+    /// ([`ModValue::JewelFunc`]), as the mod parser answers.
     pub(crate) fn read_entry(
         at: &At<'_>,
     ) -> Result<(Box<str>, ParseResult, OracleOrigin), Problem> {
-        let (line, answer) = Self::read_answer(at, &["origin"])?;
+        let (line, mut answer) = Self::read_answer(at, &["origin", "jewel"])?;
         let at_origin = at.field("origin")?;
         let Some(origin) = OracleOrigin::from_name(&at_origin.text()?) else {
             return at_origin.fail(RecordProblem::UnknownOrigin);
         };
+        if let Some(jewel) = at.opt_field("jewel")? {
+            let Some([modifier]) = answer.mods.as_deref_mut() else {
+                return jewel.fail(RecordProblem::WrongType);
+            };
+            modifier.value = jewel_func(&jewel, &modifier.value)?;
+        }
         Ok((line, answer, origin))
     }
 
@@ -224,6 +234,45 @@ impl ModSource for OracleModSource {
         budget.reserve_bytes(copy_bytes(answer))?;
         Ok(Some(answer.clone()))
     }
+}
+
+/// The `JewelFunc` value PoB's `{ func, type }` table `value` holds for the `jewelFuncList` entry
+/// and captures the record's `jewel` field names: its site is the function's, its stage
+/// [`JewelFuncStage::Called`] with the captures when the field has them.
+fn jewel_func(jewel: &At<'_>, value: &ModValue) -> Result<ModValue, Problem> {
+    jewel.only_fields(&[&["entry", "captures"]])?;
+    let ModValue::Table(table) = value else {
+        return jewel.fail(RecordProblem::WrongType);
+    };
+    let field = |name: &str| table.get(&TableKey::Str(name.into()));
+    let (Some(ModValue::Function(func)), Some(ModValue::Str(kind))) =
+        (field("func"), field("type"))
+    else {
+        return jewel.fail(RecordProblem::WrongType);
+    };
+    let Some(kind) = JewelFuncKind::from_pob(kind) else {
+        return jewel.fail(RecordProblem::WrongType);
+    };
+    let stage = match jewel.opt_field("captures")? {
+        None => JewelFuncStage::Entry,
+        Some(list) => {
+            let mut captures: [Option<Box<str>>; JEWEL_FUNC_ARGS] = Default::default();
+            let texts = list.list(At::text)?;
+            if texts.is_empty() || texts.len() > JEWEL_FUNC_ARGS {
+                return list.fail(RecordProblem::WrongType);
+            }
+            for (capture, text) in captures.iter_mut().zip(texts) {
+                *capture = Some(text);
+            }
+            JewelFuncStage::Called { captures }
+        }
+    };
+    Ok(ModValue::JewelFunc(Box::new(JewelFunc {
+        kind,
+        stage,
+        entry: jewel.field("entry")?.text()?,
+        site: func.site.clone(),
+    })))
 }
 
 /// The heap a copy of `answer` allocates: its mod list, each mod's own heap, and its unparsed
@@ -337,6 +386,67 @@ mod tests {
             if want.ends_with("invalid mod") {
                 assert!(matches!(problem, RecordProblem::Mod(_)), "{text}");
             }
+        }
+    }
+
+    const JEWEL_MOD: &str = r#"{"flags":0,"keywordFlags":0,"name":"JewelFunc","type":"LIST","value":{"func":{"$fn":"Modules/ModParser.lua:7456","key":"l1:0/value/func"},"type":"Other"}}"#;
+
+    fn jewel_entry(jewel: &str, mods: &str) -> Result<ModValue, Problem> {
+        let text = format!(r#"{{"jewel":{jewel},"line":"x","mods":{mods},"origin":"bindings"}}"#);
+        let (_, answer, _) = entry(&text)?;
+        Ok(answer.mods.unwrap().remove(0).value)
+    }
+
+    #[test]
+    fn read_entry_types_a_jewel_func_by_the_entry_and_captures_its_record_names() {
+        let value = jewel_entry(
+            r#"{"captures":["small","+8 to maximum life"],"entry":"e"}"#,
+            &format!("[{JEWEL_MOD}]"),
+        );
+        let want = JewelFunc {
+            kind: JewelFuncKind::Other,
+            stage: JewelFuncStage::Called {
+                captures: [
+                    Some("small".into()),
+                    Some("+8 to maximum life".into()),
+                    None,
+                    None,
+                    None,
+                ],
+            },
+            entry: "e".into(),
+            site: "Modules/ModParser.lua:7456".into(),
+        };
+        assert_eq!(value.unwrap(), ModValue::JewelFunc(Box::new(want)));
+        let ModValue::JewelFunc(entry) =
+            jewel_entry(r#"{"entry":"e"}"#, &format!("[{JEWEL_MOD}]")).unwrap()
+        else {
+            panic!("not a jewel func");
+        };
+        assert_eq!(entry.stage, JewelFuncStage::Entry);
+    }
+
+    #[test]
+    fn read_entry_refuses_a_jewel_field_on_another_answer() {
+        let two = format!("[{JEWEL_MOD},{JEWEL_MOD}]");
+        let cases = [
+            (r#"{"entry":"e"}"#.to_owned(), format!("[{LIFE}]")),
+            (r#"{"entry":"e"}"#.to_owned(), two),
+            (
+                r#"{"entry":"e","x":1}"#.to_owned(),
+                format!("[{JEWEL_MOD}]"),
+            ),
+            (
+                r#"{"captures":["1","2","3","4","5","6"],"entry":"e"}"#.to_owned(),
+                format!("[{JEWEL_MOD}]"),
+            ),
+            (
+                r#"{"entry":"e"}"#.to_owned(),
+                format!("[{}]", JEWEL_MOD.replace("Other", "Odd")),
+            ),
+        ];
+        for (jewel, mods) in cases {
+            assert!(jewel_entry(&jewel, &mods).is_err(), "{jewel} {mods}");
         }
     }
 
