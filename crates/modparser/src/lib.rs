@@ -39,7 +39,7 @@ pub use driver::RustModParser;
 pub use error::Error;
 #[cfg(feature = "oracle-fallback")]
 pub use fallback::OracleFallback;
-pub use handlers::handler_group;
+pub use handlers::{BindingState, FunctionCoverage, HandlerCoverage, handler_group};
 
 use crate::handlers::{BindingReport, Bound, FragmentHandler, GemData, Registry, SpecialHandler};
 use crate::jewel::Jewel;
@@ -98,6 +98,16 @@ impl Rules {
     #[must_use]
     pub fn tables(&self) -> &ParserTables {
         &self.tables
+    }
+
+    /// Which functions of the tables a current handler binds, by handler group; `sections` are
+    /// the first and last lines of the `parser_sections.toml` sections.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::DuplicateBinding`] when two handlers bind one function.
+    pub fn handler_coverage(&self, sections: &[(u64, u64)]) -> Result<HandlerCoverage, Error> {
+        handlers::coverage(&self.tables, sections)
     }
 
     /// Compiles every table `parseMod` scans, each the way PoB's `scan` reads it, and binds
