@@ -89,6 +89,10 @@ const HOST_PRODUCERS: &[HostProducer] = &[
         run: parser_sections,
     },
     HostProducer {
+        command: "parser-handlers",
+        run: parser_handlers,
+    },
+    HostProducer {
         command: "codegen",
         run: codegen,
     },
@@ -115,6 +119,11 @@ fn mechanics_discover(root: &Path) -> Result<()> {
 /// `cargo xtask parser-sections`: writes the sections of PoB's special-mod table.
 fn parser_sections(root: &Path) -> Result<()> {
     crate::parser_sections::run(root, &[])
+}
+
+/// `cargo xtask parser-handlers`: writes the registry coverage report.
+fn parser_handlers(root: &Path) -> Result<()> {
+    crate::parser_handlers::run(root, &[])
 }
 
 /// `cargo xtask stages scan`: writes the static stage helper.
@@ -226,6 +235,14 @@ mod tests {
         (
             "parser-sections --check",
             "compares the parser sections without writing them",
+        ),
+        (
+            "parser-handlers --check",
+            "compares the registry coverage report without writing it",
+        ),
+        (
+            "parser-handlers --list",
+            "prints the functions without a current handler",
         ),
         (
             "codegen --check",
