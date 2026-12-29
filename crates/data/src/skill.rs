@@ -56,8 +56,8 @@ pub struct Skill {
     pub grants_thorns_damage: bool,
     /// PoB's `ignoreMinionTypes`: a support matches the skill's own types, not its minion's.
     pub ignore_minion_types: bool,
-    /// The ids of the minions the skill summons, PoB's `minionList`, in its order.
-    pub minion_list: Box<[Box<str>]>,
+    /// The minions the skill summons, PoB's `minionList`, in order; `None` without one.
+    pub minion_list: Option<Box<[Box<str>]>>,
     /// The skill's gem colour, if it has one.
     pub colour: Option<Colour>,
     /// The name of the item base whose skill this is, for an item's skill.
@@ -70,8 +70,6 @@ pub struct Skill {
     pub skill_types: Box<[SkillTypeId]>,
     /// The types of the skill's minions, ascending, which a support's required types may match.
     pub minion_skill_types: Box<[SkillTypeId]>,
-    /// The minions the skill summons, PoB's `minionList`, in order; `None` without one.
-    pub minion_list: Option<Box<[Box<str>]>>,
     /// The types a support adds to the skills it supports.
     pub add_skill_types: Box<[SkillTypeId]>,
     /// The types a support requires, as PoB's postfix expression of types and operators.
@@ -161,7 +159,8 @@ impl Skill {
             ignore_minion_types: flag(at, "ignoreMinionTypes")?,
             minion_list: at
                 .opt_field("minionList")?
-                .map_or(Ok(Box::default()), |list| list.list(At::text))?,
+                .map(|list| list.list(At::text))
+                .transpose()?,
             colour: at
                 .opt_field("color")?
                 .map(|colour| match colour.u32()? {
@@ -183,10 +182,6 @@ impl Skill {
             cast_time: at.opt_field("castTime")?.map(|t| t.number()).transpose()?,
             skill_types: type_set(at, "skillTypes")?,
             minion_skill_types: type_set(at, "minionSkillTypes")?,
-            minion_list: at
-                .opt_field("minionList")?
-                .map(|list| list.list(At::text))
-                .transpose()?,
             add_skill_types: type_list(at, "addSkillTypes")?,
             require_skill_types: type_list(at, "requireSkillTypes")?,
             exclude_skill_types: type_list(at, "excludeSkillTypes")?,
@@ -230,7 +225,6 @@ const SKILL_READ: [&str; 32] = [
     "castTime",
     "skillTypes",
     "minionSkillTypes",
-    "minionList",
     "addSkillTypes",
     "requireSkillTypes",
     "excludeSkillTypes",
