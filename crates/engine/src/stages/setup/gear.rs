@@ -359,9 +359,11 @@ impl<'d> Gear<'d> {
                     item.title.as_deref()
                 };
                 let Some(name) = name else {
-                    ctx.diagnose(DiagnosticKind::Unsupported {
-                        mechanic: "items.jewel_effects",
-                    })?;
+                    if report == Report::Diagnose {
+                        ctx.diagnose(DiagnosticKind::Unsupported {
+                            mechanic: "items.jewel_effects",
+                        })?;
+                    }
                     continue;
                 };
                 let count = limits.entry(name.to_owned()).or_default();

@@ -47,7 +47,8 @@ radius and its own mods, and a control without the jewel.
 - **Inner lines.** A function that parses a captured line at calc time (`… also grant <line>`)
   calls `parseMod(line)` with no order, which never scans skill names. `gen_l1` records each such
   capture of a fixture line and fails unless PoB's answer for it equals `modLib.parseMod`'s, so
-  the oracle's answer is the one the function gets.
+  the oracle's answer is the one the function gets. This check lands with the tree pass, in
+  `m5-20d` (§6), not with the rest of the data in `m5-20b`.
 
 ## 3. Build and gear
 
@@ -58,8 +59,9 @@ radius and its own mods, and a control without the jewel.
   socket is allocated and `IsItemValidForSlot` holds (sinister: no unique; `containJewelSocket`:
   a plain non-unique jewel; charms only in charm sockets). `Limited to` counts per title
   (`Historic` for timeless jewels) unless `ignoreJewelLimits`; a jewel over its limit is not
-  equipped. A jewel's mods are its base list (`Item:<id>:<name>` source), with Grand Spectrum's
-  `Multiplier:GrandSpectrum`; `JewelFunc` and `JewelData` mods stay in the list, as in PoB.
+  equipped. A jewel's mods are its base list (`Item:<id>:<name>` source); `JewelFunc` and
+  `JewelData` mods stay in the list, as in PoB. Grand Spectrum, whose `Multiplier:GrandSpectrum`
+  and minion copy PoB adds to the list, is reported (`items.special_uniques`), not added.
 - A socketed jewel with a radius index, or with `JewelFunc` mods, adds one radius entry per
   function (the default function when it has none) to the tree pass: the socket, the radius index
   (Time-Lost upgrades through `NonUniqueTimeLostJewelRadius`), the function, its type and the
@@ -103,7 +105,8 @@ conversion, small and notable effect, `… also grant`, non-keystone effect, gra
 
 - `m5-20a` this note · `m5-20b` data v2 (§2) · `m5-20c` sockets and plain tree jewels (§3), with
   fixtures of an allocated and an unallocated socket · `m5-20d` the tree pass and its families
-  (§4), with fixtures per family that reaches a real item.
+  (§4), with fixtures per family that reaches a real item, and the `gen_l1` inner-line check
+  (§2).
 - Unit tests with PoB-derived values for the families no fixture reaches; omission-sensitive
   goldens (`mods.json`) for the rest. The fixture schema takes `items[].socket`.
 
