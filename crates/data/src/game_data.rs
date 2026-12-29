@@ -11,6 +11,7 @@ use crate::cost::Cost;
 use crate::error::{Counted, Error, RecordProblem};
 use crate::geometry::{Layout, NodeLinks, TreeGeometry};
 use crate::item::{ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
+use crate::jewel::JewelRadii;
 use crate::manifest::{FileName, Manifest};
 use crate::minion::Minion;
 use crate::node::{Node, NodeId};
@@ -243,6 +244,12 @@ impl GameData {
     pub fn monster_life(&self, level: u32) -> Option<f64> {
         let index = usize::try_from(level).ok()?.checked_sub(1)?;
         self.tables.monster_life.get(index).copied()
+    }
+
+    /// The tree version's jewel radii and the radius upgrades of non-unique Time-Lost jewels.
+    #[must_use]
+    pub fn jewel_radii(&self) -> &JewelRadii {
+        &self.tables.jewel_radii
     }
 
     /// Every passive tree node, ascending by id.
@@ -505,11 +512,12 @@ struct ConstantTables {
     costs: Box<[Cost]>,
     ailments: AilmentTables,
     monster_life: Box<[f64]>,
+    jewel_radii: JewelRadii,
 }
 
 impl ConstantTables {
-    /// Reads PoB's weapon type and unarmed weapon tables, `data.costs`, the ailment tables and
-    /// `data.monsterLifeTable` from the constants record.
+    /// Reads PoB's weapon type and unarmed weapon tables, `data.costs`, the ailment tables,
+    /// `data.monsterLifeTable` and the jewel radius tables from the constants record.
     fn read(constants: &CanonValue) -> Result<Self, Error> {
         let constants = At::root(constants);
         let read = || -> Result<Self, Problem> {
@@ -519,6 +527,7 @@ impl ConstantTables {
                 costs: Cost::read_all(&constants)?,
                 ailments: AilmentTables::read(&constants)?,
                 monster_life: constants.field("monsterLifeTable")?.list(At::f64)?,
+                jewel_radii: JewelRadii::read(&constants)?,
             })
         };
         read().map_err(in_record(FileName::Constants, 1))
@@ -646,7 +655,9 @@ mod tests {
         r#""costs":[{"Divisor":1,"Resource":"Mana","ResourceString":"{0} Mana","Stat":"base_mana_cost"},"#,
         r#"{"Divisor":60,"Resource":"ManaPerMinute","ResourceString":"{0} Mana per second","Stat":"base_mana_cost_per_minute"}],"#,
         r##""defaultAilmentDamageTypes":{"$t":"empty"},"elementalAilmentTypeList":{"$t":"empty"},"##,
+        r##""jewelRadius":{"$t":"empty"},"##,
         r##""monsterLifeTable":[15,20],"nonDamagingAilment":{"$t":"empty"},"nonElementalAilmentTypeList":["Bleed"],"##,
+        r##""nonUniqueTimeLostJewelRadiusUpgrades":{"$t":"empty"},"##,
         r##""unarmedWeaponData":{"#6":{"AttackRate":1.6499999999999999,"CritChance":5,"PhysicalMax":8,"PhysicalMin":2,"type":"None"}},"##,
         r#""weaponTypeInfo":{"None":{"flag":"Unarmed","melee":true,"oneHand":true}}}"#,
     );

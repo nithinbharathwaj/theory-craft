@@ -4,8 +4,8 @@
 --
 -- Files (each one canon document; a .jsonl file has one per line):
 --   constants.json               data.misc, every table of Data/Misc.lua, data.weaponTypeInfo,
---                                data.unarmedWeaponData, data.costs and the ailment tables of
---                                Modules/Data.lua, each under its data.* name
+--                                data.unarmedWeaponData, data.costs, the ailment tables and the
+--                                jewel radius tables of Modules/Data.lua, each under its data.* name
 --   enums.json                   ModFlag, KeywordFlag, SkillType
 --   classes.json                 {"classes": tree.classes} after PoB's processing (by integerId)
 --   high_precision_mods.json     data.highPrecisionMods, data.defaultHighPrecision and
@@ -33,12 +33,13 @@
 --
 -- A node line holds `tree` (the node exactly as TreeData/<ver>/tree.lua gives it) and PoB's
 -- computed fields under PoB's names: id, type, x, y, angle, linkedId, sd, mods (one entry per
--- stat line: list, extra, combined), modList, modKey, unknown, extra, keystoneMod, and `options`
--- (the same stat fields for each switchable, attribute or multiple-choice variant option).
+-- stat line: list, extra, combined), modList, modKey, unknown, extra, keystoneMod, `options`
+-- (the same stat fields for each switchable, attribute or multiple-choice variant option), and
+-- for a socket or keystone with one, `nodesInRadius`: per radius index, the ids of its nodes.
 -- `modList`, `sd`, the per-line `mods` and each parser result keep PoB's order: ModDB sums run in
 -- AddMod order, so `modList` is not re-sorted. `linkedId` is a set, sorted ascending: PoB builds it
 -- by `pairs()` over the node table, whose order depends on LuaJIT's per-process string hash seed
--- (the "root" key).
+-- (the "root" key). Each `nodesInRadius` list is a set too, sorted the same way.
 --
 -- Spec: crosscheck.md §15 (the normative description of these files).
 
@@ -84,6 +85,17 @@ end
 
 -- Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:PassiveTree @ 0ed218c5
 -- (node type, linkedId, ProcessNode x/y/angle, the class-start ConnectedTo mods, keystoneMod).
+-- The ids PoB lists in each of `radii`, PoB's `nodesInRadius` (node tables keyed by id), sorted.
+-- Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:PassiveTree (nodesInRadius of
+-- sockets and keystones, lines 370-427) @ 868135ae
+local function radius_ids(radii)
+	local out = {}
+	for index = 1, #data.jewelRadius do
+		out[index] = sorted_keys(radii[index])
+	end
+	return out
+end
+
 local function node_record(node, raw)
 	local key = "node:" .. node.id
 	local rec = stat_fields(node, key)
@@ -94,6 +106,7 @@ local function node_record(node, raw)
 	rec.linkedId = plain(node.linkedId, key .. "/linkedId")
 	table.sort(rec.linkedId)
 	rec.keystoneMod = node.keystoneMod and plain(node.keystoneMod, key .. "/keystoneMod")
+	rec.nodesInRadius = node.nodesInRadius and radius_ids(node.nodesInRadius)
 	if latest.has_options(node) then
 		rec.options = {}
 		for _, name in ipairs(sorted_keys(node.options)) do
@@ -156,6 +169,11 @@ for _, name in ipairs({
 	"buildupTypes",
 	"defaultAilmentDamageTypes",
 	"costs",
+	-- Behaviour reference: Modules/Data.lua data.setJewelRadiiGlobally, data.jewelRadii,
+	-- data.nonUniqueTimeLostJewelRadiusUpgrades (lines 650-734) @ 868135ae
+	"jewelRadius",
+	"maxJewelRadius",
+	"nonUniqueTimeLostJewelRadiusUpgrades",
 }) do
 	constants[name] = data[name]
 end

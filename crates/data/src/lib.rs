@@ -25,6 +25,7 @@ mod error;
 mod game_data;
 mod geometry;
 mod item;
+mod jewel;
 mod manifest;
 mod minion;
 mod node;
@@ -47,6 +48,7 @@ pub use item::{
     AffixType, ArmourBase, BaseRequirements, ItemBase, ItemMod, RareTemplate, Rune, RuneLines,
     RuneSlot, UniqueItem, Usable, WeaponBase,
 };
+pub use jewel::{JewelRadii, JewelRadius, RadiusIndex};
 pub use manifest::{
     Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, ParserFiles, SCHEMA,
 };

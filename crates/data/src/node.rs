@@ -6,6 +6,7 @@ use tc_core::canon::CanonKey;
 use tc_core::model::Modifier;
 
 use crate::error::RecordProblem;
+use crate::jewel::RadiusIndex;
 use crate::read::{At, Problem};
 
 /// A passive tree node id, PoB's `node.id`.
@@ -136,6 +137,9 @@ pub struct Node {
     /// The variant choice the node is shown for, the tree's `variantRequirement`; `None` for a
     /// node that is always shown.
     pub variant_requirement: Option<VariantRequirement>,
+    /// For a socket or keystone, the nodes in each jewel radius around it, PoB's
+    /// `nodesInRadius`, in radius index order and each ascending by id; empty for other nodes.
+    pub nodes_in_radius: Box<[Box<[NodeId]>]>,
 }
 
 /// The variant choice a node needs to be shown and stay allocated, the tree's
@@ -236,7 +240,19 @@ impl Node {
                 Some(requirement) => Some(VariantRequirement::read(&requirement)?),
                 None => None,
             },
+            nodes_in_radius: match at.opt_field("nodesInRadius")? {
+                Some(radii) => radii.list(|ids| ids.list(|id| id.u32().map(NodeId)))?,
+                None => Box::default(),
+            },
         })
+    }
+
+    /// The nodes in radius `index` around the node, ascending by id; `None` when PoB gives the
+    /// node no such radius.
+    #[must_use]
+    pub fn in_radius(&self, index: RadiusIndex) -> Option<&[NodeId]> {
+        let at = usize::try_from(index.get().checked_sub(1)?).ok()?;
+        self.nodes_in_radius.get(at).map(|ids| &**ids)
     }
 
     /// The variant of effect `effect` of a multiple-choice variant node; `None` when the node
@@ -454,6 +470,7 @@ mod tests {
             free_allocate: false,
             unlock_constraint: Box::default(),
             variant_requirement: None,
+            nodes_in_radius: Box::default(),
         };
         assert_eq!(node, want);
         let tree = r#"{"isFreeAllocate":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;

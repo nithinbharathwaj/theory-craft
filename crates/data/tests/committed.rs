@@ -15,7 +15,7 @@ use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{KeywordFlags, ModFlags, Modifier};
 use tc_data::{
     Captured, Entry, FileName, GameData, MapPart, Node, NodeId, NodeKind, NodeOptions,
-    ParserTables, PatternList, Skill,
+    ParserTables, PatternList, RadiusIndex, Skill,
 };
 
 fn files() -> BTreeMap<String, Vec<u8>> {
@@ -722,4 +722,46 @@ fn committed_flag_globals_equal_the_model_flag_constants() {
     assert_eq!(dumped("ModFlag"), constants::<ModFlags>());
     assert_eq!(dumped("KeywordFlag"), constants::<KeywordFlags>());
     assert_eq!(tables.enums["SkillType"].len(), 338);
+}
+
+#[test]
+fn committed_jewel_radii_hold_pobs_radii_and_nodes_in_radius() {
+    let data = load(&files());
+    let radii = data.jewel_radii();
+    let labels: Vec<_> = radii.radii().iter().map(|r| &*r.label).collect();
+    assert_eq!(labels.len(), 16);
+    assert_eq!(
+        labels[..5],
+        ["Small", "Medium", "Large", "Very Large", "Variable"]
+    );
+    assert_eq!(radii.by_label("Very Large"), Some(RadiusIndex::new(4)));
+    let increased = radii.radii().iter().filter(|r| r.increased).count();
+    assert_eq!(increased, 4);
+    assert_eq!(
+        radii.time_lost(RadiusIndex::new(2), 40.0),
+        RadiusIndex::new(14)
+    );
+    let with_radius: Vec<_> = data
+        .nodes()
+        .iter()
+        .filter(|n| !n.nodes_in_radius.is_empty())
+        .map(|n| n.kind)
+        .collect();
+    let sockets = with_radius.iter().filter(|k| **k == NodeKind::JewelSocket);
+    assert_eq!((with_radius.len(), sockets.count()), (98, 60));
+    let socket = data.node(NodeId::new(26725)).unwrap();
+    let sizes: Vec<_> = socket.nodes_in_radius.iter().map(|ids| ids.len()).collect();
+    assert_eq!(
+        sizes,
+        [12, 14, 22, 34, 6, 4, 8, 12, 20, 23, 16, 17, 25, 43, 54, 71]
+    );
+    let small = socket.in_radius(RadiusIndex::new(1)).unwrap();
+    assert_eq!(small.len(), 12);
+    assert_eq!(
+        socket.in_radius(RadiusIndex::new(16)).map(<[_]>::len),
+        Some(71)
+    );
+    assert!(small.is_sorted());
+    assert!(!small.contains(&socket.id));
+    assert_eq!(socket.in_radius(RadiusIndex::new(17)), None);
 }
