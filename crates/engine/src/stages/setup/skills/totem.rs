@@ -9,7 +9,6 @@ use tc_data::{Colour, GameData};
 
 use super::Unsupported;
 use super::build::Effect;
-use super::mod_list::Taken;
 use crate::calc_env::whole_u32;
 use crate::stages::setup::tables::Tables;
 use crate::{CalcError, SkillFlags};
@@ -21,10 +20,9 @@ pub(super) struct TotemBase {
     pub(super) skill_totem_id: u32,
 }
 
-const SPELL_TOTEM: &str = "SupportMetaTotemSpellTotemPlayer";
-
 /// The totem base of `effect` at `level` when its flags have `totem`, with the skill types its
-/// supports add to; `None` for a base PoB finds through a support, reported.
+/// supports add to; `None` for a base PoB finds through a support, such as Spell Totem's,
+/// reported.
 pub(super) fn totem_base(
     data: &GameData,
     effect: &Effect<'_>,
@@ -76,15 +74,4 @@ pub(super) fn totem_base(
         level: totem_level.unwrap_or(1.0),
         skill_totem_id,
     }))
-}
-
-/// Notes Spell Totem's totem limit, which PoB reads from the stats of its gem's granted effect,
-/// when the skill takes it.
-pub(super) fn note_spell_totem(supports: &[Taken<'_>], unsupported: &mut Unsupported) {
-    if supports
-        .iter()
-        .any(|support| &*support.skill.id == SPELL_TOTEM)
-    {
-        unsupported.add("skills.totem_base");
-    }
 }
