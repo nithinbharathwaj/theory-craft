@@ -192,12 +192,16 @@ impl<'d> Tree<'d> {
             let Some(index) = self.data.jewel_radii().by_label(label) else {
                 continue;
             };
-            let funcs: Vec<&JewelFunc> = (jewel.mods.iter())
-                .filter_map(|modifier| match &modifier.value {
-                    ModValue::JewelFunc(func) => Some(&**func),
-                    _ => None,
-                })
-                .collect();
+            let jewel_func = ModName::from_pob("JewelFunc");
+            let mut funcs: Vec<&JewelFunc> = Vec::new();
+            for modifier in jewel.mods.iter().filter(|m| m.name == jewel_func) {
+                match &modifier.value {
+                    ModValue::JewelFunc(func) => funcs.push(func),
+                    _ => ctx.diagnose(DiagnosticKind::Unsupported {
+                        mechanic: "tree.radius_function",
+                    })?,
+                }
+            }
             radius.push(RadiusJewel {
                 socket,
                 radius: index,

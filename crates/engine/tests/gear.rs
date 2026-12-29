@@ -17,7 +17,8 @@ use tc_engine::{ActorRef, CalcEnv, DiagnosticKind, Envs, LineOrigin, LineProblem
 use common::{DATA, WITCH, Xml};
 
 /// Answers `+<n> to maximum Life`, `+<n>% to <element> Resistance`, `+<n>% to all Elemental
-/// Resistances`, `Allocates <name>` and the amulet bonus line.
+/// Resistances`, `Allocates <name>`, the amulet bonus line and one line of each jewel mod
+/// [`JEWEL_LINES`] names.
 struct Lines;
 
 impl ModSource for Lines {
@@ -50,6 +51,8 @@ impl ModSource for Lines {
             format!(
                 r#"{{"flags":0,"keywordFlags":0,"name":"GrantedPassive","type":"LIST","value":"{name}"}}"#
             )
+        } else if let Some((_, json)) = JEWEL_LINES.iter().find(|(text, _)| *text == line) {
+            (*json).to_owned()
         } else if line == "50% increased amulet bonuses" {
             r#"{"flags":0,"keywordFlags":0,"name":"EffectOfBonusesFromAmulet","type":"INC","value":50}"#.into()
         } else {
@@ -61,6 +64,56 @@ impl ModSource for Lines {
             extra: None,
         }))
     }
+}
+
+/// A line of each jewel mod `initEnv` and the tree read beyond the jewel's mod list, with PoB's
+/// answer for it.
+const JEWEL_LINES: [(&str, &str); 3] = [
+    (
+        "Small Passive Skills in Radius also grant +8 to maximum Life",
+        r#"{"flags":0,"keywordFlags":0,"name":"JewelFunc","type":"LIST","value":{"type":"Other"}}"#,
+    ),
+    (
+        "Only affects Passives in Medium Ring",
+        r#"{"flags":0,"keywordFlags":0,"name":"JewelData","type":"LIST","value":{"key":"radiusIndex","value":9}}"#,
+    ),
+    (
+        "Can Allocate Passive Skills from the Templar's starting point",
+        r#"{"flags":0,"keywordFlags":0,"name":"AlternateClassStart","type":"LIST","value":"Templar"}"#,
+    ),
+];
+
+/// The Witch's path from her start to the jewel socket 28544.
+const TO_SOCKET: &str =
+    "4739,22419,18407,47555,39886,56935,57710,40783,15358,10320,14548,3443,55180,28544";
+
+/// A Lich's path from her ascendancy start to 17788, a node that contains a jewel socket.
+const TO_CONTAINED: &str = "23710,58751,17788";
+
+/// The unsupported mechanics of a Witch, a Lich when `lich`, with the nodes `nodes` allocated
+/// and the jewel `text` in the socket `socket`, sorted, once its Life line is equipped. Any
+/// build with items reports `skills.item_granted`.
+fn socketed(text: &str, socket: u32, nodes: &str, lich: bool) -> Vec<&'static str> {
+    let spec = if lich {
+        format!(r#"classInternalId="1" ascendancyInternalId="Witch3" nodes="{nodes}""#)
+    } else {
+        format!(r#"{WITCH} nodes="{nodes}""#)
+    };
+    let rest =
+        format!(r#"<Items activeItemSet="1"><Item id="1">{text}</Item><ItemSet id="1"/></Items>"#);
+    let build = Xml {
+        spec: &spec,
+        spec_children: &format!(r#"<Sockets><Socket nodeId="{socket}" itemId="1"/></Sockets>"#),
+        rest: &rest,
+        ..Xml::default()
+    }
+    .build();
+    let envs = set_up(&build);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(item_mods(state, "Life").len(), 1, "{text}");
+    let mut mechanics = unsupported(state);
+    mechanics.sort_unstable();
+    mechanics
 }
 
 /// A witch whose items are `items`, each `(id, text)`, equipped as `slots`, each
@@ -471,4 +524,62 @@ fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
             .any(|m| m.contains("Item:2:"));
         assert_eq!(equipped, want, "{main:?} + {off}");
     }
+}
+
+#[test]
+fn a_socketed_jewel_with_a_radius_function_or_a_timeless_base_is_reported() {
+    let lines = format!("+5 to maximum Life\n{}", JEWEL_LINES[0].0);
+    let radius = rare("R", "Time-Lost Ruby\nRadius: Small", &lines);
+    let timeless = rare("T", "Timeless Jewel", "+5 to maximum Life");
+    let no_radius = rare("R", "Time-Lost Ruby", &lines);
+    for (text, mechanic) in [
+        (radius, "tree.radius_function"),
+        (timeless, "tree.timeless_jewels"),
+        (no_radius, "skills.item_granted"),
+    ] {
+        let mut want = vec!["skills.item_granted", mechanic];
+        want.dedup();
+        assert_eq!(socketed(&text, 28544, TO_SOCKET, false), want, "{text}");
+    }
+}
+
+#[test]
+fn a_socketed_jewel_with_jewel_data_or_a_class_start_is_reported() {
+    for (line, _) in &JEWEL_LINES[1..] {
+        let text = rare("D", "Ruby", &format!("+5 to maximum Life\n{line}"));
+        assert_eq!(
+            socketed(&text, 28544, TO_SOCKET, false),
+            ["items.jewel_effects", "skills.item_granted"],
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn a_jewel_in_a_node_that_contains_a_socket_is_reported() {
+    let text = "Rarity: NORMAL\nRuby\n+5 to maximum Life";
+    assert_eq!(
+        socketed(text, 17788, TO_CONTAINED, true),
+        ["items.jewel_effects", "skills.item_granted"]
+    );
+}
+
+#[test]
+fn a_limited_jewel_without_a_title_is_reported_and_left_out() {
+    let text = "Rarity: NORMAL\nRuby\nLimited to: 1\n+5 to maximum Life";
+    let rest =
+        format!(r#"<Items activeItemSet="1"><Item id="1">{text}</Item><ItemSet id="1"/></Items>"#);
+    let build = Xml {
+        spec: &format!(r#"{WITCH} nodes="{TO_SOCKET}""#),
+        spec_children: r#"<Sockets><Socket nodeId="28544" itemId="1"/></Sockets>"#,
+        rest: &rest,
+        ..Xml::default()
+    }
+    .build();
+    let envs = set_up(&build);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(item_mods(state, "Life"), Vec::<String>::new());
+    let mut mechanics = unsupported(state);
+    mechanics.sort_unstable();
+    assert_eq!(mechanics, ["items.jewel_effects", "skills.item_granted"]);
 }

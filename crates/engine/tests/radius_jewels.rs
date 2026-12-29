@@ -179,9 +179,8 @@ fn a_per_stat_jewel_adds_its_bonus_from_the_allocated_nodes_in_its_radius() {
 
 #[test]
 fn a_per_unallocated_stat_jewel_reads_the_unallocated_nodes_in_its_radius() {
-    let lines = format!("Radius: Variable\n{PER_UNALLOCATED_STRENGTH}");
-    let fixed = lines.replace("Variable", "Medium");
-    let envs = set_up(&build("jewel-rare-warrior-l50", &fixed));
+    let lines = format!("Radius: Medium\n{PER_UNALLOCATED_STRENGTH}");
+    let envs = set_up(&build("jewel-rare-warrior-l50", &lines));
     let mods = jewel_mods(envs.get(PassEnv::Main), "CritMultiplier");
     assert!(matches!(mods[..], [(_, value)] if value > 0.0), "{mods:?}");
 }
