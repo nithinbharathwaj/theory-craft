@@ -15,12 +15,13 @@ use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
 use tc_core::model::ModValue;
 use tc_core::model::{OutputName, VarId};
 use tc_crosscheck::Error;
-use tc_crosscheck::attribution::{InstanceKey, parse_trace_captures};
+use tc_crosscheck::attribution::{InstanceKey, Name, parse_trace_captures};
 use tc_crosscheck::data::load_dir;
 use tc_crosscheck::injected::{InjectedPoints, checkpoint, checkpoint_with, instance_pairs};
 use tc_data::GameData;
-use tc_engine::testkit::{Checkpoint, Layer, ctx_from_checkpoint};
-use tc_engine::{ActorRef, Hand};
+use tc_engine::offence::{AttackHands, PassList};
+use tc_engine::testkit::{Checkpoint, ConfigValue, Layer, ctx_from_checkpoint};
+use tc_engine::{ActorRef, Hand, HandStat};
 use tc_moddb::Precision;
 
 const FIXTURES: [&str; 3] = [
@@ -836,4 +837,75 @@ fn checkpoint_with_decodes_the_supports_with_their_gem_colours() {
         invalid_field(decode(None, Value::from("3"))),
         "support number"
     );
+}
+
+/// The dual wield's first capture of `point` in `hand`, inside loop B, decoded after `edit`.
+fn in_hand(point: &str, hand: &str, edit: impl FnOnce(&mut Value)) -> Result<Checkpoint, Error> {
+    let bytes = trace(FIXTURES[0]);
+    let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
+    let keys = parse_trace_captures(&bytes).unwrap().into_iter();
+    let (at, key) = (keys.map(|instance| instance.key).enumerate())
+        .find(|(_, key)| {
+            key.point.as_str() == point && key.hand.as_ref().map(Name::as_str) == Some(hand)
+        })
+        .unwrap();
+    edit(&mut doc["captures"][at]);
+    checkpoint_with(serde_json::to_vec(&doc).unwrap().as_slice(), &key, &DATA)
+}
+
+fn off_hand_buffs(edit: impl FnOnce(&mut Value)) -> Result<Checkpoint, Error> {
+    in_hand("offence.hand_buffs", "OffHand", edit)
+}
+
+#[test]
+fn a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env() {
+    let got = off_hand_buffs(|_| {}).unwrap();
+    let player = got
+        .actors
+        .iter()
+        .find(|a| a.actor == ActorRef::Player)
+        .unwrap();
+    let offence = player.offence.as_ref().unwrap();
+    assert_eq!(offence.passes, PassList::Attack(AttackHands::Both));
+    let rates = (offence.sources.each_ref()).map(|s| s.as_ref().unwrap().attack_rate);
+    assert_eq!(rates, [Some(1.45), Some(1.4)]);
+    let main = player.hands[0].as_ref().unwrap();
+    assert!(main.iter().any(|(stat, _)| *stat == HandStat::TotalDPS));
+    let calc = got.skill.as_ref().unwrap().calc.as_ref().unwrap();
+    assert_eq!((calc.attached, calc.level), ([true, true], Some(1)));
+    let env = got.env.as_ref().unwrap();
+    assert!(env.mode_effective);
+    assert_eq!(&*env.mode, "MAIN");
+    let repeat = ("repeatMode".into(), ConfigValue::Text("AVERAGE".into()));
+    assert!(env.config.contains(&repeat));
+}
+
+#[test]
+fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit() {
+    let swapped = off_hand_buffs(|capture| {
+        let at = "/skill/weapons/MainHand/cfg/skillStats";
+        refs_mut(capture).insert(at.to_owned(), "output:player/OffHand".into());
+    });
+    assert_eq!(invalid_field(swapped), "cfg reference");
+    let relabelled = off_hand_buffs(|capture| {
+        capture["state"]["data"]["locals"]["pass"]["label"] = "Main Hand".into();
+    });
+    assert_eq!(invalid_field(relabelled), "pass label");
+    let reordered = off_hand_buffs(|capture| {
+        let passes = &mut capture["state"]["data"]["locals"]["passList"];
+        passes.as_array_mut().unwrap().reverse();
+    });
+    assert_eq!(invalid_field(reordered), "pass list");
+    let hand_text = off_hand_buffs(|capture| {
+        capture["output"]["/MainHand/TotalDPS"] = "text".into();
+    });
+    assert_eq!(invalid_field(hand_text), "hand stat");
+}
+
+#[test]
+fn the_average_dps_capture_decodes_the_hit_damage_totals() {
+    let got = in_hand("offence.average_dps", "MainHand", |_| {}).unwrap();
+    let names: Vec<&str> = got.locals.iter().map(|(name, _)| &**name).collect();
+    let totals = ["totalCritAvg", "totalHitAvg", "totalHitMax", "totalHitMin"];
+    assert_eq!(names, totals);
 }

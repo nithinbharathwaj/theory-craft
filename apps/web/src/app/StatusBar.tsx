@@ -1,9 +1,10 @@
-import { CircleAlert, CircleCheck, LoaderCircle, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, LoaderCircle, TriangleAlert, WifiOff } from "lucide-react";
 
 import { diagnosticsSummary } from "../features/diagnostics/DiagnosticsPanel.tsx";
 import { type BuildState, useBuildStore } from "../stores/build.tsx";
 import styles from "./Shell.module.css";
 import { ENGINE_LABELS } from "./engineLabels.ts";
+import { useOnline } from "./useOnline.ts";
 
 function engineLabel(state: Pick<BuildState, "engineStatus" | "restarts">): string {
   switch (state.engineStatus) {
@@ -23,6 +24,7 @@ export function StatusBar() {
   const restarts = useBuildStore((s) => s.restarts);
   const info = useBuildStore((s) => s.engineInfo);
   const diagnostics = useBuildStore((s) => s.build?.result.diagnostics);
+  const online = useOnline();
   const summary = diagnostics === undefined ? "" : diagnosticsSummary(diagnostics);
   const Icon =
     engineStatus === "unavailable"
@@ -41,6 +43,12 @@ export function StatusBar() {
           <TriangleAlert size={14} strokeWidth={1.5} aria-hidden="true" />
           {summary}
         </a>
+      )}
+      {!online && (
+        <span className={styles.statusItem}>
+          <WifiOff size={14} strokeWidth={1.5} aria-hidden="true" />
+          Offline
+        </span>
       )}
       {info !== undefined && (
         <span className={styles.statusItem}>
