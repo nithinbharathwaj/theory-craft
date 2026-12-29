@@ -395,3 +395,76 @@ fn buffs_scale_read_of_a_flask_condition_is_unsupported_and_of_a_charge_is_not()
         ["perform.charges_misc_buffs"]
     );
 }
+
+const EFFIGY: &str = r#"<Gem skillId="DarkEffigyPlayer" level="1" quality="0"/>"#;
+
+/// An `ExtraSkillMod` that gives every skill the aura `Test Aura` with the mod `name` `BASE`
+/// `value`.
+fn aura_mod(name: &str, value: &str) -> String {
+    format!(
+        r##"{{"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{{"mod":{{"#1":{{"effectName":"Test Aura","effectType":"Aura","type":"GlobalEffect"}},"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{value}}}}}}}"##
+    )
+}
+
+/// The values of the player's mods named `name` that `lines` add to a Dark Effigy Witch.
+fn effigy_added(lines: &[String], name: &str) -> Vec<CanonValue> {
+    let bare = run(&witch(&[EFFIGY], &[]), BuffMode::Effective);
+    let before = values(bare.get(PassEnv::Main), name).len();
+    let envs = run(&witch(&[EFFIGY], lines), BuffMode::Effective);
+    values(envs.get(PassEnv::Main), name)[before..].to_vec()
+}
+
+#[test]
+fn buffs_main_totem_skill_copies_aura_defences_scaled_by_aura_effect_as_a_buff() {
+    let lines = [
+        aura_mod("FireResist", "10"),
+        aura_mod("Armour", "0.5"),
+        aura_mod("Life", "10"),
+        line("AuraEffect", "INC", "55"),
+        line("AuraEffectOnSelf", "INC", "50"),
+    ];
+    let envs = run(&witch(&[EFFIGY], &lines), BuffMode::Effective);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(effigy_added(&lines, "TotemFireResist"), numbers(&[15.0]));
+    assert_eq!(effigy_added(&lines, "TotemArmour"), numbers(&[0.5 * 1.55]));
+    assert_eq!(effigy_added(&lines, "TotemLife"), Vec::new());
+    let effigy_aura_and_copy = 2.0;
+    assert_eq!(multiplier(state, "BuffOnSelf"), effigy_aura_and_copy + 2.0);
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+
+    let spared = [
+        aura_mod("FireResist", "10"),
+        line("SelfAurasCannotAffectAllies", "FLAG", "true"),
+    ];
+    let envs = run(&witch(&[EFFIGY], &spared), BuffMode::Effective);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(effigy_added(&spared, "TotemFireResist"), Vec::new());
+    assert_eq!(multiplier(state, "BuffOnSelf"), 2.0);
+}
+
+#[test]
+fn buffs_main_totem_skill_copies_extra_auras_unscaled_but_not_speed_or_crit() {
+    let extra = |name: &str| {
+        format!(
+            r#"{{"flags":0,"keywordFlags":0,"name":"ExtraAura","type":"LIST","value":{{"mod":{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":10}}}}}}"#
+        )
+    };
+    let lines = [
+        extra("Life"),
+        extra("Condition:Onslaught"),
+        extra("CritChance"),
+        line("AuraEffectOnSelf", "INC", "50"),
+    ];
+    let envs = run(&witch(&[EFFIGY], &lines), BuffMode::Effective);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(effigy_added(&lines, "TotemLife"), numbers(&[10.0]));
+    assert_eq!(
+        effigy_added(&lines, "Condition:TotemOnslaught"),
+        numbers(&[10.0])
+    );
+    assert_eq!(effigy_added(&lines, "TotemCritChance"), Vec::new());
+    assert_eq!(
+        values(state, "Life").last(),
+        Some(&CanonValue::Number(15.0))
+    );
+}

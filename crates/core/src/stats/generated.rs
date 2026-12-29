@@ -1252,6 +1252,34 @@ pub enum OutStat {
     TotemBlockChance,
     /// PoB's `TotemArmour`, in family `OffenceSkill`.
     TotemArmour,
+    /// PoB's `WarcryEffectMod`, in family `OffenceSkill`.
+    WarcryEffectMod,
+    /// PoB's `TrapThrowingSpeed`, in family `OffenceSkill`.
+    TrapThrowingSpeed,
+    /// PoB's `TrapThrowCount`, in family `OffenceSkill`.
+    TrapThrowCount,
+    /// PoB's `TrapThrowingTime`, in family `OffenceSkill`.
+    TrapThrowingTime,
+    /// PoB's `TrapCooldown`, in family `OffenceSkill`.
+    TrapCooldown,
+    /// PoB's `TrapTriggerRadius`, in family `OffenceSkill`.
+    TrapTriggerRadius,
+    /// PoB's `TrapTriggerRadiusMetre`, in family `OffenceSkill`.
+    TrapTriggerRadiusMetre,
+    /// PoB's `MineLayingSpeed`, in family `OffenceSkill`.
+    MineLayingSpeed,
+    /// PoB's `MineThrowCount`, in family `OffenceSkill`.
+    MineThrowCount,
+    /// PoB's `MineLayingTime`, in family `OffenceSkill`.
+    MineLayingTime,
+    /// PoB's `MineDetonationRadius`, in family `OffenceSkill`.
+    MineDetonationRadius,
+    /// PoB's `MineDetonationRadiusMetre`, in family `OffenceSkill`.
+    MineDetonationRadiusMetre,
+    /// PoB's `MineAuraRadius`, in family `OffenceSkill`.
+    MineAuraRadius,
+    /// PoB's `MineAuraRadiusMetre`, in family `OffenceSkill`.
+    MineAuraRadiusMetre,
     /// PoB's `ActiveTotemLimit`, in family `Totems`.
     ActiveTotemLimit,
     /// PoB's `TotemsSummoned`, in family `Totems`.
@@ -1564,7 +1592,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 717] = [
+    pub const ALL: [Self; 731] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -2128,6 +2156,20 @@ impl OutStat {
         Self::TotemEnergyShield,
         Self::TotemBlockChance,
         Self::TotemArmour,
+        Self::WarcryEffectMod,
+        Self::TrapThrowingSpeed,
+        Self::TrapThrowCount,
+        Self::TrapThrowingTime,
+        Self::TrapCooldown,
+        Self::TrapTriggerRadius,
+        Self::TrapTriggerRadiusMetre,
+        Self::MineLayingSpeed,
+        Self::MineThrowCount,
+        Self::MineLayingTime,
+        Self::MineDetonationRadius,
+        Self::MineDetonationRadiusMetre,
+        Self::MineAuraRadius,
+        Self::MineAuraRadiusMetre,
         Self::ActiveTotemLimit,
         Self::TotemsSummoned,
         Self::CombinedDPS,
@@ -2851,6 +2893,20 @@ impl OutStat {
             Self::TotemEnergyShield => "TotemEnergyShield",
             Self::TotemBlockChance => "TotemBlockChance",
             Self::TotemArmour => "TotemArmour",
+            Self::WarcryEffectMod => "WarcryEffectMod",
+            Self::TrapThrowingSpeed => "TrapThrowingSpeed",
+            Self::TrapThrowCount => "TrapThrowCount",
+            Self::TrapThrowingTime => "TrapThrowingTime",
+            Self::TrapCooldown => "TrapCooldown",
+            Self::TrapTriggerRadius => "TrapTriggerRadius",
+            Self::TrapTriggerRadiusMetre => "TrapTriggerRadiusMetre",
+            Self::MineLayingSpeed => "MineLayingSpeed",
+            Self::MineThrowCount => "MineThrowCount",
+            Self::MineLayingTime => "MineLayingTime",
+            Self::MineDetonationRadius => "MineDetonationRadius",
+            Self::MineDetonationRadiusMetre => "MineDetonationRadiusMetre",
+            Self::MineAuraRadius => "MineAuraRadius",
+            Self::MineAuraRadiusMetre => "MineAuraRadiusMetre",
             Self::ActiveTotemLimit => "ActiveTotemLimit",
             Self::TotemsSummoned => "TotemsSummoned",
             Self::CombinedDPS => "CombinedDPS",
@@ -3575,6 +3631,20 @@ impl OutStat {
             Self::TotemEnergyShield => OutFamily::OffenceSkill,
             Self::TotemBlockChance => OutFamily::OffenceSkill,
             Self::TotemArmour => OutFamily::OffenceSkill,
+            Self::WarcryEffectMod => OutFamily::OffenceSkill,
+            Self::TrapThrowingSpeed => OutFamily::OffenceSkill,
+            Self::TrapThrowCount => OutFamily::OffenceSkill,
+            Self::TrapThrowingTime => OutFamily::OffenceSkill,
+            Self::TrapCooldown => OutFamily::OffenceSkill,
+            Self::TrapTriggerRadius => OutFamily::OffenceSkill,
+            Self::TrapTriggerRadiusMetre => OutFamily::OffenceSkill,
+            Self::MineLayingSpeed => OutFamily::OffenceSkill,
+            Self::MineThrowCount => OutFamily::OffenceSkill,
+            Self::MineLayingTime => OutFamily::OffenceSkill,
+            Self::MineDetonationRadius => OutFamily::OffenceSkill,
+            Self::MineDetonationRadiusMetre => OutFamily::OffenceSkill,
+            Self::MineAuraRadius => OutFamily::OffenceSkill,
+            Self::MineAuraRadiusMetre => OutFamily::OffenceSkill,
             Self::ActiveTotemLimit => OutFamily::Totems,
             Self::TotemsSummoned => OutFamily::Totems,
             Self::CombinedDPS => OutFamily::CombinedDps,
@@ -4299,6 +4369,20 @@ impl OutStat {
             Self::TotemEnergyShield => ValueKind::Number,
             Self::TotemBlockChance => ValueKind::Number,
             Self::TotemArmour => ValueKind::Number,
+            Self::WarcryEffectMod => ValueKind::Number,
+            Self::TrapThrowingSpeed => ValueKind::Number,
+            Self::TrapThrowCount => ValueKind::Number,
+            Self::TrapThrowingTime => ValueKind::Number,
+            Self::TrapCooldown => ValueKind::Number,
+            Self::TrapTriggerRadius => ValueKind::Number,
+            Self::TrapTriggerRadiusMetre => ValueKind::Number,
+            Self::MineLayingSpeed => ValueKind::Number,
+            Self::MineThrowCount => ValueKind::Number,
+            Self::MineLayingTime => ValueKind::Number,
+            Self::MineDetonationRadius => ValueKind::Number,
+            Self::MineDetonationRadiusMetre => ValueKind::Number,
+            Self::MineAuraRadius => ValueKind::Number,
+            Self::MineAuraRadiusMetre => ValueKind::Number,
             Self::ActiveTotemLimit => ValueKind::Number,
             Self::TotemsSummoned => ValueKind::Number,
             Self::CombinedDPS => ValueKind::Number,
@@ -4467,7 +4551,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-static OUT_STAT_BY_NAME: [(&str, OutStat); 717] = [
+static OUT_STAT_BY_NAME: [(&str, OutStat); 731] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -4960,6 +5044,13 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 717] = [
     ("MaximumEnergyShield", OutStat::MaximumEnergyShield),
     ("MaximumRage", OutStat::MaximumRage),
     ("MeleeEvasion", OutStat::MeleeEvasion),
+    ("MineAuraRadius", OutStat::MineAuraRadius),
+    ("MineAuraRadiusMetre", OutStat::MineAuraRadiusMetre),
+    ("MineDetonationRadius", OutStat::MineDetonationRadius),
+    ("MineDetonationRadiusMetre", OutStat::MineDetonationRadiusMetre),
+    ("MineLayingSpeed", OutStat::MineLayingSpeed),
+    ("MineLayingTime", OutStat::MineLayingTime),
+    ("MineThrowCount", OutStat::MineThrowCount),
     ("MissingChaosResist", OutStat::MissingChaosResist),
     ("MissingColdResist", OutStat::MissingColdResist),
     ("MissingFireResist", OutStat::MissingFireResist),
@@ -5156,6 +5247,12 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 717] = [
     ("TotemPlacementSpeed", OutStat::TotemPlacementSpeed),
     ("TotemPlacementTime", OutStat::TotemPlacementTime),
     ("TotemsSummoned", OutStat::TotemsSummoned),
+    ("TrapCooldown", OutStat::TrapCooldown),
+    ("TrapThrowCount", OutStat::TrapThrowCount),
+    ("TrapThrowingSpeed", OutStat::TrapThrowingSpeed),
+    ("TrapThrowingTime", OutStat::TrapThrowingTime),
+    ("TrapTriggerRadius", OutStat::TrapTriggerRadius),
+    ("TrapTriggerRadiusMetre", OutStat::TrapTriggerRadiusMetre),
     ("Tribute", OutStat::Tribute),
     ("TriggerOverlaps", OutStat::TriggerOverlaps),
     ("TriggerTime", OutStat::TriggerTime),
@@ -5164,6 +5261,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 717] = [
     ("TripleDamageEffect", OutStat::TripleDamageEffect),
     ("TwoAdditionalProjectiles", OutStat::TwoAdditionalProjectiles),
     ("WarcryCastTime", OutStat::WarcryCastTime),
+    ("WarcryEffectMod", OutStat::WarcryEffectMod),
     ("WarcryPower", OutStat::WarcryPower),
     ("Ward", OutStat::Ward),
     ("WardCost", OutStat::WardCost),
@@ -5188,7 +5286,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 717] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 717] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 731] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -5752,6 +5850,20 @@ pub(crate) static OUT_STAT_NAMES: [&str; 717] = [
     "TotemEnergyShield",
     "TotemBlockChance",
     "TotemArmour",
+    "WarcryEffectMod",
+    "TrapThrowingSpeed",
+    "TrapThrowCount",
+    "TrapThrowingTime",
+    "TrapCooldown",
+    "TrapTriggerRadius",
+    "TrapTriggerRadiusMetre",
+    "MineLayingSpeed",
+    "MineThrowCount",
+    "MineLayingTime",
+    "MineDetonationRadius",
+    "MineDetonationRadiusMetre",
+    "MineAuraRadius",
+    "MineAuraRadiusMetre",
     "ActiveTotemLimit",
     "TotemsSummoned",
     "CombinedDPS",

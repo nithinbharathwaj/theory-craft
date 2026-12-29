@@ -39,17 +39,21 @@ static DATA: LazyLock<GameData> = LazyLock::new(|| {
     load_dir(&dir).unwrap()
 });
 
-fn tick() -> f64 {
+fn misc(name: &str) -> f64 {
     let CanonValue::Object(tables) = DATA.constants() else {
         panic!("constants")
     };
     let CanonValue::Object(misc) = &tables[&CanonKey::Str("misc".into())] else {
         panic!("misc")
     };
-    let CanonValue::Number(rate) = misc[&CanonKey::Str("ServerTickRate".into())] else {
-        panic!("rate")
+    let CanonValue::Number(value) = misc[&CanonKey::Str(name.into())] else {
+        panic!("{name}")
     };
-    rate
+    value
+}
+
+fn tick() -> f64 {
+    misc("ServerTickRate")
 }
 
 fn ticked(seconds: f64) -> f64 {
@@ -427,16 +431,20 @@ fn a_trap_without_a_cooldown_stops_showing_its_average() {
     let ran = run(Case {
         flags: &["trap"],
         data: &[("showAverage", number(1.0))],
+        stats: vec![(OutStat::ActionSpeedMod, 1.0)],
+        mods: vec![modifier("TrapThrowingTime", "BASE", "0.6")],
         ..Case::default()
     });
     let calc = ran.calc();
     assert!(calc.flags.contains("notAverage"));
     assert!(!calc.flags.contains("showAverage"));
     assert_eq!(calc.data.get("showAverage"), Some(&ModValue::Bool(false)));
-    assert_eq!(ran.mechanics, ["offence.skill_type_stats"]);
+    assert_eq!(ran.mechanics, Vec::<&str>::new());
     let cooled = run(Case {
         flags: &["trap"],
         data: &[("showAverage", number(1.0)), ("trapCooldown", number(4.0))],
+        stats: vec![(OutStat::ActionSpeedMod, 1.0)],
+        mods: vec![modifier("TrapThrowingTime", "BASE", "0.6")],
         ..Case::default()
     });
     assert!(cooled.calc().flags.contains("showAverage"));
@@ -599,4 +607,123 @@ fn integrated_efficiency_flag_only_on_the_skill_is_reported() {
     });
     assert_eq!(ran.mechanics, ["offence.skill_mod_conversion"]);
     assert_eq!(ran.state.skill_mods(&ran.skill).unwrap().len(), 1);
+}
+
+fn placed(flags: &'static [&'static str], mods: Vec<Modifier>) -> Case<'static> {
+    Case {
+        flags,
+        mods,
+        stats: vec![(OutStat::ActionSpeedMod, 0.8)],
+        ..Case::default()
+    }
+}
+
+#[test]
+fn a_trap_throws_at_its_speed_over_its_time_modifier_and_counts_its_traps() {
+    let ran = run(placed(
+        &["trap"],
+        vec![
+            modifier("TrapThrowingTime", "BASE", "0.6"),
+            modifier("SkillTrapThrowingTime", "INC", "-50"),
+            modifier("TrapThrowingSpeed", "INC", "20"),
+            modifier("TrapThrowCount", "BASE", "2"),
+            modifier("TrapThrowCount", "INC", "50"),
+            modifier("TrapTriggerAreaOfEffect", "INC", "44"),
+            modifier("CooldownRecovery", "BASE", "2"),
+        ],
+    ));
+    let speed = 1.0 / 0.6 * (1.0 / 0.5) * 1.2 * 0.8;
+    assert_eq!(ran.get(OutStat::TrapThrowingSpeed), Some(speed));
+    assert_eq!(ran.get(OutStat::TrapThrowCount), Some(3.0));
+    assert_eq!(ran.get(OutStat::TrapThrowingTime), Some(1.0 / speed));
+    assert_eq!(
+        ran.calc().data.number("timeOverride"),
+        Some(1.0 / speed / 3.0)
+    );
+    assert_eq!(ran.get(OutStat::TrapCooldown), Some(ticked(2.0)));
+    assert_eq!(ran.get(OutStat::Cooldown), None);
+    let trigger = (misc("TrapTriggerRadiusBase") * 120.0 / 100.0).floor();
+    assert_eq!(ran.get(OutStat::TrapTriggerRadius), Some(trigger));
+    assert_eq!(
+        ran.get(OutStat::TrapTriggerRadiusMetre),
+        Some(trigger / 10.0)
+    );
+}
+
+#[test]
+fn a_trap_with_a_cooldown_throws_one_trap_unless_overridden_and_caps_at_the_tick() {
+    let mut case = placed(
+        &["trap"],
+        vec![
+            modifier("TrapThrowingTime", "BASE", "0.001"),
+            modifier("TrapThrowCount", "BASE", "3"),
+            modifier("CooldownRecovery", "INC", "30"),
+        ],
+    );
+    case.data = &[("trapCooldown", ModValue::Number(4.0))];
+    let ran = run(case);
+    assert_eq!(ran.get(OutStat::TrapThrowCount), Some(1.0));
+    assert_eq!(ran.get(OutStat::TrapThrowingSpeed), Some(tick()));
+    assert_eq!(ran.get(OutStat::TrapCooldown), Some(ticked(4.0 / 1.3)));
+    let mut case = placed(&["trap"], vec![modifier("TrapThrowingTime", "BASE", "1")]);
+    case.player = vec![modifier("TrapThrowCount", "OVERRIDE", "5")];
+    let ran = run(case);
+    assert_eq!(ran.get(OutStat::TrapThrowCount), Some(5.0));
+    assert_eq!(ran.get(OutStat::TrapCooldown), None);
+}
+
+#[test]
+fn a_mine_slows_per_additional_mine_and_a_mine_throwing_traps_splits_its_time() {
+    let mut case = placed(
+        &["mine", "trap"],
+        vec![
+            modifier("MineLayingTime", "BASE", "0.3"),
+            modifier("MineThrowCount", "BASE", "3"),
+            modifier("TrapThrowingTime", "BASE", "0.6"),
+            modifier("TrapThrowCount", "BASE", "2"),
+            modifier("MineDetonationAreaOfEffect", "INC", "21"),
+        ],
+    );
+    case.types = &["Aura"];
+    let ran = run(case);
+    let speed = 1.0 / 0.3 * 0.8 / 1.2;
+    assert_eq!(ran.get(OutStat::MineThrowCount), Some(3.0));
+    assert_eq!(ran.get(OutStat::MineLayingSpeed), Some(speed));
+    assert_eq!(ran.get(OutStat::MineLayingTime), Some(1.0 / speed));
+    let per_use = 1.0 / speed / 3.0 / 2.0;
+    assert_eq!(ran.calc().data.number("timeOverride"), Some(per_use));
+    let detonation = (misc("MineDetonationRadiusBase") * 110.0 / 100.0).floor();
+    assert_eq!(ran.get(OutStat::MineDetonationRadius), Some(detonation));
+    assert_eq!(
+        ran.get(OutStat::MineDetonationRadiusMetre),
+        Some(detonation / 10.0)
+    );
+    let aura = misc("MineAuraRadiusBase");
+    assert_eq!(ran.get(OutStat::MineAuraRadius), Some(aura));
+    assert_eq!(ran.get(OutStat::MineAuraRadiusMetre), Some(aura / 10.0));
+}
+
+#[test]
+fn a_warcry_scales_its_effect_by_its_uptime_unless_max_hit_is_configured() {
+    let data = [("duration", number(4.0)), ("cooldown", number(8.0))];
+    let warcry = |player: Vec<Modifier>| Case {
+        types: &["Warcry"],
+        data: &data,
+        mods: vec![
+            modifier("WarcryEffect", "INC", "20"),
+            modifier("Duration", "INC", "10"),
+        ],
+        player,
+        ..Case::default()
+    };
+    let ran = run(warcry(vec![]));
+    let uptime = 4.0 * 1.1 / ticked(8.0);
+    assert_eq!(ran.get(OutStat::WarcryEffectMod), Some(1.2 * uptime));
+    assert_eq!(ran.mechanics, Vec::<&str>::new());
+    let max_hit = run(warcry(vec![modifier(
+        "Condition:WarcryMaxHit",
+        "FLAG",
+        "true",
+    )]));
+    assert_eq!(max_hit.get(OutStat::WarcryEffectMod), Some(1.2));
 }

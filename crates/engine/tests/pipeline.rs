@@ -278,23 +278,26 @@ fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
 }
 
 #[test]
-fn calculate_of_a_warcry_writes_its_cast_time_and_reports_its_skill_type() {
+fn calculate_of_a_warcry_writes_its_cast_time_and_effect_modifier() {
     let id = "skills-multi-effect-warrior-l1";
     let budget = &mut RequestBudget::default();
     let calculation = calculate(&fixture(id), &DATA, DATA.oracle(), budget).unwrap();
     let golden = std::fs::read(common::traced::golden().join(id).join("golden.json")).unwrap();
     let golden: serde_json::Value = serde_json::from_slice(&golden).unwrap();
-    let want = golden["actors"]["player"]["output"]["/WarcryCastTime"].as_f64();
     let CanonValue::Object(output) = calculation.output() else {
         panic!("{:?}", calculation.output());
     };
-    let got = output.get(&CanonKey::Str("WarcryCastTime".into()));
-    assert_eq!(got, want.map(CanonValue::Number).as_ref());
+    for key in ["WarcryCastTime", "WarcryEffectMod"] {
+        let want = golden["actors"]["player"]["output"][format!("/{key}")].as_f64();
+        assert!(want.is_some(), "{key}");
+        let got = output.get(&CanonKey::Str(key.into()));
+        assert_eq!(got, want.map(CanonValue::Number).as_ref(), "{key}");
+    }
     let skill_type = DiagnosticKind::Unsupported {
         mechanic: "offence.skill_type_stats",
     };
     assert!(
-        calculation
+        !calculation
             .diagnostics()
             .iter()
             .any(|d| d.kind == skill_type),

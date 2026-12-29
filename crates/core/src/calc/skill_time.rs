@@ -39,11 +39,18 @@ impl Duration {
     /// rounded up to the server tick.
     #[must_use]
     pub fn ticks(self, tick_rate: f64) -> f64 {
+        round_up_to_tick(self.seconds(), tick_rate)
+    }
+
+    /// The duration in seconds before rounding, `base × max(modifier, 0) × debuff`, multiplied
+    /// left to right: `calcSkillDuration`.
+    #[must_use]
+    pub fn seconds(self) -> f64 {
         let mut seconds = self.base * lua::max(self.modifier, 0.0);
         if let Some(debuff) = self.debuff {
             seconds *= debuff;
         }
-        round_up_to_tick(seconds, tick_rate)
+        seconds
     }
 }
 

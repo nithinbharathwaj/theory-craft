@@ -54,14 +54,14 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Leech based on elemental or chaos damage instead of physical isn't calculated yet.",
     "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
     "offence.per_second_cost_rate":
-      "Costs per second of traps, mines and fully unleashed seals aren't calculated yet.",
+      "Costs per second of fully unleashed seals aren't calculated yet.",
     "offence.pvp": "PvP damage scaling isn't calculated yet.",
     "offence.skill_dot_variant":
       "Stacking skill damage over time and damage over time left as ground aren't calculated yet.",
     "offence.skill_mod_conversion":
       "Some effects that convert or add to a skill's modifiers aren't calculated yet.",
     "offence.skill_type_stats":
-      "Stats of traps, mines, brands, warcries, corpses, remnants and hazards aren't calculated yet.",
+      "Stats of brands, corpses, remnants, hazards and crossbow ammunition aren't calculated yet.",
     "offence.warcries": "Warcry and exert effects on your attacks aren't calculated yet.",
     "perform.buff_keystones": "Keystones granted by buffs aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
@@ -75,7 +75,6 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Effects that depend on your main skill aren't calculated yet.",
     "perform.remnant_buffs": "Buffs from Breach flame remnants aren't calculated yet.",
     "perform.shrines": "Shrine effects aren't calculated yet.",
-    "perform.totem_auras": "Auras on your totems aren't calculated yet.",
     "perform.warcry_buffs": "Warcry buffs aren't calculated yet.",
     "skill.embedded_function":
       "Some skill effects that PoB computes with its own code aren't calculated yet.",

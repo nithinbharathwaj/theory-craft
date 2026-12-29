@@ -5,12 +5,11 @@
 // @ 868135ae
 
 use tc_core::calc::totem_trap_mine::{totem_life, totem_placement_speed};
-use tc_core::model::ModValue;
 
-use super::{Run, mod_names};
+use super::{Run, mod_names, player_override};
 use crate::calc_env::whole_u32;
-use crate::stages::offence::mods::{Mods, lua_number};
-use crate::{ActorRef, CalcError, CfgSel, OutStat, StageCtx};
+use crate::stages::offence::mods::lua_number;
+use crate::{CalcError, OutStat, StageCtx};
 
 /// The mod names of the totem limit, whose `BASE` sum and override PoB reads together.
 const LIMITS: [&str; 2] = ["ActiveTotemLimit", "ActiveBallistaLimit"];
@@ -38,7 +37,7 @@ pub(super) fn run(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError
     run.set(ctx, OutStat::TotemPlacementTime, 1.0 / speed)?;
     let limit = limit(run, ctx)?;
     run.set(ctx, OutStat::ActiveTotemLimit, limit)?;
-    let summoned = summoned(ctx)?.unwrap_or(limit);
+    let summoned = player_override(ctx, "TotemsSummoned")?.unwrap_or(limit);
     run.set(ctx, OutStat::TotemsSummoned, summoned)?;
     let modifier = run.modifier(ctx, &["TotemLife"])?;
     run.set(ctx, OutStat::TotemLifeMod, modifier)?;
@@ -59,17 +58,6 @@ fn limit(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<f64, CalcError> {
         return lua_number(&value).ok_or(not_a_number("ActiveTotemLimit"));
     }
     Ok(run.sum(ctx, &LIMITS)? * run.modifier(ctx, &["ActiveTotemLimit"])?)
-}
-
-/// The player's override of the totems summoned, the config's `TotemsSummoned`.
-fn summoned(ctx: &mut StageCtx<'_>) -> Result<Option<f64>, CalcError> {
-    let player = Mods::actor(ctx, ActorRef::Player)?;
-    let names = mod_names(&["TotemsSummoned"]);
-    match player.override_value(ctx, CfgSel::Nil, &names)? {
-        Some(ModValue::Number(value)) => Ok(Some(value)),
-        Some(_) => Err(not_a_number("TotemsSummoned")),
-        None => Ok(None),
-    }
 }
 
 /// The totem's life from its level's monster ally life and its type's multiplier, once setup

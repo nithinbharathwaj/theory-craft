@@ -72,9 +72,7 @@ pub(super) fn run(
     tick: f64,
     cooldown: Option<f64>,
 ) -> Result<(), CalcError> {
-    let enemy = super::Mods::actor(ctx, ActorRef::Enemy)?;
-    let expire = enemy.modifier(ctx, run.cfg(), &mod_names(&["BuffExpireFaster"]))?;
-    let debuff = 1.0 / lua::max(run.constant("BuffExpirationSlowCap")?, expire);
+    let debuff = debuff_mult(run, ctx)?;
     let mine = run.truthy(ctx, "mineDurationAppliesToSkill")?;
     let modifier = lua::max(duration_mod(run, ctx, PRIMARY, mine)?, 0.0);
     run.set(ctx, OutStat::DurationMod, modifier)?;
@@ -119,6 +117,32 @@ pub(super) fn run(
         skill_uptime(run, ctx, cooldown.unwrap_or(0.0), &uptimes)?;
     }
     detonation(run, ctx)
+}
+
+/// `calcSkillDuration`: the skill's primary duration before rounding.
+pub(super) fn duration(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<f64, CalcError> {
+    let mine = run.truthy(ctx, "mineDurationAppliesToSkill")?;
+    let modifier = duration_mod(run, ctx, PRIMARY, mine)?;
+    let base = run.data(ctx, "duration")?.unwrap_or(0.0)
+        + run.sum(ctx, &["Duration", "PrimaryDuration"])?;
+    let debuff = if run.truthy(ctx, "debuff")? {
+        Some(debuff_mult(run, ctx)?)
+    } else {
+        None
+    };
+    Ok(Duration {
+        base,
+        modifier,
+        debuff,
+    }
+    .seconds())
+}
+
+/// The enemy's debuff expiration multiplier, `calcBuffExpirationMult`.
+fn debuff_mult(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<f64, CalcError> {
+    let enemy = super::Mods::actor(ctx, ActorRef::Enemy)?;
+    let expire = enemy.modifier(ctx, run.cfg(), &mod_names(&["BuffExpireFaster"]))?;
+    Ok(1.0 / lua::max(run.constant("BuffExpirationSlowCap")?, expire))
 }
 
 /// `calcLib.mod` of `Duration`, `names`, `DamagingAilmentDuration` and, when `mine`,

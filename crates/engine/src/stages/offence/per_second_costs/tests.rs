@@ -244,23 +244,65 @@ fn a_totem_without_placement_speed_uses_once_per_cooldown() {
 }
 
 #[test]
-fn traps_mines_and_full_unleash_seals_are_unsupported() {
-    let mut cases: Vec<Case> = ["trap", "mine"]
-        .into_iter()
-        .map(|flag| Case {
+fn a_trap_or_mine_uses_once_per_cooldown_else_its_speed_without_repeats() {
+    for (flag, speed, cooldown, cooldown_stat, want) in [
+        (
+            "trap",
+            OutStat::TrapThrowingSpeed,
+            4.0,
+            OutStat::TrapCooldown,
+            12.0 * (1.0 / 4.0),
+        ),
+        (
+            "mine",
+            OutStat::MineLayingSpeed,
+            5.0,
+            OutStat::Cooldown,
+            12.0 * (1.0 / 5.0),
+        ),
+        (
+            "trap",
+            OutStat::TrapThrowingSpeed,
+            0.0,
+            OutStat::TrapCooldown,
+            12.0 * 3.0,
+        ),
+        (
+            "mine",
+            OutStat::MineLayingSpeed,
+            0.0,
+            OutStat::Cooldown,
+            12.0 * 3.0,
+        ),
+    ] {
+        let mut case = Case {
             flags: vec![flag],
-            ..Case::spell(12.0, 2.0)
-        })
-        .collect();
-    cases.push(Case {
+            ..Case::spell(12.0, 5.0)
+        };
+        case.stats.extend([
+            (speed, 3.0),
+            (cooldown_stat, cooldown),
+            (OutStat::Repeats, 2.0),
+        ]);
+        let state = case.run().unwrap();
+        assert_eq!(
+            stat(&state, OutStat::ManaPerSecondCost),
+            Some(want),
+            "{flag}"
+        );
+        assert_eq!(mechanics(&state), Vec::<&str>::new());
+    }
+}
+
+#[test]
+fn full_unleash_seals_are_unsupported() {
+    let case = Case {
         skill_mods: vec!["HasSeals", "DamageSeal", "UseMaxUnleash"],
         ..Case::spell(12.0, 2.0)
-    });
-    for case in cases {
-        let state = case.run().unwrap();
-        assert_eq!(mechanics(&state), [UNSUPPORTED_RATE]);
-        assert_eq!(stat(&state, OutStat::ManaPerSecondCost), Some(0.0));
-    }
+    };
+    let state = case.run().unwrap();
+    assert_eq!(mechanics(&state), [UNSUPPORTED_RATE]);
+    assert_eq!(stat(&state, OutStat::ManaPerSecondCost), Some(0.0));
 }
 
 #[test]

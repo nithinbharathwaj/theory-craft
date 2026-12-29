@@ -11,8 +11,10 @@ use tc_core::calc::skill_time::{CooldownInputs, StoredUses, round_up_to_tick};
 use tc_core::model::{ModName, ModValue};
 use tc_core::stats::Hand;
 
-use super::{MINION_DATA, Run, SKILL_TYPE, mod_names, projectiles, totems, unsupported};
-use crate::{ActorRef, CalcError, OutStat, StageCtx};
+use super::{
+    MINION_DATA, Run, SKILL_TYPE, mod_names, projectiles, timing, totems, traps_mines, unsupported,
+};
+use crate::{ActorRef, CalcError, CfgSel, OutStat, StageCtx};
 
 /// Runs the skill type stats; the skill's cooldown, if it has one.
 pub(super) fn run(
@@ -42,13 +44,16 @@ pub(super) fn run(
         let uses = base + run.sum(ctx, &["AdditionalCooldownUses"])?;
         run.set(ctx, OutStat::StoredUses, uses)?;
     }
+    if run.skill_flag(ctx, "mine")? {
+        traps_mines::mine(run, ctx, tick)?;
+    }
     if run.skill_flag(ctx, "totem")? {
         totems::run(run, ctx)?;
     }
     if run.skill_flag(ctx, "warcry")? {
         warcry_cast_time(run, ctx, tick)?;
     }
-    for flag in ["mine", "brand", "warcry", "corpse"] {
+    for flag in ["brand", "corpse"] {
         if run.skill_flag(ctx, flag)? {
             unsupported(ctx, SKILL_TYPE)?;
         }
@@ -171,10 +176,13 @@ fn effects(run: &Run<'_>, ctx: &mut StageCtx<'_>, tick: f64) -> Result<(), CalcE
         let timing = run.sum(ctx, &["PerfectTimingBase"])? * modifier;
         run.set(ctx, OutStat::PerfectTiming, timing)?;
     }
-    if run.flag(ctx, "RevivingMinion")?
-        || run.has_type(ctx, "Warcry")?
-        || run.flag(ctx, "CanCreateHazards")?
-    {
+    if run.flag(ctx, "RevivingMinion")? {
+        unsupported(ctx, SKILL_TYPE)?;
+    }
+    if run.has_type(ctx, "Warcry")? {
+        warcry_effect(run, ctx, tick)?;
+    }
+    if run.flag(ctx, "CanCreateHazards")? {
         unsupported(ctx, SKILL_TYPE)?;
     }
     effect(
@@ -247,25 +255,37 @@ fn cooldown(run: &Run<'_>, ctx: &mut StageCtx<'_>, tick: f64) -> Result<Option<f
         ctx.set_skill_data(&run.at.skill, "showAverage", ModValue::Bool(false))?;
     }
     if trap {
-        unsupported(ctx, SKILL_TYPE)?;
+        traps_mines::trap(run, ctx, tick)?;
         return Ok(None);
     }
-    let added = run.sum(ctx, &["CooldownRecovery"])?;
-    if own.is_none() && added <= 0.0 {
+    if own.is_none() && run.sum(ctx, &["CooldownRecovery"])? <= 0.0 {
         return Ok(None);
     }
-    let names = mod_names(&["CooldownRecovery"]);
-    let overridden = run.list.override_value(ctx, run.cfg(), &names)?;
-    let temporalis = run.sum(ctx, &["CooldownRecoveryFromTemporalis"])?;
     if run.sum(ctx, &["CooldownChanceNotConsume"])? > 0.0 {
         unsupported(ctx, super::CONVERSION)?;
     }
+    let seconds = cooldown_inputs(run, ctx)?.cooldown(tick).seconds;
+    run.set(ctx, OutStat::Cooldown, seconds)?;
+    run.set(ctx, OutStat::EffectiveCooldown, seconds)?;
+    Ok(Some(seconds))
+}
+
+/// What `calcSkillCooldown` reads of the skill.
+pub(super) fn cooldown_inputs(
+    run: &Run<'_>,
+    ctx: &mut StageCtx<'_>,
+) -> Result<CooldownInputs, CalcError> {
+    let own = run.data(ctx, "cooldown")?;
+    let added = run.sum(ctx, &["CooldownRecovery"])?;
+    let names = mod_names(&["CooldownRecovery"]);
+    let overridden = run.list.override_value(ctx, run.cfg(), &names)?;
+    let temporalis = run.sum(ctx, &["CooldownRecoveryFromTemporalis"])?;
     let several = run.data(ctx, "storedUses")?.is_some_and(|uses| uses > 1.0)
         || run
             .data(ctx, "VaalStoredUses")?
             .is_some_and(|uses| uses > 1.0)
         || run.sum(ctx, &["AdditionalCooldownUses"])? > 0.0;
-    let inputs = CooldownInputs {
+    Ok(CooldownInputs {
         own,
         added,
         temporalis,
@@ -276,9 +296,21 @@ fn cooldown(run: &Run<'_>, ctx: &mut StageCtx<'_>, tick: f64) -> Result<Option<f
         } else {
             StoredUses::Single
         },
+    })
+}
+
+/// `WarcryEffectMod`: the warcry's effect modifier times its uptime, its duration before
+/// rounding over its cooldown, at most 1, or 1 with `Condition:WarcryMaxHit`.
+fn warcry_effect(run: &Run<'_>, ctx: &mut StageCtx<'_>, tick: f64) -> Result<(), CalcError> {
+    let duration = timing::duration(run, ctx)?;
+    let cooldown = cooldown_inputs(run, ctx)?.cooldown(tick).seconds;
+    let player = super::Mods::actor(ctx, ActorRef::Player)?;
+    let max_hit = mod_names(&["Condition:WarcryMaxHit"]);
+    let uptime = if player.flag(ctx, CfgSel::Nil, &max_hit)? {
+        1.0
+    } else {
+        lua::min(duration / cooldown, 1.0)
     };
-    let seconds = inputs.cooldown(tick).seconds;
-    run.set(ctx, OutStat::Cooldown, seconds)?;
-    run.set(ctx, OutStat::EffectiveCooldown, seconds)?;
-    Ok(Some(seconds))
+    let effect = run.modifier(ctx, &["WarcryEffect", "BuffEffect"])?;
+    run.set(ctx, OutStat::WarcryEffectMod, effect * uptime)
 }

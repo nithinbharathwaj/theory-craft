@@ -10,6 +10,7 @@
 
 mod curses;
 mod merge;
+mod totem;
 
 use tc_core::calc::scaler::Scaler;
 use tc_core::model::{
@@ -59,8 +60,8 @@ const AURAS_SPARE_ALLIES: [&str; 2] = [
     "SelfAurasCannotAffectAllies",
     "SelfAuraSkillsCannotAffectAllies",
 ];
-/// The mods of an extra aura a totem never gets.
-const NOT_FOR_TOTEMS: [&str; 3] = ["Speed", "CritMultiplier", "CritChance"];
+/// What the totems' copy of an aura is scaled by, in PoB's order.
+const AURA_TOTEM_EFFECT: [&str; 3] = ["AuraEffect", "BuffEffect", "AuraBuffEffect"];
 
 /// The buffs and auras stage of one calculation: the player's skill buffs, guards and auras,
 /// heralds and extra auras (design note 0022 §3).
@@ -314,7 +315,7 @@ struct Player {
     store: StoreId,
     enemy: StoreId,
     nil: QueryCfg,
-    main_totem: bool,
+    main_totem: Option<SkillRef>,
     mode: BuffMode,
 }
 
@@ -567,8 +568,11 @@ fn aura_on_player(
         src.extend(scaled(ctx, &extra, scale, Rounding::Truncate)?);
         gathered.buffs.merge(&buff.name, src);
     }
-    if player.main_totem && !player.on().flag(ctx, &AURAS_SPARE_ALLIES)? {
-        gathered.unsupported("perform.totem_auras");
+    if let Some(main) = &player.main_totem
+        && !player.on().flag(ctx, &AURAS_SPARE_ALLIES)?
+    {
+        gathered.read_scale_of(skill);
+        totem::aura_copy(ctx, main, skill, buff, &extra, gathered)?;
     }
     curses::aura_extra_debuff(ctx, player, skill, buff, gathered)
 }
@@ -669,7 +673,10 @@ fn extra_auras(
         };
         let (only_allies, not_buff) = (switch("onlyAllies"), switch("notBuff"));
         let Some(modifier) = modifier else { continue };
-        let name = modifier.name.to_pob();
+        let totem_copy = player
+            .main_totem
+            .as_ref()
+            .and_then(|_| totem::extra_aura_copy(&modifier));
         if !only_allies {
             let scale = player.on().plain(ctx, &SELF_AURA_EFFECT)?;
             gathered.extra_aura_scaled = true;
@@ -679,11 +686,10 @@ fn extra_auras(
                 add_to_multiplier(ctx, "BuffOnSelf", 1)?;
             }
         }
-        if player.main_totem
-            && !NOT_FOR_TOTEMS.contains(&name.as_str())
+        if let Some(copy) = totem_copy
             && !player.on().flag(ctx, &["SelfAurasCannotAffectAllies"])?
         {
-            gathered.unsupported("perform.totem_auras");
+            ctx.add_mod(ActorRef::Player, copy)?;
         }
     }
     Ok(())
@@ -733,8 +739,10 @@ impl Stage for Buffs<'_> {
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let main = invocation.skill.as_ref();
         let main_totem = match main {
-            Some(main) => ctx.state().skill_calc(main)?.flags.contains("totem"),
-            None => false,
+            Some(main) if ctx.state().skill_calc(main)?.flags.contains("totem") => {
+                Some(main.clone())
+            }
+            Some(_) | None => None,
         };
         let player = Player {
             store: ctx.state().mod_db(ActorRef::Player)?,

@@ -196,8 +196,9 @@ enum UseRate {
     Unsupported,
 }
 
-/// The rate the skill is used at: a totem's at its placement speed, once per reload of a
-/// crossbow, else at its speed, or once per cooldown when it has no speed, divided among its
+/// The rate the skill is used at: a trap's or mine's once per cooldown, else at its throwing or
+/// laying speed; a totem's at its placement speed, divided among its repeats; once per reload
+/// of a crossbow; else at its speed, or once per cooldown when it has no speed, divided among its
 /// repeats.
 fn use_rate(ctx: &mut StageCtx<'_>, at: &OffenceAt) -> Result<UseRate, CalcError> {
     let flags = &ctx.skill_calc(&at.skill)?.flags;
@@ -205,7 +206,16 @@ fn use_rate(ctx: &mut StageCtx<'_>, at: &OffenceAt) -> Result<UseRate, CalcError
         .into_iter()
         .any(|flag| flags.contains(flag))
     {
-        return Ok(UseRate::Unsupported);
+        let out = ctx.state().stats(at.actor)?;
+        let speed = out.get(OutStat::TrapThrowingSpeed);
+        let speed = speed.or_else(|| out.get(OutStat::MineLayingSpeed));
+        let cooldown = out.get(OutStat::TrapCooldown);
+        return Ok(UseRate::PerSecond(
+            match cooldown.or_else(|| out.get(OutStat::Cooldown)) {
+                Some(cooldown) if cooldown > 0.0 => 1.0 / cooldown,
+                _ => speed.ok_or(missing("TrapThrowingSpeed"))?,
+            },
+        ));
     }
     if flags.contains("totem") {
         let out = ctx.state().stats(at.actor)?;

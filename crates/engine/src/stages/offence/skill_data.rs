@@ -8,8 +8,9 @@ mod projectiles;
 mod skill_types;
 mod timing;
 mod totems;
+mod traps_mines;
 
-use tc_core::model::{ModKind, ModName, Modifier, SkillTypeId};
+use tc_core::model::{ModKind, ModName, ModValue, Modifier, SkillTypeId};
 use tc_data::GameData;
 
 use super::mods::{Mods, actor_number, lua_number};
@@ -24,8 +25,21 @@ const ID: StageId = StageId::new("offence.skill_data");
 
 /// A mod conversion or skill-specific step of the prelude the stage does not calculate.
 const CONVERSION: &str = "offence.skill_mod_conversion";
-/// A skill type's stats the stage does not calculate: traps, mines, brands, warcries, corpses,
-/// remnants, hazards and crossbow ammunition.
+/// `env.modDB:Override(nil, name)`, the player's override of an output, which PoB keeps as it is.
+fn player_override(ctx: &mut StageCtx<'_>, name: &'static str) -> Result<Option<f64>, CalcError> {
+    let player = Mods::actor(ctx, ActorRef::Player)?;
+    match player.override_value(ctx, CfgSel::Nil, &mod_names(&[name]))? {
+        Some(ModValue::Number(value)) => Ok(Some(value)),
+        Some(_) => Err(CalcError::NotANumber {
+            stage: ID,
+            stat: name,
+        }),
+        None => Ok(None),
+    }
+}
+
+/// A skill type's stats the stage does not calculate: brands, corpses, reviving minions,
+/// remnants, hazards, tertiary radii and crossbow ammunition.
 const SKILL_TYPE: &str = "offence.skill_type_stats";
 /// A summoning skill's minion limit and permanent duration, which read minion data the game
 /// data does not hold.
@@ -171,6 +185,15 @@ impl Run<'_> {
     /// `skillModList:NewMod(modifier)`.
     fn add(&self, ctx: &mut StageCtx<'_>, modifier: Modifier) -> Result<(), CalcError> {
         ctx.add_skill_mod(&self.at.skill, modifier)
+    }
+
+    /// The actor's output `stat`, which an earlier step has set.
+    fn stat(&self, ctx: &StageCtx<'_>, stat: OutStat) -> Result<f64, CalcError> {
+        let value = ctx.state().stats(self.actor())?.get(stat);
+        value.ok_or(CalcError::NotANumber {
+            stage: ID,
+            stat: stat.pob_name(),
+        })
     }
 
     /// The actor's `output.ActionSpeedMod`.

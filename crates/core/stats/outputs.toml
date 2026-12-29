@@ -264,7 +264,11 @@ numbers = [
   "DurationUptime", "DurationSecondaryUptime", "DurationTertiaryUptime", "AuraDurationUptime",
   "DetonationTime",
   "TotemPlacementSpeed", "TotemPlacementTime", "TotemLifeMod", "TotemLife", "TotemEnergyShield",
-  "TotemBlockChance", "TotemArmour",
+  "TotemBlockChance", "TotemArmour", "WarcryEffectMod",
+  "TrapThrowingSpeed", "TrapThrowCount", "TrapThrowingTime", "TrapCooldown", "TrapTriggerRadius",
+  "TrapTriggerRadiusMetre",
+  "MineLayingSpeed", "MineThrowCount", "MineLayingTime", "MineDetonationRadius",
+  "MineDetonationRadiusMetre", "MineAuraRadius", "MineAuraRadiusMetre",
 ]
 
 # Behaviour reference: CalcPerform.lua calcs.perform § totems (lines 1507-1513); CalcOffence.lua

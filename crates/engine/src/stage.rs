@@ -235,6 +235,25 @@ impl<'a> StageCtx<'a> {
         self.in_stage(set)
     }
 
+    /// Sets condition `var` of `skill`'s mod list.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownSkill`].
+    pub fn set_skill_condition(
+        &mut self,
+        skill: &SkillRef,
+        var: VarId,
+        value: bool,
+    ) -> Result<(), CalcError> {
+        let store = self.state.skill(skill)?.mod_list();
+        let set = self
+            .state
+            .world_mut()
+            .set_condition(store, var, value, self.budget);
+        self.in_stage(set)
+    }
+
     /// Sets multiplier `var` of `actor`.
     ///
     /// # Errors
