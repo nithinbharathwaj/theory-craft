@@ -30,6 +30,18 @@
   color: var(--tc-color-text-secondary);
 }
 
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-2);
+}
+
+.toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--tc-color-border-accent);
+}
+
 .links {
   display: flex;
   flex-wrap: wrap;
