@@ -142,6 +142,7 @@ pub struct SkillCalc {
     pub supports: Box<[SupportGem]>,
     cfg: QueryCfg,
     hands: [Option<HandCfg>; 2],
+    base_multiplier: Option<f64>,
 }
 
 /// A support an active skill takes, as offence reads it.
@@ -189,7 +190,21 @@ impl SkillCalc {
             supports: Box::default(),
             cfg,
             hands,
+            base_multiplier: None,
         }
+    }
+
+    /// The state with the active effect's granted level `baseMultiplier`.
+    #[must_use]
+    pub fn with_base_multiplier(mut self, base_multiplier: Option<f64>) -> Self {
+        self.base_multiplier = base_multiplier;
+        self
+    }
+
+    /// The active effect's granted level `baseMultiplier`, if it has one.
+    #[must_use]
+    pub fn base_multiplier(&self) -> Option<f64> {
+        self.base_multiplier
     }
 
     /// The skill cfg.
@@ -214,6 +229,12 @@ impl SkillCalc {
             let value = cfg.skill_conditions().find(|(held, _)| *held == var)?.1;
             Some((*var, value))
         })
+    }
+
+    /// Whether `hand`'s cfg is attached: its skill stats are the hand's output table.
+    #[must_use]
+    pub fn attached(&self, hand: Hand) -> bool {
+        self.hand(hand).is_some_and(|hand| hand.attached)
     }
 
     /// Sets condition `var` of the skill cfg (`hand` `None`), which every hand cfg without its
