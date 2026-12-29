@@ -220,6 +220,7 @@ fn new_mod(name: &str, kind: ModKind, value: ModValue, source: Option<&str>) -> 
         tags: Box::default(),
         hidden_tags: Default::default(),
         source_slot: None,
+        parsed_line: None,
     }
 }
 

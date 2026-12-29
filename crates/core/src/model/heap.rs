@@ -70,6 +70,8 @@ impl Heap for Modifier {
                 size_of::<super::SourceSlot>()
                     .saturating_add(slot.name.as_ref().map_or(0, |name| name.len()))
             }),
+            (self.parsed_line.as_ref())
+                .map_or(0, |line| size_of::<Box<str>>().saturating_add(line.len())),
         ])
     }
 }

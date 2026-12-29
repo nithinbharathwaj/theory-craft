@@ -66,7 +66,10 @@ impl TryFrom<&CanonValue> for ModTemplate {
 impl ModTemplate {
     fn decode(value: &CanonValue) -> Result<Self, Fault> {
         let fields = Fields::read(value, TemplateValue::decode)?;
-        if fields.source_slot.name.is_some() || fields.source_slot.num.is_some() {
+        if fields.source_slot.name.is_some()
+            || fields.source_slot.num.is_some()
+            || fields.parsed_line.is_some()
+        {
             return Err(Fault::new(ModProblem::UnexpectedField));
         }
         Ok(Self {

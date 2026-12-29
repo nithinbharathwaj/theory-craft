@@ -111,6 +111,7 @@ fn heap_bytes_covers_what_building_a_jewel_func_mod_keeps() {
         tags: Box::new([]),
         hidden_tags: HiddenTags::default(),
         source_slot: None,
+        parsed_line: None,
     };
     drop(build());
     let before = LIVE.with(Cell::get);

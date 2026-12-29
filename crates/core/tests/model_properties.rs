@@ -484,6 +484,7 @@ fn modifier_with(values: impl Strategy<Value = ModValue>) -> impl Strategy<Value
             tags: tags.into_boxed_slice(),
             hidden_tags: Default::default(),
             source_slot: None,
+            parsed_line: None,
         },
     )
 }

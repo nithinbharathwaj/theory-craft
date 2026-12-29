@@ -180,6 +180,7 @@ mod tests {
             tags: Box::default(),
             hidden_tags: HiddenTags::default(),
             source_slot: None,
+            parsed_line: None,
         };
         Some(ParseResult {
             mods: Some(vec![modifier]),

@@ -20,6 +20,7 @@ pub(crate) const KEYWORD_FLAGS: &str = "keywordFlags";
 const SOURCE: &str = "source";
 const SOURCE_SLOT: &str = "sourceSlot";
 const SOURCE_SLOT_NUM: &str = "sourceSlotNum";
+const PARSED_LINE: &str = "parsedLine";
 
 /// How a mod combines with others of the same name: PoB's mod `type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -114,6 +115,8 @@ pub struct Modifier {
     pub hidden_tags: HiddenTags,
     /// The equipment slot of the item it comes from, if set.
     pub source_slot: Option<Box<SourceSlot>>,
+    /// The line a radius jewel's function shows the mod as, PoB's `parsedLine`, if set.
+    pub parsed_line: Option<Box<Box<str>>>,
 }
 
 /// The equipment slot a mod's item sits in: PoB's `sourceSlot` and `sourceSlotNum`, each set
@@ -279,6 +282,9 @@ impl From<&Modifier> for CanonValue {
                 table.insert(field(SOURCE_SLOT_NUM), Self::Number(num));
             }
         }
+        if let Some(line) = &modifier.parsed_line {
+            table.insert(field(PARSED_LINE), Self::Str(line.to_string()));
+        }
         // A mod cannot hold 2^53 tag slots, so every index is a valid key.
         let tags = (1..).zip(modifier.slots()).filter_map(|(index, tag)| {
             let tag = tag?;
@@ -300,6 +306,7 @@ pub(crate) struct Fields<V> {
     pub(crate) keyword_flags: Option<u64>,
     pub(crate) source: Option<Source>,
     pub(crate) source_slot: SourceSlot,
+    pub(crate) parsed_line: Option<Box<Box<str>>>,
     /// Its tag slots from slot 1 to the last set one, `None` for an empty slot.
     pub(crate) slots: Vec<Option<Tag>>,
     empty_slots: usize,
@@ -320,6 +327,7 @@ impl Modifier {
             tags: Box::default(),
             hidden_tags: HiddenTags::default(),
             source_slot: fields.source_slot.into_option(),
+            parsed_line: fields.parsed_line,
         };
         modifier.set_slots(fields.slots);
         Ok(modifier)
@@ -344,6 +352,7 @@ impl<V> Fields<V> {
             keyword_flags: None,
             source: None,
             source_slot: SourceSlot::default(),
+            parsed_line: None,
             slots: Vec::new(),
             empty_slots: 0,
         };
@@ -376,6 +385,7 @@ impl<V> Fields<V> {
             KEYWORD_FLAGS => self.keyword_flags = Some(decode_bits(item)?),
             SOURCE => self.source = Some(Source::new(string(item)?)),
             SOURCE_SLOT => self.source_slot.name = Some(string(item)?.into()),
+            PARSED_LINE => self.parsed_line = Some(Box::new(string(item)?.into())),
             SOURCE_SLOT_NUM => match item {
                 CanonValue::Number(num) => self.source_slot.num = Some(*num),
                 _ => return Err(Fault::new(ModProblem::WrongType)),

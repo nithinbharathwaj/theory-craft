@@ -941,6 +941,7 @@ fn reserved_less(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult,
         tags: Box::default(),
         hidden_tags: HiddenTags::default(),
         source_slot: None,
+        parsed_line: None,
     };
     answer(reserved, cx)
 }

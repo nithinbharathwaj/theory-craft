@@ -236,6 +236,7 @@ mod tests {
             tags: Box::default(),
             hidden_tags: HiddenTags::default(),
             source_slot: None,
+            parsed_line: None,
         };
         for name in ["fireball", "fireball skill", "fire skillball"] {
             assert_eq!(grants(name).mods, Some(vec![want.clone()]), "{name}");
@@ -351,6 +352,7 @@ mod tests {
             tags: tag.into_iter().collect(),
             hidden_tags: HiddenTags::default(),
             source_slot: None,
+            parsed_line: None,
         }
     }
 

@@ -56,6 +56,7 @@ pub(crate) fn list_mod(
         tags,
         hidden_tags: HiddenTags::default(),
         source_slot: None,
+        parsed_line: None,
     };
     cx.budget.reserve_bytes(mod_bytes(&modifier))?;
     Ok(modifier)

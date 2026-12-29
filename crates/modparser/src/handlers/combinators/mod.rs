@@ -451,6 +451,7 @@ impl Stat {
             tags,
             hidden_tags: HiddenTags::default(),
             source_slot: None,
+            parsed_line: None,
         };
         let Some(wrapper) = self.inside else {
             return Ok(modifier);
@@ -475,6 +476,7 @@ impl Stat {
                 .collect::<Result<_, _>>()?,
             hidden_tags: HiddenTags::default(),
             source_slot: None,
+            parsed_line: None,
         })
     }
 }

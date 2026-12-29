@@ -26,6 +26,7 @@ impl NewMod {
             tags: Box::new([]),
             hidden_tags: Default::default(),
             source_slot: None,
+            parsed_line: None,
         })
     }
 

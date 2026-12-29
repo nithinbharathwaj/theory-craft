@@ -64,6 +64,7 @@ impl ModSource for Effect {
                 tags: Box::default(),
                 hidden_tags: Default::default(),
                 source_slot: None,
+                parsed_line: None,
             });
         Ok(Some(ParseResult {
             mods: Some(effect.into_iter().collect()),

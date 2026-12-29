@@ -270,6 +270,7 @@ fn instantiate(
         keyword_flags: template.keyword_flags,
         source: Some(source.clone()),
         source_slot: None,
+        parsed_line: None,
         tags: template.tags.iter().chain(added).cloned().collect(),
         hidden_tags: HiddenTags::default(),
     })

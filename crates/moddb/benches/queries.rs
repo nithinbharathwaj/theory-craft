@@ -49,6 +49,7 @@ fn world() -> (World, StoreId) {
             tags: Box::new([]),
             hidden_tags: Default::default(),
             source_slot: None,
+            parsed_line: None,
         };
         let store = if index % 4 == 0 { skill } else { base };
         world.add_mod(store, modifier, &mut budget()).unwrap();

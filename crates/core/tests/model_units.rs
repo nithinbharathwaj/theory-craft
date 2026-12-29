@@ -349,8 +349,25 @@ fn source_slot_and_its_number_round_trip_each_alone_or_together() {
 }
 
 #[test]
+fn parsed_line_round_trips() {
+    let mut table = life();
+    table.insert(
+        key("parsedLine"),
+        CanonValue::Str("10% increased Effect".into()),
+    );
+    let modifier = decode(table.clone()).unwrap();
+    assert_eq!(
+        modifier.parsed_line.as_deref().map(|line| &**line),
+        Some("10% increased Effect")
+    );
+    assert_eq!(CanonValue::from(&modifier), CanonValue::Object(table));
+    assert_eq!(decode(life()).unwrap().parsed_line, None);
+}
+
+#[test]
 fn source_slot_of_the_wrong_type_is_rejected_at_its_path() {
     for (field, value) in [
+        ("parsedLine", CanonValue::Bool(true)),
         ("sourceSlot", CanonValue::Number(1.0)),
         ("sourceSlotNum", CanonValue::Str("1".into())),
     ] {
@@ -362,16 +379,18 @@ fn source_slot_of_the_wrong_type_is_rejected_at_its_path() {
 
 #[test]
 fn a_stat_map_template_rejects_a_source_slot() {
-    let mut table = life();
-    table.insert(key("sourceSlot"), CanonValue::Str("Helmet".into()));
-    let template = ModTemplate::try_from(&CanonValue::Object(table));
-    assert!(matches!(
-        template,
-        Err(Error::InvalidMod {
-            problem: ModProblem::UnexpectedField,
-            ..
-        })
-    ));
+    for field in ["sourceSlot", "parsedLine"] {
+        let mut table = life();
+        table.insert(key(field), CanonValue::Str("Helmet".into()));
+        let template = ModTemplate::try_from(&CanonValue::Object(table));
+        assert!(matches!(
+            template,
+            Err(Error::InvalidMod {
+                problem: ModProblem::UnexpectedField,
+                ..
+            })
+        ));
+    }
 }
 
 #[test]
@@ -637,7 +656,7 @@ fn mod_source_is_usable_as_a_shared_trait_object() {
 #[cfg(target_pointer_width = "64")]
 fn tag_and_modifier_sizes_are_pinned() {
     assert_eq!(size_of::<tc_core::model::Tag>(), 88);
-    assert_eq!(size_of::<Modifier>(), 128);
+    assert_eq!(size_of::<Modifier>(), 136);
 }
 
 #[test]
