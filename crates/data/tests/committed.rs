@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use bitflags::Flags;
 
+use tc_core::calc::damage::DamageType;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{KeywordFlags, ModFlags, Modifier};
 use tc_data::{
@@ -76,6 +77,137 @@ fn committed_weapon_tables_hold_pobs_weapon_types_and_unarmed_weapons() {
     assert_eq!(warrior, ("None", 1.65, 5.0));
     let max = |class| data.unarmed_weapon(class).map(|weapon| weapon.physical_max);
     assert_eq!((max(6), max(1), max(5)), (Some(8.0), Some(5.0), None));
+}
+
+// Behaviour reference: src/Data/Minions.lua RaisedZombie and SummonedRagingSpirit,
+// src/Data/Spectres.lua Cocoon3Spectre, src/Data/Skills/act_int.lua RaiseZombiePlayer @ 868135ae
+#[test]
+fn committed_minions_hold_pobs_minions_and_spectres() {
+    let data = load(&files());
+    assert_eq!(data.manifest().counts.minions, 641);
+    assert_eq!(data.minions().len(), 641);
+    let zombie = data.minion("RaisedZombie").unwrap();
+    assert_eq!(
+        (&*zombie.name, zombie.limit.as_deref()),
+        ("Raised Zombie", Some("ActiveZombieLimit"))
+    );
+    assert_eq!(
+        (
+            zombie.life,
+            zombie.damage,
+            zombie.damage_spread,
+            zombie.attack_time
+        ),
+        (0.7, 0.75, 0.3, 1.25)
+    );
+    assert_eq!(
+        (zombie.energy_shield, zombie.armour, zombie.evasion),
+        (None, None, None)
+    );
+    assert_eq!(zombie.main_hand.as_deref(), Some("One Hand Axe"));
+    assert_eq!(&*zombie.skills, ["MinionMeleeStep".into()]);
+    assert!(zombie.mods.is_empty());
+    let spirit = data.minion("SummonedRagingSpirit").unwrap();
+    let mods: Vec<String> = spirit.mods.iter().map(encode).collect();
+    assert_eq!(
+        mods,
+        [
+            r#"{"flags":1,"keywordFlags":0,"name":"Speed","source":"Minion:Raging Spirit","type":"MORE","value":40}"#
+        ]
+    );
+    let cocoon = data
+        .minion("Metadata/Monsters/LeagueAbyss/Lightless/Cocoon3Spectre")
+        .unwrap();
+    assert_eq!(
+        (&*cocoon.name, cocoon.limit.as_deref()),
+        ("Lightless Abomination", Some("ActiveSpectreLimit"))
+    );
+    assert_eq!(
+        (cocoon.life, cocoon.armour, cocoon.damage),
+        (2.2, Some(0.4), 2.2)
+    );
+    assert_eq!(
+        (cocoon.resists.fire, cocoon.companion_resists.fire),
+        (75.0, 50.0)
+    );
+    assert_eq!(cocoon.spectre_reservation, 90.0);
+    let raise = data.skill("RaiseZombiePlayer").unwrap().unwrap();
+    assert_eq!(&*raise.minion_list, ["RaisedZombie".into()]);
+    let fireball = data.skill("FireballPlayer").unwrap().unwrap();
+    assert!(fireball.minion_list.is_empty());
+}
+
+// Behaviour reference: src/Data/Costs.lua, src/Data/Misc.lua data.monsterLifeTable,
+// src/Modules/Data.lua (lines 420-489) @ 868135ae
+#[test]
+fn committed_offence_tables_hold_pobs_costs_ailments_and_monster_life() {
+    let data = load(&files());
+    let costs: Vec<(&str, f64)> = data
+        .costs()
+        .iter()
+        .map(|cost| (&*cost.resource, cost.divisor))
+        .collect();
+    assert_eq!(costs.len(), 19);
+    assert_eq!(
+        (costs[0], costs[9], costs[18]),
+        (("Mana", 1.0), ("ManaPerMinute", 60.0), ("Soul", 1.0))
+    );
+    let life = data.cost("LifePercentPerMinute").unwrap();
+    assert_eq!(
+        (&*life.stat, life.divisor),
+        ("base_life_cost_%_per_minute", 60.0)
+    );
+    let levels = [1, 2, 100, 101].map(|level| data.monster_life(level));
+    assert_eq!(levels, [Some(15.0), Some(20.0), Some(56106.0), None]);
+    let ailments = data.ailments();
+    fn names(list: &[Box<str>]) -> Vec<&str> {
+        list.iter().map(|name| &**name).collect()
+    }
+    assert_eq!(
+        names(&ailments.types),
+        ["Bleed", "Poison", "Ignite", "Chill", "Freeze", "Shock"]
+    );
+    assert_eq!(
+        names(&ailments.elemental),
+        ["Ignite", "Chill", "Freeze", "Shock"]
+    );
+    assert_eq!(names(&ailments.non_elemental), ["Bleed", "Poison"]);
+    let chill = ailments.non_damaging("Chill").unwrap();
+    assert_eq!(
+        (
+            chill.associated_type,
+            chill.default,
+            chill.min,
+            chill.max,
+            chill.duration
+        ),
+        (DamageType::Cold, Some(30.0), 30.0, 50.0, 8.0)
+    );
+    let freeze = ailments.non_damaging("Freeze").unwrap();
+    assert_eq!(
+        (freeze.default, freeze.min, freeze.max, freeze.precision),
+        (None, 0.3, 3.0, 2)
+    );
+    assert_eq!(
+        &*ailments.buildup("HeavyStun").unwrap().scales_from,
+        DamageType::ALL
+    );
+    assert!(
+        ailments
+            .buildup("Electrocute")
+            .unwrap()
+            .scales_from
+            .is_empty()
+    );
+    let poison = ailments.default_damage("Poison").unwrap();
+    assert_eq!(
+        (&*poison.scales_from, poison.damage_type),
+        (
+            &[DamageType::Physical, DamageType::Chaos][..],
+            Some(DamageType::Chaos)
+        )
+    );
+    assert_eq!(ailments.default_damage("Shock").unwrap().damage_type, None);
 }
 
 #[test]
