@@ -435,6 +435,8 @@ fn infernal_cry_exerts_a_melee_attack_for_its_empowers_over_its_cooldown_and_cas
     assert_eq!(melee_fire_gain(&mut rig), 40.0 * uptime / 100.0);
     rig.run();
     assert_eq!(melee_fire_gain(&mut rig), 40.0 * uptime / 100.0);
+    assert_eq!(rig.stat(OutStat::GlobalWarcryUptimeRatio), Some(0.0));
+    assert_eq!(rig.stat(OutStat::InfernalCryUptimeRatio), Some(uptime));
     assert!(rig.mechanics().is_empty());
 }
 

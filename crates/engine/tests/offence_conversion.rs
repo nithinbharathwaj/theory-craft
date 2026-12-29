@@ -25,8 +25,8 @@ use tc_moddb::Precision;
 
 use common::DATA;
 
-/// The passes whose gain the entry state does not hold: Infernal Cry's fire gain comes from the
-/// exert loop, which reads the warcry, a skill the entry state of the exerted attack lacks.
+/// The passes whose gain the stage alone does not see: Infernal Cry's fire gain is added later
+/// in the pass, by the exert loop of the hand buffs, which this test does not run.
 const EXERTED: [&str; 2] = [
     "offence-exert-earthquake-warrior-l50 offence.leech|player|EarthquakePlayer|MainHand|main|1 /MainHand/FireSummedMinBase: got 0.0, PoB 0.4305187745658294",
     "offence-exert-earthquake-warrior-l50 offence.leech|player|EarthquakePlayer|MainHand|main|1 /MainHand/FireSummedMaxBase: got 0.0, PoB 0.7175312909430489",
