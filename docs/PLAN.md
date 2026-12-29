@@ -1203,7 +1203,7 @@ its slice, created by M5-27.
 | M5-30 | Parser closure wave D (L1 ≥ 99.5%) | M5-29 / — | M |
 | M5-31 | Fallback removal | M5-30 / M5-27, M5-28 | S |
 | M5-32 | FullDPS multi-skill pass: the reusable pass construct (per-skill `initEnv`/schedule rounds, entry state, reset/restore and accumulation order from traces), `SkillDPS` with several entries, best-ailment entries; the per-perform skill list and whether `skillData` writes survive a round (design note 0015 §4, §6); the per-skill cost checks | M3-16 / M3-17, M5-27 | M |
-| M5-33 | Party tab: imported party member stats, auras, curses, warcries, links, enemy conditions and enemy mods (`PartyTab.lua`, `CalcSetup.lua:1058`). Until then a build with any is diagnosed `Unsupported { mechanic: "party" }` (design note 0003 §2) | M5-03 / M5-27 | M |
+| M5-33 | Party tab: imported party member stats, auras, curses, warcries, links, enemy conditions and enemy mods (`PartyTab.lua`, `CalcSetup.lua:1058`). Until then a build with any is diagnosed `Unsupported { mechanic: "party" }` (design note 0003 §2) · **In review** (stack `m5-33a`–`m5-33f`; design note 0036; slice acceptance waits on M5-27) | M5-03 / M5-27 | M |
 | M5-34 | Defence recovery and regeneration stage (`CalcDefence.lua` recovery modifiers and regeneration, `:1669` onwards); replaces `offence.combine_leech`'s local `<Res>RecoveryRateMod` (design note 0025 §5) | M3-16 / M5-27 | M |
 
 **Note (M1-17):** M1-17 already adds a datagen snapshot of the default config and the
