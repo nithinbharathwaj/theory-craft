@@ -15,6 +15,7 @@ pub mod costs;
 pub mod crit;
 pub mod damage_effects;
 pub mod hand_buffs;
+pub mod hit_damage;
 pub(crate) mod mods;
 pub mod pass_list;
 pub mod skill_data;

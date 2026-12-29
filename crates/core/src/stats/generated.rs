@@ -34,6 +34,8 @@ pub enum OutFamily {
     OffenceCosts,
     /// The `OffenceSpeed` family of `outputs.toml`.
     OffenceSpeed,
+    /// The `OffenceHitDamage` family of `outputs.toml`.
+    OffenceHitDamage,
     /// The `OffenceHandBuffs` family of `outputs.toml`.
     OffenceHandBuffs,
     /// The `OffenceDamageEffects` family of `outputs.toml`.
@@ -44,7 +46,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -58,6 +60,7 @@ impl OutFamily {
         Self::OffenceSkill,
         Self::OffenceCosts,
         Self::OffenceSpeed,
+        Self::OffenceHitDamage,
         Self::OffenceHandBuffs,
         Self::OffenceDamageEffects,
         Self::SkillDps,
@@ -80,6 +83,7 @@ impl OutFamily {
             Self::OffenceSkill => "OffenceSkill",
             Self::OffenceCosts => "OffenceCosts",
             Self::OffenceSpeed => "OffenceSpeed",
+            Self::OffenceHitDamage => "OffenceHitDamage",
             Self::OffenceHandBuffs => "OffenceHandBuffs",
             Self::OffenceDamageEffects => "OffenceDamageEffects",
             Self::SkillDps => "SkillDps",
@@ -1102,6 +1106,8 @@ pub enum OutStat {
     EnemyHasSpellBlock,
     /// PoB's `PreciseTechnique`, in family `OffenceSpeed`.
     PreciseTechnique,
+    /// PoB's `ReservationDpsMultiplier`, in family `OffenceHitDamage`.
+    ReservationDpsMultiplier,
     /// PoB's `OffensiveWarcryEffect`, in family `OffenceHandBuffs`.
     OffensiveWarcryEffect,
     /// PoB's `MaxOffensiveWarcryEffect`, in family `OffenceHandBuffs`.
@@ -1142,7 +1148,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 524] = [
+    pub const ALL: [Self; 525] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1649,6 +1655,7 @@ impl OutStat {
         Self::SustainableTrauma,
         Self::EnemyHasSpellBlock,
         Self::PreciseTechnique,
+        Self::ReservationDpsMultiplier,
         Self::OffensiveWarcryEffect,
         Self::MaxOffensiveWarcryEffect,
         Self::TheoreticalOffensiveWarcryEffect,
@@ -2179,6 +2186,7 @@ impl OutStat {
             Self::SustainableTrauma => "SustainableTrauma",
             Self::EnemyHasSpellBlock => "enemyHasSpellBlock",
             Self::PreciseTechnique => "PreciseTechnique",
+            Self::ReservationDpsMultiplier => "ReservationDpsMultiplier",
             Self::OffensiveWarcryEffect => "OffensiveWarcryEffect",
             Self::MaxOffensiveWarcryEffect => "MaxOffensiveWarcryEffect",
             Self::TheoreticalOffensiveWarcryEffect => "TheoreticalOffensiveWarcryEffect",
@@ -2710,6 +2718,7 @@ impl OutStat {
             Self::SustainableTrauma => OutFamily::OffenceSpeed,
             Self::EnemyHasSpellBlock => OutFamily::OffenceSpeed,
             Self::PreciseTechnique => OutFamily::OffenceSpeed,
+            Self::ReservationDpsMultiplier => OutFamily::OffenceHitDamage,
             Self::OffensiveWarcryEffect => OutFamily::OffenceHandBuffs,
             Self::MaxOffensiveWarcryEffect => OutFamily::OffenceHandBuffs,
             Self::TheoreticalOffensiveWarcryEffect => OutFamily::OffenceHandBuffs,
@@ -3241,6 +3250,7 @@ impl OutStat {
             Self::SustainableTrauma => ValueKind::Number,
             Self::EnemyHasSpellBlock => ValueKind::Bool,
             Self::PreciseTechnique => ValueKind::Bool,
+            Self::ReservationDpsMultiplier => ValueKind::Number,
             Self::OffensiveWarcryEffect => ValueKind::Number,
             Self::MaxOffensiveWarcryEffect => ValueKind::Number,
             Self::TheoreticalOffensiveWarcryEffect => ValueKind::Number,
@@ -3273,7 +3283,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 524] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -3713,6 +3723,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 524] = [
     ("RemovableTotalCharges", OutStat::RemovableTotalCharges),
     ("RepeatCount", OutStat::RepeatCount),
     ("Repeats", OutStat::Repeats),
+    ("ReservationDpsMultiplier", OutStat::ReservationDpsMultiplier),
     ("ReserveDuration", OutStat::ReserveDuration),
     ("SappedChance", OutStat::SappedChance),
     ("ScaledDamageEffect", OutStat::ScaledDamageEffect),
@@ -3801,7 +3812,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 524] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 524] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 525] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -4308,6 +4319,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 524] = [
     "SustainableTrauma",
     "enemyHasSpellBlock",
     "PreciseTechnique",
+    "ReservationDpsMultiplier",
     "OffensiveWarcryEffect",
     "MaxOffensiveWarcryEffect",
     "TheoreticalOffensiveWarcryEffect",

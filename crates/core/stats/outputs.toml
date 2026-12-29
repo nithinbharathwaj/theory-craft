@@ -275,6 +275,13 @@ numbers = [
 ]
 flags = ["enemyHasSpellBlock", "PreciseTechnique"]
 
+# Behaviour reference: CalcOffence.lua calcs.offence § reservation DPS multiplier (line 4270)
+# @ 868135ae
+[[family]]
+name = "OffenceHitDamage"
+scope = "actor"
+numbers = ["ReservationDpsMultiplier"]
+
 # Behaviour reference: CalcOffence.lua calcs.offence § the warcry and exert defaults, Ruthless,
 # Ancestral Boost cooldowns and empowered and boosted attack uptime (lines 3581-3961) @ 868135ae
 [[family]]
