@@ -56,6 +56,8 @@ pub struct Skill {
     pub grants_thorns_damage: bool,
     /// PoB's `ignoreMinionTypes`: a support matches the skill's own types, not its minion's.
     pub ignore_minion_types: bool,
+    /// The ids of the minions the skill summons, PoB's `minionList`, in its order.
+    pub minion_list: Box<[Box<str>]>,
     /// The skill's gem colour, if it has one.
     pub colour: Option<Colour>,
     /// The name of the item base whose skill this is, for an item's skill.
@@ -157,6 +159,9 @@ impl Skill {
                 || global_effect::inherits_global_effect(&stat_sets, global),
             grants_thorns_damage: flag(at, "grantsThornsDamage")?,
             ignore_minion_types: flag(at, "ignoreMinionTypes")?,
+            minion_list: at
+                .opt_field("minionList")?
+                .map_or(Ok(Box::default()), |list| list.list(At::text))?,
             colour: at
                 .opt_field("color")?
                 .map(|colour| match colour.u32()? {
@@ -218,6 +223,7 @@ const SKILL_READ: [&str; 32] = [
     "hasGlobalEffect",
     "grantsThornsDamage",
     "ignoreMinionTypes",
+    "minionList",
     "color",
     "baseTypeName",
     "skillTotemId",
