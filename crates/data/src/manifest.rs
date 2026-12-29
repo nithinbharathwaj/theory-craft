@@ -95,6 +95,8 @@ pub struct Counts {
     pub gems: usize,
     /// Stats of the skill stat map.
     pub skill_stat_map: usize,
+    /// Minions, the spectres included.
+    pub minions: usize,
     /// Functions embedded in the data.
     pub functions: usize,
     /// Entries of the config tab's option list, sections included.
@@ -155,6 +157,8 @@ pub enum FileName {
     Gems,
     /// One stat of the skill stat map per line, ascending by stat.
     SkillStatMap,
+    /// One minion per line, the spectres included, ascending by id.
+    Minions,
     /// `parser/patterns`: one entry of a parser pattern table per line, by table, then by
     /// pattern bytes.
     ParserPatterns,
@@ -169,7 +173,7 @@ pub enum FileName {
 
 impl FileName {
     /// Every file every root loads, in manifest order.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Constants,
         Self::Enums,
         Self::Classes,
@@ -187,6 +191,7 @@ impl FileName {
         Self::Skills,
         Self::Gems,
         Self::SkillStatMap,
+        Self::Minions,
         Self::Functions,
     ];
 
@@ -218,6 +223,7 @@ impl FileName {
             Self::Skills => "skills",
             Self::Gems => "gems",
             Self::SkillStatMap => "skill_stat_map",
+            Self::Minions => "minions",
             Self::ParserPatterns => "patterns",
             Self::ParserLocals => "locals",
             Self::ParserGlobals => "globals",
@@ -247,6 +253,7 @@ impl FileName {
             | Self::Skills
             | Self::Gems
             | Self::SkillStatMap
+            | Self::Minions
             | Self::Functions => None,
         }
     }
@@ -266,6 +273,7 @@ impl FileName {
             | Self::Skills
             | Self::Gems
             | Self::SkillStatMap
+            | Self::Minions
             | Self::ParserPatterns
             | Self::Functions => "jsonl",
             Self::Constants
