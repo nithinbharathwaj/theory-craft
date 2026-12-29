@@ -1,3 +1,5 @@
+import { isGameArt } from "./gameArt.ts";
+
 export const SHELL = "index.html";
 export const PRECACHE = "precache.json";
 export const CACHE_PREFIX = "theory-craft-";
@@ -22,7 +24,7 @@ export function routeFor({ method, mode, url }: RequestInfo, scope: string): Rou
     return last.includes(".") ? "network" : "shell";
   }
   if (path === PRECACHE) return "network";
-  return path.startsWith("art/") ? "art" : "cached";
+  return isGameArt(path) ? "art" : "cached";
 }
 
 const HASHED_DATA = /^data\/.+\.[0-9a-f]{16}\.[a-z]+$/;

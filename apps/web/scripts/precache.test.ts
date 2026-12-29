@@ -14,12 +14,13 @@ import {
 } from "./precache.ts";
 
 describe("precacheEntries", () => {
-  it("always holds the shell and drops source maps, game art, READMEs and itself", () => {
+  it("always holds the shell and drops source maps, game art, the asset package, READMEs and itself", () => {
     expect(
       precacheEntries(
         ["sw.js", "assets/index-a.js", "assets/index-a.js.map", "precache.json"],
         [
           "art/pob-1/witch.webp",
+          "assets/pob-868135ae-1f6bac8cef2d/assets-manifest.json",
           "fonts/README.md",
           "data/pob-1/manifest.json",
           "assets/index-a.js",

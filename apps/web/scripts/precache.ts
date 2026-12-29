@@ -3,6 +3,8 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { Plugin } from "vite";
 
+import { isGameArt } from "../src/sw/gameArt.ts";
+
 const SHELL = "index.html";
 export const VERSION_PLACEHOLDER = "__THEORY_CRAFT_PRECACHE_VERSION__";
 
@@ -10,7 +12,7 @@ function cached(path: string): boolean {
   return (
     !path.endsWith(".map") &&
     !path.endsWith("README.md") &&
-    !path.startsWith("art/") &&
+    !isGameArt(path) &&
     path !== "precache.json" &&
     path !== "sw.js"
   );

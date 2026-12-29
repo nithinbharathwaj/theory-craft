@@ -22,3 +22,7 @@ export function engineManifestSha256(root: URL = DATA_ROOT): string {
   const manifest = readFileSync(new URL(`${engineDataDir(root)}/manifest.json`, root));
   return createHash("sha256").update(manifest).digest("hex");
 }
+
+export function servedEngineDataDir(root: URL = DATA_ROOT): string {
+  return `${engineDataDir(root)}-${engineManifestSha256(root).slice(0, 12)}`;
+}

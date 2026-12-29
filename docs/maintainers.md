@@ -81,17 +81,26 @@ them.
 Every push to `main`, or a manual run (Actions → pages → Run workflow, on `main`), runs three
 jobs:
 
-- `build` (`contents: read`) builds the class art with `pnpm --dir apps/web art`, builds
+- `build` (`contents: read`) builds the class art with `pnpm --dir apps/web art`, fetches the
+  asset package `apps/web/assets.lock.json` pins with `pnpm --dir apps/web assets:fetch`, builds
   `apps/web` under the base path `/theory-craft/` and copies `index.html` to `404.html`, so a deep
-  link boots the app at its route. It fails before the upload if the site has no
-  `art/pob-<sha8>/manifest.json`: the deployed site never ships without its class art.
+  link boots the app at its route. It then keeps the previous release (below) and writes
+  `release.json`. It fails before the upload if the site has no
+  `assets/pob-<sha8>-<sha12>/assets-manifest.json` or no `art/pob-<sha8>/manifest.json`: the
+  deployed site never ships without its asset package or its class art. The release of the
+  package that the lock pins must be published (the `assets-release` workflow) before the lock
+  change merges, or the deploy fails at the fetch.
 - `deploy` (`pages: write`, `id-token: write`, environment `github-pages`, `main` only) publishes
   the build.
 - `smoke` (`contents: read`) runs `pnpm --dir apps/web e2e:deployed` against the URL `deploy`
-  reports. It checks that the site serves this commit, that a custom-modifier fixture matches its
-  golden, and that an unsupported line shows a diagnostic.
+  reports, after every deploy. It checks that the site serves this commit with the WASM engine
+  ready, that `release.json` names this commit, that the data manifest and the asset manifest of
+  this release and of the previous one are served with the bytes `release.json` lists, that a
+  custom-modifier fixture calculates and matches its golden, and that an unsupported line shows a
+  diagnostic.
   Before importing it waits for "Engine ready", up to the app's engine load budget
-  (`DEFAULT_LOAD_TIMEOUT_MS` in `apps/web/src/engine/client.ts`). A failing run uploads a
+  (`DEFAULT_LOAD_TIMEOUT_MS` in `apps/web/src/engine/client.ts`). A failure annotates the run
+  with each failing check and a "Deployed site failed its smoke test" error, and uploads a
   `smoke-results` artifact with the page snapshot and a Playwright trace.
 
 Runs queue one at a time and are never cancelled midway. The workflow lint pins its triggers, its
@@ -102,12 +111,38 @@ fresh from Path of Building at the pin on every run and builds without a Rust ca
 poisoned cache entry can never reach the deployed site. This is slower than the CI `web-art` job,
 which caches the fetched art.
 
-Pages serves every file with a ten-minute cache lifetime, which a repository cannot change. The
-engine data lives under `data/pob-<sha8>/`, and every file the manifest lists has its content
-hash in its name, so the app reads those from the HTTP cache. `manifest.json` is the one name
-whose content can change, so the app revalidates it on every load and checks it against the
-SHA-256 the app was built with. A file whose cached copy fails, or whose content fails its hash, is
-fetched once more past the cache; after that the app reports that the engine couldn't start.
+### Versioned paths and the previous release
+
+Pages serves every file with a ten-minute cache lifetime, which a repository cannot change, and
+each deploy replaces the whole site. Every file under `assets/` and `data/` therefore has a path
+that names its content, so one name never holds two versions:
+
+- the Vite bundle: `assets/<name>-<hash>.<ext>`;
+- the asset package: `assets/pob-<sha8>-<sha12>/`, the pin's commit and the archive's sha256;
+- the engine data: `data/pob-<sha8>-<sha12>/`, the pin's commit and the sha256 of its
+  `manifest.json`. A change to the data at the same pin gets a new directory. The app also checks
+  the manifest against the SHA-256 it was built with, and every file the manifest lists has its
+  content hash in its name.
+
+The rule for old versions: **the site holds this release and the one before it.** `pnpm --dir
+apps/web site:release` reads the live site's `release.json`, downloads every file of the live
+release that this build lacks, checks each against the sha256 `release.json` lists, and writes the
+new `release.json`: this release's own files under `files`, the carried ones under `previous`. A
+tab still running the previous release keeps finding its scripts and data; the next deploy drops
+them, since it carries only `files`. Redeploying the live commit keeps its `previous`. With no
+`release.json` on the live site (the first deploy) nothing is carried.
+
+The build fails if a path is in both releases with other bytes: a versioned name changed its
+content, which would let an old tab read new data. Find the step that names that file without its
+content, and fix the name.
+
+Class art is not carried: `art/pob-<sha8>/manifest.json` can change under its name, and every file
+it lists has its content hash in its name, so an old tab reads the new manifest and finds its files.
+
+The service worker precaches the shell, the bundle and the engine data; class art and the asset
+package are cached on first view.
+
+### When `smoke` fails
 
 If `smoke` fails, the broken build is already live. Recover in one of two ways:
 
@@ -124,11 +159,16 @@ To smoke-test a local build the same way:
 
 ```sh
 cd apps/web
+pnpm assets:fetch
 TC_BASE_PATH=/theory-craft/ pnpm build
+TC_SITE_URL=https://nithinbharathwaj.github.io/theory-craft/ TC_COMMIT=$(git rev-parse HEAD) \
+  pnpm site:release
 TC_BASE_PATH=/theory-craft/ pnpm preview --host 127.0.0.1 --port 4317 &
 TC_DEPLOYED_URL=http://127.0.0.1:4317/theory-craft/ TC_EXPECT_COMMIT=$(git rev-parse HEAD) \
   pnpm e2e:deployed
 ```
+
+`site:release` carries the live site's release into `dist/`, as the deploy does.
 
 ## Approving
 

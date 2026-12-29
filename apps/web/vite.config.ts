@@ -6,7 +6,7 @@ import { defineConfig } from "vitest/config";
 
 import { builtArtDirectory } from "./scripts/artLock.ts";
 import { builtAssetsDirectory } from "./scripts/assetLock.ts";
-import { engineDataDir, engineManifestSha256 } from "./scripts/engineData.ts";
+import { engineManifestSha256, servedEngineDataDir } from "./scripts/engineData.ts";
 import { precachePlugin } from "./scripts/precache.ts";
 
 function appVersion(): string {
@@ -50,7 +50,7 @@ export default defineConfig({
     __APP_COMMIT__: JSON.stringify(appCommit()),
     __ASSETS_DIR__: JSON.stringify(builtAssetsDirectory()),
     __CLASS_ART_DIR__: JSON.stringify(builtArtDirectory()),
-    __ENGINE_DATA_DIR__: JSON.stringify(engineDataDir()),
+    __ENGINE_DATA_DIR__: JSON.stringify(servedEngineDataDir()),
     __ENGINE_MANIFEST_SHA256__: JSON.stringify(engineManifestSha256()),
   },
   test: {

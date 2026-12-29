@@ -16,6 +16,11 @@ describe("routeFor", () => {
     ["a bundle asset is served from the cache", get("assets/index-abc.js"), "cached"],
     ["engine data is served from the cache", get("data/pob-1/manifest.json"), "cached"],
     ["game art is cached on first view", get("art/pob-1/witch.webp", "no-cors"), "art"],
+    [
+      "the asset package is cached on first view",
+      get("assets/pob-868135ae-1f6bac8cef2d/tree-skills.0123456789abcdef.webp", "no-cors"),
+      "art",
+    ],
     ["the precache list always comes from the network", get("precache.json"), "network"],
     ["another origin goes to the network", get("https://other.test/x.js"), "network"],
     ["a path outside the scope goes to the network", get("/elsewhere/a.js"), "network"],

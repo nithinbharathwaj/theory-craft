@@ -3,7 +3,7 @@ import { cpSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { DATA_ROOT, engineDataDir } from "./engineData.ts";
+import { DATA_ROOT, engineDataDir, servedEngineDataDir } from "./engineData.ts";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const pkgDir = fileURLToPath(new URL("../src/engine/wasm/pkg/", import.meta.url));
@@ -27,6 +27,11 @@ const module = resolve(targetDir, "wasm32-unknown-unknown/release/tc_wasm.wasm")
 rmSync(pkgDir, { recursive: true, force: true });
 run("wasm-bindgen", ["--target", "web", "--out-dir", pkgDir, module]);
 
-const dir = engineDataDir();
 rmSync(publicData, { recursive: true, force: true });
-cpSync(new URL(`${dir}/`, DATA_ROOT), new URL(`${dir}/`, publicData), { recursive: true });
+cpSync(
+  new URL(`${engineDataDir()}/`, DATA_ROOT),
+  new URL(`${servedEngineDataDir()}/`, publicData),
+  {
+    recursive: true,
+  },
+);

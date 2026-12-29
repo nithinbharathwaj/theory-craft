@@ -1,4 +1,4 @@
-# Deploys main's web app to GitHub Pages, then smoke-tests the live site (PLAN M1-27).
+# Deploys main's web app to GitHub Pages, then smoke-tests the live site (PLAN M1-27, M7-03).
 # `build` and `smoke` hold read-only tokens; only `deploy` can write Pages, in the
 # `github-pages` environment, which accepts main only.
 
@@ -49,6 +49,8 @@ jobs:
       # the deployed site (docs/design/ui/class-art.md).
       - name: Build the class art
         run: pnpm --dir apps/web art
+      - name: Fetch the asset package the lock pins
+        run: pnpm --dir apps/web assets:fetch
       - name: Build the site under the Pages base path
         env:
           TC_BASE_PATH: /theory-craft/
@@ -56,6 +58,15 @@ jobs:
       # Pages has no rewrites: a deep link gets 404.html, which boots the app at that route.
       - name: Serve the app for deep links
         run: cp apps/web/dist/index.html apps/web/dist/404.html
+      - name: Check the asset package is in the site
+        run: ls apps/web/dist/assets/pob-*-*/assets-manifest.json
+      # Keeps the live release's versioned files, so a tab still running it finds its own, and
+      # writes release.json. A versioned path whose content changed fails the build.
+      - name: Keep the previous release and index this one
+        env:
+          TC_SITE_URL: https://nithinbharathwaj.github.io/theory-craft/
+          TC_COMMIT: ${{ github.sha }}
+        run: pnpm --dir apps/web site:release
       # The deployed site never ships without its class art.
       - name: Check the class art is in the site
         run: ls apps/web/dist/art/pob-*/manifest.json
@@ -110,6 +121,11 @@ jobs:
           TC_DEPLOYED_URL: ${{ needs.deploy.outputs.page-url }}
           TC_EXPECT_COMMIT: ${{ github.sha }}
         run: pnpm --dir apps/web e2e:deployed
+      - if: failure()
+        name: Report the broken deploy
+        env:
+          TC_DEPLOYED_URL: ${{ needs.deploy.outputs.page-url }}
+        run: echo "::error title=Deployed site failed its smoke test::$TC_DEPLOYED_URL already serves this build. Recover as docs/maintainers.md (Deployment) says."
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

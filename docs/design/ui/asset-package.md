@@ -132,6 +132,10 @@ returns `undefined`, which is fallback mode, when the directory is `null`, the m
 fetched, does not validate, or is of another pin. Contributors, unit tests and
 the `visual:fallback` suite never fetch the package.
 
+The Pages build always fetches it, and fails without it. The service worker does not precache it:
+like the class art, each file is cached on first view
+([maintainers.md, Deployment](../../maintainers.md#deployment)).
+
 ## Tree mapping at `1_0`
 
 This replaces the `0_5` sources of [tree-style.md §9](tree-style.md#9-asset-mode-mapping); the

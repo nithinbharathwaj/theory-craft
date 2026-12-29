@@ -12,6 +12,7 @@
     "scripts",
     "e2e",
     "src/lib/format",
+    "src/sw/gameArt.ts",
     "src/lib/project.ts",
     "src/app/engineLabels.ts",
     "src/engine/wasmSamples.test.ts",

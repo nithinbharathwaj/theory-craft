@@ -18,6 +18,7 @@
     "dev": "pnpm generate && pnpm engine && vite",
     "build": "pnpm generate && pnpm engine && tsc -b && vite build",
     "preview": "vite preview",
+    "site:release": "node scripts/build-release.ts",
     "typecheck": "tsc -b",
     "lint": "eslint --flag unstable_native_nodejs_ts_config . && prettier --check .",
     "format": "prettier --write .",
