@@ -1368,6 +1368,11 @@ fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Ve
         format!("{:?}", pob.attached),
     );
     check(
+        "skillTotemId",
+        format!("{:?}", ours.skill_totem_id),
+        format!("{:?}", pob.skill_totem_id),
+    );
+    check(
         "data",
         format!("{:?}", ours.data),
         format!("{:?}", pob.data),
@@ -1621,50 +1626,94 @@ fn support_gems_tied_for_most_have_no_majority_and_none_set_no_most_numerous() {
     assert_eq!(conditions, [false; 6]);
 }
 
-#[test]
-fn skill_setup_totem_takes_the_minion_level_of_its_gem_level_and_its_totem_type() {
-    let tables = |name: &str, index: usize| {
-        let canon::CanonValue::Object(tables) = DATA.constants() else {
-            panic!("constants")
-        };
-        let canon::CanonValue::Array(list) = &tables[&canon::CanonKey::Str(name.into())] else {
-            panic!("{name}")
-        };
-        list[index - 1].clone()
-    };
-    for (gem, want_level, want_id) in [
-        (
-            r#"skillId="DarkEffigyPlayer" level="10""#,
-            Some(tables("minionLevelTable", 10)),
-            Some(24),
-        ),
-        (r#"skillId="FireballPlayer" level="10""#, None, None),
-    ] {
-        let build = witch(&format!("<Skill><Gem {gem}/></Skill>"), "1", "");
-        let setup = setup(&build);
-        let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
-        let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
-        let mut budget = RequestBudget::default();
-        let schedule = stages.schedule(&mut budget).unwrap();
-        let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
-        schedule.run(&mut envs, &mut budget).unwrap();
-        let state = envs.get(PassEnv::Main);
-        let main = state
-            .main_skill(tc_engine::ActorRef::Player)
-            .unwrap()
-            .unwrap();
-        let calc = state.skill_calc(main).unwrap();
-        let level = calc
-            .data
-            .number("totemLevel")
-            .map(canon::CanonValue::Number);
-        assert_eq!(level, want_level, "{gem}");
-        assert_eq!(calc.skill_totem_id, want_id, "{gem}");
-        assert!(state.diagnostics().iter().all(|d| !matches!(
+/// The setup state of a Witch whose one group holds `gems`.
+fn totem_state(gems: &str) -> Envs {
+    let build = witch(&format!("<Skill>{gems}</Skill>"), "1", "");
+    let setup = setup(&build);
+    let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
+    let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
+    let mut budget = RequestBudget::default();
+    let schedule = stages.schedule(&mut budget).unwrap();
+    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+    schedule.run(&mut envs, &mut budget).unwrap();
+    envs
+}
+
+/// An effect's granted effect id, `totemLevel` and `skillTotemId`.
+type TotemBase = (String, Option<f64>, Option<u32>);
+
+/// Each effect's [`TotemBase`], and whether the setup reports `skills.totem_base`.
+fn totem_bases(gems: &str) -> (Vec<TotemBase>, bool) {
+    let envs = totem_state(gems);
+    let state = envs.get(PassEnv::Main);
+    let effects = state.effects().iter().map(|effect| {
+        let calc = state.skill_calc(&effect.skill.mod_list).unwrap();
+        let level = calc.data.number("totemLevel");
+        (effect.skill.id.to_string(), level, calc.skill_totem_id)
+    });
+    let reported = state.diagnostics().iter().any(|d| {
+        matches!(
             d.kind,
             DiagnosticKind::Unsupported {
                 mechanic: "skills.totem_base"
             }
-        )));
+        )
+    });
+    (effects.collect(), reported)
+}
+
+fn minion_level(index: usize) -> f64 {
+    let canon::CanonValue::Object(tables) = DATA.constants() else {
+        panic!("constants")
+    };
+    let key = canon::CanonKey::Str("minionLevelTable".into());
+    let canon::CanonValue::Array(list) = &tables[&key] else {
+        panic!("minionLevelTable")
+    };
+    let canon::CanonValue::Number(level) = list[index - 1] else {
+        panic!("level {index}")
+    };
+    level
+}
+
+#[test]
+fn skill_setup_totem_takes_the_minion_level_of_its_gem_level_and_its_totem_type() {
+    let (effigy, reported) = totem_bases(r#"<Gem skillId="DarkEffigyPlayer" level="10"/>"#);
+    assert!(!reported);
+    let level = Some(minion_level(10));
+    assert!(
+        effigy.contains(&("DarkEffigyPlayer".into(), level, Some(24))),
+        "{effigy:?}"
+    );
+    let (fireball, reported) = totem_bases(r#"<Gem skillId="FireballPlayer" level="10"/>"#);
+    assert!(!reported);
+    assert_eq!(fireball, [("FireballPlayer".into(), None, None)]);
+}
+
+#[test]
+fn skill_setup_totem_used_by_a_summoned_totem_takes_its_base_and_one_without_a_type_its_colour() {
+    let shockwave = r#"<Gem skillId="ShockwaveTotemPlayer" level="10"/>"#;
+    let (effects, reported) = totem_bases(shockwave);
+    assert!(!reported);
+    let level = Some(minion_level(10));
+    let want = [
+        ("ShockwaveTotemPlayer".into(), level, Some(5)),
+        ("ShockwaveTotemQuakePlayer".into(), level, Some(5)),
+    ];
+    assert_eq!(effects, want);
+    let mortar = r#"<Gem skillId="MetaMortarCannonPlayer" level="10"/>"#;
+    let (effects, reported) = totem_bases(mortar);
+    assert!(!reported);
+    assert_eq!(effects, [("MetaMortarCannonPlayer".into(), level, Some(1))]);
+}
+
+#[test]
+fn skill_setup_totem_from_spell_totem_or_a_support_is_reported() {
+    for gems in [
+        r#"<Gem skillId="SummonMetaTotemSpellTotemPlayer" level="10"/><Gem skillId="FireballPlayer" level="10"/>"#,
+        r#"<Gem skillId="BoneshatterPlayer" level="10"/><Gem skillId="SupportAncestralWarriorTotemPlayer" level="10"/>"#,
+    ] {
+        let (_, reported) = totem_bases(gems);
+        assert!(reported, "{gems}");
     }
 }

@@ -524,6 +524,23 @@ fn buffs_infernal_cry_gives_the_player_its_extra_fire_once_in_buffed_modes() {
 }
 
 #[test]
+fn buffs_warcry_mod_with_a_power_divisor_is_reported_not_applied() {
+    let div = r##"{"#1":{"skillId":"InfernalCryPlayer","type":"SkillId"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"div":5,"effectName":"Infernal Cry","effectType":"Warcry","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"BuffDiv","type":"BASE","value":10}}}"##;
+    let envs = infernal(&[div.to_owned()]);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(values(state, "BuffDiv"), Vec::new());
+    let reported = state.diagnostics().iter().any(|d| {
+        matches!(
+            d.kind,
+            DiagnosticKind::Unsupported {
+                mechanic: "perform.warcry_buffs"
+            }
+        )
+    });
+    assert!(reported);
+}
+
+#[test]
 fn buffs_warcry_that_cannot_be_gained_still_empowers() {
     let envs = infernal(&[line("CannotGainWarcryBuffs", "FLAG", "true")]);
     let state = envs.get(PassEnv::Main);
