@@ -309,7 +309,6 @@ impl<'d> Builder<'d> {
             inherited: effect.inherited.then_some(effect.grade.level),
             totem_level,
         };
-        totem::note_spell_totem(taken, unsupported);
         let instancing = self.instancing();
         let filled = mod_list::build(&mut list, &instancing, active, taken, cfg, unsupported)?;
         if filled.multi_stage {
