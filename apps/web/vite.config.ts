@@ -1,11 +1,13 @@
 import react from "@vitejs/plugin-react";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 import { builtArtDirectory } from "./scripts/artLock.ts";
 import { builtAssetsDirectory } from "./scripts/assetLock.ts";
 import { engineDataDir, engineManifestSha256 } from "./scripts/engineData.ts";
+import { precachePlugin } from "./scripts/precache.ts";
 
 function appVersion(): string {
   const pkg: unknown = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -31,7 +33,18 @@ function appCommit(): string {
 
 export default defineConfig({
   base: process.env.TC_BASE_PATH ?? "/",
-  plugins: [react()],
+  plugins: [react(), precachePlugin()],
+  build: {
+    rolldownOptions: {
+      input: {
+        index: fileURLToPath(new URL("index.html", import.meta.url)),
+        sw: fileURLToPath(new URL("src/sw/serviceWorker.ts", import.meta.url)),
+      },
+      output: {
+        entryFileNames: (chunk) => (chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js"),
+      },
+    },
+  },
   define: {
     __APP_VERSION__: JSON.stringify(appVersion()),
     __APP_COMMIT__: JSON.stringify(appCommit()),
