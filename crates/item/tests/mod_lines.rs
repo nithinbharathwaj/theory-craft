@@ -42,6 +42,7 @@ fn life(value: f64) -> Modifier {
         source: None,
         tags: Box::default(),
         hidden_tags: Default::default(),
+        source_slot: None,
     }
 }
 
