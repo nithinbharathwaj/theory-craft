@@ -7,6 +7,7 @@
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -17,7 +18,7 @@ use tc_core::model::{
     ModValue, Modifier,
 };
 use tc_core::{ModSource, ParseResult, RequestBudget};
-use tc_data::{NodeId, RadiusIndex};
+use tc_data::{NodeId, NodeKind, RadiusIndex};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{ActorRef, CalcEnv, DiagnosticKind, Envs, PassEnv, State};
 
@@ -29,6 +30,9 @@ const PER_STRENGTH: &str =
 const PER_UNALLOCATED_STRENGTH: &str =
     "+5% to Critical Strike Multiplier per 10 Strength on Unallocated Passives in Radius";
 const CONVERSION: &str = "Strength from Passives in Radius is Transformed to Dexterity";
+const SMALL_EFFECT: &str = "25% increased Effect of Small Passive Skills in Radius";
+const NOTABLES_NOTHING: &str = "Notable Passive Skills in Radius grant nothing";
+const NON_KEYSTONE: &str = "50% increased Effect of non-Keystone Passive Skills in Radius";
 
 /// PoB's answers from the oracle, and the `JewelFunc` mods of the two jewel lines, as the
 /// parser gives them.
@@ -46,13 +50,29 @@ impl ModSource for Lines {
                 JewelFuncKind::ItselfUnallocated,
                 "Modules/ModParser.lua:7295",
             ),
-            CONVERSION => (JewelFuncKind::Other, "Modules/ModParser.lua:7450"),
+            CONVERSION | NOTABLES_NOTHING => (JewelFuncKind::Other, "Modules/ModParser.lua:7450"),
+            SMALL_EFFECT | NON_KEYSTONE => (JewelFuncKind::Other, "Modules/ModParser.lua:7456"),
             _ => return DATA.oracle().parse(line, budget),
+        };
+        let (stage, entry) = match line {
+            SMALL_EFFECT => (
+                JewelFuncStage::Called {
+                    captures: [Some("25".into()), None, None, None, None],
+                },
+                "(%d+)%% increased effect of small passive skills in radius$".to_owned(),
+            ),
+            NON_KEYSTONE => (
+                JewelFuncStage::Called {
+                    captures: [Some("50".into()), None, None, None, None],
+                },
+                "(%d+)%% increased effect of non%-keystone passive skills in radius".to_owned(),
+            ),
+            _ => (JewelFuncStage::Entry, line.to_lowercase()),
         };
         let value = JewelFunc {
             kind,
-            stage: JewelFuncStage::Entry,
-            entry: line.to_lowercase().into(),
+            stage,
+            entry: entry.into(),
             site: site.into(),
         };
         Ok(Some(ParseResult {
@@ -147,6 +167,57 @@ fn jewel_mods(state: &State, name: &str) -> Vec<(String, f64)> {
         .collect()
 }
 
+/// The player's mods, each as `(name, source, value)` with `value` `None` for a non-number.
+fn all_mods(state: &State) -> Vec<(String, String, Option<f64>)> {
+    let snapshot = state.mods_snapshot(ActorRef::Player).unwrap();
+    let Some(CanonValue::Array(layers)) = field(&snapshot, "layers") else {
+        panic!("{snapshot:?}");
+    };
+    let Some(CanonValue::Object(names)) = field(&layers[0], "mods") else {
+        panic!("{snapshot:?}");
+    };
+    let mut all = Vec::new();
+    for (name, mods) in names {
+        let (CanonKey::Str(name), CanonValue::Array(mods)) = (name, mods) else {
+            continue;
+        };
+        for m in mods {
+            let Some(CanonValue::Str(source)) = field(m, "source") else {
+                continue;
+            };
+            let value = match field(m, "value") {
+                Some(CanonValue::Number(value)) => Some(*value),
+                _ => None,
+            };
+            all.push((name.clone(), source.clone(), value));
+        }
+    }
+    all
+}
+
+/// The sources of the player's mods.
+fn sources(state: &State) -> BTreeSet<String> {
+    all_mods(state)
+        .into_iter()
+        .map(|(_, source, _)| source)
+        .collect()
+}
+
+/// The ids of the allocated nodes of `kind` in the socket's very large radius.
+fn in_radius(state: &State, kind: NodeKind) -> Vec<String> {
+    let socket = DATA.node(NodeId::new(SOCKET)).unwrap();
+    let nodes = socket.in_radius(RadiusIndex::new(4)).unwrap();
+    let sources = sources(state);
+    (nodes.iter())
+        .filter(|id| {
+            DATA.node(**id)
+                .is_some_and(|node| node.kind == kind && !node.is_attribute)
+        })
+        .map(|id| format!("Tree:{}", id.get()))
+        .filter(|source| sources.contains(source))
+        .collect()
+}
+
 /// The Strength the allocated nodes in the socket's very large radius add.
 fn strength_in_radius(state: &State) -> f64 {
     let socket = DATA.node(NodeId::new(SOCKET)).unwrap();
@@ -183,6 +254,93 @@ fn a_per_unallocated_stat_jewel_reads_the_unallocated_nodes_in_its_radius() {
     let envs = set_up(&build("jewel-rare-warrior-l50", &lines));
     let mods = jewel_mods(envs.get(PassEnv::Main), "CritMultiplier");
     assert!(matches!(mods[..], [(_, value)] if value > 0.0), "{mods:?}");
+}
+
+#[test]
+fn small_passive_effect_scales_the_small_nodes_in_radius() {
+    let plain = set_up(&build("jewel-rare-warrior-l50", "Radius: Very Large"));
+    let plain = plain.get(PassEnv::Main);
+    let lines = format!("Radius: Very Large\n{SMALL_EFFECT}");
+    let envs = set_up(&build("jewel-rare-warrior-l50", &lines));
+    let state = envs.get(PassEnv::Main);
+    let smalls = in_radius(plain, NodeKind::Normal);
+    assert!(smalls.len() >= 2, "{smalls:?}");
+    let effects = mods(state, "JewelSmallPassiveSkillEffect");
+    assert_eq!(effects.len(), smalls.len(), "{effects:?}");
+    assert!(
+        effects
+            .iter()
+            .all(|(_, value)| value.to_bits() == 25.0_f64.to_bits())
+    );
+    let of_smalls = |state| {
+        (all_mods(state).into_iter())
+            .filter(|(name, source, _)| {
+                smalls.contains(source) && name != "JewelSmallPassiveSkillEffect"
+            })
+            .collect::<Vec<_>>()
+    };
+    let scaled: Vec<_> = (of_smalls(plain).into_iter())
+        .map(|(name, source, value)| (name, source, value.map(|value| (value * 1.25).floor())))
+        .collect();
+    let after = of_smalls(state);
+    assert!(
+        scaled
+            .iter()
+            .any(|(_, _, value)| value.is_some_and(|value| value > 0.0))
+    );
+    assert_eq!(after, scaled);
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+}
+
+#[test]
+fn passive_skill_effect_scales_every_node_in_radius_but_keystones() {
+    let plain = set_up(&build("jewel-rare-warrior-l50", "Radius: Very Large"));
+    let plain = plain.get(PassEnv::Main);
+    let lines = format!("Radius: Very Large\n{NON_KEYSTONE}");
+    let envs = set_up(&build("jewel-rare-warrior-l50", &lines));
+    let state = envs.get(PassEnv::Main);
+    let socket = DATA.node(NodeId::new(SOCKET)).unwrap();
+    let sources = sources(plain);
+    let nodes: Vec<String> = (socket.in_radius(RadiusIndex::new(4)).unwrap().iter())
+        .filter(|id| {
+            DATA.node(**id)
+                .is_some_and(|node| node.kind != NodeKind::Keystone)
+        })
+        .map(|id| format!("Tree:{}", id.get()))
+        .filter(|source| sources.contains(source))
+        .collect();
+    let of_nodes = |state| {
+        (all_mods(state).into_iter())
+            .filter(|(name, source, _)| nodes.contains(source) && name != "PassiveSkillEffect")
+            .collect::<Vec<_>>()
+    };
+    let scaled: Vec<_> = (of_nodes(plain).into_iter())
+        .map(|(name, source, value)| (name, source, value.map(|value| (value * 1.5).floor())))
+        .collect();
+    assert!(
+        scaled
+            .iter()
+            .any(|(_, _, value)| value.is_some_and(|value| value > 0.0))
+    );
+    assert_eq!(of_nodes(state), scaled);
+    assert_eq!(mods(state, "PassiveSkillEffect").len(), nodes.len());
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+}
+
+#[test]
+fn notables_granting_nothing_lose_every_mod() {
+    let plain = set_up(&build("jewel-rare-warrior-l50", "Radius: Very Large"));
+    let notables = in_radius(plain.get(PassEnv::Main), NodeKind::Notable);
+    assert!(!notables.is_empty());
+    let lines = format!("Radius: Very Large\n{NOTABLES_NOTHING}");
+    let envs = set_up(&build("jewel-rare-warrior-l50", &lines));
+    let state = envs.get(PassEnv::Main);
+    let sources = sources(state);
+    assert!(
+        notables.iter().all(|notable| !sources.contains(notable)),
+        "{notables:?}"
+    );
+    assert_eq!(unsupported(state), Vec::<&str>::new());
 }
 
 #[test]

@@ -18,11 +18,15 @@ use tc_core::model::{
     JewelFunc, ModKind, ModName, ModValue, Modifier, Tag, TagKind, VarId, VarSet,
 };
 use tc_data::{AltQuality, GameData, JewelSocket, Node, NodeId, NodeKind};
-use tc_moddb::QueryCfg;
+use tc_item::Rarity;
+use tc_moddb::{QueryCfg, Rounding};
 
 use super::gear::{Gear, TreeJewel};
 use super::new_mod::{NewMod, condition};
-use super::radius::{RadiusJewel, RadiusJewels};
+use super::radius::{
+    RadiusJewel, RadiusJewels, Unmodelled, Visited, effect_scale, increase_of, jewel_effects,
+    no_effect, scales_small,
+};
 use super::walk::{Walk, walk};
 use super::{AllocatedNode, Setup};
 use crate::{
@@ -40,6 +44,18 @@ const NODE_EFFECTS: [(&str, &str); 6] = [
     ("PassiveSkillEffect", "tree.node_effects"),
     ("PassiveSkillHasOtherEffect", "tree.node_effects"),
 ];
+
+/// The mods of [`NODE_EFFECTS`] whose effect the tree pass applies.
+const MODELLED_EFFECTS: [&str; 3] = [
+    "PassiveSkillHasNoEffect",
+    "AllocatedPassiveSkillHasNoEffect",
+    "PassiveSkillEffect",
+];
+
+/// Whether the tree pass applies `modifier`'s effect on its node.
+fn is_modelled(modifier: &Modifier) -> bool {
+    matches!(&modifier.name, ModName::Stat(stat) if MODELLED_EFFECTS.contains(&stat.pob_name()))
+}
 
 /// The mods by which items and other sources allocate passive nodes before the tree's mods are
 /// added (`CalcSetup.lua:1825-1852`), which the engine does not model yet.
@@ -115,7 +131,11 @@ impl Stage for Tree<'_> {
             let Some(mods) = self.node_mods(ctx, allocated, &mut radius, &mut reported)? else {
                 continue;
             };
-            for mechanic in mods.iter().filter_map(node_effect) {
+            for mechanic in mods
+                .iter()
+                .filter(|m| !is_modelled(m))
+                .filter_map(node_effect)
+            {
                 report(ctx, &mut reported, mechanic)?;
             }
             if mods.iter().any(is_gemling_quality) {
@@ -125,25 +145,7 @@ impl Stage for Tree<'_> {
                 ctx.add_mod(actor, modifier)?;
             }
         }
-        let allocated = |id: NodeId| setup.allocated().iter().any(|node| node.node.id == id);
-        let extra = radius.extra_nodes(allocated);
-        ctx.charge_iter(extra.len())?;
-        for id in extra {
-            let Some(node) = self.data.node(id) else {
-                continue;
-            };
-            let mods = if node.kind == NodeKind::Keystone {
-                node.keystone_mod.iter().cloned().collect()
-            } else {
-                let Some(mods) = node_mod_list(ctx, self.source, node)? else {
-                    continue;
-                };
-                mods
-            };
-            if radius.second_pass(id, false, &mods).is_err() {
-                report(ctx, &mut reported, "tree.radius_function")?;
-            }
-        }
+        self.visit_extra_nodes(ctx, &mut radius, &mut reported)?;
         for modifier in radius.finish() {
             ctx.add_mod(actor, modifier)?;
         }
@@ -174,6 +176,7 @@ impl<'d> Tree<'d> {
         jewels: &[TreeJewel<'d>],
     ) -> Result<RadiusJewels<'d>, CalcError> {
         let mut radius = Vec::new();
+        let mut increase = None;
         for jewel in jewels {
             if jewel.base.sub_type.as_deref() == Some("Timeless") {
                 ctx.diagnose(DiagnosticKind::Unsupported {
@@ -189,9 +192,17 @@ impl<'d> Tree<'d> {
             if socket.socket == Some(JewelSocket::Sinister) || label.starts_with("Variable") {
                 continue;
             }
-            let Some(index) = self.data.jewel_radii().by_label(label) else {
+            let Some(mut index) = self.data.jewel_radii().by_label(label) else {
                 continue;
             };
+            let non_unique = !matches!(jewel.item.rarity, Rarity::Unique | Rarity::Relic);
+            if jewel.base.sub_type.as_deref() == Some("Radius") && non_unique {
+                let increase = match increase {
+                    Some(increase) => increase,
+                    None => *increase.insert(self.time_lost_radius_increase(ctx)?),
+                };
+                index = self.data.jewel_radii().time_lost(index, increase);
+            }
             let jewel_func = ModName::from_pob("JewelFunc");
             let mut funcs: Vec<&JewelFunc> = Vec::new();
             for modifier in jewel.mods.iter().filter(|m| m.name == jewel_func) {
@@ -202,10 +213,20 @@ impl<'d> Tree<'d> {
                     })?,
                 }
             }
+            let weapon_set = (self.setup.allocated().iter())
+                .find(|node| node.node.id == socket.id)
+                .and_then(AllocatedNode::alloc_mode);
+            if weapon_set != Some(0) && !funcs.is_empty() {
+                ctx.diagnose(DiagnosticKind::Unsupported {
+                    mechanic: "tree.radius_function",
+                })?;
+            }
+            let base = &jewel.item.base_name;
             radius.push(RadiusJewel {
                 socket,
                 radius: index,
                 funcs,
+                time_lost: base.contains("Time-Lost") || base.contains("Timeless Jewel"),
             });
         }
         let (radius, unbound) = RadiusJewels::new(self.data, &radius);
@@ -213,6 +234,75 @@ impl<'d> Tree<'d> {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }
         Ok(radius)
+    }
+
+    /// `NonUniqueTimeLostJewelRadius` over the mods of the allocated nodes before any radius
+    /// jewel, of the nodes allocated for both weapon sets; a node it cannot sum is reported.
+    fn time_lost_radius_increase(&self, ctx: &mut StageCtx<'_>) -> Result<f64, CalcError> {
+        let name = ModName::from_pob("NonUniqueTimeLostJewelRadius");
+        let mut increase = 0.0;
+        for allocated in self.setup.allocated() {
+            let node = allocated.node;
+            let mods = if node.kind == NodeKind::Keystone {
+                allocated.keystone_mod.into_iter().cloned().collect()
+            } else {
+                let stats = StatLines {
+                    node,
+                    stats: allocated.stats,
+                    source: allocated.source,
+                };
+                let Some(mods) = stats.mods(ctx, self.source)? else {
+                    continue;
+                };
+                mods
+            };
+            if !mods.iter().any(|modifier| modifier.name == name) {
+                continue;
+            }
+            match (allocated.alloc_mode(), increase_of(&mods, &name)) {
+                (Some(0), Ok(sum)) => increase += sum,
+                (Some(_), Ok(_)) => {}
+                (None, _) | (_, Err(Unmodelled)) => ctx.diagnose(DiagnosticKind::Unsupported {
+                    mechanic: "tree.radius_function",
+                })?,
+            }
+        }
+        Ok(increase)
+    }
+
+    /// Runs the radius passes over the unallocated nodes `buildModListForNodeList` also visits,
+    /// for what the functions gather from them.
+    fn visit_extra_nodes(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        radius: &mut RadiusJewels<'d>,
+        reported: &mut Vec<&'static str>,
+    ) -> Result<(), CalcError> {
+        let setup = self.setup;
+        let allocated = |id: NodeId| setup.allocated().iter().any(|node| node.node.id == id);
+        let extra = radius.extra_nodes(allocated);
+        ctx.charge_iter(extra.len())?;
+        for id in extra {
+            let Some(node) = self.data.node(id) else {
+                continue;
+            };
+            let mods = if node.kind == NodeKind::Keystone {
+                node.keystone_mod.iter().cloned().collect()
+            } else {
+                let Some(mods) = node_mod_list(ctx, self.source, node)? else {
+                    continue;
+                };
+                mods
+            };
+            let passes = Passes {
+                node,
+                allocated: false,
+                radius,
+                reported,
+            };
+            passes.run(ctx, mods)?;
+        }
+        Ok(())
     }
 
     /// The mods `buildModListForNode` gives `allocated`: a keystone's own mod, or the mods of
@@ -227,7 +317,7 @@ impl<'d> Tree<'d> {
         reported: &mut Vec<&'static str>,
     ) -> Result<Option<Vec<Modifier>>, CalcError> {
         let node = allocated.node;
-        let mut mods = if node.kind == NodeKind::Keystone {
+        let mods = if node.kind == NodeKind::Keystone {
             allocated.keystone_mod.into_iter().cloned().collect()
         } else {
             let stats = StatLines {
@@ -243,9 +333,13 @@ impl<'d> Tree<'d> {
             }
             mods
         };
-        if radius.second_pass(node.id, true, &mods).is_err() {
-            report(ctx, reported, "tree.radius_function")?;
-        }
+        let passes = Passes {
+            node,
+            allocated: true,
+            radius,
+            reported,
+        };
+        let mut mods = passes.run(ctx, mods)?;
         let Some(mode) = allocated.alloc_mode() else {
             let mechanic = "tree.weapon_sets";
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
@@ -260,8 +354,71 @@ impl<'d> Tree<'d> {
         for modifier in &mut mods {
             set_weapon_set(modifier, mode);
         }
+        let effects = jewel_effects(&mods, self.setup.skills().weapon_set());
+        let plain = !node.is_attribute && node.ascendancy.is_none();
+        let increase = match node.kind {
+            NodeKind::Normal if plain && scales_small(effects.small) => Some(effects.small),
+            NodeKind::Notable if plain && effects.notable > 0.0 => Some(effects.notable),
+            _ => None,
+        };
+        if let Some(increase) = increase {
+            mods = scale_list(ctx, mods, 1.0 + increase / 100.0)?;
+        }
         Ok(Some(mods))
     }
+}
+
+/// `buildModListForNode` up to its second radius pass: the first pass, the no-effect flags, the
+/// `PassiveSkillEffect` scaling and the second pass, over one node's mods.
+struct Passes<'p, 'd> {
+    node: &'p Node,
+    allocated: bool,
+    radius: &'p mut RadiusJewels<'d>,
+    reported: &'p mut Vec<&'static str>,
+}
+
+impl Passes<'_, '_> {
+    fn run(
+        self,
+        ctx: &mut StageCtx<'_>,
+        mut mods: Vec<Modifier>,
+    ) -> Result<Vec<Modifier>, CalcError> {
+        let node = Visited {
+            id: self.node.id,
+            kind: self.node.kind,
+            is_attribute: self.node.is_attribute,
+        };
+        self.radius.first_pass(&node, &mut mods);
+        let unmodelled = "tree.radius_function";
+        match no_effect(&mods, self.allocated) {
+            Ok(true) => mods.clear(),
+            Ok(false) => {}
+            Err(Unmodelled) => report(ctx, self.reported, unmodelled)?,
+        }
+        match effect_scale(&mods) {
+            Ok(scale) => mods = scale_list(ctx, mods, scale)?,
+            Err(Unmodelled) => report(ctx, self.reported, unmodelled)?,
+        }
+        if self
+            .radius
+            .second_pass(node.id, self.allocated, &mods)
+            .is_err()
+        {
+            report(ctx, self.reported, unmodelled)?;
+        }
+        Ok(mods)
+    }
+}
+
+/// `ScaleAddList`: `mods` scaled by `scale`, each as `ScaleAddMod` scales it.
+fn scale_list(
+    ctx: &StageCtx<'_>,
+    mods: Vec<Modifier>,
+    scale: f64,
+) -> Result<Vec<Modifier>, CalcError> {
+    (mods.into_iter())
+        .map(|modifier| ctx.scaled(modifier, scale, Rounding::Truncate))
+        .collect()
 }
 
 pub(in crate::stages) fn node_mod_list(

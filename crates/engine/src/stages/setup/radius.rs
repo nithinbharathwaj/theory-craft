@@ -1,17 +1,19 @@
-// Behaviour reference: src/Modules/CalcSetup.lua defaultRadiusJewelFunc (lines 751-758),
-// calcs.buildModListForNode § second pass (lines 274-290), calcs.buildModListForNodeList
+// Behaviour reference: src/Modules/CalcSetup.lua refreshJewelStatCache (lines 165-181),
+// defaultRadiusJewelFunc (lines 751-758), calcs.buildModListForNode § first pass (lines
+// 212-236), § second pass (lines 274-290), calcs.buildModListForNodeList
 // (lines 412-459), calcs.initEnv § radiusJewelList (lines 1335-1366); src/Modules/ModParser.lua
-// getPerStat (lines 7294-7301), getThreshold (lines 7356-7379), the jewelFuncList entries
+// jewelOtherFuncs (lines 7195-7262), getPerStat (lines 7294-7301), getThreshold (lines 7356-7379), the jewelFuncList entries
 // (lines 7448-7471) @ 868135ae
 
 use std::collections::BTreeSet;
 
+use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::canon::CanonValue;
 use tc_core::model::{
-    JewelFunc, JewelFuncKind, JewelFuncStage, KeywordFlags, ModFlags, ModKind, ModName, ModValue,
-    Modifier,
+    EffectType, GlobalEffectTag, JewelFunc, JewelFuncKind, JewelFuncStage, KeywordFlags, ModFlags,
+    ModKind, ModName, ModValue, Modifier, OneOrList, Tag, TagKind,
 };
-use tc_data::{Captured, GameData, HandlerRef, Node, NodeId, RadiusIndex};
+use tc_data::{Captured, GameData, HandlerRef, Node, NodeId, NodeKind, RadiusIndex};
 
 use super::new_mod::NewMod;
 
@@ -20,6 +22,34 @@ const PER_STAT: (&str, &str) = ("Modules/ModParser.lua:7295", "84fb4727ef759ef0"
 
 /// The closure `getThreshold` returns.
 const THRESHOLD: (&str, &str) = ("Modules/ModParser.lua:7358", "9507f8a634a06c0f");
+
+/// The `jewelOtherFuncs` wrapper every `Other` entry's function is.
+const IN_RADIUS: (&str, &str) = ("Modules/ModParser.lua:7450", "ad7a66082dcb2878");
+
+/// The `jewelOtherFuncs` entries the engine implements, by the site and source digest of the
+/// entry's own function, the wrapper's upvalue `v`.
+const OTHER_FUNCS: [((&str, &str), OtherKind); 5] = [
+    (
+        ("Modules/ModParser.lua:7196", "f9f14323ec692c7d"),
+        OtherKind::SmallEffect,
+    ),
+    (
+        ("Modules/ModParser.lua:7204", "be92a9d8473b8e91"),
+        OtherKind::NotableEffect,
+    ),
+    (
+        ("Modules/ModParser.lua:7249", "5ef0bf286ebb419b"),
+        OtherKind::NonKeystoneEffect,
+    ),
+    (
+        ("Modules/ModParser.lua:7256", "97e72fd973dad500"),
+        OtherKind::NotablesGrantNothing,
+    ),
+    (
+        ("Modules/ModParser.lua:7261", "a81c521baeb7e5dd"),
+        OtherKind::SmallsGrantNothing,
+    ),
+];
 
 /// The attribute total a threshold jewel's bonus needs.
 const THRESHOLD_TOTAL: f64 = 40.0;
@@ -30,6 +60,17 @@ pub(super) struct RadiusJewel<'d, 'j> {
     pub(super) socket: &'d Node,
     pub(super) radius: RadiusIndex,
     pub(super) funcs: Vec<&'j JewelFunc>,
+    /// Whether its base is a Time-Lost jewel, whose `Other` functions the first pass takes from
+    /// the cache.
+    pub(super) time_lost: bool,
+}
+
+/// What the functions read of a node they visit: PoB's `node.type` and `node.isAttribute`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Visited {
+    pub(super) id: NodeId,
+    pub(super) kind: NodeKind,
+    pub(super) is_attribute: bool,
 }
 
 /// What a radius jewel does with the nodes in its radius, bound from its `JewelFunc` value.
@@ -40,6 +81,24 @@ enum Func {
     Tally,
     PerStat(PerStat),
     Threshold(Threshold),
+    Other(Other),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OtherKind {
+    SmallEffect,
+    NotableEffect,
+    NonKeystoneEffect,
+    NotablesGrantNothing,
+    SmallsGrantNothing,
+}
+
+/// A `jewelOtherFuncs` function: the mods it adds to each node it visits.
+#[derive(Clone, Debug, PartialEq)]
+struct Other {
+    kind: OtherKind,
+    /// The number PoB captured, as text and as `tonumber` reads it.
+    number: Option<(Box<str>, f64)>,
 }
 
 /// `getPerStat(dst, modType, flags, stat, factor)`: `dst` from `stat` on the nodes it visits.
@@ -69,6 +128,8 @@ enum Gathered {
 /// An entry of PoB's `env.radiusJewelList`.
 #[derive(Debug)]
 struct Entry<'d> {
+    socket: NodeId,
+    time_lost: bool,
     nodes: &'d [NodeId],
     kind: JewelFuncKind,
     func: Func,
@@ -80,6 +141,9 @@ struct Entry<'d> {
 #[derive(Debug, Default)]
 pub(super) struct RadiusJewels<'d> {
     entries: Vec<Entry<'d>>,
+    /// Per Time-Lost socket, what its `Other` functions add to a small, an attribute and a
+    /// notable node, as PoB's cache holds it.
+    caches: Vec<(NodeId, [Vec<Modifier>; 3])>,
 }
 
 /// A node's mods hold what a function sums with tags or a non-number value, which the tree pass
@@ -112,10 +176,12 @@ impl<'d> RadiusJewels<'d> {
                     continue;
                 };
                 let gathered = match func {
-                    Func::Tally => Gathered::Nothing,
+                    Func::Tally | Func::Other(_) => Gathered::Nothing,
                     Func::PerStat(_) | Func::Threshold(_) => Gathered::Sum(None),
                 };
                 entries.push(Entry {
+                    socket: jewel.socket.id,
+                    time_lost: jewel.time_lost,
                     nodes,
                     kind,
                     func,
@@ -124,7 +190,54 @@ impl<'d> RadiusJewels<'d> {
                 });
             }
         }
-        (Self { entries }, unbound)
+        let mut caches: Vec<(NodeId, [Vec<Modifier>; 3])> = Vec::new();
+        for entry in entries.iter().filter(|entry| entry.time_lost) {
+            if caches.iter().any(|(socket, _)| *socket == entry.socket) {
+                continue;
+            }
+            let lists = CACHED.map(|(kind, is_attribute)| {
+                let node = Visited {
+                    id: entry.socket,
+                    kind,
+                    is_attribute,
+                };
+                (entries.iter())
+                    .filter(|other| other.socket == entry.socket)
+                    .flat_map(|other| other.other_mods(&node))
+                    .collect()
+            });
+            caches.push((entry.socket, lists));
+        }
+        (Self { entries, caches }, unbound)
+    }
+
+    /// The first radius pass over `node`'s mods `mods`: each `Other` entry whose radius holds
+    /// it, in list order, until the first of a Time-Lost jewel, which adds its socket's cached
+    /// mods to a small or notable node and ends the pass.
+    pub(super) fn first_pass(&self, node: &Visited, mods: &mut Vec<Modifier>) {
+        for entry in &self.entries {
+            if entry.kind != JewelFuncKind::Other || entry.nodes.binary_search(&node.id).is_err() {
+                continue;
+            }
+            if !entry.time_lost {
+                mods.extend(entry.other_mods(node));
+                continue;
+            }
+            let list = match (node.kind, node.is_attribute) {
+                (NodeKind::Normal, false) => 0,
+                (NodeKind::Normal, true) => 1,
+                (NodeKind::Notable, _) => 2,
+                _ => continue,
+            };
+            let cache = self
+                .caches
+                .iter()
+                .find(|(socket, _)| *socket == entry.socket);
+            if let Some(list) = cache.and_then(|(_, lists)| lists.get(list)) {
+                mods.extend(list.iter().cloned());
+            }
+            break;
+        }
     }
 
     /// The unallocated nodes `buildModListForNodeList` also visits: those in the radius of an
@@ -166,10 +279,75 @@ impl<'d> RadiusJewels<'d> {
     }
 }
 
+/// The nodes PoB's cache runs the functions of a Time-Lost jewel on, in its list order: a small,
+/// an attribute and a notable node.
+const CACHED: [(NodeKind, bool); 3] = [
+    (NodeKind::Normal, false),
+    (NodeKind::Normal, true),
+    (NodeKind::Notable, false),
+];
+
 impl Entry<'_> {
+    /// What the entry's `Other` function adds to `node`.
+    fn other_mods(&self, node: &Visited) -> Vec<Modifier> {
+        let Func::Other(func) = &self.func else {
+            return Vec::new();
+        };
+        let small = node.kind == NodeKind::Normal && !node.is_attribute;
+        let notable = node.kind == NodeKind::Notable;
+        let number = func.number.as_ref();
+        let effect = |name: &str| {
+            let (text, value) = number?;
+            let tag = Tag {
+                kind: TagKind::GlobalEffect(Box::new(GlobalEffectTag {
+                    effect_type: Some(EffectType::Global),
+                    ..GlobalEffectTag::default()
+                })),
+                global_limit: None,
+                unscalable: true,
+            };
+            let mut modifier = NewMod::new(name, ModKind::Inc, *value)
+                .source(&self.source)
+                .build();
+            modifier.tags = Box::new([tag]);
+            modifier.parsed_line = Some(Box::new(format!("{text}% increased Effect").into()));
+            Some(modifier)
+        };
+        let flag = |name: &str| {
+            Some(
+                NewMod::new(name, ModKind::Flag, true)
+                    .source(&self.source)
+                    .build(),
+            )
+        };
+        let added = match func.kind {
+            OtherKind::SmallEffect if small => effect("JewelSmallPassiveSkillEffect"),
+            OtherKind::NotableEffect if notable => effect("JewelNotablePassiveSkillEffect"),
+            OtherKind::NonKeystoneEffect
+                if !matches!(node.kind, NodeKind::Keystone | NodeKind::ClassStart) =>
+            {
+                number.map(|(_, value)| {
+                    NewMod::new("PassiveSkillEffect", ModKind::Inc, *value)
+                        .source(&self.source)
+                        .build()
+                })
+            }
+            OtherKind::NotablesGrantNothing if notable => flag("PassiveSkillHasNoEffect"),
+            OtherKind::SmallsGrantNothing if node.kind == NodeKind::Normal => {
+                flag("AllocatedPassiveSkillHasNoEffect")
+            }
+            OtherKind::SmallEffect
+            | OtherKind::NotableEffect
+            | OtherKind::NonKeystoneEffect
+            | OtherKind::NotablesGrantNothing
+            | OtherKind::SmallsGrantNothing => None,
+        };
+        added.into_iter().collect()
+    }
+
     fn visit(&mut self, mods: &[Modifier]) -> Result<(), Unmodelled> {
         let names: &[ModName] = match &self.func {
-            Func::Tally => return Ok(()),
+            Func::Tally | Func::Other(_) => return Ok(()),
             Func::PerStat(func) => std::slice::from_ref(&func.stat),
             Func::Threshold(func) => &func.attributes,
         };
@@ -187,7 +365,7 @@ impl Entry<'_> {
             return None;
         };
         match &self.func {
-            Func::Tally => None,
+            Func::Tally | Func::Other(_) => None,
             Func::PerStat(func) => {
                 if sum == Some(0.0) {
                     return None;
@@ -208,17 +386,121 @@ impl Entry<'_> {
     }
 }
 
+/// Whether `buildModListForNode` empties a node's mods: a `PassiveSkillHasNoEffect` flag, or an
+/// `AllocatedPassiveSkillHasNoEffect` flag on an allocated node.
+pub(super) fn no_effect(mods: &[Modifier], allocated: bool) -> Result<bool, Unmodelled> {
+    let allocated_flag = allocated && flag(mods, "AllocatedPassiveSkillHasNoEffect")?;
+    Ok(flag(mods, "PassiveSkillHasNoEffect")? || allocated_flag)
+}
+
+/// `calcLib.mod(modList, nil, "PassiveSkillEffect")` over a node's mods, from its untagged `INC`
+/// mods; any `MORE` mod is unmodelled.
+pub(super) fn effect_scale(mods: &[Modifier]) -> Result<f64, Unmodelled> {
+    let name = ModName::from_pob("PassiveSkillEffect");
+    if (mods.iter()).any(|m| m.name == name && m.kind == ModKind::More && plain_flags(m)) {
+        return Err(Unmodelled);
+    }
+    Ok(1.0 + sum(mods, &name, ModKind::Inc)? / 100.0)
+}
+
+/// The increased effect a node's mods give it from radius jewels, after its weapon set is set.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct JewelEffects {
+    pub(super) small: f64,
+    pub(super) notable: f64,
+}
+
+/// The `JewelSmallPassiveSkillEffect` and `JewelNotablePassiveSkillEffect` values of a node's
+/// mods: of each, the mod with no weapon set condition or one naming `weapon_set`.
+pub(super) fn jewel_effects(mods: &[Modifier], weapon_set: f64) -> JewelEffects {
+    let mut effects = JewelEffects::default();
+    let small = ModName::from_pob("JewelSmallPassiveSkillEffect");
+    let notable = ModName::from_pob("JewelNotablePassiveSkillEffect");
+    for modifier in mods {
+        let found = if modifier.name == small {
+            &mut effects.small
+        } else if modifier.name == notable {
+            &mut effects.notable
+        } else {
+            continue;
+        };
+        let ModValue::Number(value) = modifier.value else {
+            continue;
+        };
+        let sets: Vec<Option<f64>> = (modifier.tags.iter())
+            .filter_map(|tag| match &tag.kind {
+                TagKind::Condition(condition) => match &condition.vars {
+                    OneOrList::One(var) => var.pob_name().strip_prefix("WeaponSet"),
+                    OneOrList::List(_) => None,
+                },
+                _ => None,
+            })
+            .map(|set| {
+                let digit = set.chars().find(char::is_ascii_digit)?;
+                digit.to_digit(10).map(f64::from)
+            })
+            .collect();
+        if sets.is_empty() || sets.contains(&Some(weapon_set)) {
+            take_jewel_effect(found, value);
+        }
+    }
+    effects
+}
+
+/// How a node takes one more jewel effect mod: at the pin the last one wins.
+fn take_jewel_effect(found: &mut f64, value: f64) {
+    *found = value;
+}
+
+/// Whether a small node's increased effect from jewels scales it: at the pin, only a positive
+/// one.
+pub(super) fn scales_small(increase: f64) -> bool {
+    increase > 0.0
+}
+
+/// `out:Flag(nil, name)` over a node's mods: an untagged `FLAG` mod of `name` with a true value.
+fn flag(mods: &[Modifier], name: &str) -> Result<bool, Unmodelled> {
+    let name = ModName::from_pob(name);
+    for modifier in mods
+        .iter()
+        .filter(|m| m.name == name && m.kind == ModKind::Flag)
+    {
+        if !plain_flags(modifier) {
+            continue;
+        }
+        if !modifier.tags.is_empty() {
+            return Err(Unmodelled);
+        }
+        if !matches!(modifier.value, ModValue::Bool(false)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// `out:Sum("INC", nil, name)` over a node's mods, from untagged numbers only.
+pub(super) fn increase_of(mods: &[Modifier], name: &ModName) -> Result<f64, Unmodelled> {
+    sum(mods, name, ModKind::Inc)
+}
+
+/// Whether a query with no flags and no keyword flags matches `modifier`'s.
+fn plain_flags(modifier: &Modifier) -> bool {
+    modifier.flags.is_empty()
+        && (modifier.keyword_flags)
+            .difference(KeywordFlags::MATCH_ALL)
+            .is_empty()
+}
+
 /// `out:Sum("BASE", nil, name)` over a node's mods: the untagged number `BASE` mods of `name`
 /// with no flags and no keyword flags but `MatchAll`.
 fn base_sum(mods: &[Modifier], name: &ModName) -> Result<f64, Unmodelled> {
-    let matching = mods.iter().filter(|modifier| {
-        modifier.name == *name
-            && modifier.kind == ModKind::Base
-            && modifier.flags.is_empty()
-            && modifier
-                .keyword_flags
-                .difference(KeywordFlags::MATCH_ALL)
-                .is_empty()
+    sum(mods, name, ModKind::Base)
+}
+
+/// `out:Sum(kind, nil, name)` over a node's mods, from untagged numbers only.
+fn sum(mods: &[Modifier], name: &ModName, kind: ModKind) -> Result<f64, Unmodelled> {
+    let matching = (mods.iter()).filter(|modifier| {
+        modifier.name == *name && modifier.kind == kind && plain_flags(modifier)
     });
     let mut sum = 0.0;
     for modifier in matching {
@@ -233,12 +515,15 @@ fn base_sum(mods: &[Modifier], name: &ModName) -> Result<f64, Unmodelled> {
 /// The function `jewel` names, read from its records in the functions file; `None` for one whose
 /// records are missing or are not those of a family the engine implements.
 fn bind(data: &GameData, jewel: &JewelFunc) -> Option<Func> {
-    let JewelFuncStage::Entry = jewel.stage else {
-        return None;
-    };
     let entry = jewel.entry.replace('~', "~0").replace('/', "~1");
     let record = data.jewel_function(&format!("parser:jewelFuncList/{entry}/func"))?;
     let identity = (&*record.site, &*record.source_digest);
+    if identity == IN_RADIUS {
+        return bind_other(data, record, &jewel.stage).map(Func::Other);
+    }
+    let JewelFuncStage::Entry = jewel.stage else {
+        return None;
+    };
     let upvalue = |name: &str| upvalue(record, name);
     if identity == PER_STAT {
         return Some(Func::PerStat(PerStat {
@@ -267,6 +552,33 @@ fn bind(data: &GameData, jewel: &JewelFunc) -> Option<Func> {
         }));
     }
     None
+}
+
+/// The `Other` function the wrapper `record` calls, with the number PoB captured for the entries
+/// that take one.
+fn bind_other(data: &GameData, record: &HandlerRef, stage: &JewelFuncStage) -> Option<Other> {
+    let CanonValue::Function { key, .. } = upvalue(record, "v")? else {
+        return None;
+    };
+    let entry = data.jewel_function(key)?;
+    let identity = (&*entry.site, &*entry.source_digest);
+    let kind = OTHER_FUNCS
+        .iter()
+        .find(|(func, _)| *func == identity)
+        .map(|&(_, kind)| kind)?;
+    let takes_number = matches!(
+        kind,
+        OtherKind::SmallEffect | OtherKind::NotableEffect | OtherKind::NonKeystoneEffect
+    );
+    let number = match stage {
+        JewelFuncStage::Called { captures } if takes_number => {
+            let text = captures.first()?.as_deref()?;
+            Some((text.into(), tonumber(Scalar::String(text.as_bytes()))?))
+        }
+        JewelFuncStage::Entry if !takes_number => None,
+        JewelFuncStage::Called { .. } | JewelFuncStage::Entry => return None,
+    };
+    Some(Other { kind, number })
 }
 
 /// The value of `record`'s upvalue `name`, if it captured one.
@@ -334,6 +646,7 @@ mod tests {
             socket: DATA.node(NodeId::new(SOCKET)).unwrap(),
             radius: SMALL,
             funcs: funcs.iter().collect(),
+            time_lost: false,
         };
         RadiusJewels::new(&DATA, &[jewel])
     }
@@ -359,6 +672,214 @@ mod tests {
     }
 
     const EVASION: &str = "1% increased evasion rating per 3 dexterity allocated in radius";
+    const SMALL_EFFECT: &str = "(%d+)%% increased effect of small passive skills in radius$";
+    const NOTABLE_EFFECT: &str = "(%d+)%% increased effect of notable passive skills in radius$";
+    const NON_KEYSTONE: &str = "(%d+)%% increased effect of non%-keystone passive skills in radius";
+    const NOTABLES_NOTHING: &str = "notable passive skills in radius grant nothing";
+    const SMALLS_NOTHING: &str = "allocated small passive skills in radius grant nothing";
+
+    fn other(entry: &str, number: Option<&str>) -> JewelFunc {
+        let stage = match number {
+            Some(number) => JewelFuncStage::Called {
+                captures: [Some(number.into()), None, None, None, None],
+            },
+            None => JewelFuncStage::Entry,
+        };
+        func(JewelFuncKind::Other, entry, stage)
+    }
+
+    fn jewel(socket: u32, funcs: &[JewelFunc], time_lost: bool) -> RadiusJewel<'static, '_> {
+        RadiusJewel {
+            socket: DATA.node(NodeId::new(socket)).unwrap(),
+            radius: SMALL,
+            funcs: funcs.iter().collect(),
+            time_lost,
+        }
+    }
+
+    fn visited(id: u32, kind: NodeKind, is_attribute: bool) -> Visited {
+        Visited {
+            id: NodeId::new(id),
+            kind,
+            is_attribute,
+        }
+    }
+
+    fn first_pass(radius: &RadiusJewels<'_>, node: &Visited) -> Vec<String> {
+        let mut mods = vec![base("Str", 5.0)];
+        radius.first_pass(node, &mut mods);
+        encoded(&mods[1..])
+    }
+
+    const SMALL_20: &str = r##"{"#1":{"effectType":"Global","type":"GlobalEffect","unscalable":true},"flags":0,"keywordFlags":0,"name":"JewelSmallPassiveSkillEffect","parsedLine":"20% increased Effect","source":"Tree:15484","type":"INC","value":20}"##;
+    const NOTABLE_15: &str = r##"{"#1":{"effectType":"Global","type":"GlobalEffect","unscalable":true},"flags":0,"keywordFlags":0,"name":"JewelNotablePassiveSkillEffect","parsedLine":"15% increased Effect","source":"Tree:15484","type":"INC","value":15}"##;
+    const EFFECT_10: &str = r#"{"flags":0,"keywordFlags":0,"name":"PassiveSkillEffect","source":"Tree:15484","type":"INC","value":10}"#;
+    const NO_EFFECT: &str = r#"{"flags":0,"keywordFlags":0,"name":"PassiveSkillHasNoEffect","source":"Tree:15484","type":"FLAG","value":true}"#;
+    const ALLOC_NO_EFFECT: &str = r#"{"flags":0,"keywordFlags":0,"name":"AllocatedPassiveSkillHasNoEffect","source":"Tree:15484","type":"FLAG","value":true}"#;
+
+    fn others() -> [JewelFunc; 5] {
+        [
+            other(SMALL_EFFECT, Some("20")),
+            other(NOTABLE_EFFECT, Some("15")),
+            other(NON_KEYSTONE, Some("10")),
+            other(NOTABLES_NOTHING, None),
+            other(SMALLS_NOTHING, None),
+        ]
+    }
+
+    #[test]
+    fn other_functions_add_their_mods_to_the_node_kinds_they_name_in_list_order() {
+        let funcs = others();
+        let (radius, unbound) = list(&funcs);
+        assert!(unbound.is_empty());
+        let cases = [
+            (
+                visited(16090, NodeKind::Normal, false),
+                vec![SMALL_20, EFFECT_10, ALLOC_NO_EFFECT],
+            ),
+            (
+                visited(16090, NodeKind::Normal, true),
+                vec![EFFECT_10, ALLOC_NO_EFFECT],
+            ),
+            (
+                visited(50302, NodeKind::Notable, false),
+                vec![NOTABLE_15, EFFECT_10, NO_EFFECT],
+            ),
+            (visited(50302, NodeKind::Keystone, false), vec![]),
+            (visited(50302, NodeKind::ClassStart, false), vec![]),
+            (
+                visited(50302, NodeKind::JewelSocket, false),
+                vec![EFFECT_10],
+            ),
+            (visited(47175, NodeKind::Normal, false), vec![]),
+        ];
+        for (node, want) in cases {
+            assert_eq!(first_pass(&radius, &node), want, "{node:?}");
+        }
+        assert!(radius.finish().is_empty());
+        assert!(radius.extra_nodes(|_| false).contains(&NodeId::new(16090)));
+    }
+
+    #[test]
+    fn a_time_lost_jewel_adds_its_cached_mods_to_small_and_notable_nodes_and_ends_the_pass() {
+        let small = [other(SMALL_EFFECT, Some("20"))];
+        let effect = [other(NON_KEYSTONE, Some("10"))];
+        let time_lost = jewel(52, &small, true);
+        let plain = jewel(61942, &effect, false);
+        let small_20 = SMALL_20.replace("Tree:15484", "Tree:52");
+        let effect_10 = EFFECT_10.replace("Tree:15484", "Tree:61942");
+        let (first, _) = RadiusJewels::new(&DATA, &[time_lost, plain]);
+        let (second, _) = RadiusJewels::new(
+            &DATA,
+            &[jewel(61942, &effect, false), jewel(52, &small, true)],
+        );
+        let cases = [
+            (&first, NodeKind::Normal, false, vec![small_20.clone()]),
+            (&first, NodeKind::Normal, true, vec![]),
+            (&first, NodeKind::Notable, false, vec![]),
+            (
+                &first,
+                NodeKind::JewelSocket,
+                false,
+                vec![effect_10.clone()],
+            ),
+            (&second, NodeKind::Normal, false, vec![effect_10, small_20]),
+        ];
+        for (radius, kind, is_attribute, want) in cases {
+            let node = visited(1825, kind, is_attribute);
+            assert_eq!(first_pass(radius, &node), want, "{node:?}");
+        }
+    }
+
+    #[test]
+    fn other_functions_of_a_number_need_their_capture_and_the_rest_none() {
+        let called = |entry: &str, number: Option<&str>| {
+            let captures = [number.map(Into::into), None, None, None, None];
+            func(
+                JewelFuncKind::Other,
+                entry,
+                JewelFuncStage::Called { captures },
+            )
+        };
+        let funcs = [
+            called(NON_KEYSTONE, None),
+            called(NON_KEYSTONE, Some("ten")),
+            called(NOTABLES_NOTHING, Some("1")),
+            other(SMALL_EFFECT, None),
+        ];
+        let (_, unbound) = list(&funcs);
+        assert_eq!(unbound, ["tree.radius_function"; 4]);
+        let (radius, _) = list(&[other(NON_KEYSTONE, Some("0x10"))]);
+        let node = visited(16090, NodeKind::Normal, false);
+        assert_eq!(
+            first_pass(&radius, &node),
+            [EFFECT_10.replace(r#""value":10"#, r#""value":16"#)]
+        );
+    }
+
+    #[test]
+    fn no_effect_flags_empty_a_node_and_allocated_only_when_it_is() {
+        let flag = |name: &str, value: bool| NewMod::new(name, ModKind::Flag, value).build();
+        let none = flag("PassiveSkillHasNoEffect", true);
+        let alloc = flag("AllocatedPassiveSkillHasNoEffect", true);
+        assert_eq!(no_effect(std::slice::from_ref(&none), false), Ok(true));
+        assert_eq!(no_effect(std::slice::from_ref(&alloc), true), Ok(true));
+        assert_eq!(no_effect(&[alloc], false), Ok(false));
+        assert_eq!(
+            no_effect(&[flag("PassiveSkillHasNoEffect", false)], true),
+            Ok(false)
+        );
+        let attack = NewMod::new("PassiveSkillHasNoEffect", ModKind::Flag, true)
+            .flags(ModFlags::ATTACK)
+            .build();
+        assert_eq!(no_effect(&[attack], true), Ok(false));
+        let tagged = modifier(
+            r##"{"#1":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"PassiveSkillHasNoEffect","type":"FLAG","value":true}"##,
+        );
+        assert_eq!(no_effect(&[tagged], true), Err(Unmodelled));
+    }
+
+    #[test]
+    fn effect_scale_adds_the_increases_and_leaves_more_unmodelled() {
+        let effect = |kind, value| NewMod::new("PassiveSkillEffect", kind, value).build();
+        let mods = [
+            effect(ModKind::Inc, 10.0),
+            effect(ModKind::Inc, 15.0),
+            base("Str", 1.0),
+        ];
+        assert_eq!(effect_scale(&mods), Ok(1.25));
+        assert_eq!(effect_scale(&[]), Ok(1.0));
+        assert_eq!(
+            effect_scale(&[effect(ModKind::More, 10.0)]),
+            Err(Unmodelled)
+        );
+    }
+
+    #[test]
+    fn jewel_effects_take_the_last_mod_of_no_weapon_set_or_the_active_one() {
+        let effect = |name: &str, value: f64, set: Option<&str>| {
+            let tag = set.map_or(String::new(), |set| {
+                format!(r##""#1":{{"type":"Condition","var":"WeaponSet{set}"}},"##)
+            });
+            modifier(&format!(
+                r#"{{{tag}"flags":0,"keywordFlags":0,"name":"{name}","type":"INC","value":{value}}}"#
+            ))
+        };
+        let small = "JewelSmallPassiveSkillEffect";
+        let notable = "JewelNotablePassiveSkillEffect";
+        let mods = [
+            effect(small, 20.0, None),
+            effect(small, 30.0, Some("2")),
+            effect(notable, 15.0, Some("1")),
+            effect(notable, 25.0, Some("2")),
+        ];
+        let want = |small, notable| JewelEffects { small, notable };
+        assert_eq!(jewel_effects(&mods, 1.0), want(20.0, 15.0));
+        assert_eq!(jewel_effects(&mods, 2.0), want(30.0, 25.0));
+        assert_eq!(jewel_effects(&mods[..1], 2.0), want(20.0, 0.0));
+        assert_eq!(jewel_effects(&[base(small, 5.0)], 1.0), want(5.0, 0.0));
+        assert!(scales_small(1.0) && !scales_small(0.0) && !scales_small(-10.0));
+    }
 
     #[test]
     fn per_stat_sums_allocated_nodes_in_radius_and_floors_the_bonus() {
@@ -461,14 +982,10 @@ mod tests {
     #[test]
     fn unbound_functions_are_reported_and_left_out() {
         let called = JewelFuncStage::Called {
-            captures: [Some("20".into()), None, None, None, None],
+            captures: [None, None, None, None, None],
         };
         let funcs = [
-            func(
-                JewelFuncKind::Other,
-                "(%d+)%% increased effect of small passive skills in radius$",
-                called,
-            ),
+            func(JewelFuncKind::Other, SMALL_EFFECT, called),
             per_stat("no such entry", JewelFuncKind::Itself),
             per_stat(
                 "strength from passives in radius is transformed to dexterity",
