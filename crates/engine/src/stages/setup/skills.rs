@@ -20,6 +20,7 @@ mod records;
 mod skill_data;
 mod stage;
 mod supports;
+mod totem;
 mod weapons;
 
 use tc_build::{Build, SocketGroup};

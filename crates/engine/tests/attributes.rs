@@ -1299,3 +1299,31 @@ fn weapon_base_stats_give_each_weapon_items_damage_and_accuracy_to_stat_tags() {
     assert_eq!(attributes(&unknown), [Some(0.0); 3]);
     assert_eq!(unsupported(&unknown), vec!["items.weapon_accuracy"]);
 }
+
+/// A level-1 Witch whose main group is `main` and second group `other`.
+fn witch_xml(main: &str, other: &str) -> String {
+    let gem = |id: &str| {
+        format!(r#"<Skill enabled="true"><Gem skillId="{id}" level="1" quality="0"/></Skill>"#)
+    };
+    format!(
+        r#"<PathOfBuilding2><Build level="1" targetVersion="0_1" mainSocketGroup="1"/><Tree activeSpec="1"><Spec treeVersion="1_0" classInternalId="1" ascendancyInternalId="" nodes=""/></Tree><Skills><SkillSet id="1">{}{}</SkillSet></Skills></PathOfBuilding2>"#,
+        gem(main),
+        gem(other)
+    )
+}
+
+#[test]
+fn totems_take_the_main_skills_limit_once_any_skill_is_a_totem() {
+    for (main, other, want) in [
+        ("DarkEffigyPlayer", "FireballPlayer", Some(1.0)),
+        ("FireballPlayer", "DarkEffigyPlayer", Some(0.0)),
+        ("FireballPlayer", "SparkPlayer", None),
+    ] {
+        let envs = run_perform_xml(&witch_xml(main, other));
+        let state = envs.get(PassEnv::Main);
+        assert_eq!(stat(state, OutStat::ActiveTotemLimit), want, "{main}");
+        assert_eq!(stat(state, OutStat::TotemsSummoned), want, "{main}");
+        let enemy = state.multiplier(ActorRef::Enemy, &VarId::from_pob("TotemsSummoned"));
+        assert_eq!(enemy.unwrap(), want.unwrap_or(0.0), "{main}");
+    }
+}

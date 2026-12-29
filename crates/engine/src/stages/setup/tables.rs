@@ -1,7 +1,7 @@
 //! PoB's `data.*` tables and global enums, read from the game data by their PoB keys.
 
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
-use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::canon::{CanonKey, CanonValue, IntKey};
 use tc_data::GameData;
 
 use crate::CalcError;
@@ -91,6 +91,54 @@ impl<'d> Tables<'d> {
         number(entry).ok_or(CalcError::MissingData {
             table,
             key: "[index]",
+        })
+    }
+
+    /// `data.<table>[index]` as [`Self::entry`] reads it, or `None` when the list has no entry
+    /// at `index`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when there is no such list, or the entry is not a number.
+    pub(in crate::stages) fn optional_entry(
+        self,
+        table: &'static str,
+        index: u32,
+    ) -> Result<Option<f64>, CalcError> {
+        let missing = CalcError::MissingData {
+            table,
+            key: "[index]",
+        };
+        let Some(CanonValue::Array(list)) = self.table(table) else {
+            return Err(missing);
+        };
+        let entry = usize::try_from(index)
+            .ok()
+            .and_then(|index| index.checked_sub(1))
+            .and_then(|index| list.get(index));
+        entry
+            .map(|value| number(Some(value)).ok_or(missing))
+            .transpose()
+    }
+
+    /// `data.<table>[key]`, a number in a table keyed by integers such as `totemLifeMult`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when the table has no number at `key`.
+    pub(in crate::stages) fn keyed_entry(
+        self,
+        table: &'static str,
+        key: u32,
+    ) -> Result<f64, CalcError> {
+        let key_of = IntKey::try_from(i64::from(key)).ok().map(CanonKey::Int);
+        let entry = match (self.table(table), key_of) {
+            (Some(CanonValue::Object(fields)), Some(key)) => fields.get(&key),
+            _ => None,
+        };
+        number(entry).ok_or(CalcError::MissingData {
+            table,
+            key: "[key]",
         })
     }
 

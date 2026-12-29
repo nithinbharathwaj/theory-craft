@@ -210,8 +210,42 @@ fn a_crossbow_pays_once_per_firing_and_reload_and_nothing_without_bolts() {
 }
 
 #[test]
-fn traps_mines_totems_and_full_unleash_seals_are_unsupported() {
-    let mut cases: Vec<Case> = ["trap", "mine", "totem"]
+fn a_totem_uses_its_placement_speed_over_its_speed_and_cooldown_divided_by_repeats() {
+    let mut case = Case {
+        flags: vec!["totem"],
+        skill_mods: vec!["HasSeals", "DamageSeal", "UseMaxUnleash"],
+        ..Case::spell(12.0, 5.0)
+    };
+    case.stats.extend([
+        (OutStat::TotemPlacementSpeed, 2.0),
+        (OutStat::Cooldown, 4.0),
+        (OutStat::Repeats, 3.0),
+    ]);
+    let state = case.run().unwrap();
+    assert_eq!(
+        stat(&state, OutStat::ManaPerSecondCost),
+        Some(12.0 * 2.0 / 3.0)
+    );
+    assert_eq!(mechanics(&state), Vec::<&str>::new());
+}
+
+#[test]
+fn a_totem_without_placement_speed_uses_once_per_cooldown() {
+    let mut case = Case {
+        flags: vec!["totem"],
+        ..Case::spell(12.0, 5.0)
+    };
+    case.stats.extend([
+        (OutStat::TotemPlacementSpeed, 0.0),
+        (OutStat::Cooldown, 4.0),
+    ]);
+    let state = case.run().unwrap();
+    assert_eq!(stat(&state, OutStat::ManaPerSecondCost), Some(12.0 / 4.0));
+}
+
+#[test]
+fn traps_mines_and_full_unleash_seals_are_unsupported() {
+    let mut cases: Vec<Case> = ["trap", "mine"]
         .into_iter()
         .map(|flag| Case {
             flags: vec![flag],

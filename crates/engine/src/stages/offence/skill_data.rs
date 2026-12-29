@@ -7,11 +7,12 @@ mod prelude;
 mod projectiles;
 mod skill_types;
 mod timing;
+mod totems;
 
 use tc_core::model::{ModKind, ModName, Modifier, SkillTypeId};
 use tc_data::GameData;
 
-use super::mods::{Mods, lua_number};
+use super::mods::{Mods, actor_number, lua_number};
 use crate::stages::setup::tables::Tables;
 use crate::{
     ActorRef, CalcError, CfgSel, DiagnosticKind, InvocationId, OffenceAt, OutFamily, OutStat,
@@ -23,8 +24,8 @@ const ID: StageId = StageId::new("offence.skill_data");
 
 /// A mod conversion or skill-specific step of the prelude the stage does not calculate.
 const CONVERSION: &str = "offence.skill_mod_conversion";
-/// A skill type's stats the stage does not calculate: traps, mines, totems, brands, warcries,
-/// corpses, remnants, hazards and crossbow ammunition.
+/// A skill type's stats the stage does not calculate: traps, mines, brands, warcries, corpses,
+/// remnants, hazards and crossbow ammunition.
 const SKILL_TYPE: &str = "offence.skill_type_stats";
 /// A summoning skill's minion limit and permanent duration, which read minion data the game
 /// data does not hold.
@@ -55,6 +56,7 @@ impl Stage for SkillStats<'_> {
     fn writes(&self) -> &'static [OutFamily] {
         &[
             OutFamily::OffenceSkill,
+            OutFamily::Totems,
             OutFamily::Offence,
             OutFamily::CombinedDps,
         ]
@@ -169,6 +171,15 @@ impl Run<'_> {
     /// `skillModList:NewMod(modifier)`.
     fn add(&self, ctx: &mut StageCtx<'_>, modifier: Modifier) -> Result<(), CalcError> {
         ctx.add_skill_mod(&self.at.skill, modifier)
+    }
+
+    /// The actor's `output.ActionSpeedMod`.
+    fn action_speed(&self, ctx: &StageCtx<'_>) -> Result<f64, CalcError> {
+        let action = actor_number(ctx, self.actor(), "ActionSpeedMod")?;
+        action.ok_or(CalcError::NotANumber {
+            stage: ID,
+            stat: "ActionSpeedMod",
+        })
     }
 
     /// The number of projectiles PoB counts before its More product, and that product:

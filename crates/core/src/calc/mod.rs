@@ -19,3 +19,4 @@ pub mod reservation;
 pub mod scaler;
 pub mod skill_time;
 pub mod speed;
+pub mod totem_trap_mine;

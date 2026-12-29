@@ -143,6 +143,8 @@ pub struct SkillCalc {
     pub stat_set: Option<u32>,
     /// The supports the skill takes, `activeSkill.supportList`, in its order.
     pub supports: Box<[SupportGem]>,
+    /// The totem type of a totem skill, `activeSkill.skillTotemId`, once setup sets it.
+    pub skill_totem_id: Option<u32>,
     cfg: QueryCfg,
     hands: [Option<HandCfg>; 2],
 }
@@ -191,6 +193,7 @@ impl SkillCalc {
             level: None,
             stat_set: None,
             supports: Box::default(),
+            skill_totem_id: None,
             cfg,
             hands,
         }

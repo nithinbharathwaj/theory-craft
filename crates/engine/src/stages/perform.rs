@@ -19,6 +19,7 @@ mod pools;
 mod reservation;
 mod resistances;
 mod speed;
+mod totems;
 pub(in crate::stages) mod unmodelled;
 mod warcry;
 

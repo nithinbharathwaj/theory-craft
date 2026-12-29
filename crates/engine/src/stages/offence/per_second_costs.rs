@@ -196,15 +196,25 @@ enum UseRate {
     Unsupported,
 }
 
-/// The rate the skill is used at: once per reload of a crossbow, else at its speed, or once per
-/// cooldown when it has no speed, divided among its repeats.
+/// The rate the skill is used at: a totem's at its placement speed, once per reload of a
+/// crossbow, else at its speed, or once per cooldown when it has no speed, divided among its
+/// repeats.
 fn use_rate(ctx: &mut StageCtx<'_>, at: &OffenceAt) -> Result<UseRate, CalcError> {
     let flags = &ctx.skill_calc(&at.skill)?.flags;
-    if ["trap", "mine", "totem"]
+    if ["trap", "mine"]
         .into_iter()
         .any(|flag| flags.contains(flag))
     {
         return Ok(UseRate::Unsupported);
+    }
+    if flags.contains("totem") {
+        let out = ctx.state().stats(at.actor)?;
+        let placement = out.get(OutStat::TotemPlacementSpeed);
+        let placement = placement.ok_or(missing("TotemPlacementSpeed"))?;
+        let repeats = out.get(OutStat::Repeats).unwrap_or(1.0);
+        return Ok(UseRate::PerSecond(
+            totem_rate(placement, out.get(OutStat::Cooldown)) / repeats,
+        ));
     }
     let mods = Mods::skill(ctx, &at.skill)?;
     let mut full_unleash = true;
@@ -238,6 +248,15 @@ fn skill_rate(speed: f64, cooldown: Option<f64>) -> f64 {
     match cooldown {
         Some(cooldown) if cooldown > 0.0 && speed <= 0.0 => 1.0 / cooldown,
         _ => speed,
+    }
+}
+
+/// The placement speed, or once per cooldown when the skill has a cooldown and no placement
+/// speed.
+fn totem_rate(placement: f64, cooldown: Option<f64>) -> f64 {
+    match cooldown {
+        Some(cooldown) if cooldown > 0.0 && placement <= 0.0 => 1.0 / cooldown,
+        _ => placement,
     }
 }
 

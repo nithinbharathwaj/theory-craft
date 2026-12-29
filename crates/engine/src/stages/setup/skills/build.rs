@@ -21,6 +21,7 @@ use super::mod_list::{
 };
 use super::skill_data;
 use super::supports::has_type;
+use super::totem;
 use super::weapons::Hands;
 use crate::skill_reservation::ReservationInputs;
 use crate::stages::setup::tables::{GAME, Tables};
@@ -180,9 +181,9 @@ impl<'d> Builder<'d> {
         }
         let weapon1 = flags.contains("weapon1Attack").then_some(weapon[0]);
         let (mods, keywords) = mod_flags(&mut flags, &types, weapon1);
-        if flags.contains("totem") {
-            unsupported.add("skills.totem_base");
-        }
+        let valid = valid_level(skill, effect.gem, effect.grade.level);
+        let level = valid.unwrap_or(effect.grade.level);
+        let totem = totem::totem_base(self.data, &effect, (&types, &flags), level, unsupported)?;
         let (mut cfg, hand_cfgs) = self.cfgs(effect, &types, &flags, (mods, keywords, weapon))?;
         if self.disabled_by_mods(ctx, &cfg)? {
             disabled = Some(DisableReason::Disabled);
@@ -192,9 +193,8 @@ impl<'d> Builder<'d> {
             flags.set("disable");
         }
         let mod_list = ctx.add_skill(self.actor, SkillId::new(&skill.id)?)?;
-        let valid = valid_level(skill, effect.gem, effect.grade.level);
-        let level = valid.unwrap_or(effect.grade.level);
-        let (mut buffs, mut data) = (Vec::new(), skill_data::start(effect.inherited));
+        let totem_level = totem.map(|totem| totem.level);
+        let (mut buffs, mut data) = (Vec::new(), skill_data::start(effect.inherited, totem_level));
         if disabled.is_none() {
             if valid.is_none() {
                 unsupported.add("skills.gem_level");
@@ -204,7 +204,7 @@ impl<'d> Builder<'d> {
                 ctx,
                 skill: mod_list.clone(),
             };
-            let active = (effect, stat_set_at, level);
+            let active = (effect, stat_set_at, level, totem_level);
             let skill_state = (&mut cfg, &mut flags);
             (buffs, data) = self.fill_mod_list(list, active, &taken, skill_state, unsupported)?;
         }
@@ -212,6 +212,7 @@ impl<'d> Builder<'d> {
         set_reservation_inputs(ctx, &mod_list, reserving, &cfg, unsupported)?;
         let mut calc = SkillCalc::new(flags.clone(), data, cfg, hand_cfgs);
         (calc.level, calc.stat_set) = (whole(level), whole(effect.stat_set));
+        calc.skill_totem_id = totem.map(|totem| totem.skill_totem_id);
         calc.supports = supports.iter().map(Taken::support_gem).collect();
         ctx.set_skill_calc(&mod_list, calc)?;
         Ok(ActiveSkill {
@@ -289,7 +290,7 @@ impl<'d> Builder<'d> {
     fn fill_mod_list(
         &self,
         mut list: SkillModList<'_, '_>,
-        (effect, stat_set, level): (Effect<'_>, Option<usize>, f64),
+        (effect, stat_set, level, totem_level): (Effect<'_>, Option<usize>, f64, Option<f64>),
         taken: &[Taken<'_>],
         (cfg, flags): (&mut QueryCfg, &mut SkillFlags),
         unsupported: &mut Unsupported,
@@ -306,7 +307,9 @@ impl<'d> Builder<'d> {
             gem_globals: effect.gem_globals,
             source: effect.source,
             inherited: effect.inherited.then_some(effect.grade.level),
+            totem_level,
         };
+        totem::note_spell_totem(taken, unsupported);
         let instancing = self.instancing();
         let filled = mod_list::build(&mut list, &instancing, active, taken, cfg, unsupported)?;
         if filled.multi_stage {

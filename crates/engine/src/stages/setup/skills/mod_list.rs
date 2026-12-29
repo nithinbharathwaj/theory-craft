@@ -87,6 +87,7 @@ pub(super) struct Active<'s> {
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
     pub(super) inherited: Option<f64>,
+    pub(super) totem_level: Option<f64>,
 }
 
 /// What every instance of the list is built with besides its skill and grade.
@@ -129,7 +130,7 @@ pub(super) fn build(
     unsupported: &mut Unsupported,
 ) -> Result<Filled, CalcError> {
     list.charge(supports.len())?;
-    let mut data = skill_data::start(active.inherited.is_some());
+    let mut data = skill_data::start(active.inherited.is_some(), active.totem_level);
     for support in supports {
         add_support(list, instancing, support, &mut data, unsupported)?;
     }

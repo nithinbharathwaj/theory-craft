@@ -31,6 +31,11 @@ impl Db {
         self.store
     }
 
+    /// The stage the queries are for.
+    pub(super) fn stage(self) -> StageId {
+        self.stage
+    }
+
     pub(super) fn enemy(self, ctx: &StageCtx<'_>) -> Result<Option<Self>, CalcError> {
         let Some(actor) = ctx.state().resolve(self.actor, ActorLink::Enemy) else {
             return Ok(None);

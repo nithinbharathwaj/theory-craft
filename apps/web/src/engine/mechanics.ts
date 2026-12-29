@@ -54,14 +54,14 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Leech based on elemental or chaos damage instead of physical isn't calculated yet.",
     "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
     "offence.per_second_cost_rate":
-      "Costs per second of traps, mines, totems and fully unleashed seals aren't calculated yet.",
+      "Costs per second of traps, mines and fully unleashed seals aren't calculated yet.",
     "offence.pvp": "PvP damage scaling isn't calculated yet.",
     "offence.skill_dot_variant":
       "Stacking skill damage over time and damage over time left as ground aren't calculated yet.",
     "offence.skill_mod_conversion":
       "Some effects that convert or add to a skill's modifiers aren't calculated yet.",
     "offence.skill_type_stats":
-      "Stats of traps, mines, totems, brands, warcries, corpses, remnants and hazards aren't calculated yet.",
+      "Stats of traps, mines, brands, warcries, corpses, remnants and hazards aren't calculated yet.",
     "offence.warcries": "Warcry and exert effects on your attacks aren't calculated yet.",
     "perform.buff_keystones": "Keystones granted by buffs aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
@@ -110,7 +110,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "skills.supported_gem_property":
       "Supports that change the level or quality of the gems they support aren't calculated yet.",
     "skills.thorns": "Skills that deal thorns damage aren't calculated yet.",
-    "skills.totem_base": "Totem skills aren't calculated yet.",
+    "skills.totem_base":
+      "Totems from support gems and Spell Totem's totem limit aren't calculated yet.",
     "skills.weapon_flag": "Some weapon types aren't recognised for attacks yet.",
     "skills.weapon_set_contexts": "Skills used with your other weapon set aren't calculated yet.",
     "tree.allocate_from_radius":

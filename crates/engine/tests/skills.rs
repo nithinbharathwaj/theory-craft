@@ -1620,3 +1620,51 @@ fn support_gems_tied_for_most_have_no_majority_and_none_set_no_most_numerous() {
     assert_eq!(multipliers, [0.0; 3]);
     assert_eq!(conditions, [false; 6]);
 }
+
+#[test]
+fn skill_setup_totem_takes_the_minion_level_of_its_gem_level_and_its_totem_type() {
+    let tables = |name: &str, index: usize| {
+        let canon::CanonValue::Object(tables) = DATA.constants() else {
+            panic!("constants")
+        };
+        let canon::CanonValue::Array(list) = &tables[&canon::CanonKey::Str(name.into())] else {
+            panic!("{name}")
+        };
+        list[index - 1].clone()
+    };
+    for (gem, want_level, want_id) in [
+        (
+            r#"skillId="DarkEffigyPlayer" level="10""#,
+            Some(tables("minionLevelTable", 10)),
+            Some(24),
+        ),
+        (r#"skillId="FireballPlayer" level="10""#, None, None),
+    ] {
+        let build = witch(&format!("<Skill><Gem {gem}/></Skill>"), "1", "");
+        let setup = setup(&build);
+        let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
+        let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
+        let mut budget = RequestBudget::default();
+        let schedule = stages.schedule(&mut budget).unwrap();
+        let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+        schedule.run(&mut envs, &mut budget).unwrap();
+        let state = envs.get(PassEnv::Main);
+        let main = state
+            .main_skill(tc_engine::ActorRef::Player)
+            .unwrap()
+            .unwrap();
+        let calc = state.skill_calc(main).unwrap();
+        let level = calc
+            .data
+            .number("totemLevel")
+            .map(canon::CanonValue::Number);
+        assert_eq!(level, want_level, "{gem}");
+        assert_eq!(calc.skill_totem_id, want_id, "{gem}");
+        assert!(state.diagnostics().iter().all(|d| !matches!(
+            d.kind,
+            DiagnosticKind::Unsupported {
+                mechanic: "skills.totem_base"
+            }
+        )));
+    }
+}

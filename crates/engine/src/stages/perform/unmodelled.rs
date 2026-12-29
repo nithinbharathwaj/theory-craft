@@ -58,12 +58,11 @@ const CONDITIONS: [Rule; 10] = [
 ];
 
 /// The multipliers those steps set, on the actor or its enemy.
-const MULTIPLIERS: [Rule; 22] = [
+const MULTIPLIERS: [Rule; 21] = [
     Rule::Exact("BannerValour"),
     Rule::Exact("ActiveBrand"),
     Rule::Exact("BrandsAttachedToEnemy"),
     Rule::Exact("BrandsAttached"),
-    Rule::Exact("TotemsSummoned"),
     Rule::Exact("HexDoom"),
     Rule::Exact("SummonedMinion"),
     Rule::Exact("MinionPresenceCount"),
@@ -107,15 +106,14 @@ const CHARGE_MULTIPLIERS: [Rule; 20] = [
 ];
 
 /// The outputs those steps write, which `PerStat`, `PercentStat` and `StatThreshold` tags read
-/// through `GetStat`: loot, flask and charm values, every `…Limit` (totems, hex doom, minions,
-/// charms, the enemy's curses and marks), the chill and shock values, and the attribute
-/// requirements (`Req<attr>…`, `<attr>RequirementsOn<slot>`). `EmptyCharms` is modelled
-/// (`perform::charms`); the early `Spirit` is the pool stage's own output.
-const OUTPUTS: [Rule; 24] = [
+/// through `GetStat`: loot, flask and charm values, every `…Limit` (hex doom, minions, charms,
+/// the enemy's curses and marks) but the totems' ([`MODELLED`]), the chill and shock values,
+/// and the attribute requirements (`Req<attr>…`, `<attr>RequirementsOn<slot>`). `EmptyCharms`
+/// is modelled (`perform::charms`); the early `Spirit` is the pool stage's own output.
+const OUTPUTS: [Rule; 23] = [
     Rule::Exact("EffectiveLootRarityMod"),
     Rule::Exact("LootQuantityNormalEnemies"),
     Rule::Exact("LootRarityMagicEnemies"),
-    Rule::Exact("TotemsSummoned"),
     Rule::Exact("HasBonechill"),
     Rule::Exact("FlaskEffect"),
     Rule::Exact("FlaskChargeGen"),
@@ -147,13 +145,12 @@ const BEFORE_BUFFS_CONDITIONS: [Rule; 3] = [
 ];
 
 /// The multipliers `calcs.perform` sets before its buff loop that the engine does not model:
-/// banners, brands, totems, hex doom and minions.
-const BEFORE_BUFFS_MULTIPLIERS: [Rule; 11] = [
+/// banners, brands, hex doom and minions.
+const BEFORE_BUFFS_MULTIPLIERS: [Rule; 10] = [
     Rule::Exact("BannerValour"),
     Rule::Exact("ActiveBrand"),
     Rule::Exact("BrandsAttachedToEnemy"),
     Rule::Exact("BrandsAttached"),
-    Rule::Exact("TotemsSummoned"),
     Rule::Exact("HexDoom"),
     Rule::Exact("SummonedMinion"),
     Rule::Exact("MinionPresenceCount"),
@@ -163,9 +160,9 @@ const BEFORE_BUFFS_MULTIPLIERS: [Rule; 11] = [
 ];
 
 /// The outputs `calcs.perform` writes before its buff loop that the engine does not model:
-/// totems, loot, flask and charm values, every `…Limit` and the global attribute requirements.
-const BEFORE_BUFFS_OUTPUTS: [Rule; 15] = [
-    Rule::Exact("TotemsSummoned"),
+/// loot, flask and charm values, every `…Limit` but the totems' and the global attribute
+/// requirements.
+const BEFORE_BUFFS_OUTPUTS: [Rule; 14] = [
     Rule::Exact("HasBonechill"),
     Rule::Exact("EffectiveLootRarityMod"),
     Rule::Exact("LootQuantityNormalEnemies"),
@@ -563,6 +560,9 @@ fn any<T>(set: &OneOrList<T>, counts: &dyn Fn(&str) -> bool, name: fn(&T) -> &'s
     items.iter().any(|item| counts(name(item)))
 }
 
+/// The names the rules match that a modelled step sets: the totem limit (`perform::totems`).
+const MODELLED: [&str; 1] = ["ActiveTotemLimit"];
+
 fn matches(name: &str, rules: &[Rule]) -> bool {
-    rules.iter().any(|rule| rule.matches(name))
+    !MODELLED.contains(&name) && rules.iter().any(|rule| rule.matches(name))
 }

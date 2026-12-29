@@ -16,8 +16,8 @@ use tc_crosscheck::data::load_dir;
 use tc_data::{Colour, GameData};
 use tc_engine::offence::skill_data::SkillStats;
 use tc_engine::{
-    ActorRef, DiagnosticKind, InvocationId, OutStat, PassKind, SkillCalc, SkillData, SkillFlags,
-    SkillId, SkillRef, Stage, StageCtx, State, SupportGem,
+    ActorRef, CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, PassKind, SkillCalc,
+    SkillData, SkillFlags, SkillId, SkillRef, Stage, StageCtx, StageId, State, SupportGem,
 };
 use tc_moddb::{Precision, QueryCfg};
 
@@ -85,6 +85,8 @@ struct Case<'a> {
     enemy: Vec<Modifier>,
     player: Vec<Modifier>,
     supports: Vec<Option<Colour>>,
+    stats: Vec<(OutStat, f64)>,
+    totem_id: Option<u32>,
 }
 
 struct Ran {
@@ -100,6 +102,23 @@ impl Ran {
 
     fn calc(&self) -> &SkillCalc {
         self.state.skill_calc(&self.skill).unwrap()
+    }
+}
+
+/// A stage that writes the speed mods, as `perform.speed` does.
+struct SetsSpeed;
+
+impl Stage for SetsSpeed {
+    fn id(&self) -> StageId {
+        StageId::new("speed")
+    }
+
+    fn writes(&self) -> &'static [OutFamily] {
+        &[OutFamily::SpeedMods]
+    }
+
+    fn run(&self, _: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
+        Ok(())
     }
 }
 
@@ -129,6 +148,7 @@ fn run(case: Case<'_>) -> Ran {
             quality: None,
         })
         .collect();
+    calc.skill_totem_id = case.totem_id;
     let stage = SkillStats::new(&DATA);
     let invocation = InvocationId {
         stage: stage.id(),
@@ -138,6 +158,10 @@ fn run(case: Case<'_>) -> Ran {
         pass: PassKind::Main,
         occurrence: NonZeroU32::MIN,
     };
+    let mut ctx = StageCtx::new(&mut state, &mut budget, &SetsSpeed, &invocation);
+    for (stat, value) in case.stats {
+        ctx.set_stat(PLAYER, stat, value).unwrap();
+    }
     let mut ctx = StageCtx::new(&mut state, &mut budget, &stage, &invocation);
     ctx.set_skill_calc(&skill, calc).unwrap();
     for modifier in case.mods {
@@ -417,6 +441,73 @@ fn a_trap_without_a_cooldown_stops_showing_its_average() {
     });
     assert!(cooled.calc().flags.contains("showAverage"));
     assert_eq!(cooled.calc().data.get("showAverage"), Some(&number(1.0)));
+}
+
+fn totem(mods: Vec<Modifier>, player: Vec<Modifier>) -> Case<'static> {
+    Case {
+        flags: &["totem"],
+        data: &[("totemLevel", ModValue::Number(30.0))],
+        mods,
+        player,
+        stats: vec![(OutStat::ActionSpeedMod, 0.8)],
+        totem_id: Some(19),
+        ..Case::default()
+    }
+}
+
+#[test]
+fn a_totem_places_at_its_speed_and_sums_its_limit_life_and_defences() {
+    let ran = run(totem(
+        vec![
+            modifier("TotemPlacementTime", "BASE", "0.5"),
+            modifier("TotemPlacementSpeed", "INC", "25"),
+            modifier("ActiveTotemLimit", "BASE", "1"),
+            modifier("ActiveBallistaLimit", "BASE", "2"),
+            modifier("ActiveTotemLimit", "INC", "50"),
+            modifier("TotemLife", "INC", "30"),
+            modifier("TotemEnergyShield", "BASE", "40"),
+            modifier("TotemBlockChance", "BASE", "15"),
+            modifier("TotemArmour", "BASE", "300"),
+        ],
+        vec![],
+    ));
+    assert_eq!(ran.get(OutStat::TotemPlacementSpeed), Some(2.0));
+    assert_eq!(ran.get(OutStat::TotemPlacementTime), Some(0.5));
+    assert_eq!(ran.get(OutStat::ActiveTotemLimit), Some(4.5));
+    assert_eq!(ran.get(OutStat::TotemsSummoned), Some(4.5));
+    assert_eq!(ran.get(OutStat::TotemLifeMod), Some(1.3));
+    assert_eq!(ran.get(OutStat::TotemLife), Some(1327.0));
+    assert_eq!(ran.get(OutStat::TotemEnergyShield), Some(40.0));
+    assert_eq!(ran.get(OutStat::TotemBlockChance), Some(15.0));
+    assert_eq!(ran.get(OutStat::TotemArmour), Some(300.0));
+    assert_eq!(ran.mechanics, Vec::<&str>::new());
+}
+
+#[test]
+fn a_ballista_places_at_its_own_time_and_overrides_win_over_the_limit_sum() {
+    let mut case = totem(
+        vec![
+            modifier("TotemPlacementTime", "BASE", "0.5"),
+            modifier("BallistaPlacementTime", "BASE", "0.25"),
+            modifier("ActiveTotemLimit", "BASE", "1"),
+            modifier("ActiveBallistaLimit", "OVERRIDE", "7"),
+        ],
+        vec![modifier("TotemsSummoned", "OVERRIDE", "2")],
+    );
+    case.flags = &["totem", "ballista"];
+    let ran = run(case);
+    assert_eq!(ran.get(OutStat::TotemPlacementSpeed), Some(4.0 * 0.8));
+    assert_eq!(ran.get(OutStat::ActiveTotemLimit), Some(7.0));
+    assert_eq!(ran.get(OutStat::TotemsSummoned), Some(2.0));
+}
+
+#[test]
+fn a_totem_without_a_totem_base_has_no_life() {
+    let mut case = totem(vec![modifier("TotemPlacementTime", "BASE", "1")], vec![]);
+    case.data = &[];
+    let ran = run(case);
+    assert_eq!(ran.get(OutStat::TotemLifeMod), Some(1.0));
+    assert_eq!(ran.get(OutStat::TotemLife), None);
 }
 
 #[test]

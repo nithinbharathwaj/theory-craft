@@ -435,8 +435,14 @@ fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
         (
             "output written before the attributes",
             "Spirit",
-            r##""#1":{"type":"PerStat","stat":"ActiveTotemLimit"},"##,
+            r##""#1":{"type":"PerStat","stat":"ActiveMinionLimit"},"##,
             true,
+        ),
+        (
+            "totem limit the attribute stage writes per stat",
+            "Spirit",
+            r##""#1":{"type":"PerStat","stat":"ActiveTotemLimit"},"##,
+            false,
         ),
         (
             "output the attribute stage writes per stat",
@@ -445,10 +451,10 @@ fn unmodelled_output_read_by_a_pool_mod_is_reported_once() {
             false,
         ),
         (
-            "output written by the totem step as a percentage",
+            "output the totem step writes as a percentage",
             "Life",
             r##""#1":{"type":"PercentStat","stat":"TotemsSummoned","percent":10},"##,
-            true,
+            false,
         ),
         (
             "output the attribute stage writes as a percentage",

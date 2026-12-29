@@ -32,6 +32,8 @@ pub enum OutFamily {
     SpeedMods,
     /// The `OffenceSkill` family of `outputs.toml`.
     OffenceSkill,
+    /// The `Totems` family of `outputs.toml`.
+    Totems,
     /// The `CombinedDps` family of `outputs.toml`.
     CombinedDps,
     /// The `OffenceDot` family of `outputs.toml`.
@@ -60,7 +62,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -73,6 +75,7 @@ impl OutFamily {
         Self::Offence,
         Self::SpeedMods,
         Self::OffenceSkill,
+        Self::Totems,
         Self::CombinedDps,
         Self::OffenceDot,
         Self::OffenceCosts,
@@ -103,6 +106,7 @@ impl OutFamily {
             Self::Offence => "Offence",
             Self::SpeedMods => "SpeedMods",
             Self::OffenceSkill => "OffenceSkill",
+            Self::Totems => "Totems",
             Self::CombinedDps => "CombinedDps",
             Self::OffenceDot => "OffenceDot",
             Self::OffenceCosts => "OffenceCosts",
@@ -1234,6 +1238,24 @@ pub enum OutStat {
     AuraDurationUptime,
     /// PoB's `DetonationTime`, in family `OffenceSkill`.
     DetonationTime,
+    /// PoB's `TotemPlacementSpeed`, in family `OffenceSkill`.
+    TotemPlacementSpeed,
+    /// PoB's `TotemPlacementTime`, in family `OffenceSkill`.
+    TotemPlacementTime,
+    /// PoB's `TotemLifeMod`, in family `OffenceSkill`.
+    TotemLifeMod,
+    /// PoB's `TotemLife`, in family `OffenceSkill`.
+    TotemLife,
+    /// PoB's `TotemEnergyShield`, in family `OffenceSkill`.
+    TotemEnergyShield,
+    /// PoB's `TotemBlockChance`, in family `OffenceSkill`.
+    TotemBlockChance,
+    /// PoB's `TotemArmour`, in family `OffenceSkill`.
+    TotemArmour,
+    /// PoB's `ActiveTotemLimit`, in family `Totems`.
+    ActiveTotemLimit,
+    /// PoB's `TotemsSummoned`, in family `Totems`.
+    TotemsSummoned,
     /// PoB's `CombinedDPS`, in family `CombinedDps`.
     CombinedDPS,
     /// PoB's `CombinedAvg`, in family `CombinedDps`.
@@ -1542,7 +1564,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 708] = [
+    pub const ALL: [Self; 717] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -2099,6 +2121,15 @@ impl OutStat {
         Self::DurationTertiaryUptime,
         Self::AuraDurationUptime,
         Self::DetonationTime,
+        Self::TotemPlacementSpeed,
+        Self::TotemPlacementTime,
+        Self::TotemLifeMod,
+        Self::TotemLife,
+        Self::TotemEnergyShield,
+        Self::TotemBlockChance,
+        Self::TotemArmour,
+        Self::ActiveTotemLimit,
+        Self::TotemsSummoned,
         Self::CombinedDPS,
         Self::CombinedAvg,
         Self::WithDotDPS,
@@ -2813,6 +2844,15 @@ impl OutStat {
             Self::DurationTertiaryUptime => "DurationTertiaryUptime",
             Self::AuraDurationUptime => "AuraDurationUptime",
             Self::DetonationTime => "DetonationTime",
+            Self::TotemPlacementSpeed => "TotemPlacementSpeed",
+            Self::TotemPlacementTime => "TotemPlacementTime",
+            Self::TotemLifeMod => "TotemLifeMod",
+            Self::TotemLife => "TotemLife",
+            Self::TotemEnergyShield => "TotemEnergyShield",
+            Self::TotemBlockChance => "TotemBlockChance",
+            Self::TotemArmour => "TotemArmour",
+            Self::ActiveTotemLimit => "ActiveTotemLimit",
+            Self::TotemsSummoned => "TotemsSummoned",
             Self::CombinedDPS => "CombinedDPS",
             Self::CombinedAvg => "CombinedAvg",
             Self::WithDotDPS => "WithDotDPS",
@@ -3528,6 +3568,15 @@ impl OutStat {
             Self::DurationTertiaryUptime => OutFamily::OffenceSkill,
             Self::AuraDurationUptime => OutFamily::OffenceSkill,
             Self::DetonationTime => OutFamily::OffenceSkill,
+            Self::TotemPlacementSpeed => OutFamily::OffenceSkill,
+            Self::TotemPlacementTime => OutFamily::OffenceSkill,
+            Self::TotemLifeMod => OutFamily::OffenceSkill,
+            Self::TotemLife => OutFamily::OffenceSkill,
+            Self::TotemEnergyShield => OutFamily::OffenceSkill,
+            Self::TotemBlockChance => OutFamily::OffenceSkill,
+            Self::TotemArmour => OutFamily::OffenceSkill,
+            Self::ActiveTotemLimit => OutFamily::Totems,
+            Self::TotemsSummoned => OutFamily::Totems,
             Self::CombinedDPS => OutFamily::CombinedDps,
             Self::CombinedAvg => OutFamily::CombinedDps,
             Self::WithDotDPS => OutFamily::CombinedDps,
@@ -4243,6 +4292,15 @@ impl OutStat {
             Self::DurationTertiaryUptime => ValueKind::Number,
             Self::AuraDurationUptime => ValueKind::Number,
             Self::DetonationTime => ValueKind::Number,
+            Self::TotemPlacementSpeed => ValueKind::Number,
+            Self::TotemPlacementTime => ValueKind::Number,
+            Self::TotemLifeMod => ValueKind::Number,
+            Self::TotemLife => ValueKind::Number,
+            Self::TotemEnergyShield => ValueKind::Number,
+            Self::TotemBlockChance => ValueKind::Number,
+            Self::TotemArmour => ValueKind::Number,
+            Self::ActiveTotemLimit => ValueKind::Number,
+            Self::TotemsSummoned => ValueKind::Number,
             Self::CombinedDPS => ValueKind::Number,
             Self::CombinedAvg => ValueKind::Number,
             Self::WithDotDPS => ValueKind::Number,
@@ -4409,7 +4467,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-static OUT_STAT_BY_NAME: [(&str, OutStat); 708] = [
+static OUT_STAT_BY_NAME: [(&str, OutStat); 717] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -4419,6 +4477,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 708] = [
     ("ActionSpeedMod", OutStat::ActionSpeedMod),
     ("ActiveMineLimit", OutStat::ActiveMineLimit),
     ("ActiveMinionLimit", OutStat::ActiveMinionLimit),
+    ("ActiveTotemLimit", OutStat::ActiveTotemLimit),
     ("ActiveTrapLimit", OutStat::ActiveTrapLimit),
     ("AfflictionCharges", OutStat::AfflictionCharges),
     ("AfflictionChargesMax", OutStat::AfflictionChargesMax),
@@ -5075,6 +5134,8 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 708] = [
     ("TotalMin", OutStat::TotalMin),
     ("TotalPoisonDPS", OutStat::TotalPoisonDPS),
     ("TotemActionSpeed", OutStat::TotemActionSpeed),
+    ("TotemArmour", OutStat::TotemArmour),
+    ("TotemBlockChance", OutStat::TotemBlockChance),
     ("TotemChaosResist", OutStat::TotemChaosResist),
     ("TotemChaosResistOverCap", OutStat::TotemChaosResistOverCap),
     ("TotemChaosResistTotal", OutStat::TotemChaosResistTotal),
@@ -5083,12 +5144,18 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 708] = [
     ("TotemColdResistTotal", OutStat::TotemColdResistTotal),
     ("TotemDuration", OutStat::TotemDuration),
     ("TotemDurationMod", OutStat::TotemDurationMod),
+    ("TotemEnergyShield", OutStat::TotemEnergyShield),
     ("TotemFireResist", OutStat::TotemFireResist),
     ("TotemFireResistOverCap", OutStat::TotemFireResistOverCap),
     ("TotemFireResistTotal", OutStat::TotemFireResistTotal),
+    ("TotemLife", OutStat::TotemLife),
+    ("TotemLifeMod", OutStat::TotemLifeMod),
     ("TotemLightningResist", OutStat::TotemLightningResist),
     ("TotemLightningResistOverCap", OutStat::TotemLightningResistOverCap),
     ("TotemLightningResistTotal", OutStat::TotemLightningResistTotal),
+    ("TotemPlacementSpeed", OutStat::TotemPlacementSpeed),
+    ("TotemPlacementTime", OutStat::TotemPlacementTime),
+    ("TotemsSummoned", OutStat::TotemsSummoned),
     ("Tribute", OutStat::Tribute),
     ("TriggerOverlaps", OutStat::TriggerOverlaps),
     ("TriggerTime", OutStat::TriggerTime),
@@ -5121,7 +5188,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 708] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 708] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 717] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -5678,6 +5745,15 @@ pub(crate) static OUT_STAT_NAMES: [&str; 708] = [
     "DurationTertiaryUptime",
     "AuraDurationUptime",
     "DetonationTime",
+    "TotemPlacementSpeed",
+    "TotemPlacementTime",
+    "TotemLifeMod",
+    "TotemLife",
+    "TotemEnergyShield",
+    "TotemBlockChance",
+    "TotemArmour",
+    "ActiveTotemLimit",
+    "TotemsSummoned",
     "CombinedDPS",
     "CombinedAvg",
     "WithDotDPS",
