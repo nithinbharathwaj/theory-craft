@@ -726,6 +726,16 @@ cases = [
   { fixture = "port-skills-fractional-count-fulldps-sorceress-l50", control = "empty-sorceress-l50" },
 ]
 
+[[mechanic]]
+id = "gear.tree_jewels"
+description = "Jewels in allocated tree sockets: which socket takes which jewel, Limited to counts and the jewel's mods"
+task = "M5-20"
+cases = [
+  { fixture = "jewel-rare-warrior-l50", control = "jewel-unallocated-warrior-l50" },
+  { fixture = "jewel-unallocated-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "jewel-limit-warrior-l50", control = "jewel-rare-warrior-l50" },
+]
+
 # The mapping of tests/crosscheck/meta/mechanic_discovery.toml: each entry is matched by exactly
 # one mapping. `cargo xtask mechanics check` lists the entries no mapping matches yet.
 

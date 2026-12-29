@@ -195,9 +195,9 @@ end
 -- Spec: crosscheck.md §4. The item mod lines PoB adds to the build; none may be partly parsed.
 local MOD_LINES = { "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }
 
-local function check_item(i, item)
-	if item.type == "Jewel" then
-		error(format("item %d is a jewel; fixture-l4.v1 takes no jewels", i))
+local function check_item(i, item, socket)
+	if (item.type == "Jewel") ~= (socket ~= nil) then
+		error(format("item %d: a jewel needs a socket and only a jewel takes one", i))
 	end
 	for _, field in ipairs(MOD_LINES) do
 		for _, modLine in ipairs(item[field]) do
@@ -217,7 +217,10 @@ local function is_equipped(itemsTab, id)
 	return false
 end
 
--- Behaviour reference: Classes/ItemsTab.lua ItemsTabClass:CreateDisplayItemFromRaw @ 0ed218c5
+-- Spec: crosscheck.md §4. A jewel goes in the tree socket `socket` names, as the items tab's
+-- socket dropdown puts it there; whether the socket takes it is left to PoB.
+-- Behaviour reference: Classes/ItemsTab.lua ItemsTabClass:CreateDisplayItemFromRaw @ 0ed218c5,
+-- Classes/ItemSlotControl.lua ItemSlotClass:SetSelItemId @ 868135ae
 local function add_items(items)
 	local itemsTab = build.itemsTab
 	for i, raw in ipairs(items) do
@@ -227,8 +230,17 @@ local function add_items(items)
 		if not item then
 			error(format("item %d has no base PoB knows", i))
 		end
-		check_item(i, item)
+		check_item(i, item, raw.socket)
+		local socket = raw.socket and itemsTab.sockets[raw.socket]
+		if raw.socket and not socket then
+			error(format("item %d: tree node %d is not a jewel socket", i, raw.socket))
+		end
 		itemsTab:AddDisplayItem()
+		if socket then
+			socket:SetSelItemId(item.id)
+			itemsTab:PopulateSlots()
+			build.buildFlag = true
+		end
 		if not is_equipped(itemsTab, item.id) then
 			error(format("item %d is not equipped in any slot", i))
 		end

@@ -1,0 +1,24 @@
+# The rare Ruby of jewel-rare-warrior-l50 in the socket 15484 with the socket itself left
+# unallocated: PoB takes no jewel from an unallocated socket. Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "jewel-unallocated-warrior-l50"
+description = "Level 50 Warrior with a rare jewel in an unallocated tree socket"
+mechanics = ["gear.tree_jewels"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [
+  3936, 13397, 1207, 38323, 22928, 27373, 53405, 16090, 50302, 63470, 9908,
+] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+socket = 15484
+raw = """
+Rarity: RARE
+Blood Gem
+Ruby
++20 to maximum Life
++12% to Fire Resistance
+8% increased Armour
+"""

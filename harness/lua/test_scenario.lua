@@ -212,6 +212,17 @@ check(group_fields, set_up and build.itemsTab.activeItemSet.weaponSet == 2,
 	"the loaded weapon set is " .. tostring(set_up and build.itemsTab.activeItemSet.weaponSet))
 check(group_fields, build.mainSocketGroup == 2, "the loaded main group is " .. tostring(build.mainSocketGroup))
 
+run = run + 1
+local socketed, jewel_xml = pcall(scenario.build_loaded, fixture(function(f)
+	f.id = "jewel"
+	f.tree.nodes = { 3936, 13397, 1207, 38323, 22928, 27373, 53405, 16090, 50302, 63470, 9908, 15484 }
+	f.items = { { raw = "Rarity: MAGIC\nRuby\n+7 to Strength", socket = 15484 } }
+end))
+check("a jewel reaches its socket in the saved XML and the loaded build", socketed
+	and tostring(jewel_xml):find('<Socket [^>]*nodeId="15484"')
+	and build.itemsTab.sockets[15484].selItemId ~= 0 and build.spec.jewels[15484] ~= nil,
+	socketed and "socket 15484 holds no jewel" or ("raised " .. tostring(jewel_xml)))
+
 -- A Ranger Deadeye with 42416 switched to Point Blank.
 local function deadeye(f)
 	f.character = { class = "Ranger", ascendancy = "Deadeye", level = 50 }
@@ -249,7 +260,9 @@ local rejected = {
 	{ "an item PoB cannot parse", function(f) f.items = { { raw = "Rarity: NORMAL\nNo Such Base" } } end, "item 1 has no base PoB knows" },
 	{ "an item mod line PoB cannot parse", function(f) f.items = { { raw = "Rarity: MAGIC\nRusted Greathelm\nfrobnicate everything" } } end, 'item 1: mod line "frobnicate everything" does not parse' },
 	{ "an item with no free slot", function(f) f.items = { { raw = "Rarity: NORMAL\nRusted Greathelm" }, { raw = "Rarity: NORMAL\nRusted Greathelm" } } end, "item 2 is not equipped in any slot" },
-	{ "a jewel", function(f) f.items = { { raw = "Rarity: NORMAL\nRuby" } } end, "item 1 is a jewel; fixture-l4.v1 takes no jewels" },
+	{ "a jewel without a socket", function(f) f.items = { { raw = "Rarity: NORMAL\nRuby" } } end, "item 1: a jewel needs a socket and only a jewel takes one" },
+	{ "a socket for an item that is no jewel", function(f) f.items = { { raw = "Rarity: NORMAL\nRusted Greathelm", socket = 26725 } } end, "item 1: a jewel needs a socket and only a jewel takes one" },
+	{ "a jewel in a node that is no socket", function(f) f.items = { { raw = "Rarity: NORMAL\nRuby", socket = 1 } } end, "item 1: tree node 1 is not a jewel socket" },
 	{ "a paste without a gem line", function(f) f.skills = { { paste = "not a gem" } } end, "skill 1: PoB read no gem" },
 	{ "an unknown gem", function(f) f.skills = { { paste = "No Such Gem 20/0  1" } } end, 'skill 1: unknown gem "No Such Gem"' },
 	{ "a variant of a node that has none", function(f) f.tree = { nodes = { 38646 }, variants = { { node = 38646, effect = 41875 } } } end, "tree node 38646 has no variant 41875" },

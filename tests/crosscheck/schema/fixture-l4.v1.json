@@ -77,13 +77,21 @@
       }
     },
     "items": {
-      "description": "Items PoB equips in a slot, in order. Jewels are rejected in v1 (§4).",
+      "description": "Items PoB equips in a slot, in order; a jewel goes in the tree socket it names (§4).",
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["raw"],
-        "properties": { "raw": { "type": "string", "minLength": 1 } }
+        "properties": {
+          "raw": { "type": "string", "minLength": 1 },
+          "socket": {
+            "description": "The jewel socket node a jewel goes in; required for a jewel, refused for other items.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740992
+          }
+        }
       }
     },
     "skills": {

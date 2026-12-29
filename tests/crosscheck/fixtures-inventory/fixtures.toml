@@ -343,6 +343,21 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "jewel-limit-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "jewel-rare-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "jewel-unallocated-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "life-flat-warrior-l50"
 level = "L4"
 status = "active"

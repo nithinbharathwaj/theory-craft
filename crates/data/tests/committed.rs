@@ -14,7 +14,7 @@ use tc_core::calc::damage::DamageType;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{JewelFuncStage, KeywordFlags, ModFlags, ModValue, Modifier};
 use tc_data::{
-    Captured, Entry, FileName, GameData, MapPart, Node, NodeId, NodeKind, NodeOptions,
+    Captured, Entry, FileName, GameData, JewelSocket, MapPart, Node, NodeId, NodeKind, NodeOptions,
     ParserTables, PatternList, RadiusIndex, Skill,
 };
 
@@ -764,6 +764,17 @@ fn committed_jewel_radii_hold_pobs_radii_and_nodes_in_radius() {
     assert!(small.is_sorted());
     assert!(!small.contains(&socket.id));
     assert_eq!(socket.in_radius(RadiusIndex::new(17)), None);
+    let mut kinds = std::collections::BTreeMap::new();
+    for node in data.nodes() {
+        if let Some(kind) = node.socket {
+            *kinds.entry(format!("{kind:?}")).or_insert(0) += 1;
+        }
+    }
+    let kinds: Vec<_> = kinds.iter().map(|(k, n)| (k.as_str(), *n)).collect();
+    assert_eq!(kinds, [("Contained", 1), ("Jewel", 60), ("Sinister", 6)]);
+    let sinister = data.node(NodeId::new(3367)).unwrap();
+    assert_eq!(sinister.socket, Some(JewelSocket::Sinister));
+    assert!(sinister.nodes_in_radius.is_empty());
 }
 
 #[test]

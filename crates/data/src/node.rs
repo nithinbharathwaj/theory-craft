@@ -94,6 +94,23 @@ impl NodeKind {
     }
 }
 
+/// The kind of jewel socket a node is, from the tree's socket flags; PoB's item sockets are the
+/// nodes of type `Socket` and those with `containJewelSocket`.
+// Behaviour reference: src/Classes/ItemsTab.lua ItemsTabClass:Init § socketOrder,
+// IsItemValidForSlot § Jewel, src/Classes/PassiveTree.lua § charmSocket @ 868135ae
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum JewelSocket {
+    /// A plain socket, which takes any jewel.
+    Jewel,
+    /// A socket the tree marks `sinister`, which takes no unique and applies no radius.
+    Sinister,
+    /// A socket named `Charm Socket`, which takes only charms.
+    Charm,
+    /// A node with `containJewelSocket`, which takes only plain non-unique jewels.
+    Contained,
+}
+
 /// The typed paths, with `*` for any one key, at which [`Node`] reads mods from a node record.
 /// Every one must be a mod path of the dump (`docs/design/crosscheck.md` §15), so that each mod
 /// this crate loads was round-tripped when the data was generated.
@@ -140,6 +157,8 @@ pub struct Node {
     /// For a socket or keystone, the nodes in each jewel radius around it, PoB's
     /// `nodesInRadius`, in radius index order and each ascending by id; empty for other nodes.
     pub nodes_in_radius: Box<[Box<[NodeId]>]>,
+    /// The kind of jewel socket the node is, `None` for a node that holds no jewel.
+    pub socket: Option<JewelSocket>,
 }
 
 /// The variant choice a node needs to be shown and stay allocated, the tree's
@@ -219,10 +238,25 @@ impl Node {
         let flag = |name| -> Result<bool, Problem> {
             tree.opt_field(name)?.map_or(Ok(false), |flag| flag.bool())
         };
+        let name = tree.field("name")?.text()?;
+        let flags = (
+            kind == NodeKind::JewelSocket,
+            flag("sinister")?,
+            flag("containJewelSocket")?,
+        );
+        let charm = &*name == "Charm Socket";
+        let socket = match flags {
+            (false, false, false) => None,
+            (true, false, false) if charm => Some(JewelSocket::Charm),
+            (true, false, false) => Some(JewelSocket::Jewel),
+            (true, true, false) if !charm => Some(JewelSocket::Sinister),
+            (false, false, true) => Some(JewelSocket::Contained),
+            _ => return tree.fail(RecordProblem::SocketKind),
+        };
         Ok(Self {
             id: NodeId(at.field("id")?.u32()?),
             kind,
-            name: tree.field("name")?.text()?,
+            name,
             ascendancy,
             is_attribute: flag("isAttribute")?,
             apply_to_armour: flag("applyToArmour")?,
@@ -244,6 +278,7 @@ impl Node {
                 Some(radii) => radii.list(|ids| ids.list(|id| id.u32().map(NodeId)))?,
                 None => Box::default(),
             },
+            socket,
         })
     }
 
@@ -471,6 +506,7 @@ mod tests {
             unlock_constraint: Box::default(),
             variant_requirement: None,
             nodes_in_radius: Box::default(),
+            socket: None,
         };
         assert_eq!(node, want);
         let tree = r#"{"isFreeAllocate":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
@@ -703,6 +739,50 @@ mod tests {
             (node.ascendancy.as_deref(), node.is_attribute),
             (Some("Titan"), true)
         );
+    }
+
+    #[test]
+    fn read_socket_kind_follows_the_tree_flags_and_name() {
+        let node = |kind: &str, tree: &str| {
+            let text = record("")
+                .replace(r#""type":"Keystone""#, &format!(r#""type":"{kind}""#))
+                .replace(r#"{"name":"Iron Reflexes"}"#, tree);
+            read(&text).map(|node| node.socket)
+        };
+        let cases = [
+            ("Keystone", r#"{"name":"Iron Reflexes"}"#, None),
+            (
+                "Socket",
+                r#"{"name":"Jewel Socket"}"#,
+                Some(JewelSocket::Jewel),
+            ),
+            (
+                "Socket",
+                r#"{"name":"Charm Socket"}"#,
+                Some(JewelSocket::Charm),
+            ),
+            (
+                "Socket",
+                r#"{"name":"a","sinister":true}"#,
+                Some(JewelSocket::Sinister),
+            ),
+            (
+                "Notable",
+                r#"{"containJewelSocket":true,"name":"a"}"#,
+                Some(JewelSocket::Contained),
+            ),
+        ];
+        for (kind, tree, want) in cases {
+            assert_eq!(node(kind, tree).unwrap(), want, "{kind} {tree}");
+        }
+        for (kind, tree) in [
+            ("Notable", r#"{"name":"a","sinister":true}"#),
+            ("Socket", r#"{"containJewelSocket":true,"name":"a"}"#),
+            ("Socket", r#"{"name":"Charm Socket","sinister":true}"#),
+        ] {
+            let Problem { path, problem } = node(kind, tree).unwrap_err();
+            assert_eq!(format!("{path} {problem}"), "/tree socket flags conflict");
+        }
     }
 
     #[test]

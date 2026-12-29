@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use tc_build::{
     AscendancyId, Attribute, Build, BuildError, ClassId, ConfigValue, EffectId, LegacyId, Limits,
-    NodeId, TreeVersion, VariantOverride, WeaponSet,
+    NodeId, SocketedJewel, TreeVersion, VariantOverride, WeaponSet,
 };
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetExceeded, BudgetLimits, Counter};
@@ -123,9 +123,24 @@ fn from_xml_spec_errors() {
             BuildError::InvalidField { element: "Spec", field: "nodes" },
         ),
         (
-            "jewel socket",
-            spec("", r#"<Sockets><Socket nodeId="1" itemId="3"/></Sockets>"#),
-            BuildError::Unsupported { feature: "jewel sockets" },
+            "socket with no node id",
+            spec("", r#"<Sockets><Socket itemId="3"/></Sockets>"#),
+            BuildError::MissingField { element: "Socket", field: "nodeId" },
+        ),
+        (
+            "socket with no item id",
+            spec("", r#"<Sockets><Socket nodeId="x"/></Sockets>"#),
+            BuildError::MissingField { element: "Socket", field: "itemId" },
+        ),
+        (
+            "socket with a fractional item id",
+            spec("", r#"<Sockets><Socket nodeId="1" itemId="1.5"/></Sockets>"#),
+            BuildError::Unsupported { feature: "jewel socket id" },
+        ),
+        (
+            "socket with a negative node id",
+            spec("", r#"<Sockets><Socket nodeId="-1" itemId="2"/></Sockets>"#),
+            BuildError::Unsupported { feature: "jewel socket id" },
         ),
         (
             "fourth weapon set",
@@ -991,4 +1006,23 @@ fn from_xml_party_buffs_are_imported_only_by_a_known_name_with_text() {
     assert!(!party(r#"<ImportedBuffs name="Unknown">x</ImportedBuffs>"#));
     assert!(!party("<ImportedBuffs>x</ImportedBuffs>"));
     assert!(!with_tree(&spec("", ""), "").unwrap().party_buffs);
+}
+
+#[test]
+fn from_xml_keeps_each_socket_with_a_positive_item_id_in_document_order() {
+    let sockets = concat!(
+        r#"<Sockets><Socket nodeId="7" itemId="2"/><Socket nodeId="x" itemId="3"/>"#,
+        r#"<Socket nodeId="8" itemId="0"/><Socket nodeId="9" itemId="-1"/></Sockets>"#,
+        r#"<Sockets><Socket nodeId="0x7" itemId="4"/><Other/></Sockets>"#,
+    );
+    let build = read(&format!(
+        r#"<PathOfBuilding2><Build level="5"/><Tree activeSpec="1">{}</Tree></PathOfBuilding2>"#,
+        spec("", sockets)
+    ))
+    .unwrap();
+    let jewels = [(7, 2), (7, 4)].map(|(node, item)| SocketedJewel {
+        node: NodeId(node),
+        item,
+    });
+    assert_eq!(build.passive_spec.jewels, jewels);
 }

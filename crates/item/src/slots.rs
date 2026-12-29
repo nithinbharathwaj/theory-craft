@@ -338,8 +338,8 @@ impl Item {
     /// The mods the item adds in slot `slot`, with `source` as their source, as PoB's
     /// `GetActiveModListForSlotNum` gives them without bonded mods: one list per slot for a
     /// weapon, wand, sceptre, staff or ring, which `slot` picks, and one list for any other
-    /// item. `None` for a slot the item has no list for, and for flasks, charms and jewels,
-    /// whose lists PoB does not add this way.
+    /// item, a jewel included. `None` for a slot the item has no list for, and for flasks and
+    /// charms, whose lists PoB does not add this way.
     ///
     /// # Errors
     ///
@@ -352,7 +352,7 @@ impl Item {
         source: &str,
     ) -> Result<Option<SlotMods>, ItemError> {
         let base = data.bases.by_id(&self.base).ok_or(ItemError::NoBase)?;
-        if base.flask.is_some() || base.charm.is_some() || &*base.kind == "Jewel" {
+        if base.flask.is_some() || base.charm.is_some() {
             return Ok(None);
         }
         let slot = if has_slot_lists(base) {

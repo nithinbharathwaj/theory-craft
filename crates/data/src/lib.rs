@@ -54,7 +54,8 @@ pub use manifest::{
 };
 pub use minion::{MINION_MOD_PATHS, Minion, Resists};
 pub use node::{
-    EffectId, NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions, VariantRequirement,
+    EffectId, JewelSocket, NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions,
+    VariantRequirement,
 };
 pub use oracle::{OracleModSource, OracleOrigin, UnsupportedLine};
 pub use parser::{

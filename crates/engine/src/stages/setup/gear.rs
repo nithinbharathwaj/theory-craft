@@ -1,16 +1,17 @@
-// Behaviour reference: src/Classes/ItemsTab.lua baseSlots, ItemsTabClass:Load, Save,
-// IsItemValidForSlot, src/Classes/ItemSlotControl.lua Populate, src/Modules/CalcSetup.lua
-// itemHasResistModifier, calcs.initEnv (lines 1160-1162, 1237-1361, 1406-1460, 1462-1782, 1823,
-// 1873-1891) @ 868135ae
+// Behaviour reference: src/Classes/ItemsTab.lua baseSlots, ItemsTabClass:Init § socketOrder,
+// Load, Save, IsItemValidForSlot, src/Classes/ItemSlotControl.lua Populate, SetSelItemId,
+// src/Classes/TreeTab.lua SetActiveSpec § jewels, src/Classes/Item.lua BuildModList § Jewel,
+// src/Modules/CalcSetup.lua itemHasResistModifier, calcs.initEnv (lines 1160-1162, 1237-1361,
+// 1406-1460, 1462-1782, 1823, 1873-1891) @ 868135ae
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use tc_build::{Element, Node as XmlNode};
+use tc_build::{Build, ConfigValue, Element, Node as XmlNode};
 use tc_core::ModSource;
 use tc_core::calc::pob_math::lua::tostring;
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, Source, TableKey, TagKind, VarId};
-use tc_data::{GameData, ItemBase};
+use tc_data::{GameData, ItemBase, JewelSocket};
 use tc_item::{Item, ItemData, ItemError, Limits, Rarity, Section, SlotMods, has_range};
 use tc_moddb::QueryCfg;
 
@@ -90,7 +91,18 @@ const TREE_EFFECTS: [&str; 9] = [
     "EffectOfBonusesFromFocus",
 ];
 
-const SPECIAL_UNIQUES: [&str; 3] = ["Kalandra's Touch", "The Iron Mass", "The Dancing Dervish"];
+const SPECIAL_UNIQUES: [&str; 4] = [
+    "Kalandra's Touch",
+    "The Iron Mass",
+    "The Dancing Dervish",
+    "Grand Spectrum",
+];
+
+/// A jewel socket's slot: PoB names it `Jewel <node id>` and numbers it with the node id.
+const JEWEL: Slot = slot("Jewel", None);
+
+/// The mods of a jewel's data, which `initEnv` and the tree read beyond its mod list.
+const JEWEL_DATA_MODS: [&str; 2] = ["JewelData", "AlternateClassStart"];
 
 const NECROMANTIC_TALISMAN: u32 = 39935;
 
@@ -102,6 +114,7 @@ pub(super) enum Phase {
 
 pub(super) struct Gear<'d> {
     items: Option<&'d Element>,
+    build: &'d Build,
     data: Option<ItemData<'d>>,
     setup: &'d Setup<'d>,
     source: &'d dyn ModSource,
@@ -118,15 +131,17 @@ impl fmt::Debug for Gear<'_> {
 
 impl<'d> Gear<'d> {
     pub(super) fn new(
-        items: Option<&'d Element>,
+        build: &'d Build,
         data: &'d GameData,
         setup: &'d Setup<'d>,
         source: &'d dyn ModSource,
         phase: Phase,
     ) -> Self {
+        let items = build.items.as_ref();
         let has_items = items.is_some_and(|items| children(items, "Item").next().is_some());
         Self {
             items,
+            build,
             data: has_items.then(|| ItemData::new(data)),
             setup,
             source,
@@ -178,6 +193,7 @@ enum Report {
 #[derive(Debug)]
 struct Equipped<'d> {
     slot: Slot,
+    socket: Option<u32>,
     item: Item,
     base: &'d ItemBase,
     source: String,
@@ -278,13 +294,105 @@ impl<'d> Gear<'d> {
             };
             equipped.push(Equipped {
                 slot: *slot,
+                socket: None,
                 item,
                 base,
                 source,
                 mods,
             });
         }
+        self.equip_jewels(ctx, &saved, data, report, &mut equipped)?;
         Ok(equipped)
+    }
+
+    /// Equips the jewel of each allocated tree socket, by node id after the item slots, as
+    /// `initEnv` takes PoB's ordered slots: each socket holds the last saved jewel of its node
+    /// whose item exists, and takes it only if `IsItemValidForSlot` holds and its `Limited to`
+    /// count has room.
+    fn equip_jewels(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        saved: &BTreeMap<u64, &Element>,
+        data: &ItemData<'d>,
+        report: Report,
+        equipped: &mut Vec<Equipped<'d>>,
+    ) -> Result<(), CalcError> {
+        let jewels = &self.build.passive_spec.jewels;
+        ctx.charge_iter(jewels.len())?;
+        let mut sockets = BTreeMap::new();
+        for jewel in jewels {
+            if saved.contains_key(&key(f64::from(jewel.item))) {
+                sockets.insert(jewel.node.0, jewel.item);
+            }
+        }
+        let ignore_limits = !matches!(
+            self.build.config.inputs.get("ignoreJewelLimits"),
+            None | Some(ConfigValue::Boolean(false))
+        );
+        let mut limits: BTreeMap<String, f64> = BTreeMap::new();
+        for (node_id, id) in sockets {
+            let allocated = self.setup.allocated().iter();
+            let Some(socket) = allocated
+                .map(|allocated| allocated.node)
+                .find(|node| node.id.get() == node_id)
+                .and_then(|node| node.socket)
+            else {
+                continue;
+            };
+            let Some(element) = saved.get(&key(f64::from(id))) else {
+                continue;
+            };
+            let Some(item) = self.parse(ctx, element, data, report)? else {
+                continue;
+            };
+            let Some(base) = data.bases.by_id(&item.base) else {
+                continue;
+            };
+            let unique = matches!(item.rarity, Rarity::Unique | Rarity::Relic);
+            if !takes(socket, unique, &base.kind, base.sub_type.as_deref()) {
+                continue;
+            }
+            if let Some(limit) = item.limit.filter(|_| !ignore_limits) {
+                let name = if base.sub_type.as_deref() == Some("Timeless") {
+                    Some("Historic")
+                } else {
+                    item.title.as_deref()
+                };
+                let Some(name) = name else {
+                    ctx.diagnose(DiagnosticKind::Unsupported {
+                        mechanic: "items.jewel_effects",
+                    })?;
+                    continue;
+                };
+                let count = limits.entry(name.to_owned()).or_default();
+                if *count >= limit {
+                    continue;
+                }
+                *count += 1.0;
+            }
+            let source = format!("Item:{}:{}", tostring(f64::from(id)), item.name);
+            let mods = match item.slot_mods(data, None, &source) {
+                Ok(mods) => mods,
+                Err(error) => {
+                    rejected(ctx, error, report)?;
+                    continue;
+                }
+            };
+            equipped.push(Equipped {
+                slot: JEWEL,
+                socket: Some(node_id),
+                item,
+                base,
+                source,
+                mods,
+            });
+            if socket == JewelSocket::Contained && report == Report::Diagnose {
+                ctx.diagnose(DiagnosticKind::Unsupported {
+                    mechanic: "items.jewel_effects",
+                })?;
+            }
+        }
+        Ok(())
     }
 
     fn parse(
@@ -390,7 +498,25 @@ fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static st
             .any(|node| node.node.id.get() == NECROMANTIC_TALISMAN);
     [
         ("items.flasks", base.flask.is_some() || base.charm.is_some()),
-        ("items.jewels", &*base.kind == "Jewel"),
+        (
+            "items.jewels",
+            &*base.kind == "Jewel" && equipped.socket.is_none(),
+        ),
+        (
+            "items.radius_jewels",
+            base.sub_type.as_deref() == Some("Timeless")
+                || mods
+                    .iter()
+                    .any(|m| m.name == ModName::from_pob("JewelFunc")),
+        ),
+        (
+            "items.jewel_effects",
+            mods.iter().any(|m| {
+                JEWEL_DATA_MODS
+                    .iter()
+                    .any(|name| m.name == ModName::from_pob(name))
+            }),
+        ),
         (
             "items.special_uniques",
             talisman || SPECIAL_UNIQUES.iter().any(|name| item.name.contains(name)),
@@ -406,6 +532,22 @@ fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static st
     .into_iter()
     .filter_map(|(mechanic, used)| used.then_some(mechanic))
     .collect()
+}
+
+/// Whether a socket of kind `socket` takes an item of base `kind` and `sub_type`, unique or not,
+/// PoB's `IsItemValidForSlot` for a jewel socket: only jewels; no unique in a sinister socket;
+/// only plain non-unique jewels in a node that contains a socket; charm jewels in charm sockets
+/// only.
+fn takes(socket: JewelSocket, unique: bool, kind: &str, sub_type: Option<&str>) -> bool {
+    let charm = sub_type == Some("Charm");
+    kind == "Jewel"
+        && match socket {
+            JewelSocket::Jewel => !charm,
+            JewelSocket::Sinister => !unique && !charm,
+            JewelSocket::Contained => !unique && sub_type.is_none(),
+            JewelSocket::Charm => charm,
+            _ => false,
+        }
 }
 
 fn disables_item(modifier: &Modifier) -> bool {
@@ -428,7 +570,11 @@ fn set_counts(
     let mut conditions: BTreeSet<String> = BTreeSet::new();
     let mut count = |name: String, by: f64| *multipliers.entry(name).or_default() += by;
     for equipped in equipped.iter().filter(|equipped| equipped.mods.is_some()) {
-        let (item, base, slot) = (&equipped.item, equipped.base, equipped.slot.base_name);
+        let (item, base) = (&equipped.item, equipped.base);
+        let slot = match equipped.socket {
+            Some(node) => format!("{} {node}", equipped.slot.base_name),
+            None => equipped.slot.base_name.to_owned(),
+        };
         let socket_count = usize::try_from(item.sockets).unwrap_or(usize::MAX);
         let runes: Vec<&str> = item
             .runes
@@ -451,6 +597,9 @@ fn set_counts(
             if !class.is_empty() {
                 conditions.insert(title.replace(' ', ""));
             }
+        }
+        if &*base.kind == "Jewel" {
+            continue;
         }
         let rarity = match item.rarity {
             Rarity::Unique | Rarity::Relic => "UniqueItem",
@@ -689,6 +838,29 @@ mod tests {
             ("Ring", "Ring"),
         ] {
             assert_eq!(type_key(kind), want, "{kind}");
+        }
+    }
+
+    #[test]
+    fn takes_follows_pob_s_socket_rules() {
+        use JewelSocket::{Charm, Contained, Jewel, Sinister};
+        let cases = [
+            (Jewel, false, "Jewel", None, true),
+            (Jewel, true, "Jewel", Some("Radius"), true),
+            (Jewel, false, "Ring", None, false),
+            (Jewel, false, "Jewel", Some("Charm"), false),
+            (Sinister, false, "Jewel", Some("Radius"), true),
+            (Sinister, true, "Jewel", None, false),
+            (Sinister, false, "Jewel", Some("Charm"), false),
+            (Contained, false, "Jewel", None, true),
+            (Contained, true, "Jewel", None, false),
+            (Contained, false, "Jewel", Some("Radius"), false),
+            (Charm, false, "Jewel", Some("Charm"), true),
+            (Charm, false, "Jewel", None, false),
+        ];
+        for (socket, unique, kind, sub_type, want) in cases {
+            let got = takes(socket, unique, kind, sub_type);
+            assert_eq!(got, want, "{socket:?} {unique} {kind} {sub_type:?}");
         }
     }
 }

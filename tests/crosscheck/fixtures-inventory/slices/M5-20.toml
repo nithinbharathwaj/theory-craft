@@ -1,0 +1,18 @@
+# Tree jewels (PLAN M5-20): the setup modDB after initEnv (mods.json) of the tree jewel fixtures,
+# which holds the mods of the jewel each allocated socket takes, and the outputs those mods change.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M5-20"
+mode = ["oracle", "parser"]
+fixtures = [
+  "jewel-limit-warrior-l50", "jewel-rare-warrior-l50", "jewel-unallocated-warrior-l50",
+]
+actors = ["player"]
+keys = [
+  "/Armour", "/FireResist", "/Life", "/Str",
+]
+exact_keys = []
+absent_keys = [
+  "/Minion",
+]
+setup_mods = true

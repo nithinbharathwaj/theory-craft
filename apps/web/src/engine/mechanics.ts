@@ -28,9 +28,13 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "items.extra_slots":
       "Items in the third ring slot and Prospero's Coin slots aren't calculated yet.",
     "items.flasks": "Flasks and charms aren't calculated yet.",
-    "items.jewels": "Jewels aren't calculated yet.",
+    "items.jewel_effects":
+      "Jewels that change other jewels, passive skill pathing or socket effects aren't calculated yet.",
+    "items.jewels": "Jewels in item sockets aren't calculated yet.",
     "items.mod_range":
       "Some saved item modifier rolls differ from the item text, so item stats may differ.",
+    "items.radius_jewels":
+      "Jewels that change passive skills in their radius aren't calculated yet.",
     "items.rejected": "Some items couldn't be read, so they're ignored.",
     "items.slot_weapon_data": "Weapon modifiers that apply in only one hand aren't calculated yet.",
     "items.special_uniques": "Some uniques with special handling aren't calculated yet.",

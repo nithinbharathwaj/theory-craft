@@ -19,7 +19,7 @@ pub use limits::Limits;
 pub use model::{
     AscendancyId, Attribute, Build, ClassId, ConfigSet, ConfigValue, CustomModBlock, EffectId,
     InactiveSpecClass, LegacyId, Level, NodeId, PassiveSpec, RemovedKey, SavedGem, Skills,
-    SocketGroup, TreeVersion, VariantOverride, WeaponSet,
+    SocketGroup, SocketedJewel, TreeVersion, VariantOverride, WeaponSet,
 };
 pub use ops::{Op, OpFault, Tree};
 #[cfg(feature = "publish")]

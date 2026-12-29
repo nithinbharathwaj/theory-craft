@@ -124,13 +124,13 @@ impl<'d> SetupStages<'d> {
                 blocks: &build.config.custom_mods,
                 source,
             },
-            items: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
+            items: Gear::new(build, data, setup, source, Phase::Items),
             tree: Tree { setup, source },
-            item_bonuses: Gear::new(build.items.as_ref(), data, setup, source, Phase::Bonuses),
+            item_bonuses: Gear::new(build, data, setup, source, Phase::Bonuses),
             skills: SkillsStage {
                 setup,
                 data,
-                gear: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
+                gear: Gear::new(build, data, setup, source, Phase::Items),
                 config: &build.config,
             },
         }

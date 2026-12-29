@@ -148,6 +148,10 @@ pub enum RecordProblem {
     /// A function marker with no record in the functions file.
     #[error("function has no record")]
     NoFunctionRecord,
+    /// A node whose socket flags name more than one kind of socket, or a socket flag on a node
+    /// that is not a socket.
+    #[error("socket flags conflict")]
+    SocketKind,
     /// A record that lacks a field its file's type reads, or holds it with the wrong type.
     #[error("record does not have the shape of its file")]
     Shape(#[source] serde_json::Error),

@@ -8,7 +8,7 @@
 //! a node list, and skips config entries it cannot read. It fails closed, with a [`BuildError`]
 //! and never a guess, where PoB2 itself fails or its result is not modelled: an unknown or
 //! unsupported passive tree version, a missing field PoB2 cannot load without, a repeated
-//! section, or a feature not covered yet (jewel sockets, legacy tree URLs).
+//! section, or a feature not covered yet (legacy tree URLs).
 
 use std::collections::BTreeMap;
 use std::mem::size_of;
@@ -305,6 +305,18 @@ pub struct VariantOverride {
     pub effect: EffectId,
 }
 
+/// A saved `Socket`: the jewel a socket node holds, by the id of its saved `Item`.
+///
+/// As saved, it may name a node that is no socket or an item the build does not have; PoB2
+/// drops a socket whose item is missing, so checking both is the caller's job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SocketedJewel {
+    /// The socket node.
+    pub node: NodeId,
+    /// The saved item's id.
+    pub item: u32,
+}
+
 /// A class's integer id in the tree data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ClassId(pub u32);
@@ -361,6 +373,9 @@ pub struct PassiveSpec {
     /// kept. PoB2 applies them in this order and ignores the invalid ones, so the last valid
     /// override of a node wins.
     pub variant_overrides: Vec<VariantOverride>,
+    /// Every saved `Socket` with a positive item id, in document order across all `Sockets`
+    /// elements, repeats kept: of those whose item exists, the last one of a node wins.
+    pub jewels: Vec<SocketedJewel>,
 }
 
 /// Reads the active spec. PoB2 refuses a build with any spec on a tree version it does not
@@ -440,6 +455,7 @@ fn passive_spec(spec: &Element, budget: &mut RequestBudget) -> Result<PassiveSpe
         attribute_overrides: BTreeMap::new(),
         weapon_sets: BTreeMap::new(),
         variant_overrides: Vec::new(),
+        jewels: Vec::new(),
     };
     for child in elements(spec) {
         match child.name.as_str() {
@@ -449,11 +465,7 @@ fn passive_spec(spec: &Element, budget: &mut RequestBudget) -> Result<PassiveSpe
                 &mut out.variant_overrides,
                 budget,
             )?,
-            "Sockets" if elements(child).any(|s| s.name == "Socket") => {
-                return Err(BuildError::Unsupported {
-                    feature: "jewel sockets",
-                });
-            }
+            "Sockets" => read_sockets(child, &mut out.jewels, budget)?,
             name if let Some(suffix) = name.strip_prefix("WeaponSet") => {
                 read_weapon_set(child, suffix, &mut out.weapon_sets, budget)?;
             }
@@ -461,6 +473,39 @@ fn passive_spec(spec: &Element, budget: &mut RequestBudget) -> Result<PassiveSpe
         }
     }
     Ok(out)
+}
+
+/// Reads a `Sockets` element. PoB2 reads both ids with `tonumber` and skips a socket where either
+/// is not a number or the item id is not positive; an id that is no `u32` integer is not
+/// modelled.
+// Behaviour reference: src/Classes/PassiveSpec.lua Load § Sockets @ 868135ae
+fn read_sockets(
+    element: &Element,
+    jewels: &mut Vec<SocketedJewel>,
+    budget: &mut RequestBudget,
+) -> Result<(), BuildError> {
+    const SOCKET: &str = "Socket";
+    for socket in elements(element).filter(|e| e.name == SOCKET) {
+        let node = lua_number(Some(required(socket, SOCKET, "nodeId")?));
+        let item = lua_number(Some(required(socket, SOCKET, "itemId")?));
+        let (Some(node), Some(item)) = (node, item) else {
+            continue;
+        };
+        if item <= 0.0 {
+            continue;
+        }
+        let (Some(node), Some(item)) = (lua_u32(node), lua_u32(item)) else {
+            return Err(BuildError::Unsupported {
+                feature: "jewel socket id",
+            });
+        };
+        reserve_items(jewels, 1, budget)?;
+        jewels.push(SocketedJewel {
+            node: NodeId(node),
+            item,
+        });
+    }
+    Ok(())
 }
 
 /// Reads a `WeaponSet<suffix>` element. PoB2 takes the set number from the suffix's first
