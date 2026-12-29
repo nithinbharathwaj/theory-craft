@@ -7,9 +7,8 @@
     "node": ">=26"
   },
   "scripts": {
-    "generate": "node scripts/build-tokens.ts && node scripts/build-fixture-data.ts",
+    "generate": "node scripts/build-tokens.ts && node scripts/build-fixture-data.ts && node scripts/build-icons.ts",
     "fonts:fetch": "node scripts/fetch-fonts.ts",
-    "icons": "node scripts/build-icons.ts",
     "engine": "node scripts/build-engine.ts",
     "art:fetch": "node scripts/fetch-art.ts",
     "assets:fetch": "node scripts/fetch-assets.ts",
@@ -42,6 +41,7 @@
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
+    "@resvg/resvg-js": "2.6.2",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
