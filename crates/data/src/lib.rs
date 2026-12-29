@@ -19,14 +19,17 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
 
+mod ailment;
 mod class;
 mod config;
 mod config_option;
+mod cost;
 mod error;
 mod game_data;
 mod geometry;
 mod item;
 mod manifest;
+mod minion;
 mod node;
 mod oracle;
 mod parser;
@@ -36,12 +39,14 @@ mod skill;
 mod stat_map;
 mod weapon;
 
+pub use ailment::{AilmentSource, AilmentTables, NonDamagingAilment};
 pub use class::{Ascendancy, Attributes, Class};
 pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
 pub use config_option::{
     ConfigEntry, ConfigLabel, ConfigOption, ConfigSection, Control, Implied, ListItem, NameKind,
     ShowRule, Tooltip,
 };
+pub use cost::Cost;
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
 pub use geometry::{Edge, EdgeShape, Group, NodePosition, OrbitArc, Point, TreeGeometry};
@@ -52,6 +57,7 @@ pub use item::{
 pub use manifest::{
     Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, ParserFiles, SCHEMA,
 };
+pub use minion::{MINION_MOD_PATHS, Minion, Resists};
 pub use node::{
     EffectId, NODE_MOD_PATHS, Node, NodeArt, NodeId, NodeKind, NodeOption, NodeOptions,
     NodeOverlay, VariantRequirement,
