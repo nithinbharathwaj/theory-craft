@@ -275,6 +275,13 @@ numbers = [
 ]
 flags = ["enemyHasSpellBlock", "PreciseTechnique"]
 
+# Behaviour reference: CalcOffence.lua calcs.offence § reservation DPS multiplier (line 4270)
+# @ 868135ae
+[[family]]
+name = "OffenceHitDamage"
+scope = "actor"
+numbers = ["ReservationDpsMultiplier"]
+
 # Behaviour reference: CalcOffence.lua calcs.offence § double and triple damage, the DPS
 # multiplier and culling (lines 4199-4268) @ 868135ae
 [[family]]
