@@ -136,6 +136,8 @@ pub struct SkillCalc {
     pub flags: SkillFlags,
     /// The skill's data, `skillData`.
     pub data: SkillData,
+    /// The level of the skill's active effect, `activeEffect.level`, once setup sets it.
+    pub level: Option<u32>,
     /// The supports the skill takes, `activeSkill.supportList`, in its order.
     pub supports: Box<[SupportGem]>,
     cfg: QueryCfg,
@@ -183,6 +185,7 @@ impl SkillCalc {
         Self {
             flags,
             data,
+            level: None,
             supports: Box::default(),
             cfg,
             hands,
@@ -211,6 +214,12 @@ impl SkillCalc {
             let value = cfg.skill_conditions().find(|(held, _)| *held == var)?.1;
             Some((*var, value))
         })
+    }
+
+    /// Whether `hand`'s cfg is attached: its skill stats are the hand's output table.
+    #[must_use]
+    pub fn attached(&self, hand: Hand) -> bool {
+        self.hand(hand).is_some_and(|hand| hand.attached)
     }
 
     /// Sets condition `var` of the skill cfg (`hand` `None`), which every hand cfg without its

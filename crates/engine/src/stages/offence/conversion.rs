@@ -1,33 +1,51 @@
-//! The skill's conversion table, from its mod list queried with its cfg (design note 0010 §1,
-//! §4, §5).
+//! The skill's conversion table, `offence.conversion`: its mod list queried with the skill cfg
+//! (design note 0010 §1, §3, §4, §5).
 
 // Behaviour reference: Modules/CalcOffence.lua processDamageConversion (lines 74-107),
 // calcs.offence § conversion table (lines 2583-2664) @ 868135ae
 
 use tc_core::calc::conversion::{ConversionMatrix, ConversionSums};
 use tc_core::model::ModKind;
-use tc_moddb::QueryCfg;
 
-use crate::{CalcError, DiagnosticKind, SkillRef, StageCtx};
+use super::mods::Mods;
+use crate::{
+    CalcError, CfgSel, DiagnosticKind, InvocationId, OffenceAt, OutFamily, SkillRef, Stage,
+    StageCtx, StageId,
+};
 
 /// The mechanic reported when a source's shares depend on the order PoB applies its global
 /// conversions in, which changes between PoB processes.
 pub const CONVERSION_ORDER: &str = "offence.conversion_order";
 
+/// Builds the conversion table of the invocation's skill and makes it its actor's offence
+/// call's table, replacing the previous call's.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Conversion;
+
+impl Stage for Conversion {
+    fn id(&self) -> StageId {
+        StageId::new("offence.conversion")
+    }
+
+    fn writes(&self) -> &'static [OutFamily] {
+        &[]
+    }
+
+    fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
+        let at = OffenceAt::of(invocation)?;
+        let matrix = conversion_table(ctx, &at.skill, CfgSel::Skill(&at.skill))?;
+        ctx.set_conversion(at.actor, matrix)
+    }
+}
+
 /// The conversion table PoB builds for `skill`, its mod list queried with `cfg`.
-///
-/// # Errors
-///
-/// [`CalcError::UnknownSkill`]; [`CalcError::BudgetExceeded`]; [`CalcError::ModDb`].
-pub fn conversion_table(
+fn conversion_table(
     ctx: &mut StageCtx<'_>,
     skill: &SkillRef,
-    cfg: &QueryCfg,
+    cfg: CfgSel<'_>,
 ) -> Result<ConversionMatrix, CalcError> {
-    let mod_list = ctx.state().skill(skill)?.mod_list();
-    let sums = ConversionSums::query(|names| {
-        ctx.query(|world, budget| world.sum(mod_list, ModKind::Base, cfg, names, budget))
-    })?;
+    let mods = Mods::skill(ctx, skill)?;
+    let sums = ConversionSums::query(|names| mods.sum(ctx, ModKind::Base, cfg, names))?;
     let matrix = ConversionMatrix::new(&sums);
     if matrix.order_dependent().next().is_some() {
         ctx.diagnose(DiagnosticKind::Unsupported {
@@ -43,30 +61,15 @@ mod tests {
 
     use DamageType::{Chaos, Cold, Fire, Lightning, Physical};
     use tc_core::budget::RequestBudget;
-    use tc_core::model::ModFlags;
-    use tc_moddb::Precision;
-
     use tc_core::calc::damage::DamageType;
+    use tc_core::model::ModFlags;
+    use tc_moddb::{Precision, QueryCfg};
 
     use super::*;
     use crate::stages::setup::new_mod::NewMod;
-    use crate::{ActorRef, InvocationId, OutFamily, PassKind, SkillId, Stage, StageId, State};
-
-    struct Probe;
-
-    impl Stage for Probe {
-        fn id(&self) -> StageId {
-            StageId::new("offence.conversion")
-        }
-
-        fn writes(&self) -> &'static [OutFamily] {
-            &[]
-        }
-
-        fn run(&self, _: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
-            Ok(())
-        }
-    }
+    use crate::{
+        ActorRef, OffenceCall, PassKind, SkillCalc, SkillData, SkillFlags, SkillId, State,
+    };
 
     /// Where a test mod goes: the skill's own mod list, or the actor's ModDb, its parent.
     #[derive(Clone, Copy)]
@@ -75,44 +78,59 @@ mod tests {
         Actor,
     }
 
-    /// A player with one skill holding `mods`, all `BASE`.
-    fn state_with(mods: &[(On, &str, f64, ModFlags)]) -> (State, SkillRef) {
+    /// A player with one skill whose cfg is `cfg`, holding `mods`, all `BASE`.
+    fn state_with(mods: &[(On, &str, f64, ModFlags)], cfg: QueryCfg) -> (State, SkillRef) {
         let mut budget = RequestBudget::default();
         let mut state = State::new(Precision::new(2).unwrap());
         state.add_actor(ActorRef::Player, &mut budget).unwrap();
         let id = SkillId::new("BoneshatterPlayer").unwrap();
         let skill = state.add_skill(ActorRef::Player, id, &mut budget).unwrap();
+        let calc = SkillCalc::new(
+            SkillFlags::default(),
+            SkillData::default(),
+            cfg,
+            [None, None],
+        );
+        state.set_skill_calc(&skill, calc, &mut budget).unwrap();
         for &(on, name, value, flags) in mods {
-            let store = match on {
-                On::Skill => state.skill(&skill).unwrap().mod_list(),
-                On::Actor => state.mod_db(ActorRef::Player).unwrap(),
-            };
-            let mut modifier = NewMod::new(name, ModKind::Base, value).build();
-            modifier.flags = flags;
-            state
-                .world_mut()
-                .add_mod(store, modifier, &mut budget)
-                .unwrap();
+            add(&mut state, &skill, on, name, value, flags);
         }
         (state, skill)
     }
 
-    fn table(
-        state: &mut State,
-        skill: &SkillRef,
-        cfg: &QueryCfg,
-    ) -> Result<ConversionMatrix, CalcError> {
+    fn add(state: &mut State, skill: &SkillRef, on: On, name: &str, value: f64, flags: ModFlags) {
+        let store = match on {
+            On::Skill => state.skill(skill).unwrap().mod_list(),
+            On::Actor => state.mod_db(ActorRef::Player).unwrap(),
+        };
+        let mut modifier = NewMod::new(name, ModKind::Base, value).build();
+        modifier.flags = flags;
         let mut budget = RequestBudget::default();
-        let invocation = InvocationId {
-            stage: Probe.id(),
+        state
+            .world_mut()
+            .add_mod(store, modifier, &mut budget)
+            .unwrap();
+    }
+
+    fn invocation(skill: Option<SkillRef>) -> InvocationId {
+        InvocationId {
+            stage: Conversion.id(),
             actor: ActorRef::Player,
-            skill: Some(skill.clone()),
+            skill,
             hand: None,
             pass: PassKind::Main,
             occurrence: NonZeroU32::MIN,
-        };
-        let mut ctx = StageCtx::new(state, &mut budget, &Probe, &invocation);
-        conversion_table(&mut ctx, skill, cfg)
+        }
+    }
+
+    /// Runs the stage for the player's `skill` and returns the table it left in the call.
+    fn table(state: &mut State, skill: &SkillRef) -> Result<ConversionMatrix, CalcError> {
+        let mut budget = RequestBudget::default();
+        let invocation = invocation(Some(skill.clone()));
+        let mut ctx = StageCtx::new(state, &mut budget, &Conversion, &invocation);
+        Conversion.run(&mut ctx, &invocation)?;
+        let call = state.offence_call(ActorRef::Player)?;
+        Ok(*call.and_then(OffenceCall::conversion).unwrap())
     }
 
     fn mechanics(state: &State) -> Vec<&'static str> {
@@ -147,16 +165,19 @@ mod tests {
         // offence-conversion-skill-global-ranger-l50: Electrocuting Arrow's skill conversion on
         // its mod list, and 50% of Lightning converted to Cold on the player.
         let none = ModFlags::empty();
-        let (mut state, skill) = state_with(&[
-            (
-                On::Skill,
-                "SkillPhysicalDamageConvertToLightning",
-                80.0,
-                none,
-            ),
-            (On::Actor, "LightningDamageConvertToCold", 50.0, none),
-        ]);
-        let matrix = table(&mut state, &skill, &QueryCfg::default()).unwrap();
+        let (mut state, skill) = state_with(
+            &[
+                (
+                    On::Skill,
+                    "SkillPhysicalDamageConvertToLightning",
+                    80.0,
+                    none,
+                ),
+                (On::Actor, "LightningDamageConvertToCold", 50.0, none),
+            ],
+            QueryCfg::default(),
+        );
+        let matrix = table(&mut state, &skill).unwrap();
         assert_shares(
             &matrix,
             &[
@@ -175,13 +196,16 @@ mod tests {
     #[test]
     fn each_global_conversion_name_reaches_only_the_sources_pob_queries_it_for() {
         let none = ModFlags::empty();
-        let (mut state, skill) = state_with(&[
-            (On::Actor, "DamageConvertToLightning", 1.0, none),
-            (On::Actor, "FireDamageConvertToLightning", 2.0, none),
-            (On::Actor, "ElementalDamageConvertToPhysical", 4.0, none),
-            (On::Actor, "NonChaosDamageConvertToCold", 8.0, none),
-        ]);
-        let matrix = table(&mut state, &skill, &QueryCfg::default()).unwrap();
+        let (mut state, skill) = state_with(
+            &[
+                (On::Actor, "DamageConvertToLightning", 1.0, none),
+                (On::Actor, "FireDamageConvertToLightning", 2.0, none),
+                (On::Actor, "ElementalDamageConvertToPhysical", 4.0, none),
+                (On::Actor, "NonChaosDamageConvertToCold", 8.0, none),
+            ],
+            QueryCfg::default(),
+        );
+        let matrix = table(&mut state, &skill).unwrap();
         assert_shares(
             &matrix,
             &[
@@ -204,11 +228,14 @@ mod tests {
     #[test]
     fn each_skill_conversion_name_reaches_only_the_sources_pob_queries_it_for() {
         let none = ModFlags::empty();
-        let (mut state, skill) = state_with(&[
-            (On::Skill, "SkillDamageConvertToChaos", 10.0, none),
-            (On::Skill, "SkillColdDamageConvertToFire", 20.0, none),
-        ]);
-        let matrix = table(&mut state, &skill, &QueryCfg::default()).unwrap();
+        let (mut state, skill) = state_with(
+            &[
+                (On::Skill, "SkillDamageConvertToChaos", 10.0, none),
+                (On::Skill, "SkillColdDamageConvertToFire", 20.0, none),
+            ],
+            QueryCfg::default(),
+        );
+        let matrix = table(&mut state, &skill).unwrap();
         assert_shares(
             &matrix,
             &[
@@ -224,18 +251,43 @@ mod tests {
 
     #[test]
     fn the_skill_cfg_decides_which_mods_count() {
-        let (mut state, skill) = state_with(&[(
+        let attack_mod = [(
             On::Actor,
             "PhysicalDamageConvertToFire",
             50.0,
             ModFlags::ATTACK,
-        )]);
-        let unflagged = table(&mut state, &skill, &QueryCfg::default()).unwrap();
+        )];
+        let (mut state, skill) = state_with(&attack_mod, QueryCfg::default());
+        let unflagged = table(&mut state, &skill).unwrap();
         assert_eq!(unflagged.share(Physical, Fire).to_bits(), 0.0_f64.to_bits());
         let mut cfg = QueryCfg::default();
         cfg.flags = ModFlags::ATTACK;
-        let attack = table(&mut state, &skill, &cfg).unwrap();
+        let (mut state, skill) = state_with(&attack_mod, cfg);
+        let attack = table(&mut state, &skill).unwrap();
         assert_eq!(attack.share(Physical, Fire).to_bits(), 0.5_f64.to_bits());
+    }
+
+    #[test]
+    fn each_run_replaces_the_previous_calls_table() {
+        let none = ModFlags::empty();
+        let (mut state, skill) = state_with(
+            &[(On::Actor, "PhysicalDamageConvertToCold", 30.0, none)],
+            QueryCfg::default(),
+        );
+        let first = table(&mut state, &skill).unwrap();
+        assert_eq!(first.share(Physical, Cold).to_bits(), 0.3_f64.to_bits());
+        add(
+            &mut state,
+            &skill,
+            On::Skill,
+            "SkillDamageConvertToChaos",
+            100.0,
+            none,
+        );
+        let second = table(&mut state, &skill).unwrap();
+        assert_eq!(second.share(Physical, Cold).to_bits(), 0.0_f64.to_bits());
+        assert_eq!(second.share(Physical, Chaos).to_bits(), 1.0_f64.to_bits());
+        assert_eq!(second.mult(Physical).to_bits(), 0.0_f64.to_bits());
     }
 
     #[test]
@@ -243,14 +295,17 @@ mod tests {
         // Physical's unconverted part and Fire's skill-converted part both write Physical's
         // Fire share (design note 0010 §5); so do Cold's.
         let none = ModFlags::empty();
-        let (mut state, skill) = state_with(&[
-            (On::Skill, "SkillPhysicalDamageConvertToFire", 50.0, none),
-            (On::Skill, "SkillColdDamageConvertToFire", 50.0, none),
-            (On::Actor, "PhysicalDamageConvertToFire", 50.0, none),
-            (On::Actor, "ColdDamageConvertToFire", 50.0, none),
-            (On::Actor, "FireDamageConvertToChaos", 50.0, none),
-        ]);
-        let matrix = table(&mut state, &skill, &QueryCfg::default()).unwrap();
+        let (mut state, skill) = state_with(
+            &[
+                (On::Skill, "SkillPhysicalDamageConvertToFire", 50.0, none),
+                (On::Skill, "SkillColdDamageConvertToFire", 50.0, none),
+                (On::Actor, "PhysicalDamageConvertToFire", 50.0, none),
+                (On::Actor, "ColdDamageConvertToFire", 50.0, none),
+                (On::Actor, "FireDamageConvertToChaos", 50.0, none),
+            ],
+            QueryCfg::default(),
+        );
+        let matrix = table(&mut state, &skill).unwrap();
         assert_eq!(
             matrix.order_dependent().collect::<Vec<_>>(),
             [Physical, Cold]
@@ -260,11 +315,26 @@ mod tests {
 
     #[test]
     fn a_skill_of_another_state_is_an_error() {
-        let (_, foreign) = state_with(&[]);
+        let (_, foreign) = state_with(&[], QueryCfg::default());
         let mut budget = RequestBudget::default();
         let mut state = State::new(Precision::new(2).unwrap());
         state.add_actor(ActorRef::Player, &mut budget).unwrap();
-        let got = table(&mut state, &foreign, &QueryCfg::default());
+        let got = table(&mut state, &foreign);
         assert!(matches!(got, Err(CalcError::UnknownSkill)), "{got:?}");
+    }
+
+    #[test]
+    fn the_stage_needs_an_invocation_skill_with_its_calc() {
+        let mut budget = RequestBudget::default();
+        let (mut state, _) = state_with(&[], QueryCfg::default());
+        let no_skill = invocation(None);
+        let mut ctx = StageCtx::new(&mut state, &mut budget, &Conversion, &no_skill);
+        let got = Conversion.run(&mut ctx, &no_skill);
+        assert!(matches!(got, Err(CalcError::NoInvocationSkill)), "{got:?}");
+        let skill = state
+            .add_skill(ActorRef::Player, SkillId::new("Bare").unwrap(), &mut budget)
+            .unwrap();
+        let got = table(&mut state, &skill);
+        assert!(matches!(got, Err(CalcError::NoSkillCalc)), "{got:?}");
     }
 }

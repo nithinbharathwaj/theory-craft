@@ -17,6 +17,14 @@ use crate::model::{Affix, Item, ItemDiagnostic, LineFlag, ModLine, Rarity, Secti
 use crate::order::sort_explicit;
 
 impl<'c> Reader<'_, 'c> {
+    /// Marks which of `lines` the selections include, and how many times each adds its mods.
+    fn select(&self, lines: &mut [ModLine]) {
+        for line in lines {
+            line.active = self.includes(&line.selection);
+            line.copies = self.copies(&line.selection, line.active);
+        }
+    }
+
     /// Settles the variant selections: a legacy item without a selection takes its last
     /// variant, and a selection of a list the item lacks is dropped.
     fn settle_variants(&mut self) {
@@ -96,9 +104,7 @@ impl<'c> Reader<'_, 'c> {
         self.limit_affixes(base);
         let quality = self.quality.or(base.quality.map(|_| 0.0));
         let mut lines = std::mem::take(&mut self.lines_read);
-        for line in &mut lines {
-            line.active = self.includes(&line.selection);
-        }
+        self.select(&mut lines);
         lines.sort_by_key(|line| line.section);
         if self.advanced_copy {
             let unique = matches!(self.rarity, Rarity::Unique | Rarity::Relic)

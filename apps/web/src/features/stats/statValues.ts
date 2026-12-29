@@ -14,16 +14,20 @@ export interface ShownStat {
   readonly warning: string | undefined;
 }
 
+export function formatStatRow(def: StatRowDef, raw: number, overCap?: number) {
+  return formatStat(
+    { fmt: def.fmt, pc: def.scale === "pc", mod: def.scale === "mod" },
+    raw,
+    overCap,
+  );
+}
+
 /** Format a stat row, or return `undefined` when it is not shown. */
 export function shownStat(def: StatRowDef, output: Output): ShownStat | undefined {
   const raw = output[def.stat];
   if (raw === undefined || !isShown(def, output)) return undefined;
   const overCap = def.overCapStat === undefined ? undefined : output[def.overCapStat];
-  const formatted = formatStat(
-    { fmt: def.fmt, pc: def.scale === "pc", mod: def.scale === "mod" },
-    raw,
-    overCap,
-  );
+  const formatted = formatStatRow(def, raw, overCap);
   return {
     kind: "stat",
     def,
