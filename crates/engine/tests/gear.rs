@@ -528,18 +528,18 @@ fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
 
 #[test]
 fn a_socketed_jewel_with_a_radius_function_or_a_timeless_base_is_reported() {
-    let radius = rare(
-        "R",
-        "Time-Lost Ruby",
-        &format!("+5 to maximum Life\n{}", JEWEL_LINES[0].0),
-    );
+    let lines = format!("+5 to maximum Life\n{}", JEWEL_LINES[0].0);
+    let radius = rare("R", "Time-Lost Ruby\nRadius: Small", &lines);
     let timeless = rare("T", "Timeless Jewel", "+5 to maximum Life");
-    for text in [radius, timeless] {
-        assert_eq!(
-            socketed(&text, 28544, TO_SOCKET, false),
-            ["items.radius_jewels", "skills.item_granted"],
-            "{text}"
-        );
+    let no_radius = rare("R", "Time-Lost Ruby", &lines);
+    for (text, mechanic) in [
+        (radius, "tree.radius_function"),
+        (timeless, "tree.timeless_jewels"),
+        (no_radius, "skills.item_granted"),
+    ] {
+        let mut want = vec!["skills.item_granted", mechanic];
+        want.dedup();
+        assert_eq!(socketed(&text, 28544, TO_SOCKET, false), want, "{text}");
     }
 }
 
