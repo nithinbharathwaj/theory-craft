@@ -5,7 +5,7 @@ import { RELEASE_INDEX, type ReleaseFiles, ReleaseSchema, sha256 } from "../../s
 import { DEFAULT_LOAD_TIMEOUT_MS } from "../../src/engine/client.ts";
 import { expectedRows } from "../expected.ts";
 import { type EngineWait, expectEngineReady, expectStats, importCode } from "../importBuild.ts";
-import { expectedCommit } from "./env.ts";
+import { deployedUrl, expectedCommit, siteUrl } from "./env.ts";
 
 const DATA_MANIFEST = /^data\/pob-[0-9a-f]{8}-[0-9a-f]{12}\/manifest\.json$/;
 const ASSET_MANIFEST = /^assets\/pob-[0-9a-f]{8}-[0-9a-f]{12}\/assets-manifest\.json$/;
@@ -34,6 +34,16 @@ test.describe("deployed site", () => {
     const main = page.getByRole("main");
     await expect(main).toContainText(`(${expectedCommit()}`);
     await expect(main).toContainText("WASM · ready");
+  });
+
+  test("is deployed at the URL the build kept the previous release from", () => {
+    const site = siteUrl();
+    test.skip(
+      site === undefined && process.env.CI === undefined,
+      "TC_SITE_URL is unset outside CI",
+    );
+
+    expect(site, "TC_SITE_URL").toBe(deployedUrl());
   });
 
   test("serves this release's and the previous release's versioned data and assets", async ({

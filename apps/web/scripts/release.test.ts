@@ -179,4 +179,41 @@ describe("writeRelease", () => {
 
     expect(written.previous).toBeNull();
   });
+
+  it.each([
+    [
+      "a carried file the live site does not serve",
+      answer(200, release(OLD, { "assets/old-a.js": "old" })),
+      servedFrom({}),
+      "answered 404",
+    ],
+    [
+      "a carried file with other bytes than the live index lists",
+      answer(200, release(OLD, { "assets/old-a.js": "old" })),
+      servedFrom({ "assets/old-a.js": "tampered" }),
+      "is not the pinned one",
+    ],
+    [
+      "a live index that is not JSON",
+      () => Promise.resolve(new Response("<html></html>", { status: 200 })),
+      servedFrom({}),
+      SyntaxError,
+    ],
+    [
+      "a path whose content changed since the live release",
+      answer(200, release(OLD, { "assets/a.js": "old" })),
+      servedFrom({}),
+      ReleaseConflictError,
+    ],
+  ] as const)(
+    "rejects %s and writes no release index",
+    async (_name, fetchIndex, fetchFile, error) => {
+      await put({ "assets/a.js": "new" });
+
+      await expect(
+        writeRelease({ dist: distUrl(), site: SITE, commit: NEW, fetchIndex, fetchFile }),
+      ).rejects.toThrow(error);
+      await expect(readFile(join(dist, "release.json"))).rejects.toThrow("ENOENT");
+    },
+  );
 });

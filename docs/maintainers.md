@@ -94,7 +94,8 @@ jobs:
   the build.
 - `smoke` (`contents: read`) runs `pnpm --dir apps/web e2e:deployed` against the URL `deploy`
   reports, after every deploy. It checks that the site serves this commit with the WASM engine
-  ready, that `release.json` names this commit, that the data manifest and the asset manifest of
+  ready, that `deploy` reported the URL `build` read the live release from (the workflow's
+  `TC_SITE_URL`), that `release.json` names this commit, that the data manifest and the asset manifest of
   this release and of the previous one are served with the bytes `release.json` lists, that a
   custom-modifier fixture calculates and matches its golden, and that an unsupported line shows a
   diagnostic.
@@ -130,7 +131,9 @@ release that this build lacks, checks each against the sha256 `release.json` lis
 new `release.json`: this release's own files under `files`, the carried ones under `previous`. A
 tab still running the previous release keeps finding its scripts and data; the next deploy drops
 them, since it carries only `files`. Redeploying the live commit keeps its `previous`. With no
-`release.json` on the live site (the first deploy) nothing is carried.
+`release.json` on the live site (the first deploy) nothing is carried, and the build logs a
+"No previous release" warning. If `TC_SITE_URL` stopped matching the Pages URL, every deploy would
+carry nothing, so `smoke` fails when the two differ.
 
 The build fails if a path is in both releases with other bytes: a versioned name changed its
 content, which would let an old tab read new data. Find the step that names that file without its
@@ -168,7 +171,8 @@ TC_DEPLOYED_URL=http://127.0.0.1:4317/theory-craft/ TC_EXPECT_COMMIT=$(git rev-p
   pnpm e2e:deployed
 ```
 
-`site:release` carries the live site's release into `dist/`, as the deploy does.
+`site:release` carries the live site's release into `dist/`, as the deploy does. Outside CI the URL check
+is skipped unless `TC_SITE_URL` is set for `e2e:deployed` too.
 
 ## Approving
 

@@ -15,6 +15,11 @@ const release = await writeRelease({
   commit: required("TC_COMMIT"),
   fetchIndex: (url) => fetch(url, { cache: "no-store", signal: AbortSignal.timeout(30_000) }),
 });
+if (release.previous === null) {
+  console.log(
+    `::warning title=No previous release::${site.href}release.json was not found, so this deploy keeps no previous release`,
+  );
+}
 const kept =
   release.previous === null
     ? "no previous release"

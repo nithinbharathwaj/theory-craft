@@ -17,6 +17,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Where the build reads the live release from; the smoke test checks deploy reports this URL.
+  TC_SITE_URL: https://nithinbharathwaj.github.io/theory-craft/
 
 jobs:
   build:
@@ -64,7 +66,6 @@ jobs:
       # writes release.json. A versioned path whose content changed fails the build.
       - name: Keep the previous release and index this one
         env:
-          TC_SITE_URL: https://nithinbharathwaj.github.io/theory-craft/
           TC_COMMIT: ${{ github.sha }}
         run: pnpm --dir apps/web site:release
       # The deployed site never ships without its class art.

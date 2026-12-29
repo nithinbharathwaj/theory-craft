@@ -9,9 +9,18 @@ function required(name: string): string {
  * resolve under the base path. Throws when the variable is unset, empty or not a URL.
  */
 export function deployedUrl(): string {
-  const url = new URL(required("TC_DEPLOYED_URL"));
+  return withTrailingSlash(required("TC_DEPLOYED_URL"));
+}
+
+function withTrailingSlash(value: string): string {
+  const url = new URL(value);
   if (!url.pathname.endsWith("/")) url.pathname = `${url.pathname}/`;
   return url.href;
+}
+
+export function siteUrl(): string | undefined {
+  const value = process.env.TC_SITE_URL;
+  return value === undefined || value === "" ? undefined : withTrailingSlash(value);
 }
 
 /**
