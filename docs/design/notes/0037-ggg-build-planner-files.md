@@ -135,16 +135,25 @@ charms 4 to 6 (#2661). So **parity can only be checked from PB-00 on.**
   - Otherwise the class is inferred. For each resolved node in `hashList` order, for each linked
     `ClassStart` node, for each name in its `classesStart` list, PoB takes the first class found,
     unless some match is the spec's current class, which wins.
-  - Without a match, the current class stays. For a fresh spec that is `constants.classes.DexClass`.
+  - Without a match, the current class stays. The current class is the build's: the UI selects it on
+    the new spec before `ImportTree` (`ImportTab.lua:533`). In a new build it is
+    `constants.classes.DexClass`.
   - The UI warns "class was guessed" when the ascendancy is missing or unknown.
   - **[code-read; the spec covers both branches]**
 - **Allocation.** `ImportFromNodeList(nil, class, ascendancy, 0, hashList, weaponSets, {}, {})`
   runs on a fresh spec.
   - No variant overrides and no masteries are passed.
-  - It inserts `allocNodes[id]` in `hashList` order, so a repeated node keeps the place of its
-    first occurrence, and allocates each node with `allocMode = weaponSets[id] or 0`.
+  - It inserts `allocNodes[id]` in `hashList` order, so a repeated node is allocated once, and
+    allocates each node with `allocMode = weaponSets[id] or 0`.
   - It then runs **one** `BuildAllDependsAndPaths`. That pass's prune depends on the order of
     `allocNodes`, as LuaJIT's `pairs` walks it (design note 0003 §4). A load runs three passes.
+    File order changes the `pairs` order. `ResetNodes` (`PassiveSpec.lua:976-988`) stores nil
+    for every non-start node, but a rehash drops those dead keys, so the order in which the
+    allocated nodes are inserted shapes the layout (property
+    `load_order_depends_on_the_reset_order_only_through_reused_dead_keys` in
+    `crates/core/src/calc/pob_math/lua_table.rs`). So the allocation order, and the order
+    `initEnv` merges the nodes in, follow the file order. The pruned set has not changed with file
+    order in any permutation tried on the real tree. **[measured, not proven]**
   - The UI reports, as "disconnected", the resolved nodes that are not in `allocNodes` afterwards.
   - **[code-read: `PassiveSpec.lua:486-499`]**
 - **Attribute choices and notes.** Both apply to **every noted resolved node, allocated or not**.
@@ -291,22 +300,31 @@ Three phases, wired by `tc_wasm::import_planner(data, bytes, budget)`. The budge
      map to `WeaponSet`. Any other value fails with `PlannerFault::WeaponSet`: PoB would keep an
      `allocMode` we do not model, so we refuse rather than approximate.
    - **Notes.** The last entry for a node sets its weapon set and note, as in §2.1.
-   - **Class** as in §2.1, with `constants.classes.DexClass` as the current class (`tc-data` gains
-     each class start's ordered `classesStart`).
+   - **Class** as in §2.1 (`tc-data` gains each class start's ordered `classesStart`). Decision:
+     our import always creates a new build, so the current class is
+     `constants.classes.DexClass`. Importing into an existing build of another class is not
+     modelled.
    - **Skills** as in §2.1. `GameData` gains a `gameId` index. Gems get `level = naturalMaxLevel`,
      `quality = 0` and the other defaults.
    - The `Draft` holds a `PassiveSpec` (class, ascendancy, nodes in **file order, first
      occurrence**, weapon sets, no overrides), the notes, the colour recommendation per noted node,
      the skills and the warnings.
 3. **Allocate** (`tc-engine`).
-   `tc_engine::setup::import_tree(&GameData, &PassiveSpec, budget) -> ImportedTree` holds
-   `allocated` (in PoB's `pairs(allocNodes)` order after the import) and `pruned`.
-   - It reuses `Load::replay`, `loaded_table` and `prune` with a pass count of 1 and the node order
-     of the spec, and the variant handling of `RestoreVariantsFromAllocations` as `resolve` does.
+   `tc_engine::setup::import_tree(&GameData, &PassiveSpec, budget)` returns an `ImportedTree`:
+   `allocated()` (with alloc modes, in the order `initEnv` merges them: `pairs` over its copy of
+   the spec's node table after the import),
+   `pruned()`, `variants()` and `unsupported()` (prune rules the engine does not model).
+   - It reuses `Load::replay`, `loaded_table` and `prune` with a pass count of 1, and the variant
+     handling of `RestoreVariantsFromAllocations` as `resolve` does. The spec's nodes must be in
+     file order, first occurrence: the order shapes the allocation order (§2.1). The spec has no
+     variant or attribute overrides, since PoB's import passes none.
    - The unsupported-feature refusals of `resolve` apply unchanged.
    - If PB-00 shows a fresh spec's table history before `ImportFromNodeList` differs from
      `Load`'s, `import_tree` models the difference; the live check is the gate.
-4. **Finish** (`tc-build`). `Draft::finish(&ImportedTree, &GameData) -> PlannerImport`.
+4. **Finish** (`tc-build`). `Draft::finish` returns a `PlannerImport`. `tc-build` cannot name
+   `ImportedTree` (`tc-engine` depends on `tc-build`), so it takes plain inputs: the allocated ids
+   with their alloc modes, the pruned ids and the variants. The composition root in `crates/wasm`
+   passes them from the `ImportedTree`.
    - **Colour choices** are applied to every noted resolved node, with `SwitchAttributeNode`'s
      checks: attribute node, index within the options, and `unlockedBy` against `allocated`.
    - **Strength** is then given to allocated attribute nodes left without an override.
@@ -317,10 +335,13 @@ Three phases, wired by `tc_wasm::import_planner(data, bytes, budget)`. The budge
 `PlannerImport` is serialised by WASM as `planner-import.v1` JSON. It holds:
 
 - `name`, `class` and `ascendancy`;
-- `nodes`: the allocated set in PoB's `pairs` order after the import, which is the order PoB's
-  `Save` writes;
+- `nodes`: the allocated set as PoB's `Save` writes it (`PassiveSpec.lua:299-310`): ascending
+  id (`table.sort`), without the nodes that are both `isGrantedPassive` and `isFreeAllocate`
+  (an import grants none). The writer sorts; it does not keep the `allocated()` order;
 - `weapon_sets`;
 - `attribute_overrides` and `notes`, for every node PoB keeps one for, pruned nodes included;
+- `variant_overrides`: the variants inferred from the allocation, which PoB's `Save` writes as
+  `VariantOverride` (`PassiveSpec.lua:411-415`);
 - `groups`: gems with `gem_id`, `variant_id`, `skill_id`, `name_spec`, `level` and `quality`;
 - `warnings`: `unknown_passives`, `unknown_gems`, `ascendancy` (`missing`, `unknown` or `null`)
   and `disconnected`.
@@ -330,6 +351,7 @@ TS writes one `Spec` with the nodes in that order:
 - the tree version from the data;
 - `WeaponSet1..3`;
 - `Overrides/AttributeOverride strNodes/dexNodes/intNodes`;
+- `Overrides/VariantOverride nodeId/effectId`;
 - `Notes/Note`.
 
 It also writes one `SkillSet`. The build is at character level 1 (§10 Q2), with empty items and
@@ -358,7 +380,8 @@ Wired by `tc_wasm::export_planner(data, source, xml, options, budget)`. The budg
    String`. `ExportOptions` holds `name`, `author: Option`, `description: Option` and
    `generated_item_text: bool`.
    - **Passives.** Allocated nodes with a `string_id` and an id below 65536, as `{id, weapon_set}`
-     plus text as in §2.2, in ascending id. PoB's order carries no meaning (§2.2).
+     plus text as in §2.2, in ascending id. PoB's `pairs` order follows the table's history
+     (§2.1) and carries no meaning (§2.2).
    - **Skills** as in §2.2.
    - **Inventory slots.** The slot map comes from the PoB dump (ADR-0002): a new data file
      `planner_slots.json` from `data.buildFileInventorySlotMap`, in DAT order and then `slot_x`.
@@ -431,7 +454,9 @@ is not copied.
 
 - Every class start; an ascendancy for each class; an unknown ascendancy.
 - Ranger and Huntress sharing a start, without an ascendancy.
-- Disconnected islands, and a file order that the order-dependent prune is sensitive to.
+- Disconnected islands.
+- The same passives in another order give the same pruned set, and an allocation order that
+  follows the file order.
 - A repeated node with and without text, and a repeat whose first occurrence sets the order.
 - Colour notes on allocated, pruned and non-attribute nodes, and on an option locked by
   `unlockedBy`.
@@ -477,9 +502,9 @@ run in parallel.
 |---|---|---|---|---|
 | **I1** `m7-05a-planner-data` | `crates/data/src/{node,class,skill,game_data}.rs` | `Node::string_id` (`tree.stringId`), ordered `classesStart` per class start, the `DexClass` constant, a gem index by `game_id`; no data regeneration (the fields are already dumped) | unit tests on synthetic and real data; `cargo test -p tc-data` | ∥ |
 | **I2** `m7-05b-planner-read` | `crates/build/src/planner.rs`, `planner/{json,read}.rs`, `limits.rs`, `lib.rs` (`BuildError::InvalidPlanner`, `PlannerFault`) | the dkjson-grammar decoder and Lua-shaped value; `ipairs` holes; `finalEntries` keeping id-less tables; Lua coercions | `json` and `read` fixtures of §8, proptest no-panic; `cargo test -p tc-build` | ∥ |
-| **I3a** `m7-05c-planner-import-tree` | `crates/engine/src/stages/setup/{resolve,mod}.rs`, `import_tree.rs` | public `tc_engine::setup::import_tree`: the replay with one pass and the spec's node order | unit tests: order-sensitive prune, one pass against three, the unsupported refusals; `cargo test -p tc-engine` | ∥ |
-| **I3b** `m7-05d-planner-import` | `crates/build/src/planner/import.rs`, `tests/planner_import.rs` | `draft` (resolution, weapon sets, notes, class, skills) and `Draft::finish` (colour switches with `SwitchAttributeNode`'s checks on every noted node, the Strength default on allocated nodes, notes on every node, disconnected) | `import` fixtures with hand-made `ImportedTree`s; `cargo test -p tc-build` | I1, I2 |
-| **I4** `m7-05e-planner-import-web` | `crates/wasm/src/{planner,js,json}.rs`, `apps/web/src/lib/planner/plannerXml.ts`, `features/import/{OpenFileButton,ImportPage,useFileDrop}.tsx`, `engine/contract.ts` | native `tc_wasm::import_planner` (draft → `import_tree` → finish), `importPlanner`, the XML writer, `.build` accepted by the picker and drop, the warnings shown (UI spec first) | WASM round trip on the real tree, vitest, e2e | I3a, I3b |
+| **I3a** `m7-05c-planner-import-tree` | `crates/engine/src/stages/setup/{resolve,mod}.rs`, `import_tree.rs` | public `tc_engine::setup::import_tree`: the replay with one pass; `ImportedTree` with `allocated`, `pruned`, `variants` and `unsupported` | unit tests: another node order gives the same pruned set and its own allocation order, one pass against three, variants, the unsupported refusals; `cargo test -p tc-engine` | ∥ |
+| **I3b** `m7-05d-planner-import` | `crates/build/src/planner/import.rs`, `tests/planner_import.rs` | `draft` (resolution, weapon sets, notes, class, skills) and `Draft::finish` on plain inputs (allocated ids with alloc modes, pruned ids, variants; colour switches with `SwitchAttributeNode`'s checks on every noted node, the Strength default on allocated nodes, notes on every node, disconnected) | `import` fixtures with hand-made finish inputs; `cargo test -p tc-build` | I1, I2 |
+| **I4** `m7-05e-planner-import-web` | `crates/wasm/src/{planner,js,json}.rs`, `apps/web/src/lib/planner/plannerXml.ts`, `features/import/{OpenFileButton,ImportPage,useFileDrop}.tsx`, `engine/contract.ts` | native `tc_wasm::import_planner` (draft → `import_tree` → finish, passing the `ImportedTree`'s parts to `finish`), `importPlanner`, the XML writer, `.build` accepted by the picker and drop, the warnings shown (UI spec first) | WASM round trip on the real tree, vitest, e2e | I3a, I3b |
 | **I5** `m7-05f-planner-import-live` | `harness/lua/oracle.lua`, `harness/lua/lib/planner.lua`, `tests/crosscheck/schema/oracle-request.v1.json`, `xtask/Cargo.toml` (`tc-wasm`), `xtask/src/crosscheck/planner.rs` | live import check through `tc_wasm::import_planner` (**protected paths**) | `cargo xtask crosscheck planner --import`: all equal | I4, PB-00 |
 | **E1** `m7-05g-planner-slots-data` | `harness/lua/dump_data.lua`, `crates/datagen`, `data/pob-60e8e7c4/planner_slots.*.json`, `crates/data` reader | dump `data.buildFileInventorySlotMap` (**protected; data regenerated with the Docker harness**); best folded into the PB catch-up | `data-drift`; datagen and data tests | PB-00 |
 | **E2a** `m7-05h-planner-export-view` | `crates/engine/src/stages/setup/{resolve,skills}.rs` | additive `Setup` accessors, where missing: the chosen attribute per allocated node, and each group's active skills in `displaySkillList` order | engine unit tests; `cargo test -p tc-engine` | ∥ with E2 |
