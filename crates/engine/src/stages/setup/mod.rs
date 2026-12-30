@@ -7,6 +7,7 @@ mod config;
 mod custom_mods;
 mod gear;
 pub(in crate::stages) mod new_mod;
+mod party;
 mod prune;
 mod resolve;
 mod skills;
@@ -29,9 +30,11 @@ use self::character::Character;
 use self::config::Config;
 use self::custom_mods::CustomMods;
 use self::gear::{Gear, Phase};
+use self::party::PartyStage;
 use self::skills::SkillsStage;
 use self::tables::Tables;
 use self::tree::Tree;
+use crate::party::FlagNames;
 use crate::{
     ActorRef, CalcEnv, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State,
 };
@@ -78,6 +81,7 @@ pub struct SetupStages<'d> {
     character: Character<'d>,
     enemy: Enemy<'d>,
     config: Config<'d>,
+    party: PartyStage<'d>,
     custom_mods: CustomMods<'d>,
     items: Gear<'d>,
     tree: Tree<'d>,
@@ -120,6 +124,10 @@ impl<'d> SetupStages<'d> {
                 saved: &build.config,
                 defaults,
             },
+            party: PartyStage {
+                party: &build.party,
+                flags: FlagNames::new(data.enums()),
+            },
             custom_mods: CustomMods {
                 blocks: &build.config.custom_mods,
                 source,
@@ -150,7 +158,7 @@ impl<'d> SetupStages<'d> {
         budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
         let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
-        let steps: [(&dyn Stage, ActorRef); 13] = [
+        let steps: [(&dyn Stage, ActorRef); 14] = [
             (&self.class_attributes, player),
             (&self.base_mods, player),
             (&self.level, player),
@@ -159,6 +167,7 @@ impl<'d> SetupStages<'d> {
             (&self.enemy, enemy),
             (&self.config, player),
             (&self.config, enemy),
+            (&self.party, enemy),
             (&self.custom_mods, player),
             (&self.items, player),
             (&self.tree, player),
@@ -174,7 +183,7 @@ impl<'d> SetupStages<'d> {
         Ok(())
     }
 
-    pub(crate) fn in_order(&self) -> [&dyn Stage; 11] {
+    pub(crate) fn in_order(&self) -> [&dyn Stage; 12] {
         [
             &self.class_attributes,
             &self.base_mods,
@@ -182,6 +191,7 @@ impl<'d> SetupStages<'d> {
             &self.character,
             &self.enemy,
             &self.config,
+            &self.party,
             &self.custom_mods,
             &self.items,
             &self.tree,

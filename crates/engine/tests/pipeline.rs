@@ -235,10 +235,11 @@ fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
     let env = CalcEnv::new(&build, &DATA, &resolved).unwrap();
     let pipeline = Pipeline::new(&build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
     let ids: Vec<&str> = pipeline.stages().map(|stage| stage.id().name()).collect();
-    assert_eq!(ids.len(), 46, "{ids:?}");
+    assert_eq!(ids.len(), 47, "{ids:?}");
     assert_eq!(ids[..2], ["setup.class_attributes", "setup.base_mods"]);
+    assert_eq!(ids[5..7], ["setup.config", "setup.party"]);
     assert_eq!(
-        ids[10..23],
+        ids[11..24],
         [
             "setup.skills",
             "perform.keystones",
@@ -256,7 +257,7 @@ fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
         ]
     );
     assert_eq!(
-        ids[31..],
+        ids[32..],
         [
             "offence.leech",
             "offence.average_dps",

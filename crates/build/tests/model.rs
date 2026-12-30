@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use tc_build::{
     AscendancyId, Attribute, Build, BuildError, ClassId, ConfigValue, EffectId, LegacyId, Limits,
-    NodeId, TreeVersion, VariantOverride, WeaponSet,
+    NodeId, PartyList, TreeVersion, VariantOverride, WeaponSet,
 };
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetExceeded, BudgetLimits, Counter};
@@ -977,18 +977,56 @@ fn custom_mod_block_lines_strip_escapes_in_two_passes() {
 }
 
 #[test]
-fn from_xml_party_buffs_are_imported_only_by_a_known_name_with_text() {
-    let party = |inner: &str| {
-        with_tree(&spec("", ""), &format!("<Party>{inner}</Party>"))
+fn from_xml_party_keeps_each_known_list_in_document_order_with_its_text() {
+    let party = |inner: &str| with_tree(&spec("", ""), &format!("<Party>{inner}</Party>"));
+    let read = party(concat!(
+        r#"<ImportedBuffs name="EnemyMods">a</ImportedBuffs>"#,
+        r#"<ImportedBuffs name="Unknown">x</ImportedBuffs><ImportedBuffs>x</ImportedBuffs>"#,
+        r#"<ExportedBuffs name="Aura">x</ExportedBuffs><ImportedBuffs name="Curse"/>"#,
+        r#"<ImportedBuffs name="EnemyMods">b</ImportedBuffs>"#,
+    ))
+    .unwrap()
+    .party;
+    let imports: Vec<_> = read
+        .imports
+        .iter()
+        .map(|import| (import.list, import.text.as_str()))
+        .collect();
+    assert_eq!(
+        imports,
+        [
+            (PartyList::EnemyMods, "a"),
+            (PartyList::Curses, ""),
+            (PartyList::EnemyMods, "b")
+        ]
+    );
+    assert_eq!(
+        read.texts(PartyList::EnemyMods).collect::<Vec<_>>(),
+        ["a", "b"]
+    );
+    assert!(!read.is_empty());
+    let empty = party(r#"<ImportedBuffs name="Aura"/>"#).unwrap().party;
+    assert!(empty.is_empty());
+    assert!(
+        with_tree(&spec("", ""), "")
             .unwrap()
-            .party_buffs
-    };
-    assert!(party(r#"<ImportedBuffs name="Aura">Aura</ImportedBuffs>"#));
-    assert!(party(
-        r#"<ImportedBuffs name="Curse"/><ImportedBuffs name="EnemyMods">x</ImportedBuffs>"#
-    ));
-    assert!(!party(r#"<ImportedBuffs name="EnemyMods"/>"#));
-    assert!(!party(r#"<ImportedBuffs name="Unknown">x</ImportedBuffs>"#));
-    assert!(!party("<ImportedBuffs>x</ImportedBuffs>"));
-    assert!(!with_tree(&spec("", ""), "").unwrap().party_buffs);
+            .party
+            .imports
+            .is_empty()
+    );
+}
+
+#[test]
+fn from_xml_party_list_holding_an_element_is_unsupported() {
+    let xml = r#"<Party><ImportedBuffs name="Aura"><x/>text</ImportedBuffs></Party>"#;
+    let err = with_tree(&spec("", ""), xml).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            BuildError::Unsupported {
+                feature: "party list holding an element"
+            }
+        ),
+        "{err:?}"
+    );
 }

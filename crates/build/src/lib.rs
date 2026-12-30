@@ -18,8 +18,8 @@ pub use code::{decode, encode};
 pub use limits::Limits;
 pub use model::{
     AscendancyId, Attribute, Build, ClassId, ConfigSet, ConfigValue, CustomModBlock, EffectId,
-    InactiveSpecClass, LegacyId, Level, NodeId, PassiveSpec, RemovedKey, SavedGem, Skills,
-    SocketGroup, TreeVersion, VariantOverride, WeaponSet,
+    InactiveSpecClass, LegacyId, Level, NodeId, Party, PartyImport, PartyList, PassiveSpec,
+    RemovedKey, SavedGem, Skills, SocketGroup, TreeVersion, VariantOverride, WeaponSet,
 };
 pub use ops::{Op, OpFault, Tree};
 #[cfg(feature = "publish")]

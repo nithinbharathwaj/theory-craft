@@ -2,7 +2,7 @@
 
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 984-1045) @ 0ed218c5
 
-use tc_build::{Build, ConfigValue, Element, Node as XmlNode};
+use tc_build::{Build, ConfigValue, Element, Node as XmlNode, Party, PartyList};
 use tc_core::model::{ActorLink, KeywordFlags, ModFlags, ModKind, ModValue, SkillTypeId};
 use tc_data::{ConfigInput, GameData};
 
@@ -32,7 +32,7 @@ impl Stage for Character<'_> {
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
-        if self.build.party_buffs {
+        if unmodelled_party(&self.build.party) {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic: "party" })?;
         }
         for modifier in self.mods()? {
@@ -40,6 +40,13 @@ impl Stage for Character<'_> {
         }
         Ok(())
     }
+}
+
+/// Whether a party list the engine does not read yet has text: all but the enemy lists, which
+/// `setup.party` adds (design note 0036 §4).
+fn unmodelled_party(party: &Party) -> bool {
+    let read = [PartyList::EnemyConditions, PartyList::EnemyMods];
+    (party.imports.iter()).any(|import| !import.text.is_empty() && !read.contains(&import.list))
 }
 
 impl Character<'_> {

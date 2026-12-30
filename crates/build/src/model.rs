@@ -20,12 +20,14 @@ use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 
 pub use config::{ConfigSet, ConfigValue, CustomModBlock};
 pub use inactive::{InactiveSpecClass, LegacyId};
+pub use party::{Party, PartyImport, PartyList};
 pub use skills::{RemovedKey, SavedGem, Skills, SocketGroup};
 
 use crate::{BuildError, Element, Limits, Node, parse};
 
 mod config;
 mod inactive;
+mod party;
 mod skills;
 
 /// The stage [`Build::from_xml`] names when reading the model exhausts the request budget.
@@ -51,9 +53,8 @@ pub struct Build {
     /// For each inactive spec PoB2 selects a class for, the ids it selects. Every class id must be
     /// checked against the tree data; see [`InactiveSpecClass`].
     pub inactive_spec_classes: Vec<InactiveSpecClass>,
-    /// Whether the `Party` section imports buffs PoB applies: an `ImportedBuffs` element that
-    /// PoB reads by its name, with text. Not yet typed.
-    pub party_buffs: bool,
+    /// The party tab's lists; empty without a `Party` section.
+    pub party: Party,
 }
 
 impl Build {
@@ -119,9 +120,11 @@ impl Build {
             .map(|config| config::active_config_set(config, budget))
             .transpose()?
             .unwrap_or_default();
-        let party_buffs = elements(&root)
+        let party = elements(&root)
             .find(|e| e.name == "Party")
-            .is_some_and(imports_buffs);
+            .map(|section| party::read(section, budget))
+            .transpose()?
+            .unwrap_or_default();
         let skills = elements(&root)
             .find(|e| e.name == "Skills")
             .map(|section| skills::active_skill_set(section, budget))
@@ -143,28 +146,9 @@ impl Build {
             skills,
             main_socket_group,
             items,
-            party_buffs,
+            party,
         })
     }
-}
-
-/// Whether `party` has an `ImportedBuffs` element PoB2 reads, one with a name it knows, whose
-/// text is not empty.
-// Behaviour reference: src/Classes/PartyTab.lua PartyTabClass:Load (lines 516-542) @ 0ed218c5
-fn imports_buffs(party: &Element) -> bool {
-    const NAMES: [&str; 7] = [
-        "PartyMemberStats",
-        "Aura",
-        "Curse",
-        "Warcry Skills",
-        "Link Skills",
-        "EnemyConditions",
-        "EnemyMods",
-    ];
-    elements(party)
-        .filter(|e| e.name == "ImportedBuffs")
-        .filter(|e| attr(e, "name").is_some_and(|name| NAMES.contains(&name)))
-        .any(|e| matches!(e.children.first(), Some(Node::Text(text)) if !text.is_empty()))
 }
 
 /// Fails on a repeated section PoB2 loads. Each loader runs once per section, and an earlier

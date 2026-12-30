@@ -23,6 +23,7 @@ mod explain;
 mod ids;
 mod loadout;
 mod offence_call;
+mod party;
 mod pipeline;
 mod projection;
 mod schedule;

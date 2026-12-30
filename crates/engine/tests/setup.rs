@@ -73,7 +73,12 @@ fn witch(nodes: &str, rest: &str) -> Build {
 
 /// The player's mods named `name`, in canon.
 fn player_mods(state: &State, name: &str) -> Option<String> {
-    let snapshot = state.mods_snapshot(ActorRef::Player).unwrap();
+    actor_mods(state, ActorRef::Player, name)
+}
+
+/// The mods of `actor` named `name`, in canon.
+fn actor_mods(state: &State, actor: ActorRef, name: &str) -> Option<String> {
+    let snapshot = state.mods_snapshot(actor).unwrap();
     let CanonValue::Object(actor) = snapshot else {
         panic!("{snapshot:?}");
     };
@@ -329,7 +334,7 @@ fn setup_with_a_trap_limit_constant_that_is_not_a_number_is_missing_data() {
 }
 
 #[test]
-fn setup_reports_config_options_item_skills_and_party_buffs_it_does_not_read() {
+fn setup_reports_config_options_item_skills_and_party_lists_it_does_not_read() {
     let changed = [
         r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#,
         r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="1"/></ConfigSet></Config>"#,
@@ -345,13 +350,14 @@ fn setup_reports_config_options_item_skills_and_party_buffs_it_does_not_read() {
     assert_eq!(unsupported(state), Vec::<&str>::new());
     let used = concat!(
         r#"<Items><Item id="1">Rarity: NORMAL</Item></Items><Skills><SkillSet id="1"><Skill/></SkillSet></Skills>"#,
-        r#"<Party><ImportedBuffs name="EnemyMods">Condition:Blinded</ImportedBuffs></Party>"#,
+        r#"<Party><ImportedBuffs name="Aura">Wrath</ImportedBuffs></Party>"#,
     );
     let envs = set_up(&witch("", used));
     let state = envs.get(PassEnv::Main);
     assert_eq!(unsupported(state), ["party", "skills.item_granted"]);
     let ignored = concat!(
-        r#"<Party><ImportedBuffs name="EnemyMods"></ImportedBuffs>"#,
+        r#"<Party><ImportedBuffs name="Aura"></ImportedBuffs>"#,
+        r#"<ImportedBuffs name="EnemyMods">Condition:Blinded</ImportedBuffs>"#,
         r#"<ImportedBuffs name="Unknown">Condition:Blinded</ImportedBuffs>"#,
         r#"<ImportedBuffs>Condition:Blinded</ImportedBuffs></Party>"#,
     );
@@ -769,4 +775,62 @@ fn setup_pushes_into_the_open_pass_of_a_callers_schedule() {
     let alone = stages.schedule(&mut budget).unwrap();
     let invocations = |schedule: &Schedule<'_>| schedule.invocations().count();
     assert_eq!(invocations(&alone), invocations(&schedule));
+}
+
+fn party(lists: &[(&str, &str)]) -> Build {
+    let lists: String = lists
+        .iter()
+        .map(|(name, text)| format!(r#"<ImportedBuffs name="{name}">{text}</ImportedBuffs>"#))
+        .collect();
+    witch("", &format!("<Party>{lists}</Party>"))
+}
+
+#[test]
+fn setup_adds_the_party_enemy_list_to_the_enemy_after_the_config() {
+    let build = party(&[
+        ("EnemyMods", "Exposure\n-10|Skill:X|FireResist|BASE|-|-|-"),
+        ("EnemyConditions", "Condition:Intimidated"),
+    ]);
+    let envs = set_up(&build);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+    let enemy = |name| actor_mods(state, ActorRef::Enemy, name);
+    assert_eq!(
+        enemy("Condition:Party:Intimidated").as_deref(),
+        Some(
+            r#"[{"flags":0,"keywordFlags":0,"name":"Condition:Party:Intimidated","source":"Party","type":"FLAG","value":true}]"#
+        )
+    );
+    let fire = enemy("FireResist").unwrap();
+    let party_mod = r#"{"flags":0,"keywordFlags":0,"name":"FireResist","source":"PartySkill:X","type":"BASE","value":-10}]"#;
+    assert!(fire.ends_with(party_mod), "{fire}");
+    assert!(fire.len() > party_mod.len() + 1, "{fire}");
+}
+
+#[test]
+fn setup_reports_a_party_list_pob_fails_to_load_and_adds_none_of_it() {
+    let build = party(&[
+        ("EnemyConditions", "Condition:Intimidated"),
+        ("EnemyMods", "-10|Skill:X|FireResist|BASE|-|-|-"),
+    ]);
+    let envs = set_up(&build);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), ["party.unreadable"]);
+    assert_eq!(
+        actor_mods(state, ActorRef::Enemy, "Condition:Party:Intimidated"),
+        None
+    );
+}
+
+#[test]
+fn setup_reports_a_party_enemy_mod_the_model_cannot_hold_and_adds_the_rest() {
+    let build = party(&[(
+        "EnemyMods",
+        "N\n1|s|Life|NOPE\n1|s|Life|BASE|-|-|type=SkillType/skillType=3\n2|s|EnemyTest|BASE",
+    )]);
+    let envs = set_up(&build);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), ["party.mod_text"]);
+    assert_eq!(actor_mods(state, ActorRef::Enemy, "Life"), None);
+    assert!(actor_mods(state, ActorRef::Enemy, "EnemyTest").is_some());
 }
