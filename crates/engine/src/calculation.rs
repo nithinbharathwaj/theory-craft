@@ -12,7 +12,7 @@ use crate::perform::{
     EhpPools, EstimationStages, HitAvoidance, HitsToDie, KeystoneMerge, Keystones, MaximumHit,
     MiscBuffs, Mitigation, PerformOptions, PerformStages, Pools, Resistances, Stun, TakenFromHit,
 };
-use crate::setup::{SetupStages, new_state, resolve};
+use crate::setup::{SetupStages, Setups, new_state, resolve};
 use crate::{
     ActorRef, CalcError, Capture, Diagnostic, EnvSetup, Envs, PassEnv, PassKind, Passes,
     PerformCall, ScheduleRun, SkillId, State,
@@ -115,10 +115,11 @@ pub fn calculate_with(
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
     let resolved = resolve(build, data, source, budget)?;
-    let setup = SetupStages::new(build, data, &resolved, source);
-    let mut state = new_state(data, EnvSetup::MAIN, budget)?;
     let main_skill = resolved.skills().main_skill();
     let skill = SkillId::new(main_skill.map_or(DEFAULT_MAIN_SKILL, |effect| &effect.skill.id))?;
+    let setups = Setups::new(resolved, budget)?;
+    let setup = SetupStages::new(build, data, &setups, source);
+    let mut state = new_state(data, EnvSetup::MAIN, budget)?;
     let main = state.add_skill(ActorRef::Player, skill, budget)?;
     let mut passes = Passes::new(Envs::new(state));
     let push_setup = |schedule: &mut _, budget: &mut _| setup.push(schedule, budget);

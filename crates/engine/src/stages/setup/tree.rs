@@ -20,7 +20,7 @@ use tc_moddb::QueryCfg;
 
 use super::new_mod::{NewMod, condition};
 use super::walk::{Walk, walk};
-use super::{AllocatedNode, Setup};
+use super::{AllocatedNode, Setups};
 use crate::{
     CalcError, DiagnosticKind, InvocationId, LineOrigin, LineProblem, OutFamily, Stage, StageCtx,
     StageId,
@@ -44,14 +44,14 @@ const GRANTED_NODES: [&str; 2] = ["GrantedPassive", "GrantedAscendancyNode"];
 /// Adds `Multiplier:AllocatedNotable`, `Multiplier:AllocatedConnectedNotable`,
 /// `Condition:WeaponSet<n>`, then every allocated node's mods in PoB's `pairs` order.
 pub(super) struct Tree<'d> {
-    pub(super) setup: &'d Setup<'d>,
+    pub(super) setups: &'d Setups<'d>,
     pub(super) source: &'d dyn ModSource,
 }
 
 impl fmt::Debug for Tree<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Tree")
-            .field("setup", &self.setup)
+            .field("setups", &self.setups)
             .finish_non_exhaustive()
     }
 }
@@ -75,7 +75,7 @@ impl Stage for Tree<'_> {
                 mechanic: "tree.granted_nodes",
             })?;
         }
-        let setup = self.setup;
+        let setup = ctx.setup(self.setups)?;
         let notables = setup.notables();
         for (name, count) in [
             ("Multiplier:AllocatedNotable", notables.all),

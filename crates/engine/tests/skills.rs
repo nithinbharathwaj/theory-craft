@@ -16,7 +16,7 @@ use tc_core::canon;
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::AltQuality;
-use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
+use tc_engine::setup::{GemInstance, Setup, SetupStages, Setups, new_state, resolve};
 use tc_engine::{ActiveSkill, CalcError, DisableReason, EnvSetup};
 use tc_engine::{DiagnosticKind, Envs, StageId};
 
@@ -738,9 +738,9 @@ fn skill_setup_reports_only_supports_an_effect_takes_and_other_weapon_set_groups
 
 /// The mechanics `setup.skills` reports for `build`, parsing mod lines with `source`.
 fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
-    let setup = setup(build);
-    let stages = SetupStages::new(build, &DATA, &setup, source);
     let mut budget = RequestBudget::default();
+    let setups = Setups::new(setup(build), &mut budget).unwrap();
+    let stages = SetupStages::new(build, &DATA, &setups, source);
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, EnvSetup::MAIN, &mut budget).unwrap());
     schedule.run(&mut envs, &mut budget).unwrap();
@@ -784,9 +784,9 @@ fn run_setup(build: &Build) -> Envs {
 
 /// The envs after running the setup schedule of `build`, parsing mod lines with `source`.
 fn run_with(build: &Build, source: &dyn ModSource) -> Envs {
-    let setup = setup(build);
-    let stages = SetupStages::new(build, &DATA, &setup, source);
     let mut budget = RequestBudget::default();
+    let setups = Setups::new(setup(build), &mut budget).unwrap();
+    let stages = SetupStages::new(build, &DATA, &setups, source);
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, EnvSetup::MAIN, &mut budget).unwrap());
     schedule.run(&mut envs, &mut budget).unwrap();

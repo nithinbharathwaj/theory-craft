@@ -16,7 +16,7 @@ use super::gem_property::{Ambiguous, BaseNames, GemProperty, Grade, Target, Unre
 use super::mod_list::{GemSource, Taken};
 use super::supports::{GroupGrades, support_level};
 use super::{ActiveEffect, Group, SkillSetup, Unsupported};
-use crate::stages::setup::Setup;
+use crate::stages::setup::Setups;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{
     ActorRef, CalcError, DiagnosticKind, EffectState, InvocationId, OutFamily, Stage, StageCtx,
@@ -42,8 +42,8 @@ const THORNS_STATS: [&str; 10] = [
 /// applied, and reports each skill mechanic the build uses that the engine does not model.
 #[derive(Debug)]
 pub(in crate::stages::setup) struct SkillsStage<'d> {
-    /// The resolved setup, whose skill setup the stage reads.
-    pub(in crate::stages::setup) setup: &'d Setup<'d>,
+    /// The resolved setups, whose skill setup of the state's key the stage reads.
+    pub(in crate::stages::setup) setups: &'d Setups<'d>,
     /// The game data, whose gems the gem properties match by name.
     pub(in crate::stages::setup) data: &'d GameData,
 }
@@ -59,7 +59,8 @@ impl Stage for SkillsStage<'_> {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let actor = invocation.actor;
-        let skills = self.setup.skills();
+        let setup = ctx.setup(self.setups)?;
+        let skills = setup.skills();
         let motes = skills.motes();
         for (name, count) in [
             ("StrengthMoteSkillCount", motes.strength),
@@ -82,7 +83,7 @@ impl Stage for SkillsStage<'_> {
         if item_supports(ctx, actor)? {
             unsupported.add("skills.item_granted");
         }
-        let class = self.setup.class().id;
+        let class = setup.class().id;
         let builder = Builder::new(ctx, actor, self.data, class, &mut unsupported)?;
         record_effects(ctx, skills, &properties, &builder, &mut unsupported)?;
         if skills.main_skill().is_none() {

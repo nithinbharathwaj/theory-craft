@@ -5,8 +5,8 @@
 // (lines 968-985, 1044-1046) @ 868135ae
 
 use tc_core::model::{ActorLink, ModFlags, ModKind, VarId};
-use tc_data::Class;
 
+use super::Setups;
 use super::new_mod::{
     NewMod, actor_condition, condition, multiplier, multiplier_threshold, not_condition,
     percent_stat, raw, text,
@@ -17,7 +17,7 @@ use crate::{CalcError, InvocationId, OutFamily, Stage, StageCtx, StageId};
 /// Stage 1: the class's base attributes (`CalcSetup.lua:977-979`).
 #[derive(Debug)]
 pub(super) struct ClassAttributes<'d> {
-    pub(super) class: &'d Class,
+    pub(super) setups: &'d Setups<'d>,
 }
 
 impl Stage for ClassAttributes<'_> {
@@ -30,7 +30,7 @@ impl Stage for ClassAttributes<'_> {
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
-        let base = &self.class.base;
+        let base = &ctx.setup(self.setups)?.class().base;
         for (name, value) in [
             ("Str", base.strength),
             ("Dex", base.dexterity),

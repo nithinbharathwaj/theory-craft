@@ -92,20 +92,19 @@ pub struct SetupStages<'d> {
 }
 
 impl<'d> SetupStages<'d> {
-    /// The stages for `build`, resolved as `setup`, on `data`, parsing mod lines with `source`.
+    /// The stages for `build`, on `data`, parsing mod lines with `source`. Each env reads the
+    /// setup of its state's key in `setups`.
     #[must_use]
     pub fn new(
         build: &'d Build,
         data: &'d GameData,
-        setup: &'d Setup<'d>,
+        setups: &'d Setups<'d>,
         source: &'d dyn ModSource,
     ) -> Self {
         let tables = Tables::new(data);
         let defaults = data.config_defaults();
         Self {
-            class_attributes: ClassAttributes {
-                class: setup.class(),
-            },
+            class_attributes: ClassAttributes { setups },
             base_mods: BaseMods { tables },
             level: Level {
                 level: build.level.get(),
@@ -131,21 +130,21 @@ impl<'d> SetupStages<'d> {
             items: Gear::new(
                 build.items.as_ref(),
                 data,
-                setup,
+                setups,
                 source,
                 Phase::Items,
                 build.level.get(),
             ),
-            tree: Tree { setup, source },
+            tree: Tree { setups, source },
             item_bonuses: Gear::new(
                 build.items.as_ref(),
                 data,
-                setup,
+                setups,
                 source,
                 Phase::Bonuses,
                 build.level.get(),
             ),
-            skills: SkillsStage { setup, data },
+            skills: SkillsStage { setups, data },
         }
     }
 

@@ -17,9 +17,9 @@ use tc_item::{
 };
 use tc_moddb::QueryCfg;
 
-use super::Setup;
 use super::new_mod::NewMod;
 use super::tree::{active_item_set, attr, key, lua_number};
+use super::{Setup, Setups};
 use crate::{
     ActorRef, ArmourPiece, ArmourSlot, CalcError, DiagnosticKind, InvocationId, LineOrigin,
     LineProblem, OutFamily, Stage, StageCtx, StageId,
@@ -105,7 +105,7 @@ pub(super) enum Phase {
 pub(super) struct Gear<'d> {
     items: Option<&'d Element>,
     data: Option<ItemData<'d>>,
-    setup: &'d Setup<'d>,
+    setups: &'d Setups<'d>,
     source: &'d dyn ModSource,
     phase: Phase,
     level: f64,
@@ -123,7 +123,7 @@ impl<'d> Gear<'d> {
     pub(super) fn new(
         items: Option<&'d Element>,
         data: &'d GameData,
-        setup: &'d Setup<'d>,
+        setups: &'d Setups<'d>,
         source: &'d dyn ModSource,
         phase: Phase,
         level: u8,
@@ -132,7 +132,7 @@ impl<'d> Gear<'d> {
         Self {
             items,
             data: has_items.then(|| ItemData::new(data)),
-            setup,
+            setups,
             source,
             phase,
             level: f64::from(level),
@@ -157,14 +157,15 @@ impl Stage for Gear<'_> {
             return Ok(());
         };
         let actor = invocation.actor;
+        let setup = ctx.setup(self.setups)?;
         match self.phase {
             Phase::Items => {
-                let equipped = self.equip(ctx, items, data, Report::Diagnose)?;
+                let equipped = self.equip(ctx, setup, items, data, Report::Diagnose)?;
                 equip_armour(ctx, actor, self.level, &equipped)?;
-                self.add_items(ctx, actor, data, &equipped)
+                self.add_items(ctx, setup, actor, data, &equipped)
             }
             Phase::Bonuses => {
-                let equipped = self.equip(ctx, items, data, Report::Quiet)?;
+                let equipped = self.equip(ctx, setup, items, data, Report::Quiet)?;
                 if !equipped.is_empty() {
                     report_tree_effects(ctx, actor)?;
                 }
@@ -193,6 +194,7 @@ impl<'d> Gear<'d> {
     fn equip(
         &self,
         ctx: &mut StageCtx<'_>,
+        setup: &Setup<'_>,
         items: &Element,
         data: &ItemData<'d>,
         report: Report,
@@ -214,7 +216,7 @@ impl<'d> Gear<'d> {
                 }
             }
         }
-        let active_set = self.setup.skills().weapon_set();
+        let active_set = setup.skills().weapon_set();
         let mut main_hand: Option<&'d ItemBase> = None;
         let mut equipped = Vec::new();
         for slot in &SLOTS {
@@ -294,6 +296,7 @@ impl<'d> Gear<'d> {
     fn add_items(
         &self,
         ctx: &mut StageCtx<'_>,
+        setup: &Setup<'_>,
         actor: ActorRef,
         data: &ItemData<'_>,
         equipped: &[Equipped<'_>],
@@ -307,7 +310,7 @@ impl<'d> Gear<'d> {
             mechanics.insert("items.disablers");
         }
         for equipped in equipped {
-            mechanics.extend(item_mechanics(self.setup, equipped));
+            mechanics.extend(item_mechanics(setup, equipped));
             let Some(mods) = &equipped.mods else {
                 continue;
             };

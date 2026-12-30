@@ -13,7 +13,7 @@ use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_crosscheck::data::load_dir;
 use tc_data::GameData;
-use tc_engine::setup::{SetupStages, new_state, resolve};
+use tc_engine::setup::{SetupStages, Setups, new_state, resolve};
 use tc_engine::{ActorRef, CalcError, EnvSetup, Envs, calculate};
 
 use crate::{mod_source, read_input};
@@ -90,7 +90,8 @@ fn setup_mods(
     budget: &mut RequestBudget,
 ) -> Result<CanonValue, CalcError> {
     let resolved = resolve(build, data, mod_source(data), budget)?;
-    let stages = SetupStages::new(build, data, &resolved, mod_source(data));
+    let setups = Setups::new(resolved, budget)?;
+    let stages = SetupStages::new(build, data, &setups, mod_source(data));
     let schedule = stages.schedule(budget)?;
     let mut envs = Envs::new(new_state(data, EnvSetup::MAIN, budget)?);
     schedule.run(&mut envs, budget)?;

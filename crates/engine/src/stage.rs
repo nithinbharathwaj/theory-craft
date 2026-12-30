@@ -11,6 +11,7 @@ use tc_data::AltQuality;
 use tc_moddb::{Rounding, World};
 
 use crate::StageId;
+use crate::setup::{Setup, Setups};
 use tc_core::stats::{Hand, HandStat, Label, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{
@@ -89,6 +90,15 @@ impl<'a> StageCtx<'a> {
     #[must_use]
     pub fn state(&self) -> &State {
         self.state
+    }
+
+    /// The setup of the state's key in `setups`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::NoSetup`] when `setups` holds no setup for the key.
+    pub fn setup<'d>(&self, setups: &'d Setups<'d>) -> Result<&'d Setup<'d>, CalcError> {
+        setups.get(self.state.setup_key())
     }
 
     /// Charges `n` iterations, before a loop of `n` steps over input-dependent data.

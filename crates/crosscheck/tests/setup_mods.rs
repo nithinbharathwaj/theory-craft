@@ -15,7 +15,7 @@ use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::setup_mods::{Difference, compare};
 use tc_data::GameData;
-use tc_engine::setup::{SetupStages, new_state, resolve};
+use tc_engine::setup::{SetupKey, SetupStages, Setups, new_state, resolve};
 use tc_engine::{ActorRef, Diagnostic, DiagnosticKind, EnvSetup, Envs};
 
 fn repo() -> PathBuf {
@@ -78,7 +78,8 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     let mut budget = RequestBudget::default();
     let build = Build::from_xml(&xml, &Limits::default(), &mut budget).unwrap();
     let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
-    let stages = SetupStages::new(&build, &DATA, &setup, mod_source(&DATA));
+    let setups = Setups::new(setup, &mut budget).unwrap();
+    let stages = SetupStages::new(&build, &DATA, &setups, mod_source(&DATA));
     let schedule = stages.schedule(&mut budget).unwrap();
     let state = new_state(&DATA, EnvSetup::MAIN, &mut budget).unwrap();
     let mut envs = Envs::new(state);
@@ -102,7 +103,11 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     assert!(unsupported.is_empty(), "{id}: {unsupported:?}");
     let deallocated = listed(&DEALLOCATED, id);
     assert_eq!(
-        setup.pruned().get(..deallocated.len()),
+        setups
+            .get(SetupKey::Main)
+            .unwrap()
+            .pruned()
+            .get(..deallocated.len()),
         Some(deallocated),
         "{id}"
     );

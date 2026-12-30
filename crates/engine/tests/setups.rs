@@ -11,8 +11,14 @@ use std::path::Path;
 use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
-use tc_engine::CalcError;
-use tc_engine::setup::{Setup, SetupKey, SetupOverride, Setups, SkillSetup, resolve, resolve_with};
+use tc_core::canon;
+use tc_engine::setup::{
+    Setup, SetupKey, SetupOverride, SetupStages, Setups, SkillSetup, new_state, resolve,
+    resolve_with,
+};
+use tc_engine::{
+    ActorRef, CalcError, CalcMode, DiagnosticKind, EnvSetup, Envs, LineOrigin, LineProblem, State,
+};
 
 use common::{DATA, WITCH, Xml};
 
@@ -43,6 +49,29 @@ fn two_groups() -> Build {
         r#"<Skill set1="false"><Gem skillId="SupportControlledDestructionPlayer"/>"#,
         r#"<Gem skillId="FortifyingCryPlayer"/></Skill>"#,
     ))
+}
+
+/// [`two_groups`] with a Heavy Bow in the weapon set 2 slot, whose line the oracle cannot answer.
+fn two_groups_with_swap_bow() -> Build {
+    let bow = "Rarity: RARE\nA\nHeavy Bow\nImplicits: 0\n+10 to maximum Life";
+    let rest = format!(
+        concat!(
+            r#"<Skills><SkillSet id="1">"#,
+            r#"<Skill slot="Body Armour"><Gem skillId="FireballPlayer"/></Skill>"#,
+            r#"<Skill set1="false"><Gem skillId="SupportControlledDestructionPlayer"/>"#,
+            r#"<Gem skillId="FortifyingCryPlayer"/></Skill></SkillSet></Skills>"#,
+            r#"<Items activeItemSet="1"><Item id="1">{}</Item>"#,
+            r#"<ItemSet id="1"><Slot name="Weapon 1 Swap" itemId="1"/></ItemSet></Items>"#,
+        ),
+        bow
+    );
+    let spec = format!(r#"{WITCH} nodes="""#);
+    Xml {
+        spec: &spec,
+        rest: &rest,
+        ..Xml::default()
+    }
+    .build()
 }
 
 /// A fixture whose tree grants Virtuous Barrier from an allocated node.
@@ -227,6 +256,85 @@ fn setups_group_key_is_missing_until_filled_and_beyond_the_groups() {
         Err(CalcError::NoSetup { key: got }) if got == beyond
     ));
     assert!(matches!(setups.get(beyond), Err(CalcError::NoSetup { .. })));
+}
+
+/// Runs the setup schedule of `build` on a fresh state of key `key`, with the group setups
+/// `filled` resolved.
+fn set_up(build: &Build, filled: &[SetupKey], key: SetupKey) -> Result<Envs, CalcError> {
+    let mut budget = RequestBudget::default();
+    let main = resolve(build, &DATA, DATA.oracle(), &mut budget)?;
+    let setups = Setups::new(main, &mut budget)?;
+    for &filled in filled {
+        setups.fill(filled, build, &DATA, DATA.oracle(), &mut budget)?;
+    }
+    let stages = SetupStages::new(build, &DATA, &setups, DATA.oracle());
+    let schedule = stages.schedule(&mut budget)?;
+    let env = EnvSetup {
+        mode: CalcMode::Main,
+        setup: key,
+    };
+    let mut envs = Envs::new(new_state(&DATA, env, &mut budget)?);
+    schedule.run(&mut envs, &mut budget)?;
+    Ok(envs)
+}
+
+/// The weapon set conditions of the player's mods and the ids of the recorded effects.
+fn read(state: &State) -> (Vec<String>, Vec<String>) {
+    let mods = canon::encode(&state.mods_snapshot(ActorRef::Player).unwrap());
+    let sets = ["WeaponSet1", "WeaponSet2"]
+        .into_iter()
+        .filter(|set| mods.contains(&format!(r#""name":"Condition:{set}""#)))
+        .map(Into::into)
+        .collect();
+    let effects = state.effects().iter();
+    (sets, effects.map(|e| e.skill.id.to_string()).collect())
+}
+
+#[test]
+fn setup_stages_read_the_setup_of_the_states_key() {
+    let build = two_groups();
+    let filled = [SetupKey::Group(1)];
+    let main = set_up(&build, &filled, SetupKey::Main).unwrap();
+    let group = set_up(&build, &filled, SetupKey::Group(1)).unwrap();
+    let fireball = vec!["FireballPlayer".to_owned()];
+    assert_eq!(read(main.main()), (vec!["WeaponSet1".into()], fireball));
+    let cry = vec![
+        "FortifyingCryPlayer".to_owned(),
+        "FortifyingCryShockwavePlayer".into(),
+    ];
+    assert_eq!(read(group.main()), (vec!["WeaponSet2".into()], cry));
+}
+
+#[test]
+fn setup_items_take_the_weapon_set_of_the_states_key() {
+    let build = two_groups_with_swap_bow();
+    let filled = [SetupKey::Group(1)];
+    let has_bow = |key| {
+        let envs = set_up(&build, &filled, key).unwrap();
+        let bow_line = DiagnosticKind::ModLine {
+            origin: LineOrigin::Item { slot: "Weapon 1" },
+            line: "+10 to maximum Life".into(),
+            problem: LineProblem::NotInSource,
+        };
+        let diagnostics = envs.main().diagnostics();
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.kind == bow_line)
+    };
+    assert_eq!(
+        (has_bow(SetupKey::Main), has_bow(SetupKey::Group(1))),
+        (false, true)
+    );
+}
+
+#[test]
+fn setup_stages_fail_on_a_key_that_is_not_filled() {
+    let key = SetupKey::Group(1);
+    let got = set_up(&two_groups(), &[SetupKey::Group(0)], key);
+    assert!(
+        matches!(got, Err(CalcError::NoSetup { key: missing }) if missing == key),
+        "{got:?}"
+    );
 }
 
 #[test]

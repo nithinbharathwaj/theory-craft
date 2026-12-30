@@ -17,7 +17,7 @@ use tc_core::model::ActorLink;
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{FileName, GameData};
-use tc_engine::setup::{SetupStages, new_state, resolve};
+use tc_engine::setup::{SetupStages, Setups, new_state, resolve};
 use tc_engine::{
     ActorRef, CalcError, CheckpointId, DiagnosticKind, EnvSetup, Envs, LineOrigin, LineProblem,
     PassEnv, PassKind, Schedule, ScheduleProblem, Scope, State,
@@ -48,7 +48,8 @@ fn run_on(
 ) -> Result<Envs, CalcError> {
     let mut budget = RequestBudget::new(limits);
     let setup = resolve(build, data, source, &mut budget)?;
-    let stages = SetupStages::new(build, data, &setup, source);
+    let setups = Setups::new(setup, &mut budget)?;
+    let stages = SetupStages::new(build, data, &setups, source);
     let schedule = stages.schedule(&mut budget)?;
     let mut envs = Envs::new(new_state(data, EnvSetup::MAIN, &mut budget)?);
     schedule.run(&mut envs, &mut budget)?;
@@ -709,7 +710,8 @@ fn setup_pushes_into_the_open_pass_of_a_callers_schedule() {
     let build = witch("", "");
     let mut budget = RequestBudget::default();
     let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
-    let stages = SetupStages::new(&build, &DATA, &setup, DATA.oracle());
+    let setups = Setups::new(setup, &mut budget).unwrap();
+    let stages = SetupStages::new(&build, &DATA, &setups, DATA.oracle());
     let mut schedule = Schedule::new();
     let outside = stages.push(&mut schedule, &mut budget);
     assert!(
