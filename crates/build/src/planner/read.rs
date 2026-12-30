@@ -148,30 +148,26 @@ impl<'a> Entry<'a> {
 }
 
 /// `finalEntries`: the string and table items up to the first hole, then those whose level is
-/// at least the highest finite level, or 0 when there is none.
-fn final_entries(list: Option<&Lua>) -> Vec<Entry<'_>> {
-    let Some(Lua::Table(list)) = list else {
-        return Vec::new();
+/// at least the highest finite level, or 0 when there is none. Two passes, no buffer.
+fn final_entries(list: Option<&Lua>) -> impl Iterator<Item = Entry<'_>> {
+    let items = || {
+        let list = match list {
+            Some(Lua::Table(list)) => Some(list),
+            _ => None,
+        };
+        list.into_iter()
+            .flat_map(Table::ipairs)
+            .filter_map(|item| match item {
+                Lua::String(_) => Some(Entry::Id(item)),
+                Lua::Table(table) => Some(Entry::Table(table)),
+                Lua::Boolean(_) | Lua::Number(_) => None,
+            })
     };
-    let entries: Vec<(Entry<'_>, f64)> = list
-        .ipairs()
-        .filter_map(|item| match item {
-            Lua::String(_) => Some(Entry::Id(item)),
-            Lua::Table(table) => Some(Entry::Table(table)),
-            Lua::Boolean(_) | Lua::Number(_) => None,
-        })
-        .map(|entry| (entry, entry.level()))
-        .collect();
-    let top = entries
-        .iter()
-        .map(|&(_, level)| level)
+    let top = items()
+        .map(Entry::level)
         .filter(|&level| level < f64::INFINITY)
         .fold(0.0, f64::max);
-    entries
-        .into_iter()
-        .filter(|&(_, level)| level >= top)
-        .map(|(entry, _)| entry)
-        .collect()
+    items().filter(move |entry| entry.level() >= top)
 }
 
 fn value(field: Option<&Lua>, budget: &mut RequestBudget) -> Result<Value, BuildError> {

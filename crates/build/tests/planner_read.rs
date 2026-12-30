@@ -308,3 +308,25 @@ fn read_out_of_budget_names_the_planner_stage() {
     let mut budget = RequestBudget::new(BudgetLimits::default().with(Counter::Iterations, 6));
     assert!(planner::read(doc, &Limits::default(), &mut budget).is_ok());
 }
+
+#[test]
+fn read_large_passive_list_over_memory_budget_names_the_planner_stage() {
+    let entries = vec![r#""node""#; 2000].join(",");
+    let doc = format!(r#"{{"passives": [{entries}]}}"#);
+    let limit = |memory| RequestBudget::new(BudgetLimits::default().with(Counter::Memory, memory));
+    let mut unlimited = limit(u64::MAX);
+    let file = planner::read(doc.as_bytes(), &Limits::default(), &mut unlimited).unwrap();
+    assert_eq!(file.passives.len(), 2000);
+    let mut budget = limit(unlimited.used(Counter::Memory) - 1);
+    let err = planner::read(doc.as_bytes(), &Limits::default(), &mut budget).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            BuildError::BudgetExceeded(BudgetExceeded {
+                stage: "import.planner",
+                counter: Counter::Memory,
+            })
+        ),
+        "{err:?}"
+    );
+}
