@@ -9,7 +9,7 @@ use tc_core::model::{KeywordFlags, ModFlags};
 use super::Binding;
 use super::combinators::Field::{Arg, Bool, Str, ToNumber};
 use super::combinators::Source::{Cap, First};
-use super::combinators::{Mods, TagLit, flag, lit, num, skill_type, stat, table};
+use super::combinators::{Mods, TagLit, flag, lit, num, per, skill_type, stat, table};
 
 /// `{ type = "PerStat", stat = "Dex", div = tonumber(div) }`, `div` the second capture.
 const PER_DEXTERITY: &[TagLit] = &[table(&[
@@ -73,11 +73,7 @@ pub(super) const BINDINGS: &[Binding] = &[
         "b3c39814b649fa16",
         &Mods([stat("Damage")
             .inc(num())
-            .tag(table(&[
-                ("type", Str("Multiplier")),
-                ("var", Str("RageEffect")),
-                ("actor", Str("player")),
-            ]))
+            .tag(per("RageEffect").actor("player").tag())
             .inside("MinionModifier")]),
     ),
     Binding::special(
