@@ -265,8 +265,6 @@ pub(super) fn fill_slots(
     Ok(Slotted { curses, order })
 }
 
-/// The allies' curses, after the player's: each at priority 0, scaled by its effect and, unless
-/// a mark, the enemy's `More(CurseEffectOnSelf)`, rounded to nearest; in name order.
 fn ally_curses(
     ctx: &mut StageCtx<'_>,
     player: &Player,

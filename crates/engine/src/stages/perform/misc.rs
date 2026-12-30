@@ -178,8 +178,6 @@ fn minimum_rage(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
     Ok(())
 }
 
-/// `alliedFortify`: the party's `FortificationStacks` under `PartyMemberFortifyEqualToYours`,
-/// else 0.
 fn allied_fortification(ctx: &mut StageCtx<'_>) -> Result<f64, CalcError> {
     if !party::member_flag(ctx, "PartyMemberFortifyEqualToYours") {
         return Ok(0.0);

@@ -10,7 +10,6 @@ use super::Unreadable;
 use super::formatted::{FlagNames, FormattedMod, TagField};
 use super::text::{is_alnum, lua_fields, match_name_then};
 
-/// Which buff list a text fills: PoB's `buffType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BuffType {
     Aura,
@@ -19,8 +18,6 @@ pub(crate) enum BuffType {
     Link,
 }
 
-/// An entry's `effectMult`: `tonumber` of its effect line, nil when that fails, or the effect
-/// text of an `otherEffects` line.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Effect {
     Nil,
@@ -33,7 +30,6 @@ impl Effect {
         tonumber(Scalar::String(line.as_bytes())).map_or(Self::Nil, Self::Number)
     }
 
-    /// The number Lua's arithmetic reads; `None` where it raises.
     pub(crate) fn number(&self) -> Option<f64> {
         match self {
             Self::Nil => None,
@@ -42,7 +38,6 @@ impl Effect {
         }
     }
 
-    /// `self < other`; `Err` where Lua raises.
     fn less(&self, other: &Self) -> Result<bool, Unreadable> {
         match (self, other) {
             (Self::Number(a), Self::Number(b)) => Ok(a < b),
@@ -52,7 +47,6 @@ impl Effect {
     }
 }
 
-/// One named entry of a group: its effect, whether a mark, and its mods the model holds.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct AllyBuff {
     pub(crate) effect: Effect,
@@ -70,14 +64,12 @@ impl AllyBuff {
     }
 }
 
-/// The entries of one mod type: by name, and the `Vaal` subgroup.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Group {
     pub(crate) named: BTreeMap<String, AllyBuff>,
     pub(crate) vaal: BTreeMap<String, AllyBuff>,
 }
 
-/// A group's key: a `GlobalEffect`'s `effectType`, which may be `true`, or a list's own type.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum GroupKey {
     Name(String),
@@ -89,14 +81,11 @@ impl GroupKey {
         Self::Name(name.to_owned())
     }
 
-    /// Whether a `GlobalEffect` tag no longer changes the mod type.
     fn sticky(key: Option<&Self>) -> bool {
         matches!(key, Some(Self::Name(name)) if ["Link", "Warcry", "otherEffects"].contains(&name.as_str()))
     }
 }
 
-/// One of the party actor's buff lists: its groups by mod type, the curse limit, and whether a
-/// mod the model cannot hold was left out.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct BuffList {
     groups: BTreeMap<GroupKey, Group>,
@@ -113,7 +102,6 @@ enum Mode {
     Stats,
 }
 
-/// What `ParseBuffs` carries from line to line.
 struct Cursor {
     mode: Mode,
     name: Option<String>,
@@ -122,7 +110,6 @@ struct Cursor {
     mod_type: Option<GroupKey>,
 }
 
-/// What a read needs besides the text: the flag tables, and the data's skill ids, ascending.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ReadWith<'a> {
     pub(crate) flags: FlagNames<'a>,
@@ -130,13 +117,10 @@ pub(crate) struct ReadWith<'a> {
 }
 
 impl BuffList {
-    /// The group of mod type `name`.
     pub(crate) fn group(&self, name: &str) -> Option<&Group> {
         self.groups.get(&GroupKey::name(name))
     }
 
-    /// `ParseBuffs(list, text, kind, label)`: the text's entries added to the list, then the
-    /// label PoB builds from the whole list. `Err` where either raises.
     pub(crate) fn read(
         &mut self,
         text: &str,
@@ -277,8 +261,6 @@ impl BuffList {
         Ok(())
     }
 
-    /// The label PoB builds after each read: it concatenates the effect of every entry it
-    /// lists, and the mods of every `otherEffects` entry, raising on a nil.
     fn check_label(&self, kind: BuffType) -> Result<(), Unreadable> {
         let fine = match kind {
             BuffType::Aura => {
@@ -309,12 +291,10 @@ impl BuffList {
     }
 }
 
-/// Whether no entry's effect is nil.
 fn numbered<'e>(mut entries: impl Iterator<Item = &'e AllyBuff>) -> bool {
     entries.all(|entry| entry.effect != Effect::Nil)
 }
 
-/// `(%w+)|(.+)` from the start of `text`.
 fn effect_then_rest(text: &str) -> Option<(&str, &str)> {
     let run = text.bytes().take_while(|byte| is_alnum(*byte)).count();
     let effect = text.get(..run).filter(|effect| !effect.is_empty())?;
@@ -322,8 +302,6 @@ fn effect_then_rest(text: &str) -> Option<(&str, &str)> {
     (!rest.is_empty()).then_some((effect, rest))
 }
 
-/// The source rewrites: `Item:<n>:<rest>` to `Party - <rest>`, and a `Skill:<id>` whose id the
-/// data lacks to the skill of the entry's name, else the bare id. `Err` where PoB raises.
 fn rewrite_source(
     source: Option<String>,
     name: &str,
@@ -352,7 +330,6 @@ fn rewrite_source(
     })
 }
 
-/// `source:match("Item:(%d+):(.+)")`'s second capture.
 fn item_rest(source: &str) -> Option<&str> {
     source.match_indices("Item:").find_map(|(at, _)| {
         let after = source.get(at + "Item:".len()..)?;
@@ -362,7 +339,6 @@ fn item_rest(source: &str) -> Option<&str> {
     })
 }
 
-/// `name:gsub(" %l", string.upper):gsub(" ", "")`.
 fn minimise(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     let mut after_space = false;

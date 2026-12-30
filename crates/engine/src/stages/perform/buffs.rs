@@ -286,7 +286,6 @@ struct Gathered {
     own_effects: Vec<String>,
     /// Whether an extra aura was scaled by the player's effect on self.
     extra_aura_scaled: bool,
-    /// Whether the allies' curses read the enemy's curse effect on self.
     ally_curses: bool,
     against_enemy: bool,
 }

@@ -85,8 +85,6 @@ pub(super) fn fill(curses: &[Curse], limits: Limits, skipped: &[Box<str>]) -> Sl
     }
 }
 
-/// Whether an ally's curse of one kind took a slot, and whether one was left out for lack of
-/// slots: then which take the slots follows PoB's `pairs` order.
 #[derive(Clone, Copy, Default)]
 struct AllyFits {
     slotted: bool,
@@ -99,8 +97,6 @@ enum AllyFit {
     Full,
 }
 
-/// An ally's curse, at priority 0, takes the first empty slot unless one holds its name; it
-/// never replaces a curse, whose priority is above 0.
 fn ally_fit(curses: &[Curse], slots: &[usize], curse: &Curse, limit: f64) -> AllyFit {
     let mut index = 1.0;
     for &held in slots {

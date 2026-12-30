@@ -280,7 +280,6 @@ fn main_limits(ctx: &mut StageCtx<'_>, db: Db) -> Result<[Limits; 3], CalcError>
     Ok([power, frenzy, endurance])
 }
 
-/// The party's `EnduranceChargesMax` under its `PartyMemberMaximumEnduranceChargesEqualToYours`.
 fn party_endurance_max(ctx: &mut StageCtx<'_>) -> Result<Option<f64>, CalcError> {
     if !party::member_flag(ctx, "PartyMemberMaximumEnduranceChargesEqualToYours") {
         return Ok(None);

@@ -94,13 +94,13 @@ fn movement_speed(ctx: &mut StageCtx<'_>, db: Db) -> Result<f64, CalcError> {
     Ok(speed)
 }
 
-/// The party's `MovementSpeedMod` under `MovementSpeedEqualHighestLinkedPlayers`, else
-/// `(1 + BASE) × calcLib.mod`, rounded to 3 places.
 fn movement_formula(ctx: &mut StageCtx<'_>, db: Db) -> Result<f64, CalcError> {
-    if db.flag(ctx, "MovementSpeedEqualHighestLinkedPlayers")?
-        && let Some(speed) = party::member_number(ctx, "MovementSpeedMod")?
-    {
-        return Ok(speed);
+    if db.flag(ctx, "MovementSpeedEqualHighestLinkedPlayers")? {
+        if db.actor != ActorRef::Player {
+            ctx.diagnose(party::UNREADABLE)?;
+        } else if let Some(speed) = party::member_number(ctx, "MovementSpeedMod")? {
+            return Ok(speed);
+        }
     }
     let base = db.sum(ctx, ModKind::Base, "MovementSpeed")?;
     let factor = db.scaler(ctx, "MovementSpeed")?.factor();
