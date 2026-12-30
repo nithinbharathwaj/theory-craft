@@ -308,6 +308,7 @@ impl<'d> Tree<'d> {
             let passes = Passes {
                 node,
                 allocated: false,
+                shared: 0,
                 radius,
                 reported,
             };
@@ -344,9 +345,15 @@ impl<'d> Tree<'d> {
             }
             mods
         };
+        let shared = if allocated.alloc_mode() == Some(0) {
+            0
+        } else {
+            mods.len()
+        };
         let passes = Passes {
             node,
             allocated: true,
+            shared,
             radius,
             reported,
         };
@@ -384,6 +391,7 @@ impl<'d> Tree<'d> {
 struct Passes<'p, 'd> {
     node: &'p Node,
     allocated: bool,
+    shared: usize,
     radius: &'p mut RadiusJewels<'d>,
     reported: &'p mut Vec<&'static str>,
 }
@@ -401,18 +409,23 @@ impl Passes<'_, '_> {
         };
         self.radius.first_pass(&node, &mut mods);
         let unmodelled = "tree.radius_function";
-        match no_effect(&mods, self.allocated) {
-            Ok(true) => mods.clear(),
+        let mut shared = self.shared;
+        match no_effect(mods.get(shared..).unwrap_or_default(), self.allocated) {
+            Ok(true) => {
+                mods.clear();
+                shared = 0;
+            }
             Ok(false) => {}
             Err(Unmodelled) => report(ctx, self.reported, unmodelled)?,
         }
-        match effect_scale(&mods) {
+        match effect_scale(mods.get(shared..).unwrap_or_default()) {
             Ok(scale) => mods = scale_list(ctx, mods, scale)?,
             Err(Unmodelled) => report(ctx, self.reported, unmodelled)?,
         }
+        let read = mods.get(shared..).unwrap_or_default();
         if self
             .radius
-            .second_pass(node.id, self.allocated, &mods)
+            .second_pass(node.id, self.allocated, read)
             .is_err()
         {
             report(ctx, self.reported, unmodelled)?;
