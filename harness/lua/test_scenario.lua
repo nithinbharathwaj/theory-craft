@@ -231,6 +231,21 @@ check("a variant reaches the saved XML and the loaded node takes its option", po
 	and tostring(point_blank.sd[1]):find("20% more Hit damage", 1, true),
 	switched and ("node 42416 has " .. tostring(point_blank.sd[1])) or ("raised " .. tostring(saved)))
 
+local partied, party_xml = pcall(scenario.build_loaded, fixture(function(f)
+	f.id = "party"
+	f.party = {
+		{ list = "EnemyConditions", text = "Condition:Intimidated" },
+		{ list = "Aura", text = "Ally Aura\n120\n7|Skill:X|Life|BASE|-|-|type=GlobalEffect/effectType=Aura" },
+	}
+end))
+local ally_aura = partied and build.partyTab.actor.Aura.Aura and build.partyTab.actor.Aura.Aura["Ally Aura"]
+check("the party lists reach the saved XML and the loaded party tab", partied
+	and tostring(party_xml):find('<ImportedBuffs name="EnemyConditions">%s*Condition:Intimidated%s*</ImportedBuffs>')
+	and build.partyTab.controls.enemyCond.buf == "Condition:Intimidated"
+	and ally_aura and ally_aura.effectMult == 120
+	and has_mod(build.partyTab.enemyModList, "Condition:Party:Intimidated", "FLAG", true, "Party"),
+	partied and "the saved XML or the loaded party tab lacks the lists" or ("raised " .. tostring(party_xml)))
+
 local rejected = {
 	{ "an unknown class", function(f) f.character.class = "Bard" end, 'unknown class "Bard"' },
 	{ "an ascendancy of another class", function(f) f.character.ascendancy = "Stormweaver" end, 'Warrior has no ascendancy "Stormweaver"' },
@@ -260,6 +275,8 @@ local rejected = {
 		f.character = { class = "Duelist", ascendancy = "Master at Arms", level = 50 }
 		f.tree = { nodes = { 42459, 635, 52449 }, variants = { { node = 635, effect = 20051 } } }
 	end, "a listed tree node is not allocated" },
+	{ "an unknown party list", function(f) f.party = { { list = "Minions", text = "x" } } end, 'unknown party list "Minions"' },
+	{ "a party list listed twice", function(f) f.party = { { list = "Aura", text = "x" }, { list = "Aura", text = "y" } } end, 'party list "Aura" is listed more than once' },
 	{ "two main skills", function(f) f.skills = { { paste = "Spark 20/0  1", main = true }, { paste = "Fireball 20/0  1", main = true } } end, "more than one skill is main" },
 }
 for _, case in ipairs(rejected) do

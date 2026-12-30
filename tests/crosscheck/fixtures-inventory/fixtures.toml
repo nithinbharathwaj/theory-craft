@@ -436,6 +436,17 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "party-lists-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "party-member-stats-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "pass-dual-wield-maces-warrior-l50"
 level = "L4"
 status = "active"

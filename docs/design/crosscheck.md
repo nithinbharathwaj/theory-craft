@@ -491,6 +491,13 @@ skill_id = "FireballPlayer"
   as it reads a hand-edited or imported build, clamping the main socket group to the saved
   groups.
 
+- `party`, optional, lists the party tab's lists: `{ list = <name>, text = <text> }`, where
+  `list` is a list's name in the saved XML (`PartyMemberStats`, `Aura`, `Curse`,
+  `Warcry Skills`, `Link Skills`, `EnemyConditions` or `EnemyMods`) and `text` is not empty.
+  Right after config, `scenario.lua` loads them as `ImportedBuffs` through
+  `PartyTabClass:Load`, as a saved build's are, so the save writes them back. An unknown list
+  or a list given twice is an error (design note 0036).
+
 ### 4.1 JSON form, input hash and inventory
 
 - **JSON form.** The host converts a fixture's TOML to JSON and validates it against

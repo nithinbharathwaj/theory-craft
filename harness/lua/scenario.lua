@@ -192,6 +192,35 @@ local function configure(config)
 	build.buildFlag = true
 end
 
+-- Spec: crosscheck.md §4. The party tab's lists, each at most once, loaded as a saved build's
+-- are, so the save writes them back.
+-- Behaviour reference: Classes/PartyTab.lua PartyTabClass:Load, PartyTabClass:Save @ 868135ae
+local PARTY_LISTS = {
+	PartyMemberStats = true,
+	Aura = true,
+	Curse = true,
+	["Warcry Skills"] = true,
+	["Link Skills"] = true,
+	EnemyConditions = true,
+	EnemyMods = true,
+}
+local function set_party(party)
+	local nodes, seen = { attrib = {} }, {}
+	for _, entry in ipairs(party or {}) do
+		if not PARTY_LISTS[entry.list] then
+			error(format("unknown party list %q", entry.list))
+		elseif seen[entry.list] then
+			error(format("party list %q is listed more than once", entry.list))
+		end
+		seen[entry.list] = true
+		nodes[#nodes + 1] = { elem = "ImportedBuffs", attrib = { name = entry.list }, entry.text }
+	end
+	if #nodes > 0 then
+		build.partyTab:Load(nodes, "fixture")
+		build.buildFlag = true
+	end
+end
+
 -- Spec: crosscheck.md §4. The item mod lines PoB adds to the build; none may be partly parsed.
 local MOD_LINES = { "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }
 
@@ -297,6 +326,7 @@ function scenario.build(fixture)
 	allocate(fixture.tree.nodes)
 	switch_variants(fixture.tree.variants, fixture.tree.nodes)
 	configure(fixture.config)
+	set_party(fixture.party)
 	add_items(fixture.items)
 	local pasted, main = paste_skills(fixture.skills)
 	runCallback("OnFrame")

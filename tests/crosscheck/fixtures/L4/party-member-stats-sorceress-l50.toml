@@ -1,0 +1,32 @@
+# The party tab's member stats (design note 0036): the party's maximum endurance charges and
+# fortification under its flags (CalcPerform.lua:800, :1097). Its trace has no state: the party
+# ModDB holds mods, which an injected capture cannot carry.
+schema = "fixture-l4.v1"
+id = "party-member-stats-sorceress-l50"
+description = "Level 50 Sorceress with Fireball and a party's member stats"
+mechanics = []
+attribution = ""
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = ""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Attuned Wand
+"""
+
+[[skills]]
+paste = "Fireball 20/0  1"
+main = true
+
+[[party]]
+list = "PartyMemberStats"
+text = """
+PartyMemberMaximumEnduranceChargesEqualToYours
+PartyMemberFortifyEqualToYours
+EnduranceChargesMax=5
+FortificationStacks=7"""

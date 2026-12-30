@@ -1,0 +1,83 @@
+# The party tab (design note 0036): an ally's aura, aura debuff, other effects, extra aura, curse,
+# mark, warcry and link, and enemy conditions and enemy mods, each with a value PoB applies to the
+# player or the enemy (CalcSetup.lua:1052-1053, CalcPerform.lua:3045-3166, :3224-3245,
+# :3453-3464). No member stats: a trace whose party ModDB holds mods cannot be injected
+# (party-member-stats-sorceress-l50 has them). The wand grants no default attack, as in
+# offence-leech-spell-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "party-lists-sorceress-l50"
+description = "Level 50 Sorceress with Fireball and every party buff and enemy list"
+mechanics = []
+attribution = ""
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = ""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Attuned Wand
+"""
+
+[[skills]]
+paste = "Fireball 20/0  1"
+main = true
+
+[[party]]
+list = "Aura"
+text = """
+Ally Aura
+150
+20|Skill:X|Life|BASE|-|-|type=GlobalEffect/effectType=Aura
+---
+Ally Debuff
+200
+-10|Skill:X|FireResist|BASE|-|-|type=GlobalEffect/effectType=AuraDebuff
+---
+otherEffects
+Ally Onslaught|50|10|Skill:X|Mana|BASE|-|-|-
+---
+extraAura
+5|Skill:X|Armour|BASE|-|-|-"""
+
+[[party]]
+list = "Curse"
+text = """
+--- Curse Limit ---
+1
+Ally Curse
+100
+false
+-15|Skill:X|ChaosResist|BASE|-|-|type=GlobalEffect/effectType=Curse
+---
+Ally Mark
+100
+true
+10|Skill:X|SelfCritMultiplier|BASE|-|-|type=GlobalEffect/effectType=Curse"""
+
+[[party]]
+list = "Warcry Skills"
+text = """
+Ally Cry
+100
+15|Item:1:Ally Ring|Evasion|BASE|-|-|type=GlobalEffect/effectType=Warcry"""
+
+[[party]]
+list = "Link Skills"
+text = """
+Ally Link
+100
+10|Skill:X|Str|BASE|-|-|type=GlobalEffect/effectType=Link"""
+
+[[party]]
+list = "EnemyConditions"
+text = "Condition:Intimidated"
+
+[[party]]
+list = "EnemyMods"
+text = """
+Ally
+-5|Skill:X|LightningResist|BASE|-|-|-"""

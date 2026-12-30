@@ -112,6 +112,27 @@
         }
       }
     },
+    "party": {
+      "description": "The party tab's lists, each at most once, loaded into the build as a saved build's are (§4).",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["list", "text"],
+        "properties": {
+          "list": {
+            "description": "The list's name in the saved XML.",
+            "enum": ["PartyMemberStats", "Aura", "Curse", "Warcry Skills", "Link Skills", "EnemyConditions", "EnemyMods"]
+          },
+          "text": {
+            "description": "The list's text, as PoB's party tab holds it.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
     "save": {
       "description": "State set on the built build just before it is saved, so only the saved XML holds it (§4).",
       "type": "object",
