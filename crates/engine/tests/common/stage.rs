@@ -7,8 +7,8 @@ use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::Modifier;
 use tc_engine::setup::new_state;
 use tc_engine::{
-    ActorRef, ArmourPiece, ArmourSlot, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind,
-    Stage, StageCtx, State,
+    ActorRef, ArmourPiece, ArmourSlot, CalcError, DiagnosticKind, EnvSetup, InvocationId, OutStat,
+    PassKind, Stage, StageCtx, State,
 };
 
 use super::DATA;
@@ -57,7 +57,7 @@ pub fn run_armoured_in(
     budget: &mut RequestBudget,
 ) -> (State, Result<(), CalcError>) {
     let setup = &mut RequestBudget::default();
-    let mut state = new_state(&DATA, setup).unwrap();
+    let mut state = new_state(&DATA, EnvSetup::MAIN, setup).unwrap();
     let first = invocation(stages[0]);
     let mut ctx = StageCtx::new(&mut state, setup, stages[0], &first);
     for modifier in mods {

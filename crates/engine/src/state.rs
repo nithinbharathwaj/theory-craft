@@ -13,6 +13,7 @@ use tc_core::stats::OutStat;
 use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
+use crate::env_setup::{CalcMode, EnvSetup, SetupKey};
 use crate::ids::{by_hand, by_hand_mut};
 use crate::offence_call::OffenceCall;
 use crate::skill_calc::SkillCalc;
@@ -112,12 +113,19 @@ pub struct State {
     alt_quality: AltQuality,
     keystones: BudgetedVec<Box<str>>,
     diagnostics: BudgetedVec<Diagnostic>,
+    env: EnvSetup,
 }
 
 impl State {
-    /// A state with no actors, whose stores round with `precision`.
+    /// A state of the main env with no actors, whose stores round with `precision`.
     #[must_use]
     pub fn new(precision: Precision) -> Self {
+        Self::with_env(precision, EnvSetup::MAIN)
+    }
+
+    /// A state of an env set up as `env`, with no actors, whose stores round with `precision`.
+    #[must_use]
+    pub fn with_env(precision: Precision, env: EnvSetup) -> Self {
         Self {
             world: World::new(precision),
             actors: BudgetedVec::new(),
@@ -128,7 +136,20 @@ impl State {
             alt_quality: AltQuality::Without,
             keystones: BudgetedVec::new(),
             diagnostics: BudgetedVec::new(),
+            env,
         }
+    }
+
+    /// The env's mode.
+    #[must_use]
+    pub fn mode(&self) -> CalcMode {
+        self.env.mode
+    }
+
+    /// The env's setup.
+    #[must_use]
+    pub fn setup_key(&self) -> SetupKey {
+        self.env.setup
     }
 
     /// Adds `actor` with an empty ModDb, no links and no results. The player also gets an empty

@@ -293,7 +293,7 @@ fn written(stage: &dyn Stage) -> Envs {
 #[test]
 fn project_peaks_within_what_it_reserves() {
     let envs = written(&Results { entries: 2000 });
-    let store = envs.get(PassEnv::Main).stats(ActorRef::Player).unwrap();
+    let store = envs.main().stats(ActorRef::Player).unwrap();
     let mut budget = RequestBudget::default();
     let start = LIVE.with(Cell::get);
     PEAK.with(|peak| peak.set(start));

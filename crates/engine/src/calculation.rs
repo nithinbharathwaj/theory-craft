@@ -10,11 +10,12 @@ use tc_data::GameData;
 use crate::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, DEFAULT_MAIN_SKILL, DamageTaken,
     EhpPools, EstimationStages, HitAvoidance, HitsToDie, KeystoneMerge, Keystones, MaximumHit,
-    MiscBuffs, Mitigation, PerformStages, Pools, Resistances, Stun, TakenFromHit,
+    MiscBuffs, Mitigation, PerformOptions, PerformStages, Pools, Resistances, Stun, TakenFromHit,
 };
 use crate::setup::{SetupStages, new_state, resolve};
 use crate::{
-    ActorRef, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId, State,
+    ActorRef, CalcError, Capture, Diagnostic, EnvSetup, Envs, PassEnv, PassKind, Passes,
+    PerformCall, ScheduleRun, SkillId, State,
 };
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
@@ -43,11 +44,11 @@ impl Calculation {
     /// may differ from PoB's.
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
-        self.envs.get(PassEnv::Main).diagnostics()
+        self.envs.main().diagnostics()
     }
 
     pub(crate) fn state(&self) -> &State {
-        self.envs.get(PassEnv::Main)
+        self.envs.main()
     }
 }
 
@@ -115,21 +116,17 @@ pub fn calculate_with(
 ) -> Result<Calculation, CalcError> {
     let resolved = resolve(build, data, source, budget)?;
     let setup = SetupStages::new(build, data, &resolved, source);
-    let mut state = new_state(data, budget)?;
+    let mut state = new_state(data, EnvSetup::MAIN, budget)?;
     let main_skill = resolved.skills().main_skill();
     let skill = SkillId::new(main_skill.map_or(DEFAULT_MAIN_SKILL, |effect| &effect.skill.id))?;
     let main = state.add_skill(ActorRef::Player, skill, budget)?;
-    let mut schedule = Schedule::new();
-    schedule.begin_pass(PassKind::Main, PassEnv::Main, budget)?;
-    setup.push(&mut schedule, budget)?;
-    perform.push(&mut schedule, &main, budget)?;
-    schedule.end_pass(budget)?;
-    let mut envs = Envs::new(state);
-    let captures = schedule.run_captured(&mut envs, budget)?;
-    let output = envs
-        .get(PassEnv::Main)
-        .stats(ActorRef::Player)?
-        .project(budget)?;
+    let mut passes = Passes::new(Envs::new(state));
+    let push_setup = |schedule: &mut _, budget: &mut _| setup.push(schedule, budget);
+    passes.open(PassKind::Main, PassEnv::Main, push_setup, budget)?;
+    PerformCall::new(perform, PerformOptions::default()).run(&mut passes, &main, budget)?;
+    passes.close(budget)?;
+    let ScheduleRun { envs, captures, .. } = passes.finish(budget)?;
+    let output = envs.main().stats(ActorRef::Player)?.project(budget)?;
     Ok(Calculation {
         output,
         captures,

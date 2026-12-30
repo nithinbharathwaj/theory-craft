@@ -13,7 +13,7 @@ use tc_core::canon;
 use tc_core::model::{Modifier, VarId};
 use tc_engine::perform::{Attributes, Pools};
 use tc_engine::setup::new_state;
-use tc_engine::{ActorRef, InvocationId, OutStat, PassKind, Stage, StageCtx, State};
+use tc_engine::{ActorRef, EnvSetup, InvocationId, OutStat, PassKind, Stage, StageCtx, State};
 
 use common::DATA;
 
@@ -42,7 +42,7 @@ fn invocation(stage: &dyn Stage) -> InvocationId {
 /// `conditions`.
 fn run(mods: Vec<Modifier>, conditions: &[&str]) -> State {
     let budget = &mut RequestBudget::default();
-    let mut state = new_state(&DATA, budget).unwrap();
+    let mut state = new_state(&DATA, EnvSetup::MAIN, budget).unwrap();
     let attributes = Attributes::new(&DATA);
     let pools = Pools::new(&DATA);
     let stages: [&dyn Stage; 2] = [&attributes, &pools];

@@ -4,7 +4,7 @@
 
 // Behaviour reference: CalcPerform.lua calcs.perform § doActorAttribsConditions (line 1863),
 // calcs.defence (line 3451); CalcSetup.lua calcs.initEnv § the default main skill
-// (lines 2483-2494) @ 0ed218c5
+// (lines 2483-2494) @ 0ed218c5; CalcPerform.lua calcs.perform § skipEHP (line 3808) @ 60e8e7c4
 
 mod armour_items;
 mod attributes;
@@ -120,6 +120,13 @@ pub struct PerformStages<'s> {
     pub estimations: EstimationStages<'s>,
 }
 
+/// How one perform call runs: PoB's `calcs.perform` arguments.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PerformOptions {
+    /// Skips the defence estimations (`skipEHP`), as every pass but the main one does.
+    pub skip_ehp: bool,
+}
+
 /// The stages of the defence estimations step, in the order they run.
 #[derive(Clone, Copy)]
 pub struct EstimationStages<'s> {
@@ -154,7 +161,8 @@ impl<'s> EstimationStages<'s> {
 
 impl<'s> PerformStages<'s> {
     /// Appends the steps to the open pass of `schedule`: each stage for the player, inside a
-    /// perform call whose main skill is `main`, then [`AFTER_DEFENCE`] for the player.
+    /// perform call whose main skill is `main`, then [`AFTER_DEFENCE`] for the player, then,
+    /// unless `options` skip them, the estimations and [`AFTER_DEFENCE_ESTIMATIONS`].
     ///
     /// # Errors
     ///
@@ -164,6 +172,7 @@ impl<'s> PerformStages<'s> {
         &self,
         schedule: &mut Schedule<'s>,
         main: &SkillRef,
+        options: PerformOptions,
         budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
         let scope = Scope::in_perform(ActorRef::Player, main.clone());
@@ -171,6 +180,9 @@ impl<'s> PerformStages<'s> {
             schedule.invoke(stage, scope.clone(), budget)?;
         }
         schedule.checkpoint(AFTER_DEFENCE, scope.clone(), budget)?;
+        if options.skip_ehp {
+            return Ok(());
+        }
         for stage in self.estimations.in_order() {
             schedule.invoke(stage, scope.clone(), budget)?;
         }

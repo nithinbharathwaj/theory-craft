@@ -12,7 +12,7 @@ use tc_core::model::{Modifier, VarId};
 use tc_engine::OutStat::{self, *};
 use tc_engine::perform::MiscBuffs;
 use tc_engine::setup::new_state;
-use tc_engine::{ActorRef, InvocationId, PassKind, Stage, StageCtx, State};
+use tc_engine::{ActorRef, EnvSetup, InvocationId, PassKind, Stage, StageCtx, State};
 
 use common::DATA;
 use common::stage::{PLAYER, modifier, mods, number, stats, unsupported};
@@ -20,7 +20,7 @@ use common::stage::{PLAYER, modifier, mods, number, stats, unsupported};
 const ENEMY: ActorRef = ActorRef::Enemy;
 
 fn run_with(player: Vec<Modifier>, enemy: Vec<Modifier>, combat: bool) -> State {
-    let mut state = new_state(&DATA, &mut RequestBudget::default()).unwrap();
+    let mut state = new_state(&DATA, EnvSetup::MAIN, &mut RequestBudget::default()).unwrap();
     let stage = MiscBuffs::new();
     let invocation = InvocationId {
         stage: stage.id(),

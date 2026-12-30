@@ -32,7 +32,9 @@ use self::gear::{Gear, Phase};
 use self::skills::SkillsStage;
 use self::tables::Tables;
 use self::tree::Tree;
-use crate::{ActorRef, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State};
+use crate::{
+    ActorRef, CalcError, CheckpointId, EnvSetup, PassEnv, PassKind, Schedule, Scope, Stage, State,
+};
 
 /// The checkpoint after setup, per actor: the ModDb `calcs.perform` starts from.
 pub const SETUP_MOD_DB: CheckpointId = CheckpointId::new("SetupModDb");
@@ -40,19 +42,23 @@ pub const SETUP_MOD_DB: CheckpointId = CheckpointId::new("SetupModDb");
 /// A state with the player and the enemy, linked as `initEnv` links them
 /// (`CalcSetup.lua:899-912`): each is the other's `enemy`, and both reach the player as `player`.
 /// Its stores round as `data`'s precision table says (`data.highPrecisionMods`, design note 0005
-/// §2).
+/// §2), and its env is set up as `env`.
 ///
 /// # Errors
 ///
 /// [`CalcError::ModDb`] when the data's precision table is malformed;
 /// [`CalcError::BudgetExceeded`].
-pub fn new_state(data: &GameData, budget: &mut RequestBudget) -> Result<State, CalcError> {
+pub fn new_state(
+    data: &GameData,
+    env: EnvSetup,
+    budget: &mut RequestBudget,
+) -> Result<State, CalcError> {
     let precision =
         Precision::from_table(data.high_precision_mods()).map_err(|source| CalcError::ModDb {
             stage: None,
             source,
         })?;
-    let mut state = State::new(precision);
+    let mut state = State::with_env(precision, env);
     for actor in [ActorRef::Player, ActorRef::Enemy] {
         state.add_actor(actor, budget)?;
     }

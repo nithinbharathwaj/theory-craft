@@ -158,14 +158,15 @@ impl PassKind {
 
 /// The env a pass runs on: one [`State`](crate::State) of the [`Envs`](crate::Envs) a schedule
 /// runs with.
-///
-/// PoB runs some passes on fresh envs while the main env stays live; only the main env exists
-/// until the pass-validation traces settle the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum PassEnv {
     /// The env of the main calculation.
     Main,
+    /// The env of the Full DPS rounds.
+    FullDps,
+    /// The env of the `n`th `skill` pass, from 0.
+    Skill(u16),
 }
 
 /// A skill of the state, with the id that names it in instance keys.

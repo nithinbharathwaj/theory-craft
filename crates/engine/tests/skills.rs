@@ -17,8 +17,8 @@ use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifie
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
-use tc_engine::{ActiveSkill, CalcError, DisableReason};
-use tc_engine::{DiagnosticKind, Envs, PassEnv, StageId};
+use tc_engine::{ActiveSkill, CalcError, DisableReason, EnvSetup};
+use tc_engine::{DiagnosticKind, Envs, StageId};
 
 use common::{DATA, WITCH, Xml};
 
@@ -742,9 +742,9 @@ fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
     let stages = SetupStages::new(build, &DATA, &setup, source);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
-    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+    let mut envs = Envs::new(new_state(&DATA, EnvSetup::MAIN, &mut budget).unwrap());
     schedule.run(&mut envs, &mut budget).unwrap();
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     state
         .diagnostics()
         .iter()
@@ -788,7 +788,7 @@ fn run_with(build: &Build, source: &dyn ModSource) -> Envs {
     let stages = SetupStages::new(build, &DATA, &setup, source);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
-    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+    let mut envs = Envs::new(new_state(&DATA, EnvSetup::MAIN, &mut budget).unwrap());
     schedule.run(&mut envs, &mut budget).unwrap();
     envs
 }
@@ -797,7 +797,7 @@ fn run_with(build: &Build, source: &dyn ModSource) -> Envs {
 fn skill_setup_stage_applies_the_trees_gem_properties_to_each_effect() {
     let build = fixture(GRANTS_BARRIER, |xml| xml);
     let envs = run_setup(&build);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let [barrier] = state.effects() else {
         panic!("one effect: {:?}", state.effects());
     };
@@ -819,7 +819,7 @@ fn skill_setup_stage_records_the_groups_supports_with_gem_properties() {
         <Skill><Gem skillId="ArcPlayer" level="1"/></Skill>"#;
     let build = with_skills(GRANTS_BARRIER, groups, "1");
     let envs = run_setup(&build);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let [fireball, arc] = state.effects() else {
         panic!("two effects: {:?}", state.effects());
     };
@@ -1103,7 +1103,7 @@ fn skill_setup_stage_records_the_best_of_two_copies_of_a_support() {
     );
     let build = with_skills(GRANTS_BARRIER, &group, "1");
     let envs = run_setup(&build);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let fireball = &state.effects()[0];
     let [best] = &*fireball.supports else {
         panic!("one support: {:?}", fireball.supports);
@@ -1142,7 +1142,7 @@ fn skill_setup_stage_clamps_a_support_level_raised_by_gem_properties() {
         <Gem gemId="Metadata/Items/Gem/SupportGemAdmixture" level="1"/></Skill>"#;
     let build = witch_with_lines(group, "+1 to Level of all Chaos Skills", "");
     let envs = run_setup(&build);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let [support] = &*state.effects()[0].supports else {
         panic!("one support: {:?}", state.effects());
     };
@@ -1153,7 +1153,7 @@ fn skill_setup_stage_clamps_a_support_level_raised_by_gem_properties() {
 /// custom mod lines `lines`, and the default skill.
 fn active_skills(skills: &str, lines: &str) -> (Vec<ActiveSkill>, Option<ActiveSkill>) {
     let envs = run_with(&witch_with_lines(skills, lines, ""), &Lines);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let effects = state.effects().iter().map(|e| e.skill.clone()).collect();
     (effects, state.default_skill().cloned())
 }
@@ -1258,20 +1258,17 @@ fn active_skill_of_a_gem_without_quality_is_reported() {
 #[test]
 fn skill_setup_alt_quality_comes_from_an_allocated_gemling_quality_node() {
     let without = run_setup(&fixture(GRANTS_BARRIER, |xml| xml));
-    assert_eq!(
-        without.get(PassEnv::Main).alt_quality(),
-        AltQuality::Without
-    );
+    assert_eq!(without.main().alt_quality(), AltQuality::Without);
     let thaumaturgy = |xml: String| xml.replace(r#"60287""#, r#"60287,45248,14429""#);
     let with = run_setup(&fixture(GRANTS_BARRIER, thaumaturgy));
-    assert_eq!(with.get(PassEnv::Main).alt_quality(), AltQuality::With);
+    assert_eq!(with.main().alt_quality(), AltQuality::With);
 }
 
 #[test]
 fn skill_setup_alt_quality_ignores_a_gemling_quality_custom_mod() {
     let fireball = r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>"#;
     let envs = run_with(&witch_with_lines(fireball, "gemling quality", ""), &Lines);
-    assert_eq!(envs.get(PassEnv::Main).alt_quality(), AltQuality::Without);
+    assert_eq!(envs.main().alt_quality(), AltQuality::Without);
 }
 
 /// The canonical encoding of each mod of `mods`, sorted: PoB merges a stat set's stats in an
@@ -1360,7 +1357,7 @@ fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
     let (mut checked, mut supported) = (0, 0);
     for id in fixtures {
         let envs = run_setup(&fixture(&id, |xml| xml));
-        let state = envs.get(PassEnv::Main);
+        let state = envs.main();
         let skills: Vec<(&ActiveSkill, bool)> = state
             .effects()
             .iter()
@@ -1392,7 +1389,7 @@ fn skill_mod_list_adds_gem_global_mods_of_matched_gem_properties_after_the_gem_m
     for (gem, matched) in [("ContagionPlayer", true), ("FireballPlayer", false)] {
         let group = format!(r#"<Skill><Gem skillId="{gem}" level="1" quality="0"/></Skill>"#);
         let envs = run_setup(&witch_with_lines(&group, line, ""));
-        let state = envs.get(PassEnv::Main);
+        let state = envs.main();
         let [effect] = state.effects() else {
             panic!("one effect: {:?}", state.effects());
         };
@@ -1466,7 +1463,7 @@ fn skill_mod_list_global_effects_leave_for_the_skills_buffs() {
         ),
         &Lines,
     );
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let list = state
         .skill_mods(&state.effects()[0].skill.mod_list)
         .unwrap();
@@ -1496,7 +1493,7 @@ fn skill_mod_list_stage_counts_are_the_saved_count_above_the_minimum_capped_by_t
             r#"<Skill><Gem skillId="BonestormPlayer" level="1" quality="0" skillStageCount="{count}"/></Skill>"#
         );
         let envs = run_with(&witch_with_lines(&group, lines, ""), &Lines);
-        let state = envs.get(PassEnv::Main);
+        let state = envs.main();
         let list = state
             .skill_mods(&state.effects()[0].skill.mod_list)
             .unwrap();

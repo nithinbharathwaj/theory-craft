@@ -73,7 +73,7 @@ fn envs(actors: &[ActorRef], budget: &mut RequestBudget) -> Envs {
 }
 
 fn main(envs: &Envs) -> &State {
-    envs.get(PassEnv::Main)
+    envs.main()
 }
 
 fn one_pass<'s>(stages: &[&'s dyn Stage], budget: &mut RequestBudget) -> Schedule<'s> {

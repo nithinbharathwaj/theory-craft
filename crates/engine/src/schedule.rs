@@ -108,27 +108,71 @@ impl fmt::Debug for Step<'_> {
 #[derive(Debug)]
 pub struct Envs {
     main: State,
+    full_dps: Option<State>,
+    skill: BudgetedVec<State>,
 }
 
 impl Envs {
-    /// The envs whose main env is `main`.
+    /// The envs whose main env is `main`, with no other env.
     #[must_use]
     pub fn new(main: State) -> Self {
-        Self { main }
+        Self {
+            main,
+            full_dps: None,
+            skill: BudgetedVec::new(),
+        }
     }
 
-    /// The state of `env`.
+    /// The state of the main env.
     #[must_use]
-    pub fn get(&self, env: PassEnv) -> &State {
+    pub fn main(&self) -> &State {
+        &self.main
+    }
+
+    /// The state of `env`, if the envs have it.
+    #[must_use]
+    pub fn get(&self, env: PassEnv) -> Option<&State> {
         match env {
-            PassEnv::Main => &self.main,
+            PassEnv::Main => Some(&self.main),
+            PassEnv::FullDps => self.full_dps.as_ref(),
+            PassEnv::Skill(n) => self.skill.as_slice().get(usize::from(n)),
         }
     }
 
-    fn get_mut(&mut self, env: PassEnv) -> &mut State {
-        match env {
-            PassEnv::Main => &mut self.main,
-        }
+    /// Makes `state` the Full DPS env, replacing any earlier one.
+    pub fn set_full_dps(&mut self, state: State) {
+        self.full_dps = Some(state);
+    }
+
+    /// Adds `state` as the next `skill` pass env, and returns that env.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`], also when the envs have `u16::MAX + 1` `skill` envs.
+    pub fn add_skill(
+        &mut self,
+        state: State,
+        budget: &mut RequestBudget,
+    ) -> Result<PassEnv, CalcError> {
+        let n = u16::try_from(self.skill.len()).map_err(|_| BudgetExceeded {
+            stage: REQUEST_STAGE,
+            counter: Counter::ScheduleSteps,
+        })?;
+        self.skill.push(state, budget)?;
+        Ok(PassEnv::Skill(n))
+    }
+
+    pub(crate) fn state(&self, env: PassEnv) -> Result<&State, CalcError> {
+        self.get(env).ok_or(problem(ScheduleProblem::MissingEnv))
+    }
+
+    pub(crate) fn state_mut(&mut self, env: PassEnv) -> Result<&mut State, CalcError> {
+        let state = match env {
+            PassEnv::Main => Some(&mut self.main),
+            PassEnv::FullDps => self.full_dps.as_mut(),
+            PassEnv::Skill(n) => self.skill.iter_mut().nth(usize::from(n)),
+        };
+        state.ok_or(problem(ScheduleProblem::MissingEnv))
     }
 }
 
@@ -355,7 +399,7 @@ impl<'s> Schedule<'s> {
             match step {
                 Step::PassBegin { env, .. } => progress.env = *env,
                 Step::Run { stage, id } => {
-                    let state = envs.get_mut(progress.env);
+                    let state = envs.state_mut(progress.env)?;
                     in_state(state, id.skill.as_ref())?;
                     let outer = budget.enter_stage(stage.id().name());
                     let result = stage.run(&mut StageCtx::new(state, budget, *stage, id), id);
@@ -363,7 +407,7 @@ impl<'s> Schedule<'s> {
                     result?;
                 }
                 Step::Checkpoint { instance } => {
-                    let state = envs.get(progress.env);
+                    let state = envs.state(progress.env)?;
                     in_state(state, instance.skill.as_ref())?;
                     progress.captures.capture(instance, state, budget)?;
                 }

@@ -19,8 +19,8 @@ use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{FileName, GameData};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, CalcError, CheckpointId, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv,
-    PassKind, Schedule, ScheduleProblem, Scope, State,
+    ActorRef, CalcError, CheckpointId, DiagnosticKind, EnvSetup, Envs, LineOrigin, LineProblem,
+    PassEnv, PassKind, Schedule, ScheduleProblem, Scope, State,
 };
 
 use common::{DATA, WITCH, Xml, data_with, data_with_each};
@@ -50,7 +50,7 @@ fn run_on(
     let setup = resolve(build, data, source, &mut budget)?;
     let stages = SetupStages::new(build, data, &setup, source);
     let schedule = stages.schedule(&mut budget)?;
-    let mut envs = Envs::new(new_state(data, &mut budget)?);
+    let mut envs = Envs::new(new_state(data, EnvSetup::MAIN, &mut budget)?);
     schedule.run(&mut envs, &mut budget)?;
     Ok(envs)
 }
@@ -101,7 +101,7 @@ fn unsupported(state: &State) -> Vec<&'static str> {
 
 #[test]
 fn setup_links_each_actor_to_the_other_as_enemy_and_both_to_the_player() {
-    let state = new_state(&DATA, &mut RequestBudget::default()).unwrap();
+    let state = new_state(&DATA, EnvSetup::MAIN, &mut RequestBudget::default()).unwrap();
     let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
     let links = [
         state.resolve(player, ActorLink::Enemy),
@@ -125,7 +125,7 @@ fn smith_notable_counts(data: &GameData) -> [Option<String>; 2] {
     }
     .build();
     let envs = run_on(&build, BudgetLimits::default(), data, data.oracle()).unwrap();
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     [
         "Multiplier:AllocatedNotable",
         "Multiplier:AllocatedConnectedNotable",
@@ -174,7 +174,7 @@ fn setup_counts_allocated_notables_that_apply_to_armour() {
 #[test]
 fn setup_without_notables_adds_no_counts() {
     let envs = set_up(&witch("", ""));
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert_eq!(player_mods(state, "Multiplier:AllocatedNotable"), None);
     assert_eq!(
         player_mods(state, "Multiplier:AllocatedConnectedNotable"),
@@ -206,7 +206,7 @@ fn setup_weapon_set_follows_the_active_item_set() {
     ];
     for (items, set) in cases {
         let envs = set_up(&witch("", items));
-        let state = envs.get(PassEnv::Main);
+        let state = envs.main();
         let name = format!("Condition:{set}");
         let want = format!(
             r#"[{{"flags":0,"keywordFlags":0,"name":"{name}","source":"Weapon Set","type":"FLAG","value":true}}]"#
@@ -228,7 +228,7 @@ fn setup_resist_penalty_takes_the_saved_input() {
         (String::new(), "-60"),
     ] {
         let envs = set_up(&witch("", &input));
-        let state = envs.get(PassEnv::Main);
+        let state = envs.main();
         let fire = player_mods(state, "FireResist").unwrap();
         let want = format!(
             r#"[{{"flags":0,"keywordFlags":0,"name":"FireResist","source":"Base","type":"BASE","value":{want}}},"#
@@ -242,7 +242,7 @@ fn setup_resist_penalty_takes_the_saved_input() {
 fn trap_and_mine_limits(data: &GameData) -> [String; 2] {
     let build = witch("", "");
     let envs = run_on(&build, BudgetLimits::default(), data, data.oracle()).unwrap();
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     ["ActiveTrapLimit", "ActiveMineLimit"].map(|name| player_mods(state, name).unwrap())
 }
 
@@ -335,19 +335,19 @@ fn setup_reports_config_options_item_skills_and_party_buffs_it_does_not_read() {
     ];
     for config in changed {
         let envs = set_up(&witch("", config));
-        let state = envs.get(PassEnv::Main);
+        let state = envs.main();
         assert_eq!(unsupported(state), ["config.options"], "{config}");
     }
     let defaults = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="82"/></ConfigSet></Config>"#;
     let envs = set_up(&witch("", defaults));
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert_eq!(unsupported(state), Vec::<&str>::new());
     let used = concat!(
         r#"<Items><Item id="1">Rarity: NORMAL</Item></Items><Skills><SkillSet id="1"><Skill/></SkillSet></Skills>"#,
         r#"<Party><ImportedBuffs name="EnemyMods">Condition:Blinded</ImportedBuffs></Party>"#,
     );
     let envs = set_up(&witch("", used));
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert_eq!(unsupported(state), ["party", "skills.item_granted"]);
     let ignored = concat!(
         r#"<Party><ImportedBuffs name="EnemyMods"></ImportedBuffs>"#,
@@ -355,14 +355,14 @@ fn setup_reports_config_options_item_skills_and_party_buffs_it_does_not_read() {
         r#"<ImportedBuffs>Condition:Blinded</ImportedBuffs></Party>"#,
     );
     let envs = set_up(&witch("", ignored));
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert_eq!(unsupported(state), Vec::<&str>::new());
 }
 
 #[test]
 fn setup_conditions_buffed_combat_and_effective_hold_for_both_actors() {
     let envs = set_up(&witch("", ""));
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     for actor in [ActorRef::Player, ActorRef::Enemy] {
         for name in ["Buffed", "Combat", "Effective"] {
             let held = state.condition(actor, &VarId::from_pob(name)).unwrap();
@@ -390,7 +390,7 @@ fn setup_over_the_memory_budget_stops_with_budget_exceeded() {
 fn setup_runs_identically_twice() {
     let build = witch("110,55", "");
     let snapshot = |envs: Envs| {
-        let state = envs.get(PassEnv::Main);
+        let state = envs.main();
         let actors = [ActorRef::Player, ActorRef::Enemy];
         let mods = actors.map(|actor| canon::encode(&state.mods_snapshot(actor).unwrap()));
         (mods, state.diagnostics().to_vec())
@@ -442,7 +442,7 @@ fn skills_report_item_supports_and_gem_properties_they_cannot_apply() {
         r#"gem corruption</CustomModifierBlock>"#,
     ));
     let envs = run_with(&witch("", &blocks), BudgetLimits::default(), &Fake).unwrap();
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert_eq!(
         unsupported(state),
         ["skills.gem_property", "skills.item_granted"]
@@ -464,7 +464,7 @@ fn custom_mods_of_enabled_blocks_are_added_with_the_block_title_as_source() {
         r#"<CustomModifierBlock enabled="true" title="More">life</CustomModifierBlock>"#,
     ));
     let envs = run_with(&witch("", &blocks), BudgetLimits::default(), &Fake).unwrap();
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let sourced = |json: &str, source: &str| {
         json.replace(r#""name""#, &format!(r#""source":"{source}","name""#))
     };
@@ -491,7 +491,7 @@ fn custom_mod_lines_without_mods_are_diagnosed_by_why() {
         r#"<CustomModifierBlock enabled="true" title="B">unknown</CustomModifierBlock>"#,
     ));
     let envs = run_with(&witch("", &blocks), BudgetLimits::default(), &Fake).unwrap();
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let diagnostics: Vec<_> = state
         .diagnostics()
         .iter()
@@ -533,7 +533,7 @@ fn custom_mods_over_the_iteration_budget_stop_before_parsing() {
 fn tree_keystone_adds_only_its_keystone_mod() {
     let path = "44871,56216,9485,60685,1826,39037,57710,8616,46819,14543,49512,15885,42680";
     let envs = set_up(&witch(path, ""));
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert_eq!(unsupported(state), [] as [&str; 0]);
     let want = r#"[{"flags":0,"keywordFlags":0,"name":"Keystone","source":"Tree42680","type":"LIST","value":"Blackflame Covenant"}]"#;
     assert_eq!(player_mods(state, "Keystone").as_deref(), Some(want));
@@ -549,7 +549,7 @@ fn tree_node_mods_carry_its_source_its_connected_flags_and_its_weapon_set() {
     }
     .build();
     let envs = set_up(&build);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let tag = r##""#1":{"type":"Condition","var":"WeaponSet2"},"##;
     let energy_shield = format!(
         r#"[{{{tag}"flags":0,"keywordFlags":0,"name":"EnergyShield","source":"Tree:44871","type":"BASE","value":10}}]"#
@@ -575,7 +575,7 @@ fn tree_node_of_the_third_weapon_set_takes_its_condition() {
     }
     .build();
     let envs = set_up(&build);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let want = r##"[{"#1":{"type":"Condition","var":"WeaponSet3"},"flags":0,"keywordFlags":0,"name":"EnergyShield","source":"Tree:44871","type":"BASE","value":10}]"##;
     assert_eq!(player_mods(state, "EnergyShield").as_deref(), Some(want));
     assert_eq!(unsupported(state), [] as [&str; 0]);
@@ -591,7 +591,7 @@ fn tree_variant_node_adds_its_chosen_variants_mods_with_its_own_source() {
     }
     .build();
     let envs = set_up(&build);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let point_blank = r##"{"#1":{"ramp":[[35,0.20000000000000001],[70,0]],"type":"DistanceRamp"},"flags":1028,"keywordFlags":0,"name":"Damage","source":"Tree:42416","type":"MORE","value":100}]"##;
     let damage = player_mods(state, "Damage").unwrap();
     assert!(damage.ends_with(point_blank), "{damage}");
@@ -602,7 +602,7 @@ fn tree_variant_node_adds_its_chosen_variants_mods_with_its_own_source() {
 #[test]
 fn tree_node_with_a_line_missing_from_the_source_is_dropped_and_diagnosed() {
     let envs = run_with(&witch("44871", ""), BudgetLimits::default(), &Fake).unwrap();
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let kinds: Vec<_> = state
         .diagnostics()
         .iter()
@@ -640,7 +640,7 @@ impl ModSource for Gapped {
 #[test]
 fn tree_node_with_a_gapped_mod_keeps_its_slots_and_reports_weapon_set_tagging() {
     let envs = run_with(&witch("44871", ""), BudgetLimits::default(), &Gapped).unwrap();
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert_eq!(unsupported(state), ["tree.gapped_tags"]);
     let energy_shield = r##"[{"#2":{"type":"Condition","var":"X"},"flags":0,"keywordFlags":0,"name":"EnergyShield","source":"Tree:44871","type":"BASE","value":10}]"##;
     assert_eq!(
@@ -657,7 +657,7 @@ fn tree_reports_cluster_nodes_and_node_effects_once() {
     }
     .build();
     let envs = set_up(&build);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert_eq!(unsupported(state), ["tree.cluster_nodes"]);
 }
 
@@ -688,7 +688,7 @@ fn tree_prunes_saved_nodes_no_allocated_path_connects_and_reports_them() {
     }
     .build();
     let envs = set_up(&build);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let pruned: Vec<_> = state
         .diagnostics()
         .iter()

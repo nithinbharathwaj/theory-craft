@@ -59,7 +59,7 @@ fn run_with(
 }
 
 fn player(envs: &Envs) -> &StatStore {
-    envs.get(PassEnv::Main).stats(ActorRef::Player).unwrap()
+    envs.main().stats(ActorRef::Player).unwrap()
 }
 
 fn flat(store: &StatStore) -> String {

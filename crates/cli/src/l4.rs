@@ -14,7 +14,7 @@ use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_crosscheck::data::load_dir;
 use tc_data::GameData;
 use tc_engine::setup::{SetupStages, new_state, resolve};
-use tc_engine::{ActorRef, CalcError, Envs, PassEnv, calculate};
+use tc_engine::{ActorRef, CalcError, EnvSetup, Envs, calculate};
 
 use crate::{mod_source, read_input};
 
@@ -92,9 +92,9 @@ fn setup_mods(
     let resolved = resolve(build, data, mod_source(data), budget)?;
     let stages = SetupStages::new(build, data, &resolved, mod_source(data));
     let schedule = stages.schedule(budget)?;
-    let mut envs = Envs::new(new_state(data, budget)?);
+    let mut envs = Envs::new(new_state(data, EnvSetup::MAIN, budget)?);
     schedule.run(&mut envs, budget)?;
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let entries = [ActorRef::Player, ActorRef::Enemy]
         .into_iter()
         .map(|actor| {

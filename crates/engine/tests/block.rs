@@ -14,8 +14,8 @@ use tc_core::model::{Modifier, VarId};
 use tc_engine::perform::{ArmourItems, Block};
 use tc_engine::setup::new_state;
 use tc_engine::{
-    ActorRef, ArmourPiece, ArmourSlot, CalcError, InvocationId, OutStat, PassKind, Stage, StageCtx,
-    State,
+    ActorRef, ArmourPiece, ArmourSlot, CalcError, EnvSetup, InvocationId, OutStat, PassKind, Stage,
+    StageCtx, State,
 };
 
 use common::DATA;
@@ -213,7 +213,7 @@ fn cannot_block_flags_zero_their_chances_and_unblockable_enemy_zeroes_both() {
         [Some(0.0), Some(0.0), Some(20.0), Some(20.0)]
     );
 
-    let mut state = new_state(&DATA, &mut RequestBudget::default()).unwrap();
+    let mut state = new_state(&DATA, EnvSetup::MAIN, &mut RequestBudget::default()).unwrap();
     let stage = Block::new(&DATA);
     let invocation = InvocationId {
         stage: stage.id(),
@@ -353,7 +353,7 @@ fn armour_items_lowest_of_a_body_armours_armour_and_evasion_takes_the_doubled_va
 /// Runs the block stage for the player, whose mods are `mods` after the maxima, against an enemy
 /// with `enemy` mods, in effective mode when `effective` holds.
 fn run_against(mods: Vec<Modifier>, enemy: Vec<Modifier>, effective: bool) -> State {
-    let mut state = new_state(&DATA, &mut RequestBudget::default()).unwrap();
+    let mut state = new_state(&DATA, EnvSetup::MAIN, &mut RequestBudget::default()).unwrap();
     let stage = Block::new(&DATA);
     let invocation = InvocationId {
         stage: stage.id(),

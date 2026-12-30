@@ -16,11 +16,11 @@ use tc_core::canon::{self, CanonValue};
 use tc_crosscheck::attribution::{
     CheckpointMap, Instance, InstanceKey, Row, Side, parse_instances, parse_trace_captures,
 };
-use tc_engine::perform::{DEFAULT_MAIN_SKILL, EstimationStages, PerformStages};
+use tc_engine::perform::{DEFAULT_MAIN_SKILL, EstimationStages, PerformOptions, PerformStages};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, CalcError, Capture, Envs, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
-    Schedule, Stage, StageCtx, StageId, State, Step, instances_json,
+    ActorRef, CalcError, Capture, EnvSetup, Envs, InvocationId, OutFamily, OutStat, PassEnv,
+    PassKind, Schedule, Stage, StageCtx, StageId, State, Step, instances_json,
 };
 use tc_moddb::Precision;
 
@@ -120,7 +120,9 @@ fn schedule<'s>(
     schedule
         .begin_pass(PassKind::Main, PassEnv::Main, budget)
         .unwrap();
-    stages.push(&mut schedule, main, budget).unwrap();
+    stages
+        .push(&mut schedule, main, PerformOptions::default(), budget)
+        .unwrap();
     schedule.end_pass(budget).unwrap();
     schedule
 }
@@ -190,6 +192,34 @@ fn run_captured_charges_each_capture_and_run_captures_nothing() {
     schedule
         .run(&mut Envs::new(state), &mut no_memory())
         .unwrap();
+}
+
+#[test]
+fn perform_push_skip_ehp_drops_exactly_the_estimations_and_their_checkpoint() {
+    let budget = &mut RequestBudget::default();
+    let (_, main) = state(budget);
+    let stages = stages(&STUBS);
+    let mut steps = |options| {
+        let mut schedule = Schedule::new();
+        schedule
+            .begin_pass(PassKind::Main, PassEnv::Main, budget)
+            .unwrap();
+        stages.push(&mut schedule, &main, options, budget).unwrap();
+        schedule.end_pass(budget).unwrap();
+        let steps = schedule.steps().iter().map(|step| format!("{step:?}"));
+        steps.collect::<Vec<_>>()
+    };
+    let full = steps(PerformOptions::default());
+    let skipped = steps(PerformOptions { skip_ehp: true });
+    let estimations = STUBS[12..].iter().map(|stub| stub.id);
+    let dropped: Vec<_> = (estimations
+        .map(|id| format!("Run({id}|player|{DEFAULT_MAIN_SKILL}|-|main|1)")))
+    .chain([format!(
+        "Checkpoint(AfterDefenceEstimations|player|{DEFAULT_MAIN_SKILL}|-|main|1)"
+    )])
+    .collect();
+    let (end, kept) = skipped.split_last().unwrap();
+    assert_eq!(full, [kept, &dropped, std::slice::from_ref(end)].concat());
 }
 
 fn root() -> PathBuf {
@@ -291,7 +321,9 @@ fn m1_schedule<'s>(
         .begin_pass(PassKind::Main, PassEnv::Main, budget)
         .unwrap();
     setup.push(&mut schedule, budget).unwrap();
-    stages.push(&mut schedule, main, budget).unwrap();
+    stages
+        .push(&mut schedule, main, PerformOptions::default(), budget)
+        .unwrap();
     schedule.end_pass(budget).unwrap();
     schedule
 }
@@ -311,7 +343,7 @@ fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_k
     .build();
     let resolved = resolve(&build, &DATA, DATA.oracle(), budget).unwrap();
     let setup = SetupStages::new(&build, &DATA, &resolved, DATA.oracle());
-    let mut state = new_state(&DATA, budget).unwrap();
+    let mut state = new_state(&DATA, EnvSetup::MAIN, budget).unwrap();
     let id = tc_engine::SkillId::new(DEFAULT_MAIN_SKILL).unwrap();
     let main = state.add_skill(ActorRef::Player, id, budget).unwrap();
     let stages = stages(&STUBS);

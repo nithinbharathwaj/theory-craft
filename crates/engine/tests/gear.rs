@@ -13,7 +13,7 @@ use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, ArmourPiece, ArmourSlot, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv,
+    ActorRef, ArmourPiece, ArmourSlot, DiagnosticKind, EnvSetup, Envs, LineOrigin, LineProblem,
     State,
 };
 
@@ -104,7 +104,7 @@ fn set_up(build: &Build) -> Envs {
     let setup = resolve(build, &DATA, &Lines, &mut budget).unwrap();
     let stages = SetupStages::new(build, &DATA, &setup, &Lines);
     let schedule = stages.schedule(&mut budget).unwrap();
-    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+    let mut envs = Envs::new(new_state(&DATA, EnvSetup::MAIN, &mut budget).unwrap());
     schedule.run(&mut envs, &mut budget).unwrap();
     envs
 }
@@ -162,7 +162,7 @@ fn items_add_charm_slots_before_their_mods_and_set_rarity_conditions_per_slot() 
         "",
     );
     let envs = set_up(&build);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert_eq!(
         item_mods(state, "Life"),
         [
@@ -215,7 +215,7 @@ fn items_in_ring_3_another_weapon_set_or_an_off_hand_the_main_hand_forbids_add_n
             ("Weapon 1 Swap", swap),
         ];
         let envs = set_up(&build(&items, &slots, "", ""));
-        let state = envs.get(PassEnv::Main);
+        let state = envs.main();
         assert_eq!(
             item_mods(state, "Life"),
             std::slice::from_ref(&bow),
@@ -228,7 +228,7 @@ fn items_in_ring_3_another_weapon_set_or_an_off_hand_the_main_hand_forbids_add_n
 fn item_lines_the_source_cannot_answer_are_reported_with_the_slot_alone_and_joined() {
     let ring = rare("A", "Ruby Ring", "unknown line\n+10 to maximum Life");
     let envs = set_up(&build(&[(1, &ring)], &[("Ring 2", 1)], "", ""));
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let lines: Vec<_> = state
         .diagnostics()
         .iter()
@@ -262,7 +262,7 @@ fn the_amulet_adds_a_copy_of_its_mods_at_its_bonus_effect() {
         r#"</ConfigSet></Config>"#,
     );
     let envs = set_up(&build(&[(1, &amulet)], &[("Amulet", 1)], "", config));
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert_eq!(
         item_mods(state, "Life"),
         [
@@ -280,7 +280,7 @@ fn flasks_socketed_jewels_and_saved_ranges_unlike_the_text_are_reported() {
     let items = format!(r#"<Item id="3">{ring}{range}</Item>"#);
     let slots = [("Flask 1", 1), ("Jewel 61834", 2), ("Ring 1", 3)];
     let envs = set_up(&build(&[(1, flask)], &slots, &items, ""));
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let mut mechanics = unsupported(state);
     mechanics.sort_unstable();
     assert_eq!(
@@ -300,7 +300,7 @@ fn the_third_weapon_set_equips_its_weapons_when_active() {
     let slots = [("Weapon 1", 1), ("Weapon 1 Set 3", 1)];
     for (set, want) in [("weaponSet=\"3\"", 1), ("weaponSet=\"2\"", 0)] {
         let envs = set_up(&build_in(&[(1, &bow)], &slots[1..], "", "", set));
-        let mods = item_mods(envs.get(PassEnv::Main), "Life");
+        let mods = item_mods(envs.main(), "Life");
         assert_eq!(mods.len(), want, "{set}");
         assert!(
             mods.iter()
@@ -314,10 +314,7 @@ fn the_third_weapon_set_equips_its_weapons_when_active() {
         "",
         "weaponSet=\"3\"",
     ));
-    assert_eq!(
-        item_mods(envs.get(PassEnv::Main), "Life"),
-        Vec::<String>::new()
-    );
+    assert_eq!(item_mods(envs.main(), "Life"), Vec::<String>::new());
 }
 
 #[test]
@@ -328,7 +325,7 @@ fn an_item_in_ring_3_or_a_coin_slot_is_reported_and_adds_nothing() {
         let items = [(1, ring.as_str()), (2, coin.as_str())];
         let id = if slot == "Ring 3" { 1 } else { 2 };
         let envs = set_up(&build(&items, &[(slot, id)], "", ""));
-        let state = envs.get(PassEnv::Main);
+        let state = envs.main();
         assert_eq!(item_mods(state, "Life"), Vec::<String>::new(), "{slot}");
         assert!(unsupported(state).contains(&"items.extra_slots"), "{slot}");
     }
@@ -342,7 +339,7 @@ fn a_granted_passive_is_reported() {
         r#"</ConfigSet></Config>"#,
     );
     let envs = set_up(&build(&[], &[], "", config));
-    assert_eq!(unsupported(envs.get(PassEnv::Main)), ["tree.granted_nodes"]);
+    assert_eq!(unsupported(envs.main()), ["tree.granted_nodes"]);
 }
 
 /// Each count `initEnv` keeps, derived by hand from the build below.
@@ -371,7 +368,7 @@ fn equipped_items_set_the_counts_and_conditions_pob_sets() {
     let items = [(1, ring.as_str()), (2, body), (3, helmet)];
     let slots = [("Ring 1", 1), ("Body Armour", 2), ("Helmet", 3)];
     let envs = set_up(&build(&items, &slots, "", ""));
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let multipliers = [
         ("RareItem", 2.0),
         ("UniqueItem", 1.0),
@@ -468,7 +465,7 @@ fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
             slots.push(("Weapon 1", 1));
         }
         let envs = set_up(&build(&items, &slots, "", ""));
-        let equipped = item_mods(envs.get(PassEnv::Main), "Life")
+        let equipped = item_mods(envs.main(), "Life")
             .iter()
             .any(|m| m.contains("Item:2:"));
         assert_eq!(equipped, want, "{main:?} + {off}");
@@ -494,7 +491,7 @@ fn armour_items_of_the_active_weapon_set_give_the_player_their_armour_data() {
         ("Ring 1", 4),
     ];
     let envs = set_up(&build(&items, &slots, "", ""));
-    let armour = envs.get(PassEnv::Main).armour(ActorRef::Player).unwrap();
+    let armour = envs.main().armour(ActorRef::Player).unwrap();
     let pieces: Vec<(ArmourSlot, ArmourPiece)> = armour.iter().map(|(s, p)| (s, *p)).collect();
     let helmet = ArmourPiece {
         armour: 29.0,

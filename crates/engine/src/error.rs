@@ -189,4 +189,10 @@ pub enum ScheduleProblem {
     /// The schedule runs with a pass still open.
     #[error("a pass is still open")]
     UnclosedPass,
+    /// A pass runs on an env the envs do not have.
+    #[error("a pass runs on a missing env")]
+    MissingEnv,
+    /// A pass resumes when none is suspended.
+    #[error("no pass is suspended")]
+    NoSuspendedPass,
 }

@@ -18,10 +18,12 @@ mod calculation;
 mod capture;
 mod diagnostics;
 mod embedded;
+mod env_setup;
 mod error;
 mod explain;
 mod ids;
 mod offence_call;
+mod pipeline;
 mod projection;
 mod schedule;
 mod skill_calc;
@@ -41,6 +43,7 @@ pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
 pub use embedded::{EmbeddedHook, embedded_hook};
+pub use env_setup::{CalcMode, EnvSetup, SetupKey};
 pub use error::{CalcError, InvalidBuild, ScheduleProblem};
 pub use explain::{Contribution, ContributionKind, Term};
 pub use ids::{
@@ -48,6 +51,7 @@ pub use ids::{
     SkillRef, StageId,
 };
 pub use offence_call::{OffenceCall, StoredAccuracy};
+pub use pipeline::{Passes, PerformCall, ScheduleRun};
 pub use schedule::{Envs, Progress, Schedule, Scope, Step};
 pub use skill_calc::{CfgSel, SkillCalc, SkillData, SupportGem};
 pub use stage::{OffenceAt, Stage, StageCtx};
