@@ -36,8 +36,8 @@
 (`ids.rs`) and the testkit links it to the player as `Parent`; the offence stages already resolve
 parent reads for it (`offence/crit.rs` `parent`). `data/` carries `minions.*.jsonl` and
 `GameData::minion(id)`; the monster tables are in `constants.json` and read through `Tables`.
-`tc-build` has no minion fields. Setup reports `skills.minion_list` (Spectre and Companion
-lists), `skills.minion_buff_name`; offence reports `offence.minion_data`; reservation
+`tc-build` has no minion fields. Setup creates no minion and reports
+`skills.minion_buff_name`; offence reports `offence.minion_data`; reservation
 `defence.minion_reservation`; `perform.buffs` reports `party.minion` when an ally's buff would
 reach the main skill's minion; `defence.block` reports `defence.ally_block`; `defence.ehp_pools`
 writes `AlliedEnergyShield = 0` and reports `party` for a party soul link. The perform and defence
@@ -68,7 +68,7 @@ stages take their actor from the invocation (`perform/db.rs` `Db::of`), but
 
 | PoB state | Built by | Home |
 |---|---|---|
-| `activeSkill.minion` (type, data, level, hostile, weapon data, uses, damage fixup) | setup, `buildActiveSkillModList` | `SkillCalc::minion: Option<MinionSpec>` (`minion.rs`), set by `setup.skills` |
+| `activeSkill.minion` (type, data, level, hostile, weapon data, uses, damage fixup) | setup, `buildActiveSkillModList` | `ActiveSkill::minion: Option<MinionSpec>` (`minion.rs`), set by `setup.skills`; `m5-15d` reads the main skill's from `State::effects()` (its `EffectState::skill`) |
 | the minion's skills and main skill | each perform | `SkillState`s of actor `Minion`; `State::main_skill(Minion)` |
 | the minion's ModDB, conditions, multipliers, output | each perform | actor `ActorRef::Minion` |
 
@@ -265,11 +265,11 @@ player output; the stats sidebar shows nothing new until a UI task asks.
 | `minion.other_minion_buffs` | another skill's minion has a skill with a `GlobalEffect` buff |
 | `minion.curses` | the minion has `ExtraCurse` (`minionCurses`, `:3237`); a minion skill's curse needs `enable` (above) |
 | `minion.skill_debuffs` | only if `m5-16e` finds no debuff-granting support whose fixture differs in PoB: then the debuff branch is not shipped and a minion skill with a `Debuff`/`AuraDebuff` buff reports this |
+| `minion.level` | a `minionLevelIsPlayerLevel` cap or `minionLevel` that is not a number, or a fractional level: PoB indexes the monster tables with it and fails; no minion is created |
 | `minion.ally_life_pool` | `TakenFromSpectresBeforeYou` or a companion redirect (`:3715-3736`) |
 | `defence.soul_link_parent`, `defence.soul_link_party_minion` | §4.3 |
 
-Lifted: `offence.minion_data`, `skills.minion_buff_name`, `skills.minion_list` (all but Spectre
-and Companion), `party.minion`, the `party` report of `defence.ehp_pools`, `defence.ally_block`
+Lifted: `offence.minion_data`, `skills.minion_buff_name`, `party.minion`, the `party` report of `defence.ehp_pools`, `defence.ally_block`
 for the cases of §4.3. Each change joins `MECHANIC_MESSAGES`.
 
 ## 8. Checkpoint map
@@ -321,7 +321,7 @@ mechanic and `meta/mechanics.toml` records the case.
 |---|---|---|---|---|
 | `m5-15a-minion-fixtures` | the fixtures below, goldens and traces (harness, via `heavy.sh`), `mechanics.toml` cases | the bump | ~450 + generated | `cargo test -p xtask --test fixture_slices` |
 | `m5-15b-minion-build` | `tc-build` fields of §2 (no `*Calcs` attributes), read from PoB-saved XML | — | ~300 | `cargo test -p tc-build` |
-| `m5-15c-minion-spec` | `MinionSpec` in `setup.skills`, damage fixup, actor level; the `data.minions` filter on `spectre_list` and `beast_list` (`Build.lua:1155-1162`); the stat-set lookup by granted effect then minion skill index; lifts `skills.minion_list` | b | ~800 | units of §9; a saved spectre id absent from the data is dropped |
+| `m5-15c-minion-spec` | `MinionSpec` in `setup.skills`, damage fixup, actor level; the `data.minions` filter on `spectre_list` and `beast_list` (`Build.lua:1155-1162`); the stat-set lookup by granted effect then minion skill index; reports `minion.spectre`, `minion.companion`, `minion.item_set`, `minion.player_weapon`, `minion.level` | b | ~800 | units of §9; a saved spectre id absent from the data is dropped |
 | `m5-15d-minion-actor` | `reset_minion`, `perform.minion_skills`, the builder callable per actor | c | ~800 | skill-list test on `pass-minion-enemy-witch-l50`; reset tests |
 | `m5-15e-minion-mod-db` | `perform.minion_mod_db`, enemy-modifier order | d | ~600 | minion life and resistances against the golden |
 | `m5-15f-minion-counts` | `attributes/minion_counts.rs` (§4.1), `unmodelled` update | d | ~650 | count, Umbral Well and `OnlyMinion` fixtures; write-order units |
