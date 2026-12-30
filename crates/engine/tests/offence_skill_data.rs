@@ -111,10 +111,8 @@ fn capture_key(capture: &Value) -> String {
 
 /// One injected run: the stage's mismatches against the exit capture and its diagnostics.
 fn run_pair(bytes: &[u8], doc: &Value, entry: &InstanceKey, exit: &InstanceKey) -> Vec<String> {
-    let checkpoint = match checkpoint_with(bytes, entry, &DATA) {
-        Ok(checkpoint) => checkpoint,
-        Err(err) => panic!("{entry}: {err}"),
-    };
+    let checkpoint =
+        checkpoint_with(bytes, entry, &DATA).unwrap_or_else(|err| panic!("{entry}: {err}"));
     let mut injected = ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()).unwrap();
     let stage = SkillStats::new(&DATA);
     let invocation = InvocationId {

@@ -6,6 +6,7 @@ import { App } from "./app/App.tsx";
 import { spawnBrowserWorker } from "./engine/browserWorker.ts";
 import { createEngineClient } from "./engine/client.ts";
 import { createBrowserLibrary } from "./lib/library/indexedDbLibrary.ts";
+import { registerServiceWorker } from "./lib/pwa/registerServiceWorker.ts";
 import { BuildStoreProvider, createBuildStore } from "./stores/build.tsx";
 import { LibraryStoreProvider, createLibraryStore } from "./stores/library.tsx";
 import { PreferencesStoreProvider } from "./stores/preferencesContext.tsx";
@@ -68,7 +69,26 @@ const store = createBuildStore({
 });
 const libraryStore = createLibraryStore({ library });
 void libraryStore.getState().refresh();
-store.getState().startEngine().catch(reportError);
+
+function registerOfflineSupport(): void {
+  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  registerServiceWorker({
+    container: navigator.serviceWorker,
+    base: import.meta.env.BASE_URL,
+    onUpdateReady: (apply) => {
+      toast({
+        tone: "info",
+        title: "A new version is ready.",
+        action: { label: "Reload", onAction: apply },
+      });
+    },
+    reload: () => {
+      window.location.reload();
+    },
+  }).catch(reportError);
+}
+
+void store.getState().startEngine().catch(reportError).finally(registerOfflineSupport);
 
 createRoot(root).render(
   <StrictMode>

@@ -34,8 +34,6 @@ diverging = [
   { id = 'port-attacks-integrated-efficiency-speed-mercenary-l50 offence.entry|player|MeleeQuarterstaffPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
   { id = 'port-attacks-integrated-efficiency-speed-mercenary-l50 offence.entry|player|FallingThunderPlayer|-|skill|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
   { id = 'port-attacks-spell-damage-to-attacks-witch-l50 offence.entry|player|MeleeUnarmedPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of spell damage applying to attacks" },
-  { id = 'port-skills-barrage-ice-shot-ranger-l50 offence.entry|player|IceShotPlayer|-|main|1: ModDb { stage: Some(StageId("offence.skill_data")), source: UnknownTag { problem: UnexpectedShape } }', reason = "a Multiplier tag with scalar on Barrage's mods, which the mod model does not evaluate yet" },
-  { id = 'port-skills-barrage-spiral-volley-ranger-l50 offence.entry|player|SpiralVolleyPlayer|-|main|1: ModDb { stage: Some(StageId("offence.skill_data")), source: UnknownTag { problem: UnexpectedShape } }', reason = "a Multiplier tag with scalar on Barrage's mods, which the mod model does not evaluate yet" },
 ]
 
 # Of the committed oracle lines, those the parser answers, and those it answers only as ModCache
