@@ -75,6 +75,11 @@ impl ModSource for Lines {
 
 /// The golden build `fixture` with its jewel's mod lines replaced by `lines`.
 fn build(fixture: &str, lines: &str) -> Build {
+    build_edited(fixture, lines, |xml| xml)
+}
+
+/// [`build`] with its XML then changed by `edit`.
+fn build_edited(fixture: &str, lines: &str, edit: impl Fn(String) -> String) -> Build {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/crosscheck/golden/L4")
         .join(fixture)
@@ -82,7 +87,7 @@ fn build(fixture: &str, lines: &str) -> Build {
     let xml = fs::read_to_string(path).unwrap();
     let start = xml.find("Implicits: 0\n").unwrap() + "Implicits: 0\n".len();
     let end = xml.find("</Item>").unwrap();
-    let xml = format!("{}{lines}\n{}", &xml[..start], &xml[end..]);
+    let xml = edit(format!("{}{lines}\n{}", &xml[..start], &xml[end..]));
     Build::from_xml(
         xml.as_bytes(),
         &Limits::default(),
@@ -183,6 +188,31 @@ fn a_per_unallocated_stat_jewel_reads_the_unallocated_nodes_in_its_radius() {
     let envs = set_up(&build("jewel-rare-warrior-l50", &lines));
     let mods = jewel_mods(envs.get(PassEnv::Main), "CritMultiplier");
     assert!(matches!(mods[..], [(_, value)] if value > 0.0), "{mods:?}");
+}
+
+#[test]
+fn a_per_stat_jewel_leaves_out_the_stats_of_a_node_allocated_for_one_weapon_set() {
+    let lines = format!("Radius: Medium\n{PER_STRENGTH}");
+    let reduction = |weapon_set: &str| {
+        let weapon_set = weapon_set.to_owned();
+        let build = build_edited("jewel-rare-warrior-l50", &lines, move |xml| {
+            let xml = xml.replace("53405,63470", "53405,63470,17468");
+            let xml = xml.replace("38323,53405\"", "38323,53405,17468\"");
+            xml.replace("</URL>", &format!("</URL>{weapon_set}"))
+        });
+        let envs = set_up(&build);
+        let state = envs.get(PassEnv::Main);
+        assert!(
+            mods(state, "Str")
+                .iter()
+                .any(|(source, _)| source == "Tree:17468")
+        );
+        assert_eq!(unsupported(state), Vec::<&str>::new());
+        jewel_mods(state, "PhysicalDamageReduction")
+    };
+    let source = format!("Tree:{SOCKET}");
+    assert_eq!(reduction(""), [(source.clone(), 1.0)]);
+    assert_eq!(reduction(r#"<WeaponSet1 nodes="17468"/>"#), [(source, 0.0)]);
 }
 
 #[test]

@@ -243,7 +243,12 @@ impl<'d> Tree<'d> {
             }
             mods
         };
-        if radius.second_pass(node.id, true, &mods).is_err() {
+        let tallied = if allocated.alloc_mode() == Some(0) {
+            &mods[..]
+        } else {
+            &[]
+        };
+        if radius.second_pass(node.id, true, tallied).is_err() {
             report(ctx, reported, "tree.radius_function")?;
         }
         let Some(mode) = allocated.alloc_mode() else {
