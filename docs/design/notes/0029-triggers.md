@@ -106,7 +106,7 @@ list and adds at most one pass, so the loop ends, and every new lookup position 
 exactly one pass: PoB's pass count, also where PoB recomputes the same source twice. When
 `select` returns anything but `NeedSource`, the root pushes `triggers` (which reads the same
 list) and the offence stages. Candidates are thus decided **one at a time**: a source pass may
-record entries (its own trigger sources) that a later candidate then finds, as in PoB. The resumable pass stack of note 0030 (`m5-32e`) carries the nesting
+record entries (its own trigger sources) that a later candidate then finds, as in PoB. The resumable pass stack of note 0030 (`m5-32c`) carries the nesting
 (round → source pass → nested source pass); the limited set grows by one per level, so the depth
 is at most the number of skills, and every pass is charged to the budget.
 
@@ -252,14 +252,14 @@ skill no longer gives a silent self-cast result. Each id joins `MECHANIC_MESSAGE
 ## 9. Branches
 
 Each at most 1,000 changed lines, after the pin bump; engine branches start from the M5-32 stack
-(`m5-32e`) or main once it lands.
+(`m5-32c`) or main once it lands.
 
 | Branch | Content | After | Fixtures and tests |
 |---|---|---|---|
 | `m5-17a-trigger-stage` | `triggered_by`, `triggerChance`, `trigger_info`, the `triggers` stage for the player with the §6 reports, checkpoint rows for `triggers.exit` | the bump (parallel to M5-32) | schedule test; report on a meta fixture |
 | `m5-17b-trigger-blocks` | `tc_core::calc::trigger` (§4) without the refund blocks | — (parallel) | units |
 | `m5-17c-lua-number-table` | `tc_core::lua_table::NumberTable`; `crates/core/tests/lua_table_order.{lua,json}` (script run in the pinned harness image through `heavy.sh`, command in the test's doc comment); `refund_outcomes`, `events_per_trigger` | — (parallel) | fixture test; refund units |
-| `m5-17d-trigger-select` | `select` over `SourceAnswers`, the root's loop over the pass stack, the trigger source cache, `SourceSkill` import, the `CachedSkill` fields of §3 | `m5-32e`, `m5-17a` | selection and schedule tests |
+| `m5-17d-trigger-select` | `select` over `SourceAnswers`, the root's loop over the pass stack, the trigger source cache, `SourceSkill` import, the `CachedSkill` fields of §3 | `m5-32c`, `m5-17a` | selection and schedule tests |
 | `m5-17e-meta-handler` | meta `apply` and the nine configs; lifts `triggers.meta_gem` | b, c, d | meta fixtures |
 | `m5-18a-default-handler` | default `apply`, the 29 configs, `sourceRate`, Plague Bearer; lifts `triggers.config` | d | config fixtures |
 | `m5-18b-living-lightning` | `can_trigger_living_bolt` and its use in the Full DPS plan; lifts `fulldps.living_lightning` | d, `m5-32d1` | Living Lightning fixture |
