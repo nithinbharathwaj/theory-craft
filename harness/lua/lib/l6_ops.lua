@@ -2,7 +2,8 @@
 -- XML, applies an l6-ops.v1 list through PoB's own API, after `boot`, and returns the build
 -- saved as XML. An op PoB would carry out in more than one step raises an error, as tc_build::ops
 -- refuses it: `alloc` takes only a node next to the allocated tree, `dealloc` only a node no
--- other allocated node depends on. Requiring it creates no globals.
+-- other allocated node depends on, `set_variant` only a choice that deallocates nothing.
+-- Requiring it creates no globals.
 
 local scenario = require("scenario")
 
@@ -56,6 +57,20 @@ local function check_only(before, after, id, added)
 	end
 end
 
+-- Raises unless `after` is `before`.
+local function check_same(before, after, id)
+	for other, mode in pairs(before) do
+		if after[other] ~= mode then
+			error(format("tree node %d changed with the variant of tree node %d", other, id), 0)
+		end
+	end
+	for other in pairs(after) do
+		if before[other] == nil then
+			error(format("tree node %d was allocated with the variant of tree node %d", other, id), 0)
+		end
+	end
+end
+
 local function changed()
 	build.spec:AddUndoState()
 	build.buildFlag = true
@@ -97,6 +112,20 @@ local function dealloc(op)
 	local before = allocation()
 	build.spec:DeallocNode(node)
 	check_only(before, allocation(), id, false)
+	changed()
+end
+
+-- Behaviour reference: Classes/TreeTab.lua TreeTabClass:ModifyVariantPopup and
+-- Classes/PassiveSpec.lua PassiveSpecClass:SwitchVariantNode @ 868135ae
+local function set_variant(op)
+	local id = integer(op.node_id, "node_id")
+	local effect = integer(op.effect_id, "effect_id")
+	local before = allocation()
+	if not build.spec:SwitchVariantNode(id, effect) then
+		error(format("tree node %d has no variant %d", id, effect), 0)
+	end
+	build.spec:BuildAllDependsAndPaths()
+	check_same(before, allocation(), id)
 	changed()
 end
 
@@ -162,6 +191,7 @@ local APPLY = {
 	set_config = set_config,
 	set_level = set_level,
 	remove_item = remove_item,
+	set_variant = set_variant,
 }
 
 -- Loads `xml` as the current build, applies each op of `ops` in order, recalculates, and returns
