@@ -700,6 +700,19 @@ mod tests {
     }
 
     #[test]
+    fn precision_is_the_one_the_world_was_built_with() {
+        let mut precision = Precision::new(2).unwrap();
+        precision
+            .set(ModName::from_pob("Life"), ModKind::Base, 4)
+            .unwrap();
+        let world = World::new(precision);
+        let digits = world
+            .precision()
+            .of(&ModName::from_pob("Life"), ModKind::Base);
+        assert_eq!(digits, Some(4));
+    }
+
+    #[test]
     fn remove_mods_takes_the_unkept_mods_in_order_and_refuses_a_mod_db() {
         let mut budget = budget();
         let mut world = World::new(Precision::new(2).unwrap());
