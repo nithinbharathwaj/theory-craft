@@ -12,6 +12,7 @@ mod limits;
 mod model;
 mod ops;
 pub mod pathing;
+pub mod planner;
 #[cfg(feature = "publish")]
 mod publish;
 mod xml;
@@ -24,6 +25,7 @@ pub use model::{
     SocketGroup, TreeVersion, VariantOverride, WeaponSet,
 };
 pub use ops::{Op, OpFault, Tree};
+pub use planner::PlannerFault;
 #[cfg(feature = "publish")]
 pub use publish::{Allowlist, PublishFault};
 pub use xml::{Element, Node, parse};
@@ -134,6 +136,9 @@ pub enum BuildError {
         /// The feature.
         feature: &'static str,
     },
+    /// A BuildPlanner file cannot be read.
+    #[error("planner file is invalid")]
+    InvalidPlanner(#[source] PlannerFault),
     /// An op cannot be applied to the build.
     #[error("build op cannot be applied")]
     InvalidOp(#[source] OpFault),

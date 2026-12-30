@@ -639,7 +639,7 @@ pub(crate) fn lua_number(text: Option<&str>) -> Option<f64> {
 
 /// `value` as a `u32`, if it is an integer in range: a Lua number that can equal a node or
 /// effect id.
-fn lua_u32(value: f64) -> Option<u32> {
+pub(crate) fn lua_u32(value: f64) -> Option<u32> {
     if value.fract() != 0.0 || !(0.0..=f64::from(u32::MAX)).contains(&value) {
         return None;
     }
