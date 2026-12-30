@@ -51,7 +51,7 @@ pub fn run_setup_xml(xml: &str) -> Envs {
         &mut RequestBudget::default(),
     )
     .unwrap();
-    let setup = resolve(&build, &DATA, &mut RequestBudget::default()).unwrap();
+    let setup = resolve(&build, &DATA, DATA.oracle(), &mut RequestBudget::default()).unwrap();
     let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
     let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
     let mut budget = RequestBudget::default();
@@ -82,7 +82,7 @@ pub fn player_entries(id: &str) -> Vec<Checkpoint> {
 pub fn run_perform_xml(xml: &str) -> Envs {
     let budget = &mut RequestBudget::default();
     let build = Build::from_xml(xml.as_bytes(), &Limits::default(), budget).unwrap();
-    let setup = resolve(&build, &DATA, budget).unwrap();
+    let setup = resolve(&build, &DATA, DATA.oracle(), budget).unwrap();
     let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
     let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
     let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));

@@ -96,7 +96,7 @@ fn witch(gems: &[&str], lines: &[String]) -> Build {
 
 fn run(build: &Build, mode: BuffMode, enemy: Vec<Modifier>) -> Envs {
     let budget = &mut RequestBudget::default();
-    let setup = resolve(build, &DATA, budget).unwrap();
+    let setup = resolve(build, &DATA, &Json, budget).unwrap();
     let env = CalcEnv::new(build, &DATA, &setup).unwrap();
     let stages = SetupStages::new(build, &DATA, &setup, &env, &Json);
     let buffs = Buffs::new(&DATA, mode);
