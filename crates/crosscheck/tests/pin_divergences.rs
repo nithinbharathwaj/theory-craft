@@ -29,3 +29,20 @@ fn committed_pin_divergences_each_name_an_owner_that_reads_them() {
         );
     }
 }
+
+#[test]
+fn committed_failing_tests_each_name_a_test_that_runs_through_the_list() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let known = PinDivergences::load(&root).unwrap();
+    for id in known.failing_tests() {
+        let (path, test) = id.split_once("::").unwrap();
+        let source = fs::read_to_string(root.join(path)).unwrap();
+        assert!(
+            source.contains(&format!("fn {test}(")),
+            "{path} defines no {test}"
+        );
+        let named = source.contains(&format!("\"::{test}\")"));
+        let run = named && source.contains(&format!("{test}_at_pin"));
+        assert!(run, "{path} runs {test} not through the list");
+    }
+}

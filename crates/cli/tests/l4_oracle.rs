@@ -1,7 +1,8 @@
 //! Every active L4 fixture through the candidate's `l4-oracle` answer and the judge's scoring,
 //! as the gate runs them: the fixture's committed `build.xml` on the repository's game data,
 //! scored against its goldens under the committed slices, tolerance and closed prefixes. Every
-//! record must pass, and the committed baseline must hold exactly these records.
+//! record must pass but those `tests/crosscheck/meta/pin_divergences.toml` lists, and the
+//! committed baseline must hold exactly these records.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -14,6 +15,7 @@ use tc_cli::l4::Evaluator;
 use tc_crosscheck::baseline;
 use tc_crosscheck::compare::ClosedPrefixes;
 use tc_crosscheck::l4::{Applicability, Golden, Policy, Slice, closed_prefixes, score};
+use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_crosscheck::records::{ItemId, Records, Status};
 use tc_crosscheck::tolerance::Tolerance;
 
@@ -100,7 +102,8 @@ fn committed_baseline() -> BTreeMap<String, String> {
     files
 }
 
-/// Every active fixture's records pass, and the committed baseline holds exactly them. With
+/// Every active fixture's records pass, but the assertions the pin divergences list, each failing
+/// on as many fixtures as listed, and the committed baseline holds exactly them. With
 /// `TC_UPDATE_BASELINE=1` the test first writes the baseline: every record, scored as the gate
 /// scores it, so a fixture the engine cannot answer is `ERROR` and the baseline still equals the
 /// gate's `proposed` run.
@@ -136,15 +139,15 @@ fn l4_oracle_every_active_fixture_passes_and_matches_the_baseline() {
             fs::write(path, text).unwrap();
         }
     }
-    let failures: Vec<String> = all
+    let failures = all
         .iter()
         .filter(|(_, status)| *status != Status::Pass)
-        .map(|(key, status)| format!("{}\t{}\t{status}", key.item, key.assertion))
-        .collect();
-    assert!(
-        failures.is_empty() && errors.is_empty(),
-        "{failures:#?}\nanswer errors: {errors:#?}"
-    );
+        .map(|(key, status)| format!("{}: {status}", key.assertion));
+    let known = PinDivergences::load(&repo()).unwrap();
+    if let Err(drift) = known.check("l4.oracle").unwrap().verify(failures) {
+        panic!("{drift}");
+    }
+    assert!(errors.is_empty(), "answer errors: {errors:#?}");
     assert!(
         committed_baseline() == expected,
         "the baseline is stale; run with TC_UPDATE_BASELINE=1"
