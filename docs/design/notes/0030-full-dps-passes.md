@@ -2,9 +2,10 @@
 
 - Status: proposed; implemented by M5-32 (`m5-32a` onwards), after the bump to PoB 60e8e7c4b
   (release 0.28.1). Every citation is at 60e8e7c4b; §12 lists what changed from 868135ae.
-- Task: PLAN M5-32; consumed by M5-16 (minion entries), M5-17 and M5-18 (trigger sources) and
-  the web app
-- Requires: M3-16 (design note 0015), the offence and ailment stages (notes 0010, 0024, 0027)
+- Task: PLAN M5-32; consumed by M5-16 (minion entries, design note 0028), M5-17 and M5-18
+  (trigger sources, note 0029) and the web app
+- Requires: M3-16 (design note 0015), the offence, ailment and DoT stages (notes 0010, 0024,
+  0027), the defence estimations (notes 0032, 0033: they are skipped in every pass but the main)
 - Amends: design note 0015 §4 (per-perform skill lists, now §4) and §6 (the main-skill shortcut is
   dropped); settles note 0010 §3 rule 5 (last sentence)
 - Binding: ADR-0001 §4 and §5, `docs/standards/architecture.md`, design notes 0002 (§3: passes
@@ -14,24 +15,30 @@
 
 | What | Where |
 |---|---|
-| The main output: `initEnv`, one `perform`, Full DPS, then (MAIN) the per-skill cost checks and the `Spec:*` totals | `Modules/Calcs.lua:521-590` (`buildOutput`) |
+| The main output: `initEnv`, one `perform`, Full DPS, then (MAIN) the per-skill cost checks and the totals | `Modules/Calcs.lua:521-590` (`buildOutput`) |
 | Harvested fields (gas cloud and necrotic poison split out), merge rules, `mergeFullDPSPass` | `Calcs.lua:150-208` |
-| `calcFullDPS`: a round per Full DPS skill in `activeSkillList` order, the in-place rebuild after a round, the named entries, the DoT cap, culling | `Calcs.lua:277-489` |
-| Which skills run a round: `includeInFullDPS`, `getActiveSkillCount`, Living Lightning | `Calcs.lua:323-366`, `Modules/CalcDefence.lua:157-181`, `Modules/CalcTriggers.lua:719-765` |
+| `calcFullDPS`: a round per Full DPS skill in `activeSkillList` order, the harvest (minion first), the in-place rebuild, the named entries, the DoT cap, culling | `Calcs.lua:277-489` (harvest `:367-409`, rebuild `:410-433`, named entries `:438-489`) |
+| Which skills run a round: `includeInFullDPS`, `getActiveSkillCount`, Living Lightning | `Calcs.lua:321-366`, `Modules/CalcDefence.lua:157-181`, `Modules/CalcTriggers.lua:719-765` |
 | `buildActiveSkill` (a `skill` pass: fresh `initEnv` with the skill's group override, one perform with `skipEHP`), in the caller's mode | `Calcs.lua:492-518` |
-| The cache: every perform ends by caching its main skill under its uuid, per mode | `Modules/CalcPerform.lua:4016`, `Modules/Common.lua:913-976` (`cacheSkillUUID`, `cacheData`) |
+| What `skipEHP` skips: the defence estimations of player and minion, the spectre and companion ally life pools | `Modules/CalcPerform.lua:3808`, `:3817`, `:3715`, `:3725` |
+| The cache: every perform ends by caching its main skill under its uuid, per mode | `CalcPerform.lua:4016`, `Modules/Common.lua:913-976` (`cacheSkillUUID`, `cacheData`) |
 | Per perform, each player skill gets a fresh mod list over its base list; minion skills are rebuilt | `CalcPerform.lua:1433-1441` |
 | The in-place rebuild: ModDBs wiped (Hollow Palm kept), cached parent DBs reused, nodes, items and skills kept, each skill's `skillData` re-derived | `Modules/CalcSetup.lua:463-545` (`wipeEnv`), `:873-1080`, `:2764-2788` |
 | An entry's name and count | `Modules/CalcActiveSkill.lua:282-297`, `CalcDefence.lua:157-181` |
 
-**State of the code.** Design note 0015 §6 planned `build_output.full_dps` (the main skill's
-entry taken from the main output) and `build_output.spec_totals`. Neither exists on any
-branch: no stage writes `SkillDPS`, `FullDPS`, `FullDotDPS` or `Spec:*`. This note replaces the
-shortcut with the real rounds. Nothing has to be removed first.
+**State of the code (2026-12-30, `main` and the queued M5 lanes).** `PassKind` already has
+`Main`, `FullDps` and `Skill` (`ids.rs`), but `PassEnv` has only `Main` and `Envs` holds one
+state. `pipeline.rs` has `MainPass` (begin on a new state, `run` a pushed group, `fail`,
+`finish`) and `Pipeline::run`, which runs exactly one pass. `State::add_layered_actor` exists and
+is unused. `StatStore` holds a `SkillDPS` list (`stats.rs`, `StageCtx::push_skill_dps`) and the
+projection writes `/SkillDPS/#n/*`; no stage fills it, and no stage writes `FullDPS`,
+`FullDotDPS`, `Spec:*` or the cost warnings. On the defence lane (`m5-08d`), `PerformStages::push`
+pushes the defence estimations and `AfterDefenceEstimations` unconditionally. Note 0015 §6's
+`build_output.full_dps` shortcut was never built; this note replaces it.
 
-## 2. What a round inherits (decision)
+## 2. What a round inherits: reset and restore (decision)
 
-PoB runs every Full DPS round on **one env, rebuilt in place** after each round.
+PoB runs every Full DPS round on **one env, rebuilt in place** after each round that ran.
 
 1. **Kept:** the skill list and every skill object: `SkillCalc` (flags, cfgs), the base skill
    mod list (offence's `ReplaceMod` falls through to it, note 0015 §6), the weapon data, the
@@ -55,7 +62,8 @@ PoB runs every Full DPS round on **one env, rebuilt in place** after each round.
 
 So the engine keeps PoB's lifetime: **one Full DPS `State`, reused across its rounds**, never a
 fresh state per round. This settles note 0010 §3 rule 5: `skillData` writes survive a round only
-through the ten kept keys; skill flags and the base list survive whole.
+through the ten kept keys; skill flags and the base list survive whole. A round that does not run
+(§5) leaves the env as the last rebuild left it; the next round that runs starts from there.
 
 ## 3. Envs, modes and the setup override
 
@@ -65,7 +73,8 @@ through the ten kept keys; skill flags and the base list survive whole.
 - `CalcEnv` gains `mode: CalcMode` (`Main`, `Calculator`). The main pass is `Main`, the Full DPS
   env `Calculator`, and a `skill` pass takes the mode of the pass that asks for it: `Main` for
   the cost checks, `Calculator` for a trigger source inside a Full DPS round (note 0029). Only the
-  stages that read `env.mode` take it (the trigger source cache, the party export of M5-33).
+  stages that read `env.mode` take it (the trigger source cache, the party export, which is not
+  modelled). `BuffMode` is unchanged: every pass here is `EFFECTIVE`.
 - `setup::resolve_with(build, data, &SetupOverride, budget)`, where `SetupOverride { main_group,
   weapon_set }` is `getSocketGroupOverride` (`Calcs.lua:261-266`); `resolve` is `resolve_with`
   with no override.
@@ -80,8 +89,9 @@ through the ten kept keys; skill flags and the base list survive whole.
   `if not cachedPlayerDB` (`CalcSetup.lua:987-1071`) write the **parent** store, the rest the
   child: class attributes, base mods (player and enemy), level, enemy, config (player and enemy,
   with custom mods if `ConfigTab` puts them in `configTab.modList`; the state test of §10 pins
-  it). The parent is summed apart from the child, which changes float sums, so this layering is
-  required, not an optimisation.
+  it) and the party's enemy list (`setup.party|enemy`, note 0036). The parent is summed apart
+  from the child, which changes float sums, so this layering is required, not an optimisation.
+  The minion gets no cached parent: `env.minion` is nil inside `initEnv` (`:1075`).
 - **Rebuild** (`setup.rebuild`, pushed after a round, §5): `setup.wipe` clears the child stores,
   conditions, multipliers and outputs of player, enemy and minion, keeping `HollowPalm`; the setup
   stages that write the child run again in their order, with `setup.skill_data` (§2.3) **in the
@@ -112,10 +122,31 @@ main pass again:
 end
 ```
 
-The root keeps the two-phase rule of note 0015 §4: each group of steps is pushed from typed state
-the earlier steps left, then run. Passes never nest (note 0002 §3); a nested PoB pass (cost
-checks after Full DPS, trigger sources inside a perform, note 0029) is a `PassEnd`, the `skill`
-pass, and the outer pass resumed on its env.
+### 5.1 The pass construct (decision)
+
+One construct runs every pass, so the main pass, the rounds, the `skill` passes, the minion's
+tail (note 0028) and the trigger source passes (note 0029) share one code path:
+
+- **`Passes`** (`pipeline/passes.rs`), owned by the root for one calculation: the `Schedule`, the
+  `Envs`, the `Progress` and a **stack of open passes** `(PassKind, PassEnv)`. `open(kind, env,
+  push)` begins a pass and runs `push`'s setup group; `run(push)` pushes a group and runs it with
+  `Schedule::run_pending` (the two-phase rule of note 0015 §4); `suspend()` ends the top pass
+  (`PassEnd`) to run another; `resume()` begins the suspended pass again on its env; `close()`.
+  Passes never nest in the schedule (note 0002 §3): a PoB pass inside a pass is the outer
+  `PassEnd`, the inner pass, then the outer resumed, at any depth. Occurrence counts are keyed by
+  `PassKind` (as today), so a resumed pass continues its counts.
+- **`MainPass`** becomes `Passes` opened with `(Main, Main)`; `fail` moves over unchanged and
+  takes the env of the top pass.
+- **`PerformCall`** (`pipeline/perform_call.rs`): pushes one `calcs.perform` for a main skill on
+  the top pass: the perform stages, then the player's offence (or its disabled path), with
+  `PerformOptions { skip_ehp }`; the offence-error handling of today's `Pipeline::run` moves here.
+  `PerformStages::push` takes the options and, when `skip_ehp`, pushes neither the estimation
+  stages nor `AfterDefenceEstimations` (`CalcPerform.lua:3808`). M5-16 appends the minion's
+  defence and offence to `PerformCall`, and note 0029 its trigger stages; nothing else pushes a
+  perform.
+
+Each round and each `skill` pass is `PerformCall` on its env; the root decides the next group
+only from typed state the earlier groups left.
 
 **Which skills, and which run a round** (`Calcs.lua:321-366`):
 
@@ -124,9 +155,11 @@ pass, and the outer pass resumed on its env.
   disabled, because setup builds the main group's skills whatever its state
   (`CalcSetup.lua:2618`); the plan does not filter on `enabled`.
 - `getActiveSkillCount` gives `(count, enabled)`: the group's `groupCount`, else the gem's count,
-  else 1. Only a Vaal gem's effect whose `enableGlobal1`/`enableGlobal2` is false is not enabled.
-  **A count of 0 still runs**: its entry joins `SkillDPS` with `count = 0` when `TotalDPS > 0`,
-  it adds `0 × TotalDPS` to the total, and its ailments still join the `max` merge.
+  else 1, always enabled. Its Vaal branch (`enableGlobal1`/`enableGlobal2`) is unreachable at
+  60e8e7c4b: no gem in `Data/Gems.lua` has `vaalGem`. The engine has no Vaal branch; a data test
+  fails if the dumped gems ever carry one. **A count of 0 still runs**: its entry joins
+  `SkillDPS` with `count = 0` when `TotalDPS > 0`, it adds `0 × TotalDPS` to the total, and its
+  ailments still join the `max` merge.
 - A Living Lightning skill runs only if `canTriggerLivingBolt` finds a source, which needs the
   source passes of note 0029 §4; until `m5-18b` lands it reports `fulldps.living_lightning`.
 - The main skill is set for every listed skill, enabled or not, before the check (`:349`).
@@ -137,25 +170,54 @@ pass, and the outer pass resumed on its env.
 (`weaponSetEnvs`, `CalcSetup.lua:2727-2763`). Setup already reports such builds as
 `skills.weapon_set_contexts`, so no supported build reaches a cross-set round, and M5-32 builds
 none. PoB's state machine for it (fresh env per set, `findActiveSkillInEnv`, a fresh env instead
-of a rebuild after a set change, `:323-333`, `:419-422`) is recorded as a follow-up for the task
-that lifts `skills.weapon_set_contexts`.
+of a rebuild after a set change, `:323-333`, `:419-422`) is a follow-up for the task that lifts
+`skills.weapon_set_contexts`. PoB's `fullDPSCache` is nil in `buildOutput` and is not modelled.
 
-**Harvest and import.** After each round's offence the root reads a `FullDpsPass` (pure data: per
-actor, minion first, the harvested fields with gas cloud and necrotic poison split out, name,
-count, trigger, `skillPart`, source name, dot scale, as `Calcs.lua:153-164`, `:367-404`) and
-keeps it in the calculation, never in another state. Before the resumed main pass, it installs
-the passes and the cached costs (§7) into the main state; the build-output stages read only
-their own state.
+**Harvest and import.** After each round's offence the root reads a `FullDpsPass` (pure data,
+one `FullDpsActor` per actor, **minion first**) and keeps it in the calculation, never in another
+state (`Calcs.lua:367-409`):
 
-## 6. Build output
+- fields: `captureFields` (`:152-164`): the ten harvested outputs, with `PoisonDPS` moved to
+  `GasCloudPoisonDPS` when the round's output has `GasCloudPoison`, else to `NecroticPoisonDPS`
+  when it has `NecroticPoison`;
+- the minion actor, when the state holds one: name = the skill's display name, count, trigger,
+  `skillPart` = `"<minion data name>: " .. skillPartName`, source = display name, dot scale 1;
+- the player actor: same name, count and trigger; `skillPart` = the skill's `infoMessage2` when
+  the minion's `TotalDPS > 0`, else `skillPartName`; dot scale = count when the skill's
+  `DotCanStack` flag is set, else 1;
+- the Absolution count fix (`:386-390`) is unreachable at the pin (no skill named Absolution);
+  a data test pins that, as for Vaal gems.
+
+Before the resumed main pass, the root installs the passes and the cached costs (§7) into the main
+state; the build-output stages read only their own state.
+
+## 6. Build output and accumulation order
 
 - **`tc_core::calc::full_dps`** (pure): `FullDpsActor`, `merge(&mut FullDps, &mut Sources,
-  &FullDpsPass)` with `mergeStatsSpec` in order (`Calcs.lua:166-177`), then `finish`: the named
-  entries in PoB's order (`:438-479`, Best Gas Cloud and Necrotic Poison included), `DotDpsCap`,
-  culling. Count 0.5, count 0 and the culling ratio are its unit fixtures.
+  &FullDpsPass)` and `finish`. `build_output.full_dps` is the only caller.
+- **Accumulation order** (coupled: one block owns it, ADR-0001 coupled-arithmetic rule):
+  1. rounds in plan order; inside a round, actors in harvest order (minion, player);
+  2. per actor: an entry `{name, dps, count, trigger, skillPart}` and `combined += TotalDPS ×
+     count` only when `TotalDPS > 0`; then `mergeStatsSpec` in its order (`:166-177`): `max`
+     fields replace on a strictly larger value and record the actor's source name, `add` fields
+     add `value × count` (if scaled) when `value > 0`, `cull` keeps the largest value above 1;
+     then `dotDPS += TotalDot × dotScale` when `TotalDot > 0`;
+  3. `finish` (`:438-489`): `TotalDotDPS = 0`, then the named entries in this order, each adding
+     to `TotalDotDPS` when above 0: Best Bleed, Best Ignite, Best Burning Ground, Best Poison, Best
+     Gas Cloud, Necrotic Poison, Best Caustic Ground; then **Full Impale DPS adds to `combined`**,
+     not to the DoT total; then Full Decay, Full DoT; then `TotalDotDPS = min(TotalDotDPS,
+     DotDpsCap)`, `combined += TotalDotDPS`; then, when `cullingMulti > 0`, Full Culling DPS =
+     `combined × (cullingMulti − 1)`, added last.
+- **Best-ailment entries** carry `source` = the recorded source name, `""` when none was
+  recorded; Best Gas Cloud carries the source with no `""` fallback (always recorded when its
+  value is above 0); Necrotic Poison, Full Impale, Full Decay, Full DoT and Full Culling carry no
+  `source`. All have `count = 1`.
 - **`build_output.full_dps`** writes `SkillDPS` (in merge order; PoB's empty table with no
-  entry), `FullDPS`, `FullDotDPS` on the player. `fulldps.skill_pass` is never reported.
-- **`build_output.spec_totals`**: `Calcs.lua:579-590`.
+  entry), `FullDPS`, `FullDotDPS` on the player. `fulldps.skill_pass` is never reported. The
+  sidebar's sort of `SkillDPS` (`Modules/Build.lua:2399`) is display only; goldens keep merge
+  order (crosscheck.md §7.5).
+- **`build_output.spec_totals`**: `Calcs.lua:579-590` (`ExtraPoints`, the weapon-set point
+  totals, `Spec:*`), MAIN only.
 - **`build_output.cost_warnings`**: §7.
 
 ## 7. Skill passes and the skill cache
@@ -186,10 +248,11 @@ entry **at that moment**, the root runs its `skill` pass (fresh env, `SetupOverr
 group, main skill := it, `skip_ehp`, mode `Main`) and records the entries that pass's performs
 leave (its trigger sources included); then it moves to the next skill and checks the cache again.
 Then the root imports one `CachedCost` per skill and `build_output.cost_warnings` writes
-`<Cost>Warning`, `<Cost>WarningList`, `<Cost>PercentCostWarningList`,
-`EnergyShieldProtectsMana` and `EternalLifeWarning` in skill order. A skill triggered by
-Blasphemy still gets its pass but writes no warning (`:546`). Each list is per resource, so PoB's
-`pairs` over the resource table orders nothing we write.
+`<Cost>Warning` (only for the main skill's name), `<Cost>WarningList`,
+`<Cost>PercentCostWarningList`, `EnergyShieldProtectsMana` and `EternalLifeWarning` in skill
+order, with the reservation fallback of `:552-557`. A skill triggered by Blasphemy still gets its
+pass but writes no warning (`:546`). Each list is per resource, so PoB's `pairs` over the
+resource table orders nothing we write.
 
 ## 8. Diagnostics
 
@@ -204,14 +267,18 @@ sees it.
 ## 9. Checkpoint map
 
 Rows for the `fulldps` and `skill` instances of `offence.exit`, `defence.exit`, `perform.exit`
-and `initEnv.exit` join `checkpoint_map.toml` in the branch that first produces them (`m5-32c`
-for `initEnv.exit`, `m5-32d1` for the rest). The maintainer approves these inventory changes.
+and `initEnv.exit` join `checkpoint_map.toml` in the branch that first produces them (`m5-32e`
+for `initEnv.exit`, `m5-32f` for `fulldps`, `m5-32h` for `skill`). The maintainer approves these
+inventory changes.
 
 ## 10. Tests
 
-- **Unit:** the merge block (count 0.5, count 0, culling, named entries, DoT cap, an entry with
-  `TotalDPS = 0` adds nothing but its ailments, gas cloud and necrotic poison); `SkillUuid` on
-  hand-built groups; the plan (order, a disabled main group, a disabled Vaal effect, count 0).
+- **Unit:** the merge block (count 0.5, count 0, culling, named entries and their order, Impale
+  into the combined total, DoT cap, an entry with `TotalDPS = 0` adds nothing but its ailments,
+  gas cloud and necrotic poison, minion-first order); `SkillUuid` on hand-built groups; the plan
+  (order, a disabled main group, count 0); data tests: no Vaal gem, no Absolution skill.
+- **Passes:** `Passes` resumes a pass suspended two levels deep, both outer passes in order, and
+  their occurrence counts continue; `skip_ehp` drops exactly the estimation steps.
 - **State:** a rebuilt Full DPS env equals a fresh layered one in every store, except the kept
   skill state of §2.1 and the ten keys of §2.3; a `skillData` write by offence is gone after
   `setup.skill_data` unless it is one of the ten; a kept key absent from the old table is
@@ -234,8 +301,10 @@ for `initEnv.exit`, `m5-32d1` for the rest). The maintainer approves these inven
   root imports typed records instead.
 - Deciding all cost-check passes up front: a pass can cache other skills (trigger sources), which
   PoB then does not recompute.
-- Reusing PoB's Full DPS result cache (`fullDPSCache`): CALCULATOR-only, for repeated calls; M6's
-  optimiser decides whether to cache rounds.
+- A pass type per caller (main, round, skill, trigger source): four copies of the perform push
+  and the error handling; `Passes` plus `PerformCall` is one.
+- Reusing PoB's Full DPS result cache (`fullDPSCache`): nil in `buildOutput`; M6's optimiser
+  decides whether to cache rounds.
 
 ## 12. Changes from 868135ae
 
@@ -249,26 +318,39 @@ for `initEnv.exit`, `m5-32d1` for the rest). The maintainer approves these inven
 - Accelerated passes reuse `env.nodeCounts` (`CalcSetup.lua:1086-1176`); only override nodes use
   it, which M5-32 never sets.
 
-## 13. Branches
+## 13. Implementation brief
 
-Each at most 1,000 changed lines, written after the pin bump, on `main` (or on the bump's
-catch-up stack while it drains).
+Each branch at most 1,000 changed non-generated lines, on `main` after the pin bump (or on the
+bump's catch-up stack while it drains). Sizes are estimates of changed lines. Every fixture is an
+M5-27 pair: the fixture, its control, and the key whose PoB value differs between them; the
+fixture names its mechanic and `meta/mechanics.toml` records the case.
 
-| Branch | Content | After | Fixtures and tests |
-|---|---|---|---|
-| `m5-32a-full-dps-merge` | `tc_core::calc::full_dps`, unit tests (§6) | — (parallel) | goldens of `port-skills-fractional-count-fulldps-sorceress-l50`, `proj-two-skill-sorceress-l50` by hand |
-| `m5-32b-envs` | `PassEnv::{FullDps, Skill}`, `Envs`, `CalcMode`, `SetupOverride`, `resolve_with`, `SkillUuid` | — (parallel) | uuid units; existing schedule tests unchanged |
-| `m5-32c-env-rebuild` | layered Full DPS env, `setup.wipe`, `setup.skill_data`, `initEnv.exit` and its map rows, `perform.skill_lists` | b | state tests of §10 |
-| `m5-32d1-rounds` | the plan, rounds, rebuild placement, harvest, import; map rows for `fulldps` instances | a, c | instance test on `pass-fulldps-two-skills-sorceress-l50` |
-| `m5-32d2-build-output` | `build_output.full_dps`, `build_output.spec_totals` | d1 | production test |
-| `m5-32e-skill-cache` | `SkillCache`, one-at-a-time cost-check `skill` passes, `build_output.cost_warnings`, map rows for `skill` instances, the resumable pass stack (outer pass, `skill` pass, nested `skill` pass) that note 0029 reuses | d2 | instance test incl. the `skill` pass; cost-warning fixture; a test that a pass two levels deep resumes both outer passes in order |
-| `m5-32f-slices` | fixtures below (harness), slices of §10 | d2, e | — |
+| Branch | Content | After | Size | Verify |
+|---|---|---|---|---|
+| `m5-32a-fixtures` | the fixtures below, their goldens and traces (harness, via `heavy.sh`), `mechanics.toml` cases; no slice yet | the bump | ~350 + generated | `cargo test -p xtask --test fixture_slices` |
+| `m5-32b-full-dps-merge` | `tc_core::calc::full_dps` with the §6 order, unit tests of §10 | — | ~550 | `cargo test -p tc-core` |
+| `m5-32c-passes` | `PassEnv::{FullDps, Skill}`, `Envs`, `CalcMode`, `Passes` with the pass stack, `PerformCall`, `PerformOptions { skip_ehp }` on `PerformStages::push`; `Pipeline::run` and `calculate_with` move onto them with no change in the schedule | — | ~750 | existing schedule and instance tests unchanged; pass-stack and `skip_ehp` tests |
+| `m5-32d-setup-override` | `SetupOverride`, `resolve_with`, `SkillUuid` | — | ~400 | uuid units on hand-built groups |
+| `m5-32e-env-rebuild` | layered Full DPS env, `setup.wipe`, `setup.skill_data`, `setup.rebuild`, `initEnv.exit` and its map rows, `perform.skill_lists` | c, d | ~900 | state tests of §10 |
+| `m5-32f-rounds` | the plan, rounds, rebuild placement, harvest, import; map rows for `fulldps` instances; data tests (Vaal, Absolution) | b, e | ~800 | instance test on `pass-fulldps-two-skills-sorceress-l50` |
+| `m5-32g-build-output` | `build_output.full_dps`, `build_output.spec_totals` | f | ~400 | production test on every Full DPS fixture |
+| `m5-32h-skill-cache` | `SkillCache`, one-at-a-time cost-check `skill` passes, `build_output.cost_warnings`, map rows for `skill` instances | g | ~900 | instance test incl. the `skill` pass; cost-warning fixture |
+| `m5-32i-slices` | slices `M5-32`, `M5-32-skill-dps` (§10) | a, h | ~250 | `cargo xtask` slice check, crosscheck in CI |
 
-`m5-32e` owns the resumable pass stack (about 250 lines of its budget): the root keeps a stack of
-open passes, ends the top one when a `skill` pass is needed and resumes it after, at any depth.
+a, b, c and d run in parallel. The minion entries of `pass-minion-fulldps-witch-l50` pass only
+after M5-16 (note 0028); until then the minion skill reports its setup diagnostics.
 
-New fixtures (M5-27 wave, control variants generated): `fulldps-three-skills-sorceress-l50`
-(two rebuilds), `fulldps-best-ignite-sorceress-l50` (two igniting skills: the best-ailment entry
-and its `source`), `fulldps-count-zero-witch-l50` (a gem with count 0 and a disabled Vaal
-effect), `fulldps-disabled-main-group-witch-l50` (the main group disabled but in Full DPS),
-`cost-warning-mana-sorceress-l1` (a skill whose cost exceeds unreserved mana).
+**Fixtures** (`tests/crosscheck/fixtures/L4/`):
+
+| Fixture | Control | Key that differs in PoB |
+|---|---|---|
+| `fulldps-three-skills-sorceress-l50` (Arc, Spark, Fireball in Full DPS: two rebuilds) | `pass-fulldps-two-skills-sorceress-l50` | `FullDPS`, `/SkillDPS/#3/dps` |
+| `fulldps-best-ignite-sorceress-l50` (two fire skills in Full DPS, custom mod "100% chance to Ignite") | the same without the mod | `/SkillDPS/#3/name` = "Best Ignite DPS", its `source`, `FullDotDPS` |
+| `fulldps-count-zero-witch-l50` (Spark with count 0 beside Arc) | the same with count 1 | `FullDPS`, `/SkillDPS/#2/count` |
+| `fulldps-disabled-main-group-witch-l50` (the main group disabled but in Full DPS) | the same group enabled | `/SkillDPS/#1/dps` of the main skill's entry |
+| `fulldps-skill-data-round-sorceress-l50` (a skill whose offence writes a `skillData` key that the next round reads, before a skill with a kept key) | one skill only | the second entry's `dps` |
+| `cost-warning-mana-sorceress-l1` (a second skill whose cost exceeds unreserved mana) | the same at level 50 | `ManaCostWarningList` |
+
+The `fulldps-skill-data-round` case is chosen by the task from the offence `skillData` writes
+(note 0010 §3) and is kept only if PoB's values differ; if no pair at the pin differs, the state
+test of §10 carries the rule alone and the task says so.
