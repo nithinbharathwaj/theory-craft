@@ -10,7 +10,7 @@ import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 
 const SAMPLES = new URL("../../../../crates/wasm/tests/samples/", import.meta.url);
 const ENGINE_SOURCE = new URL("../../../../crates/engine/src/", import.meta.url);
-const BARE_MECHANICS = ["skills"];
+const BARE_MECHANICS = ["skills", "party"];
 
 const IN_EVERY_BUILD: readonly NumericOutputKey[] = [
   "Str",
@@ -109,7 +109,11 @@ describe("engine contract samples", () => {
     const dotted = Array.from(source.matchAll(/"([a-z]+\.[a-z_]+)"/g), (m) => m[1]).filter(
       (id) => id !== undefined && !stages.has(id) && !id.endsWith(".json"),
     );
-    const mechanics = new Set([...BARE_MECHANICS, ...dotted]);
+    const bare = Array.from(
+      source.matchAll(/(?:mechanic: |unsupported\()"([a-z_]+)"/g),
+      (m) => m[1],
+    );
+    const mechanics = new Set([...BARE_MECHANICS, ...dotted, ...bare]);
 
     expect([...mechanics].filter((id) => id !== undefined && !MECHANIC_MESSAGES.has(id))).toEqual(
       [],

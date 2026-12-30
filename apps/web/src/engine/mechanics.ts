@@ -1,6 +1,7 @@
 export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
   Object.entries({
     skills: "Skills aren't calculated yet. Stats ignore your skill gems.",
+    party: "Energy shield taken from party members isn't calculated yet.",
     "party.unreadable": "The party tab's text can't be loaded, so stats ignore the whole party.",
     "party.mod_text": "Some party modifiers can't be read yet, so they're ignored.",
     "party.minion": "Party buffs on your minions aren't calculated yet.",
