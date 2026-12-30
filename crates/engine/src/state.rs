@@ -669,7 +669,6 @@ impl State {
         Ok(())
     }
 
-    /// The party actor, `env.partyMembers`: empty until `setup.party` reads it.
     pub(crate) fn party(&self) -> &PartyMembers {
         &self.party
     }

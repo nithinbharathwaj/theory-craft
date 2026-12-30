@@ -46,8 +46,6 @@ impl TypeNames {
     }
 }
 
-/// The party's resistance when its `Enemy<Type>ResistEqualToYours` is set. PoB raises on a
-/// party without that resistance, which is reported and read as the enemy's own.
 fn party_resist(ctx: &mut StageCtx<'_>, names: &TypeNames) -> Result<Option<f64>, CalcError> {
     if !party::member_flag(ctx, &names.party_equal_to_yours) {
         return Ok(None);

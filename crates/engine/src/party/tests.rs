@@ -1,6 +1,3 @@
-//! The party member stats the player's stages read (design note 0036 §4), each stage run on a
-//! state whose party is set by hand.
-
 use std::num::NonZeroU32;
 
 use tc_core::RequestBudget;
@@ -46,13 +43,16 @@ fn number(name: &str, kind: ModKind, value: f64) -> Modifier {
     new_mod(name, kind, ModValue::Number(value))
 }
 
-/// `stage` run for the player with `mods`, in combat, after the party is set from `text`.
 fn run(stage: &dyn Stage, text: &str, mods: &[Modifier]) -> State {
+    run_as(ActorRef::Player, stage, text, mods)
+}
+
+fn run_as(actor: ActorRef, stage: &dyn Stage, text: &str, mods: &[Modifier]) -> State {
     let budget = &mut RequestBudget::default();
     let mut state = new_state(&DATA, budget).unwrap();
     let invocation = InvocationId {
         stage: stage.id(),
-        actor: ActorRef::Player,
+        actor,
         skill: None,
         hand: None,
         pass: PassKind::Main,
@@ -61,9 +61,9 @@ fn run(stage: &dyn Stage, text: &str, mods: &[Modifier]) -> State {
     let mut ctx = StageCtx::new(&mut state, budget, stage, &invocation);
     ctx.set_party(party(text));
     let combat = VarId::from_pob("Combat");
-    ctx.set_condition(ActorRef::Player, combat, true).unwrap();
+    ctx.set_condition(actor, combat, true).unwrap();
     for modifier in mods {
-        ctx.add_mod(ActorRef::Player, modifier.clone()).unwrap();
+        ctx.add_mod(actor, modifier.clone()).unwrap();
     }
     stage.run(&mut ctx, &invocation).unwrap();
     state
@@ -147,7 +147,23 @@ fn movement_speed_takes_the_partys_unrounded_under_the_players_flag() {
     assert_eq!(kinds(&state), [&UNREADABLE]);
 }
 
-/// The enemy's fire resistance with the party set from `text`, and the diagnostics.
+#[test]
+fn movement_speed_linked_to_the_party_on_another_actor_is_reported() {
+    let linked = [flag("MovementSpeedEqualHighestLinkedPlayers")];
+    let state = run_as(
+        ActorRef::Enemy,
+        &SpeedMods::new(&DATA),
+        "MovementSpeedMod=2",
+        &linked,
+    );
+    assert_eq!(kinds(&state), [&UNREADABLE]);
+    let speed = state
+        .stats(ActorRef::Enemy)
+        .unwrap()
+        .get(OutStat::MovementSpeedMod);
+    assert_eq!(speed, Some(1.0));
+}
+
 fn fire_resist(text: &str) -> (f64, Vec<DiagnosticKind>) {
     let config = DamageTypeMap::from_fn(|_| None);
     let resist = EnemyResist::new(&DATA, config).unwrap();

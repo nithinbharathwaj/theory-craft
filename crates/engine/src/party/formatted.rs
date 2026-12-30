@@ -12,7 +12,6 @@ use tc_core::model::{
 
 use super::text::{lua_fields, pieces};
 
-/// One field of a tag as `parseTags` stores it: a string, `true`, or a `threshold` number.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TagField {
     Str(String),
@@ -20,10 +19,8 @@ pub(crate) enum TagField {
     Number(f64),
 }
 
-/// A tag table as `parseTags` builds it, field by field.
 pub(crate) type TagTable = BTreeMap<String, TagField>;
 
-/// A mod line as `parseFormattedSourceMod` reads it, before it is typed.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FormattedMod {
     pub(crate) value: ModValue,
@@ -35,16 +32,12 @@ pub(crate) struct FormattedMod {
     pub(crate) tags: Vec<TagTable>,
 }
 
-/// Why a read mod has no typed form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Untyped {
-    /// Its type is not one of PoB's mod types.
     Kind,
-    /// A tag the typed model cannot hold as PoB holds it.
     Tag,
 }
 
-/// PoB's `ModFlag` and `KeywordFlag` tables, by name.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FlagNames<'d> {
     mod_flags: Option<&'d BTreeMap<CanonKey, CanonValue>>,
@@ -52,7 +45,6 @@ pub(crate) struct FlagNames<'d> {
 }
 
 impl<'d> FlagNames<'d> {
-    /// The tables of the data's enums.
     pub(crate) fn new(enums: &'d CanonValue) -> Self {
         let table = |name: &str| match enums {
             CanonValue::Object(tables) => match tables.get(&CanonKey::Str(name.to_owned())) {
@@ -67,7 +59,6 @@ impl<'d> FlagNames<'d> {
         }
     }
 
-    /// `table[name] or 0`.
     fn bits(table: Option<&BTreeMap<CanonKey, CanonValue>>, name: Option<&str>) -> u64 {
         let value = name.and_then(|name| table?.get(&CanonKey::Str(name.to_owned())));
         match value {
@@ -77,7 +68,6 @@ impl<'d> FlagNames<'d> {
     }
 }
 
-/// A flag table's number as bits; data whose flags are not integers in `[0, 2^53]` reads as 0.
 fn exact_bits(bits: f64) -> u64 {
     const MAX: f64 = 9_007_199_254_740_992.0;
     if (0.0..=MAX).contains(&bits) && bits.fract() == 0.0 {
@@ -90,8 +80,6 @@ fn exact_bits(bits: f64) -> u64 {
 }
 
 impl FormattedMod {
-    /// `modLib.parseFormattedSourceMod(line)`: `None` when the line has fewer than four `|`
-    /// fields.
     pub(crate) fn read(line: &str, flags: FlagNames<'_>) -> Option<Self> {
         let fields: Vec<&str> = lua_fields(line, '|').collect();
         let [value, source, name, kind, ..] = fields.as_slice() else {
@@ -109,7 +97,6 @@ impl FormattedMod {
         })
     }
 
-    /// The mod, typed: `Err` when PoB holds a mod the model cannot.
     pub(crate) fn typed(&self) -> Result<Modifier, Untyped> {
         let kind = ModKind::from_pob(&self.kind).ok_or(Untyped::Kind)?;
         let tags = self
@@ -131,7 +118,6 @@ impl FormattedMod {
     }
 }
 
-/// `(field == "true" and true) or tonumber(field) or 0`.
 fn read_value(field: &str) -> ModValue {
     if field == "true" {
         return ModValue::Bool(true);
@@ -139,9 +125,6 @@ fn read_value(field: &str) -> ModValue {
     ModValue::Number(tonumber(Scalar::String(field.as_bytes())).unwrap_or(0.0))
 }
 
-/// `modLib.parseTags(field)`: `-` and the empty field have no tags; each `,` group is a tag of
-/// `/`-separated `name=value` pairs whose name is letters only. A group with no valid pair is
-/// still a tag, an empty one.
 fn read_tags(field: &str) -> Vec<TagTable> {
     if field == "-" {
         return Vec::new();
@@ -163,7 +146,6 @@ fn read_tags(field: &str) -> Vec<TagTable> {
         .collect()
 }
 
-/// `tag:match("^(%a+)=(.+)")`.
 fn tag_pair(pair: &str) -> Option<(&str, &str)> {
     let letters = pair.bytes().take_while(u8::is_ascii_alphabetic).count();
     let name = pair.get(..letters).filter(|name| !name.is_empty())?;
@@ -171,8 +153,6 @@ fn tag_pair(pair: &str) -> Option<(&str, &str)> {
     (!value.is_empty()).then_some((name, value))
 }
 
-/// The value `parseTags` stores: `threshold` as `tonumber` reads it, nil when that fails;
-/// `true` for `"true"`; else the string.
 fn tag_value(name: &str, value: &str) -> Option<TagField> {
     if name == "threshold" {
         return tonumber(Scalar::String(value.as_bytes())).map(TagField::Number);
@@ -184,11 +164,8 @@ fn tag_value(name: &str, value: &str) -> Option<TagField> {
     })
 }
 
-/// The tag fields that name another actor.
 const ACTOR_FIELDS: [&str; 3] = ["actor", "limitActor", "thresholdActor"];
 
-/// The typed tag of `table`; `Err` when the typed shape rejects a field, or a field names the
-/// party actor, which the engine has no ModDB for.
 fn typed_tag(table: &TagTable) -> Result<Tag, Untyped> {
     let party = |field: &&str| matches!(table.get(*field), Some(TagField::Str(actor)) if actor == "partyMembers");
     if ACTOR_FIELDS.iter().any(party) {

@@ -8,14 +8,12 @@ use tc_core::calc::pob_math::lua::{self, Scalar, tonumber};
 use super::Unreadable;
 use super::text::{is_lua_name, lua_fields, match_name_then, non_empty, split_last_eq};
 
-/// One output of the party actor: a number, or the table a `k1.k2=v` line makes.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum MemberValue {
     Number(f64),
     Table(BTreeMap<String, f64>),
 }
 
-/// The party actor's ModDB flags and outputs, as the member stats lines set them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct MemberStats {
     flags: Vec<String>,
@@ -23,7 +21,6 @@ pub(crate) struct MemberStats {
 }
 
 impl MemberStats {
-    /// Reads one member stats text into the actor, line by line.
     pub(crate) fn read(&mut self, text: &str) -> Result<(), Unreadable> {
         for line in lua_fields(text, '\n') {
             if line.contains('=') {
@@ -82,18 +79,14 @@ impl MemberStats {
         };
     }
 
-    /// `partyMembers.modDB:Flag(nil, name)`.
     pub(crate) fn flag(&self, name: &str) -> bool {
         self.flags.iter().any(|flag| flag == name)
     }
 
-    /// `partyMembers.output[key]`.
     pub(crate) fn output(&self, key: &str) -> Option<&MemberValue> {
         self.output.get(key)
     }
 
-    /// `partyMembers.output[key]` where PoB reads it as a number: `Err` for a table, which PoB
-    /// cannot compare or add.
     pub(crate) fn number(&self, key: &str) -> Result<Option<f64>, Unreadable> {
         match self.output(key) {
             None => Ok(None),
@@ -103,7 +96,6 @@ impl MemberStats {
     }
 }
 
-/// `line:match("^([%w ]-%w+)%.([%w ]-%w+)=(.+)$")`.
 fn nested(line: &str) -> Option<(&str, &str, &str)> {
     let (k1, rest) = line.split_once('.')?;
     let (k2, value) = rest.split_once('=')?;

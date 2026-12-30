@@ -76,7 +76,6 @@ fn player_mods(state: &State, name: &str) -> Option<String> {
     actor_mods(state, ActorRef::Player, name)
 }
 
-/// The mods of `actor` named `name`, in canon.
 fn actor_mods(state: &State, actor: ActorRef, name: &str) -> Option<String> {
     let snapshot = state.mods_snapshot(actor).unwrap();
     let CanonValue::Object(actor) = snapshot else {
