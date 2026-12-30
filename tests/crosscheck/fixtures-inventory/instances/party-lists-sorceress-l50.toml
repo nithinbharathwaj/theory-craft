@@ -1,4 +1,4 @@
-# One main pass; a wand grants no default attack, so no skill pass follows.
+# One main pass and a skill pass for Purity of Fire; a wand grants no default attack.
 schema = "instances.v1"
 fixture = "party-lists-sorceress-l50"
 keys = [
@@ -24,4 +24,24 @@ keys = [
   "offence.exit|player|FireballPlayer|-|main|1",
   "perform.exit|player|FireballPlayer|-|main|1",
   "perform.exit|enemy|FireballPlayer|-|main|1",
+  "defence.entry|player|PurityOfFirePlayer|-|skill|1",
+  "defence.exit|player|PurityOfFirePlayer|-|skill|1",
+  "triggers.entry|player|PurityOfFirePlayer|-|skill|1",
+  "triggers.exit|player|PurityOfFirePlayer|-|skill|1",
+  "offence.entry|player|PurityOfFirePlayer|-|skill|1",
+  "offence.costs|player|PurityOfFirePlayer|-|skill|1",
+  "offence.pass_list|player|PurityOfFirePlayer|-|skill|1",
+  "offence.hit_chance_speed|player|PurityOfFirePlayer|-|skill|1",
+  "offence.combine_speed|player|PurityOfFirePlayer|-|skill|1",
+  "offence.hand_buffs|player|PurityOfFirePlayer|-|skill|1",
+  "offence.crit|player|PurityOfFirePlayer|-|skill|1",
+  "offence.damage_effects|player|PurityOfFirePlayer|-|skill|1",
+  "offence.hit_damage|player|PurityOfFirePlayer|-|skill|1",
+  "offence.leech|player|PurityOfFirePlayer|-|skill|1",
+  "offence.average_dps|player|PurityOfFirePlayer|-|skill|1",
+  "offence.combine_dps|player|PurityOfFirePlayer|-|skill|1",
+  "offence.combine_leech|player|PurityOfFirePlayer|-|skill|1",
+  "offence.exit|player|PurityOfFirePlayer|-|skill|1",
+  "perform.exit|player|PurityOfFirePlayer|-|skill|1",
+  "perform.exit|enemy|PurityOfFirePlayer|-|skill|1",
 ]

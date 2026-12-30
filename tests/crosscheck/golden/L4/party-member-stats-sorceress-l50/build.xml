@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <PathOfBuilding2>
 	<Build ascendClassName="None" characterLevelAutoMode="false" className="Sorceress" level="50" mainSocketGroup="1" targetVersion="0_1" viewMode="TREE">
-		<PlayerStat stat="AverageHit" value="177.8875"/>
-		<PlayerStat stat="AverageBurstDamage" value="177.8875"/>
+		<PlayerStat stat="AverageHit" value="116.375"/>
+		<PlayerStat stat="AverageBurstDamage" value="116.375"/>
 		<PlayerStat stat="Speed" value="0.83333333333333"/>
-		<PlayerStat stat="PreEffectiveCritChance" value="7"/>
-		<PlayerStat stat="CritChance" value="7"/>
+		<PlayerStat stat="PreEffectiveCritChance" value="40"/>
+		<PlayerStat stat="CritChance" value="40"/>
 		<PlayerStat stat="CritMultiplier" value="2"/>
 		<PlayerStat stat="HitChance" value="100"/>
-		<PlayerStat stat="TotalDPS" value="148.23958333333"/>
+		<PlayerStat stat="TotalDPS" value="96.979166666667"/>
 		<PlayerStat stat="TotalDot" value="0"/>
-		<PlayerStat stat="WithBleedDPS" value="148.23958333333"/>
-		<PlayerStat stat="IgniteDPS" value="0.99462413461059"/>
-		<PlayerStat stat="WithIgniteDPS" value="149.23420746794"/>
-		<PlayerStat stat="WithPoisonDPS" value="148.23958333333"/>
-		<PlayerStat stat="TotalDotDPS" value="0.99462413461059"/>
+		<PlayerStat stat="WithBleedDPS" value="96.979166666667"/>
+		<PlayerStat stat="IgniteDPS" value="0.8596734865449"/>
+		<PlayerStat stat="WithIgniteDPS" value="97.838840153212"/>
+		<PlayerStat stat="WithPoisonDPS" value="96.979166666667"/>
+		<PlayerStat stat="TotalDotDPS" value="0.8596734865449"/>
 		<PlayerStat stat="CullingDPS" value="0"/>
 		<PlayerStat stat="ReservationDPS" value="0"/>
-		<PlayerStat stat="CombinedDPS" value="149.23420746794"/>
+		<PlayerStat stat="CombinedDPS" value="97.838840153212"/>
 		<PlayerStat stat="ManaCost" value="104"/>
 		<PlayerStat stat="ManaPercentCost" value="0"/>
 		<PlayerStat stat="ManaPerSecondCost" value="86.666666666667"/>
@@ -114,7 +114,7 @@
 		<PlayerStat stat="FrenzyChargesMax" value="3"/>
 		<PlayerStat stat="EnduranceCharges" value="0"/>
 		<PlayerStat stat="EnduranceChargesMax" value="5"/>
-		<Buffs buffList="" combatList="" curseList=""/>
+		<Buffs buffList="Ally Crit" combatList="" curseList=""/>
 		<TimelessData devotionVariant1="1" devotionVariant2="1" searchList="" searchListFallback=""/>
 	</Build>
 	<Calcs>
@@ -264,8 +264,16 @@ Implicits: 0
 		<ImportedBuffs name="PartyMemberStats">
 			PartyMemberMaximumEnduranceChargesEqualToYours
 PartyMemberFortifyEqualToYours
+EnemyFireResistEqualToYours
 EnduranceChargesMax=5
 FortificationStacks=7
+FireResist=75
+MainHand.CritChance=40
+		</ImportedBuffs>
+		<ImportedBuffs name="Aura">
+			Ally Crit
+100
+true|Skill:X|MainHandCritIsEqualToPartyMember|FLAG|-|-|type=GlobalEffect/effectType=Aura
 		</ImportedBuffs>
 	</Party>
 	<Skills activeSkillSet="1" defaultGemLevel="normalMaximum" defaultGemQuality="nil" showLegacyGems="false" showSupportGemTypes="ALL" sortGemsByDPS="true" sortGemsByDPSField="CombinedDPS">

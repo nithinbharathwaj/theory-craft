@@ -1,5 +1,5 @@
-//! The party fixture against its goldens: setup and the perform stages on its saved build, whose
-//! party mods, conditions and outputs must match PoB's in full.
+//! The party fixtures against their goldens: their party mods, conditions and outputs must
+//! match PoB's in full.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -8,16 +8,28 @@ mod common;
 
 use std::fs;
 
+use tc_build::{Build, Limits};
+use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::VarId;
-use tc_engine::{ActorRef, DiagnosticKind, OutStat, PassEnv, State};
+use tc_crosscheck::compare::ulp_distance;
+use tc_engine::{ActorRef, DiagnosticKind, OutStat, PassEnv, State, calculate};
 
+use common::DATA;
 use common::traced::{fixture_xml, golden, player_entries, run_perform_xml};
 
 const ID: &str = "party-lists-sorceress-l50";
 const MEMBER_STATS: &str = "party-member-stats-sorceress-l50";
 
-const PLAYER_MODS: [&str; 5] = ["Life", "Mana", "Armour", "Evasion", "Str"];
+const PLAYER_MODS: [&str; 7] = [
+    "Life",
+    "Mana",
+    "Armour",
+    "Evasion",
+    "Str",
+    "FireResist",
+    "ColdResist",
+];
 
 const ENEMY_MODS: [&str; 5] = [
     "FireResist",
@@ -27,8 +39,9 @@ const ENEMY_MODS: [&str; 5] = [
     "Condition:Party:Intimidated",
 ];
 
-const PLAYER_CONDITIONS: [&str; 8] = [
+const PLAYER_CONDITIONS: [&str; 9] = [
     "AffectedByAura",
+    "AffectedByPurityofFire",
     "AffectedByAllyAura",
     "AffectedByAllyDebuff",
     "AffectedByAllyOnslaught",
@@ -48,6 +61,17 @@ const OUTPUTS: [(&str, OutStat); 7] = [
     (ID, OutStat::EnduranceChargesMax),
     (MEMBER_STATS, OutStat::EnduranceChargesMax),
     (MEMBER_STATS, OutStat::FortificationStacks),
+];
+
+const ULPS: u128 = 4;
+
+const OFFENCE: [&str; 6] = [
+    "/CritChance",
+    "/AverageHit",
+    "/AverageDamage",
+    "/TotalDPS",
+    "/CombinedDPS",
+    "/FireResist",
 ];
 
 fn sorted(mods: impl Iterator<Item = CanonValue>) -> Vec<String> {
@@ -133,5 +157,28 @@ fn party_outputs_match_the_golden_after_the_perform_stages() {
         let got = state.stats(ActorRef::Player).unwrap().get(stat);
         assert_eq!(got, want, "{id} {}", stat.pob_name());
         assert!(want.is_some(), "{id} {}", stat.pob_name());
+    }
+}
+
+#[test]
+fn party_hit_and_dps_outputs_match_the_golden_after_the_whole_calculation() {
+    for id in [ID, MEMBER_STATS] {
+        let xml = fixture_xml(id);
+        let mut budget = RequestBudget::default();
+        let build = Build::from_xml(xml.as_bytes(), &Limits::default(), &mut budget).unwrap();
+        let calculation = calculate(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
+        let ours = canon::flatten(calculation.output()).unwrap();
+        let doc = fs::read(golden().join(id).join("golden.json")).unwrap();
+        let doc: serde_json::Value = serde_json::from_slice(&doc).unwrap();
+        for key in OFFENCE {
+            let want = doc["actors"]["player"]["output"][key].as_f64().unwrap();
+            let got = ours.iter().find(|(path, _)| path.as_str() == key);
+            let got = match got.map(|(_, value)| value) {
+                Some(CanonValue::Number(n)) => *n,
+                other => panic!("{id} {key}: {other:?}"),
+            };
+            let ulps = ulp_distance(got, want);
+            assert!(ulps <= ULPS, "{id} {key}: ours {got}, PoB {want}");
+        }
     }
 }

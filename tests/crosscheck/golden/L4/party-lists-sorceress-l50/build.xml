@@ -40,11 +40,11 @@
 		<PlayerStat stat="ReqInt" value="157"/>
 		<PlayerStat stat="Devotion" value="0"/>
 		<PlayerStat stat="Tribute" value="0"/>
-		<PlayerStat stat="TotalEHP" value="582.89499318138"/>
+		<PlayerStat stat="TotalEHP" value="598.10094952524"/>
 		<PlayerStat stat="PhysicalMaximumHitTaken" value="793"/>
 		<PlayerStat stat="LightningMaximumHitTaken" value="529"/>
 		<PlayerStat stat="FireMaximumHitTaken" value="529"/>
-		<PlayerStat stat="ColdMaximumHitTaken" value="529"/>
+		<PlayerStat stat="ColdMaximumHitTaken" value="588"/>
 		<PlayerStat stat="ChaosMaximumHitTaken" value="793"/>
 		<PlayerStat stat="Nightguard" value="0"/>
 		<PlayerStat stat="ReservedNightguard" value="0"/>
@@ -97,7 +97,7 @@
 		<PlayerStat stat="EffectiveSpellSuppressionChance" value="0"/>
 		<PlayerStat stat="FireResist" value="-50"/>
 		<PlayerStat stat="FireResistOverCap" value="0"/>
-		<PlayerStat stat="ColdResist" value="-50"/>
+		<PlayerStat stat="ColdResist" value="-35"/>
 		<PlayerStat stat="ColdResistOverCap" value="0"/>
 		<PlayerStat stat="LightningResist" value="-50"/>
 		<PlayerStat stat="LightningResistOverCap" value="0"/>
@@ -114,7 +114,7 @@
 		<PlayerStat stat="FrenzyChargesMax" value="3"/>
 		<PlayerStat stat="EnduranceCharges" value="0"/>
 		<PlayerStat stat="EnduranceChargesMax" value="3"/>
-		<Buffs buffList="Ally Aura, Ally Cry, Ally Link, Ally Onslaught" combatList="" curseList="Ally Debuff, Ally Curse, Ally Mark"/>
+		<Buffs buffList="Ally Aura, Ally Cry, Ally Link, Ally Onslaught, Purity of Fire" combatList="" curseList="Ally Debuff, Ally Curse, Ally Mark"/>
 		<TimelessData devotionVariant1="1" devotionVariant2="1" searchList="" searchListFallback=""/>
 	</Build>
 	<Calcs>
@@ -266,6 +266,10 @@ Implicits: 0
 150
 20|Skill:X|Life|BASE|-|-|type=GlobalEffect/effectType=Aura
 ---
+Purity of Fire
+150
+10|Skill:X|ColdResist|BASE|-|-|type=GlobalEffect/effectType=Aura
+---
 Ally Debuff
 200
 -10|Skill:X|FireResist|BASE|-|-|type=GlobalEffect/effectType=AuraDebuff
@@ -311,6 +315,9 @@ true
 		<SkillSet id="1">
 			<Skill enabled="true" includeInFullDPS="nil" label="" mainActiveSkill="1" mainActiveSkillCalcs="1" set1="true" set2="true" set3="true">
 				<Gem corruptLevel="0" corrupted="false" count="1" enableGlobal1="true" enableGlobal2="true" enabled="true" gemId="Metadata/Items/Gem/SkillGemFireball" level="20" nameSpec="Fireball" quality="0" skillId="FireballPlayer" variantId="Fireball"/>
+			</Skill>
+			<Skill enabled="true" includeInFullDPS="nil" label="" mainActiveSkill="1" mainActiveSkillCalcs="nil" set1="true" set2="true" set3="true">
+				<Gem corruptLevel="0" corrupted="false" count="1" enableGlobal1="true" enableGlobal2="true" enabled="true" gemId="Metadata/Items/Gems/SkillGemPurityOfFire" level="1" nameSpec="Purity of Fire" quality="0" skillId="PurityOfFirePlayer" variantId="PurityOfFire"/>
 			</Skill>
 		</SkillSet>
 	</Skills>

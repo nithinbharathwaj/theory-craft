@@ -1,6 +1,8 @@
-# The party tab's member stats (design note 0036): the party's maximum endurance charges and
-# fortification under its flags (CalcPerform.lua:800, :1097). Its trace has no state: the party
-# ModDB holds mods, which an injected capture cannot carry.
+# The party tab's member stats (design note 0036): the party's maximum endurance charges,
+# fortification, fire resistance for the enemy and main hand critical hit chance under their
+# flags (CalcPerform.lua:800, :1097, CalcOffence.lua:835, :4002). An ally aura grants the
+# player the crit flag. Its trace has no state: the party ModDB holds mods, which an injected
+# capture cannot carry.
 schema = "fixture-l4.v1"
 id = "party-member-stats-sorceress-l50"
 description = "Level 50 Sorceress with Fireball and a party's member stats"
@@ -28,5 +30,15 @@ list = "PartyMemberStats"
 text = """
 PartyMemberMaximumEnduranceChargesEqualToYours
 PartyMemberFortifyEqualToYours
+EnemyFireResistEqualToYours
 EnduranceChargesMax=5
-FortificationStacks=7"""
+FortificationStacks=7
+FireResist=75
+MainHand.CritChance=40"""
+
+[[party]]
+list = "Aura"
+text = """
+Ally Crit
+100
+true|Skill:X|MainHandCritIsEqualToPartyMember|FLAG|-|-|type=GlobalEffect/effectType=Aura"""

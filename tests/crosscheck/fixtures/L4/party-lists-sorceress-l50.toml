@@ -1,7 +1,8 @@
 # The party tab (design note 0036): an ally's aura, aura debuff, other effects, extra aura, curse,
 # mark, warcry and link, and enemy conditions and enemy mods, each with a value PoB applies to the
 # player or the enemy (CalcSetup.lua:1052-1053, CalcPerform.lua:3045-3166, :3224-3245,
-# :3453-3464). No member stats: a trace whose party ModDB holds mods cannot be injected
+# :3453-3464). The player's Purity of Fire is weaker than the ally's of that name, so only the
+# ally's applies (CalcPerform.lua:2547). No member stats: a trace whose party ModDB holds mods cannot be injected
 # (party-member-stats-sorceress-l50 has them). The wand grants no default attack, as in
 # offence-leech-spell-sorceress-l50.
 schema = "fixture-l4.v1"
@@ -26,12 +27,19 @@ Attuned Wand
 paste = "Fireball 20/0  1"
 main = true
 
+[[skills]]
+paste = "skillId:PurityOfFirePlayer Purity of Fire 1/0  1"
+
 [[party]]
 list = "Aura"
 text = """
 Ally Aura
 150
 20|Skill:X|Life|BASE|-|-|type=GlobalEffect/effectType=Aura
+---
+Purity of Fire
+150
+10|Skill:X|ColdResist|BASE|-|-|type=GlobalEffect/effectType=Aura
 ---
 Ally Debuff
 200

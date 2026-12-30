@@ -440,13 +440,17 @@ fn buffs_allys_auras_merge_by_name_scaled_by_their_effect() {
 #[test]
 fn buffs_the_stronger_of_the_players_and_an_allys_aura_of_one_name_applies() {
     let own = effect(10, r#""effectType":"Aura","effectName":"Test Aura""#);
-    let cases = [("150", vec![], 30.0), ("50", vec![], 10.0)];
+    let cases = [
+        ("150", 20, vec![], 30.0),
+        ("50", 20, vec![], 10.0),
+        ("100", 5, vec![], 10.0),
+    ];
     let cannot = line("AlliesAurasCannotAffectSelf", "FLAG", "true");
-    let cases = cases.into_iter().chain([("150", vec![cannot], 10.0)]);
-    for (effect, mut lines, want) in cases {
+    let cases = cases.into_iter().chain([("150", 20, vec![cannot], 10.0)]);
+    for (effect, value, mut lines, want) in cases {
         lines.push(own.clone());
         let text = format!(
-            "Test Aura\n{effect}\n20|S|BuffTest|BASE|-|-|{}",
+            "Test Aura\n{effect}\n{value}|S|BuffTest|BASE|-|-|{}",
             ally("Aura")
         );
         let build = with_party(witch(&[FIREBALL], &lines), &[(PartyList::Auras, &text)]);
