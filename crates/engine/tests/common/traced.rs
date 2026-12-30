@@ -47,7 +47,7 @@ pub fn run_setup_xml(xml: &str) -> Envs {
         &mut RequestBudget::default(),
     )
     .unwrap();
-    let setup = resolve(&build, &DATA, &mut RequestBudget::default()).unwrap();
+    let setup = resolve(&build, &DATA, DATA.oracle(), &mut RequestBudget::default()).unwrap();
     let stages = SetupStages::new(&build, &DATA, &setup, DATA.oracle());
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();

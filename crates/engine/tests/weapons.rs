@@ -158,7 +158,7 @@ fn witch(lines: &str, skill: &str, hands: [Option<&str>; 2]) -> Envs {
     }
     .build();
     build.main_socket_group = 1.0;
-    let setup = resolve(&build, &DATA, &mut RequestBudget::default()).unwrap();
+    let setup = resolve(&build, &DATA, &Lines, &mut RequestBudget::default()).unwrap();
     let stages = SetupStages::new(&build, &DATA, &setup, &Lines);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
