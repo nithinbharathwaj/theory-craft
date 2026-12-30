@@ -18,10 +18,15 @@ use common::{DATA, WITCH, Xml};
 
 /// A level-1 Witch on weapon set 1 with the `<Skill>` elements `groups`, main group 1.
 fn witch(groups: &str) -> Build {
+    witch_with_nodes("", groups)
+}
+
+/// [`witch`] with the saved tree nodes `nodes`.
+fn witch_with_nodes(nodes: &str, groups: &str) -> Build {
     let rest = format!(
         r#"<Skills><SkillSet id="1">{groups}</SkillSet></Skills><Items activeItemSet="1"><ItemSet id="1"/></Items>"#
     );
-    let spec = format!(r#"{WITCH} nodes="""#);
+    let spec = format!(r#"{WITCH} nodes="{nodes}""#);
     Xml {
         spec: &spec,
         rest: &rest,
@@ -156,6 +161,25 @@ fn resolve_with_keeps_the_tree_and_regrants_its_skill_groups() {
     assert_eq!(setup.skills().groups().len(), base.skills().groups().len());
     let main = setup.skills().main_skill().map(|effect| &*effect.skill.id);
     assert_eq!(main, Some("VirtuousBarrierPlayer"));
+}
+
+#[test]
+fn resolve_with_grants_from_the_allocated_nodes_not_the_saved_ones() {
+    let build = witch_with_nodes("11641", r#"<Skill><Gem skillId="FireballPlayer"/></Skill>"#);
+    let base = main_setup(&build);
+    let saved: Vec<u32> = base.saved().iter().map(|node| node.node.id.get()).collect();
+    assert_eq!(saved, [11641]);
+    assert_eq!(base.pruned(), [11641]);
+    assert!(!node_ids(&base).contains(&11641));
+    let setup = with(&build, &SetupOverride::default());
+    let sources = |setup: &Setup<'_>| -> Vec<Option<String>> {
+        let groups = setup.skills().groups().iter();
+        groups
+            .map(|group| group.source.as_deref().map(Into::into))
+            .collect()
+    };
+    assert_eq!(sources(&setup), sources(&base));
+    assert!(!sources(&setup).contains(&Some("Tree:11641".into())));
 }
 
 #[test]
