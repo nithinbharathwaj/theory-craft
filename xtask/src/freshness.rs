@@ -37,7 +37,7 @@ impl Mode {
 #[derive(Debug)]
 pub struct Rendered {
     /// The path relative to the repository root.
-    pub path: &'static str,
+    pub path: String,
     /// The full text of the file.
     pub text: String,
 }
@@ -53,8 +53,8 @@ pub fn apply(root: &Path, files: &[Rendered], mode: Mode, command: &str) -> Resu
     match mode {
         Mode::Write => {
             for file in files {
-                check_destination(root, file.path)?;
-                fs::write(root.join(file.path), &file.text)
+                check_destination(root, &file.path)?;
+                fs::write(root.join(&file.path), &file.text)
                     .with_context(|| format!("writing {}", file.path))?;
                 println!("{command}: wrote {}", file.path);
             }
@@ -63,9 +63,9 @@ pub fn apply(root: &Path, files: &[Rendered], mode: Mode, command: &str) -> Resu
             let stale: Vec<&str> = files
                 .iter()
                 .filter(|file| {
-                    fs::read_to_string(root.join(file.path)).ok().as_ref() != Some(&file.text)
+                    fs::read_to_string(root.join(&file.path)).ok().as_ref() != Some(&file.text)
                 })
-                .map(|file| file.path)
+                .map(|file| file.path.as_str())
                 .collect();
             if !stale.is_empty() {
                 bail!(
@@ -90,11 +90,11 @@ mod tests {
     fn files() -> [Rendered; 2] {
         [
             Rendered {
-                path: "meta/a.toml",
+                path: "meta/a.toml".to_owned(),
                 text: "a = 1\n".to_owned(),
             },
             Rendered {
-                path: "meta/b.toml",
+                path: "meta/b.toml".to_owned(),
                 text: "b = 2\n".to_owned(),
             },
         ]

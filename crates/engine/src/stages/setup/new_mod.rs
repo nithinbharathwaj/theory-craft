@@ -26,6 +26,7 @@ impl NewMod {
             source: None,
             tags: Box::new([]),
             hidden_tags: Default::default(),
+            source_slot: None,
         })
     }
 
@@ -96,17 +97,6 @@ impl From<ModValue> for Value {
     }
 }
 
-/// `modLib.setSource`: sets the mod's source, and that of the mod nested in its value, if any.
-pub(in crate::stages) fn set_source(modifier: &mut Modifier, source: &str) {
-    modifier.source = Some(Source::new(source));
-    if let ModValue::Table(table) = &mut modifier.value
-        && let Some(mut nested) = table.set_nested_mod(None)
-    {
-        nested.source = Some(Source::new(source));
-        table.set_nested_mod(Some(nested));
-    }
-}
-
 /// A Lua string value.
 pub(super) fn text(value: &str) -> ModValue {
     ModValue::Str(value.into())
@@ -158,6 +148,7 @@ pub(in crate::stages) fn multiplier(name: &str) -> Multiplier {
         limit: None,
         invert: false,
         base: None,
+        scalar: None,
     })
 }
 
@@ -204,6 +195,7 @@ pub(super) fn multiplier_threshold(name: &str, threshold: f64) -> TagKind {
         threshold: Amount::Value(Number::Value(threshold)),
         upper: false,
         equals: false,
+        scalar: None,
     }))
 }
 

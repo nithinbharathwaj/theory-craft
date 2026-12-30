@@ -179,6 +179,7 @@ mod tests {
             source: None,
             tags: Box::default(),
             hidden_tags: HiddenTags::default(),
+            source_slot: None,
         };
         Some(ParseResult {
             mods: Some(vec![modifier]),

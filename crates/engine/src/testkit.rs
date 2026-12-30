@@ -11,15 +11,17 @@
 
 use std::cmp::Ordering;
 
+pub use tc_build::ConfigValue;
 use tc_core::budget::RequestBudget;
 use tc_core::canon::{self, CanonValue};
 use tc_core::model::{ActorLink, KeywordFlags, ModFlags, Modifier, OutputName, VarId};
 use tc_core::stats::ValueKind;
 use tc_moddb::{Precision, QueryCfg, SkillCfg, StoreClass, StoreId};
 
+use crate::offence::PassList;
 use crate::{
-    ActorRef, CalcError, Hand, InvocationId, SkillCalc, SkillData, SkillFlags, SkillId, SkillRef,
-    Stage, StageCtx, State, WeaponSource,
+    ActorRef, CalcError, Hand, HandStat, InvocationId, OutStat, SkillCalc, SkillData, SkillFlags,
+    SkillId, SkillRef, Stage, StageCtx, State, SupportGem, WeaponSource,
 };
 
 /// The state at one capture instance, in the form the engine state holds.
@@ -29,6 +31,31 @@ pub struct Checkpoint {
     pub actors: Vec<ActorCheckpoint>,
     /// The instance's skill, if it has one.
     pub skill: Option<SkillCheckpoint>,
+    /// The env inputs the stages read, if captured.
+    pub env: Option<EnvCheckpoint>,
+    /// The point's number locals, by name.
+    pub locals: Vec<(Box<str>, f64)>,
+}
+
+/// The env inputs offence reads at a checkpoint, which a stage takes when it is built.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EnvCheckpoint {
+    /// The config inputs offence reads, `env.configInput`, each when set.
+    pub config: Vec<(Box<str>, ConfigValue)>,
+    /// `env.enemyLevel`.
+    pub enemy_level: Option<f64>,
+    /// `env.classId`.
+    pub class_id: Option<f64>,
+    /// `env.mode`.
+    pub mode: Box<str>,
+    /// `env.mode_buffs`.
+    pub mode_buffs: bool,
+    /// `env.mode_combat`.
+    pub mode_combat: bool,
+    /// `env.mode_effective`.
+    pub mode_effective: bool,
+    /// `env.keystonesAdded`.
+    pub keystones_added: Vec<Box<str>>,
 }
 
 /// One actor at a checkpoint.
@@ -42,6 +69,24 @@ pub struct ActorCheckpoint {
     pub stats: Vec<(OutputName, f64)>,
     /// The actor's weapons, `weaponData1` and `weaponData2`.
     pub weapons: [Option<WeaponSource>; 2],
+    /// The actor's weapon ranges, `weaponRange1` and `weaponRange2`.
+    pub weapon_ranges: [Option<f64>; 2],
+    /// The actor's output flags.
+    pub flags: Vec<(OutStat, bool)>,
+    /// The actor's hand tables, `output.MainHand` and `output.OffHand`, each when it exists.
+    pub hands: [Option<Vec<(HandStat, f64)>>; 2],
+    /// The actor's offence call, once its pass list is built.
+    pub offence: Option<OffenceCheckpoint>,
+}
+
+/// An offence call at a checkpoint: the pass list of the checkpoint's skill and each hand's
+/// source.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OffenceCheckpoint {
+    /// The pass list.
+    pub passes: PassList,
+    /// Each attacking hand's `pass.source`, main hand first.
+    pub sources: [Option<WeaponSource>; 2],
 }
 
 /// The instance's skill at a checkpoint.
@@ -69,6 +114,12 @@ pub struct SkillCalcCheckpoint {
     pub cfg: CfgCheckpoint,
     /// `weapon1Cfg` and `weapon2Cfg`, each with only its own conditions.
     pub hands: [Option<CfgCheckpoint>; 2],
+    /// `supportList`.
+    pub supports: Box<[SupportGem]>,
+    /// `activeEffect.level`.
+    pub level: Option<u32>,
+    /// Whether each hand cfg's `skillStats` is the hand's output table.
+    pub attached: [bool; 2],
 }
 
 /// A query cfg at a checkpoint.
@@ -120,12 +171,20 @@ impl From<&SkillCalcCheckpoint> for SkillCalc {
             .hands
             .each_ref()
             .map(|hand| hand.as_ref().map(QueryCfg::from));
-        Self::new(
+        let mut calc = Self::new(
             checkpoint.flags.clone(),
             checkpoint.data.clone(),
             QueryCfg::from(&checkpoint.cfg),
             hands,
-        )
+        );
+        calc.supports = checkpoint.supports.clone();
+        calc.level = checkpoint.level;
+        for (hand, attached) in Hand::ALL.into_iter().zip(checkpoint.attached) {
+            if attached {
+                calc.attach(hand);
+            }
+        }
+        calc
     }
 }
 
@@ -142,6 +201,9 @@ impl From<&SkillCalc> for SkillCalcCheckpoint {
             data: calc.data.clone(),
             cfg: CfgCheckpoint::read(cfg, held),
             hands,
+            supports: calc.supports.clone(),
+            level: calc.level,
+            attached: Hand::ALL.map(|hand| calc.attached(hand)),
         }
     }
 }
@@ -180,6 +242,12 @@ pub enum CheckpointError {
     /// The skill has no ModList layer.
     #[error("the skill has no mod list")]
     NoSkillLayer,
+    /// An actor has an offence call but the checkpoint has no skill.
+    #[error("actor {} has an offence call without a skill", actor.name())]
+    OffenceSkill {
+        /// The actor.
+        actor: ActorRef,
+    },
     /// The state has more than one skill, so it is not an injected state.
     #[error("the state has {0} skills")]
     Skills(usize),
@@ -191,6 +259,8 @@ pub struct Injected {
     state: State,
     budget: RequestBudget,
     skill: Option<SkillRef>,
+    env: Option<EnvCheckpoint>,
+    locals: Vec<(Box<str>, f64)>,
 }
 
 /// Builds the state of `checkpoint`, whose stores round with `precision`: each actor with its
@@ -232,6 +302,26 @@ pub fn ctx_from_checkpoint(
                 state.set_weapon(actor.actor, hand, Some(weapon.clone()), &mut budget)?;
             }
         }
+        for (hand, range) in Hand::ALL.into_iter().zip(actor.weapon_ranges) {
+            if let Some(range) = range {
+                state.set_weapon_range(actor.actor, hand, range)?;
+            }
+        }
+        let stats = state.stats_mut(actor.actor)?;
+        for (stat, value) in &actor.flags {
+            stats
+                .set_flag(*stat, *value, &mut budget)
+                .map_err(CalcError::from)?;
+        }
+        for (hand, table) in Hand::ALL.into_iter().zip(&actor.hands) {
+            let Some(table) = table else { continue };
+            stats.add_hand(hand, &mut budget).map_err(CalcError::from)?;
+            for (stat, value) in table {
+                stats
+                    .set_hand(hand, *stat, *value, &mut budget)
+                    .map_err(CalcError::from)?;
+            }
+        }
     }
     let present = |actor| checkpoint.actors.iter().any(|entry| entry.actor == actor);
     for (from, link, to) in LINKS {
@@ -244,11 +334,58 @@ pub fn ctx_from_checkpoint(
         .as_ref()
         .map(|skill| add_skill(&mut state, skill, &present, &mut budget))
         .transpose()?;
+    for actor in &checkpoint.actors {
+        add_offence(&mut state, actor, skill.as_ref(), &mut budget)?;
+    }
     Ok(Injected {
         state,
         budget,
         skill,
+        env: checkpoint.env.clone(),
+        locals: checkpoint.locals.clone(),
     })
+}
+
+/// Adds `actor`'s offence call for `skill`, and mirrors each of its hand tables into the skill
+/// stats of the hand's cfg when the cfg is attached.
+fn add_offence(
+    state: &mut State,
+    actor: &ActorCheckpoint,
+    skill: Option<&SkillRef>,
+    budget: &mut RequestBudget,
+) -> Result<(), CheckpointError> {
+    let Some(skill) = skill else {
+        return match actor.offence {
+            Some(_) => Err(CheckpointError::OffenceSkill { actor: actor.actor }),
+            None => Ok(()),
+        };
+    };
+    if let Some(offence) = &actor.offence {
+        let bytes = offence
+            .sources
+            .iter()
+            .flatten()
+            .map(WeaponSource::heap_bytes)
+            .sum();
+        budget.reserve_bytes(bytes).map_err(CalcError::from)?;
+        let call = state.offence_call_mut(actor.actor, budget)?;
+        call.set_passes(skill, offence.passes, offence.sources.clone());
+    }
+    let skill_actor = state.skill(skill)?.actor();
+    if skill_actor != actor.actor {
+        return Ok(());
+    }
+    let calc = match state.skill_calc_mut(skill) {
+        Ok(calc) => calc,
+        Err(CalcError::NoSkillCalc) => return Ok(()),
+        Err(err) => return Err(err.into()),
+    };
+    for (hand, table) in Hand::ALL.into_iter().zip(&actor.hands) {
+        for (stat, value) in table.iter().flatten() {
+            calc.mirror(hand, OutputName::from_pob(stat.pob_name()), *value);
+        }
+    }
+    Ok(())
 }
 
 /// The links between the env's actors, as `initEnv` and `buildActiveSkill` set them.
@@ -369,11 +506,18 @@ impl Injected {
                 .map(|(name, value)| (*name, value))
                 .collect();
             let weapons = Hand::ALL.map(|hand| state.weapon(actor, hand).ok().flatten().cloned());
+            let weapon_ranges =
+                Hand::ALL.map(|hand| state.weapon_range(actor, hand).ok().flatten());
+            let (flags, hands, offence) = offence_of(state, actor)?;
             actors.push(ActorCheckpoint {
                 actor,
                 layers,
                 stats,
                 weapons,
+                weapon_ranges,
+                flags,
+                hands,
+                offence,
             });
         }
         let skill = match state.skills() {
@@ -406,8 +550,37 @@ impl Injected {
             }
             skills => return Err(CheckpointError::Skills(skills.len())),
         };
-        Ok(Checkpoint { actors, skill }.canonical())
+        Ok(Checkpoint {
+            actors,
+            skill,
+            env: self.env.clone(),
+            locals: self.locals.clone(),
+        }
+        .canonical())
     }
+}
+
+/// `actor`'s output flags, hand tables and offence call, read back.
+type ActorOffence = (
+    Vec<(OutStat, bool)>,
+    [Option<Vec<(HandStat, f64)>>; 2],
+    Option<OffenceCheckpoint>,
+);
+
+fn offence_of(state: &State, actor: ActorRef) -> Result<ActorOffence, CalcError> {
+    let outputs = state.stats(actor)?;
+    let hands = Hand::ALL.map(|hand| {
+        let (_, table) = outputs.hands().find(|(held, _)| *held == hand)?;
+        Some(table.iter().map(|(stat, value)| (*stat, *value)).collect())
+    });
+    let offence = state.offence_call(actor)?.and_then(|call| {
+        call.skill()?;
+        Some(OffenceCheckpoint {
+            passes: call.passes(),
+            sources: call.sources().clone(),
+        })
+    });
+    Ok((outputs.flags().collect(), hands, offence))
 }
 
 /// The layer of `store` holding `mods` and the store's own conditions and multipliers.
@@ -447,6 +620,17 @@ impl Checkpoint {
             actor
                 .stats
                 .sort_by(|a, b| by_name(a.0.pob_name(), b.0.pob_name()));
+            actor
+                .flags
+                .sort_by(|a, b| by_name(a.0.pob_name(), b.0.pob_name()));
+            for table in actor.hands.iter_mut().flatten() {
+                table.sort_by(|a, b| by_name(a.0.pob_name(), b.0.pob_name()));
+            }
+        }
+        self.locals.sort_by(|a, b| by_name(&a.0, &b.0));
+        if let Some(env) = &mut self.env {
+            env.config.sort_by(|a, b| by_name(&a.0, &b.0));
+            env.keystones_added.sort_by(|a, b| by_name(a, b));
         }
         if let Some(skill) = &mut self.skill {
             for layer in &mut skill.layers {
@@ -485,8 +669,10 @@ fn by_name(a: &str, b: &str) -> Ordering {
 
 #[cfg(test)]
 mod tests {
+    use tc_core::model::{ModKind, ModName};
+
     use super::*;
-    use crate::OutStat;
+    use crate::offence::AttackHands;
 
     fn modifier(name: &str, value: u8) -> Modifier {
         let json = format!(
@@ -512,8 +698,13 @@ mod tests {
             layers,
             stats,
             weapons: [None, None],
+            weapon_ranges: [None, None],
+            flags: Vec::new(),
+            hands: [None, None],
+            offence: None,
         };
-        let player = layer(&[("Mana", 3), ("Life", 2), ("Life", 1)], "Moving", "Rage");
+        let mut player = layer(&[("Mana", 3), ("Life", 2), ("Life", 1)], "Moving", "Rage");
+        player.mods.push(decoded(PER_SPEED));
         let setup = layer(&[("Life", 9)], "Setup", "Setup");
         let life = (OutputName::from_pob("Life"), 82.0);
         let armour = (OutputName::from_pob("Armour"), 5.0);
@@ -522,7 +713,17 @@ mod tests {
             attack_rate: Some(1.45),
             ..WeaponSource::default()
         };
-        player.weapons = [Some(mace), None];
+        player.weapons = [Some(mace.clone()), None];
+        player.weapon_ranges = [Some(13.0), None];
+        player.flags = vec![(OutStat::LifeHasCost, true), (OutStat::ManaHasCost, false)];
+        player.hands = [
+            Some(vec![(HandStat::Speed, 2.0), (HandStat::Accuracy, 7.0)]),
+            Some(Vec::new()),
+        ];
+        player.offence = Some(OffenceCheckpoint {
+            passes: PassList::Attack(AttackHands::MainHand),
+            sources: [Some(mace), None],
+        });
         Checkpoint {
             actors: vec![
                 actor(
@@ -541,8 +742,24 @@ mod tests {
                 ],
                 calc: Some(calc()),
             }),
+            env: Some(EnvCheckpoint {
+                config: vec![
+                    ("repeatMode".into(), ConfigValue::Text("AVERAGE".into())),
+                    ("PvpScaling".into(), ConfigValue::Boolean(true)),
+                ],
+                enemy_level: Some(70.0),
+                class_id: Some(6.0),
+                mode: "MAIN".into(),
+                mode_buffs: true,
+                mode_combat: true,
+                mode_effective: true,
+                keystones_added: vec!["Precise Technique".into(), "Iron Grip".into()],
+            }),
+            locals: vec![("totalHitMin".into(), 1.0), ("totalHitAvg".into(), 1.5)],
         }
     }
+
+    const PER_SPEED: &str = r##"{"#1":{"type":"PerStat","stat":"Speed"},"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":1}"##;
 
     fn cfg(conditions: &[(&str, bool)]) -> CfgCheckpoint {
         let mut skill = SkillCfg::default();
@@ -570,6 +787,14 @@ mod tests {
                 Some(cfg(&[("MainHandAttack", true), ("Skill", false)])),
                 None,
             ],
+            supports: Box::new([SupportGem {
+                skill: "SupportShockPlayer".into(),
+                colour: Some(tc_data::Colour::Blue),
+                level: 2.0,
+                quality: Some(0.0),
+            }]),
+            level: Some(20),
+            attached: [true, false],
         }
     }
 
@@ -595,7 +820,7 @@ mod tests {
             .iter()
             .map(|m| m.name.to_pob())
             .collect();
-        assert_eq!(names, ["Life", "Life", "Mana"]);
+        assert_eq!(names, ["Evasion", "Life", "Life", "Mana"]);
         let state = injected.state();
         assert_eq!(
             state.resolve(ActorRef::Player, ActorLink::Enemy),
@@ -623,6 +848,34 @@ mod tests {
             held,
             [("MainHandAttack", true), ("Other", false), ("Skill", false)]
         );
+        assert_eq!(stats.flag(OutStat::LifeHasCost), Some(true));
+        assert_eq!(stats.hand(Hand::MainHand, HandStat::Speed), Some(2.0));
+        let call = state.offence_call(ActorRef::Player).unwrap().unwrap();
+        assert_eq!(call.passes(), PassList::Attack(AttackHands::MainHand));
+        assert_eq!(call.skill(), injected.skill());
+        assert_eq!(calc.level, Some(20));
+    }
+
+    #[test]
+    fn an_attached_hand_cfg_reads_its_injected_hand_table_as_its_skill_stats() {
+        let per_speed = |checkpoint: &Checkpoint| {
+            let injected = ctx_from_checkpoint(checkpoint, precision()).unwrap();
+            let state = injected.state();
+            let calc = state.skill_calc(injected.skill().unwrap()).unwrap();
+            let cfg = calc.hand_cfg(Hand::MainHand).unwrap();
+            let names = [ModName::from_pob("Evasion")];
+            let store = state.mod_db(ActorRef::Player).unwrap();
+            let mut budget = RequestBudget::default();
+            let sum = state
+                .world()
+                .sum(store, ModKind::Base, cfg, &names, &mut budget);
+            sum.unwrap()
+        };
+        assert_eq!(per_speed(&checkpoint()), 2.0);
+        let mut detached = checkpoint();
+        let calc = detached.skill.as_mut().unwrap().calc.as_mut().unwrap();
+        calc.attached = [false, false];
+        assert_eq!(per_speed(&detached), 0.0);
     }
 
     fn decoded(json: &str) -> Modifier {
@@ -646,6 +899,10 @@ mod tests {
                 layers: vec![layer()],
                 stats: Vec::new(),
                 weapons: [None, None],
+                weapon_ranges: [None, None],
+                flags: Vec::new(),
+                hands: [None, None],
+                offence: None,
             }],
             skill: Some(SkillCheckpoint {
                 id: SkillId::new("BoneshatterPlayer").unwrap(),
@@ -653,6 +910,8 @@ mod tests {
                 layers: vec![layer()],
                 calc: None,
             }),
+            env: None,
+            locals: Vec::new(),
         }
         .canonical()
     }
@@ -709,10 +968,30 @@ mod tests {
         bare.skill.as_mut().unwrap().layers.clear();
         let err = ctx_from_checkpoint(&bare, precision()).unwrap_err();
         assert!(matches!(err, CheckpointError::NoSkillLayer), "{err}");
-        let none = Checkpoint {
+        let err = ctx_from_checkpoint(
+            &Checkpoint {
+                skill: None,
+                ..checkpoint()
+            },
+            precision(),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                CheckpointError::OffenceSkill {
+                    actor: ActorRef::Player
+                }
+            ),
+            "{err}"
+        );
+        let mut none = Checkpoint {
             skill: None,
             ..checkpoint()
         };
+        none.actors
+            .iter_mut()
+            .for_each(|actor| actor.offence = None);
         let injected = ctx_from_checkpoint(&none, precision()).unwrap();
         assert!(injected.skill().is_none());
         assert_eq!(injected.checkpoint().unwrap(), none.canonical());

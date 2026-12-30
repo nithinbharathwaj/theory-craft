@@ -1,0 +1,20 @@
+# Support setup (PLAN M3-05): support application, by the setup ModDb after initEnv (mods.json)
+# of every fixture with a support gem. Setup writes no output key.
+# Oracle mode joins with the task that makes the slice pass: the engine does not read items or
+# offence yet, and the L4 oracle run requires every committed record to pass. Parser mode is not
+# scored at L4 before M3-16.
+schema = "slice.v1"
+name = "M3-05"
+mode = ["parser"]
+fixtures = [
+  "port-attacks-garukhan-bifurcated-monk-l50",
+  "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
+  "port-attacks-integrated-efficiency-damage-mercenary-l50",
+  "port-attacks-integrated-efficiency-speed-mercenary-l50",
+  "port-skills-contagion-cost-efficiency-witch-l50", "port-skills-culmination-combo-cap-monk-l50",
+  "port-skills-pinnacle-of-power-sorceress-l50",
+  "port-skills-thunderstorm-added-cooldown-sorceress-l50",
+]
+actors = ["player"]
+absent_keys = ["/Minion"]
+setup_mods = true

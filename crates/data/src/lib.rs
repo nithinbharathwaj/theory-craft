@@ -12,18 +12,24 @@
 //! (design note 0008), and the tree's node positions and edges are computed at load, as PoB
 //! computes them when it loads the tree, into [`TreeGeometry`]. Item bases, unique and rare item
 //! texts, item mods, runes and the functions the data embeds load as typed values that hold the
-//! identity of each record. The other tables stay canon values until a consumer needs them typed.
+//! identity of each record. The config tab's option list loads typed, its functions named by
+//! [`FnRef`](tc_core::model::FnRef). The other tables stay canon values until a consumer needs
+//! them typed.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing)]
 
+mod ailment;
 mod class;
 mod config;
+mod config_option;
+mod cost;
 mod error;
 mod game_data;
 mod geometry;
 mod item;
 mod manifest;
+mod minion;
 mod node;
 mod oracle;
 mod parser;
@@ -33,8 +39,14 @@ mod skill;
 mod stat_map;
 mod weapon;
 
+pub use ailment::{AilmentSource, AilmentTables, NonDamagingAilment};
 pub use class::{Ascendancy, Attributes, Class};
 pub use config::{CONFIG_DEFAULTS_MOD_PATHS, ConfigDefaults, ConfigInput};
+pub use config_option::{
+    ConfigEntry, ConfigLabel, ConfigOption, ConfigSection, Control, Implied, ListItem, NameKind,
+    ShowRule, Tooltip,
+};
+pub use cost::Cost;
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
 pub use geometry::{Edge, EdgeShape, NodePosition, OrbitArc, Point, TreeGeometry};
@@ -45,6 +57,7 @@ pub use item::{
 pub use manifest::{
     Counts, FileEntry, FileName, MAX_MANIFEST_BYTES, Manifest, ParserFiles, SCHEMA,
 };
+pub use minion::{MINION_MOD_PATHS, Minion, Resists};
 pub use node::{
     EffectId, NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions, VariantRequirement,
 };
@@ -59,4 +72,4 @@ pub use skill::{
     Skill, SkillLevel, StatSet, StatSetLevel, StatValue, SupportContext,
 };
 pub use stat_map::{MapPart, Scale, StatMap, StatMapping};
-pub use weapon::{UnarmedWeapon, WeaponType};
+pub use weapon::{DefaultAttacks, UnarmedWeapon, WeaponType};

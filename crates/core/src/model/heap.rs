@@ -66,6 +66,10 @@ impl Heap for Modifier {
             source,
             slice(&self.tags),
             self.hidden_tags.heap(),
+            self.source_slot.as_ref().map_or(0, |slot| {
+                size_of::<super::SourceSlot>()
+                    .saturating_add(slot.name.as_ref().map_or(0, |name| name.len()))
+            }),
         ])
     }
 }
@@ -249,13 +253,14 @@ impl Heap for MultiplierTag {
             self.div_var.heap(),
             self.limit.heap(),
             self.base.heap(),
+            self.scalar.heap(),
         ])
     }
 }
 
 impl Heap for MultiplierThresholdTag {
     fn heap(&self) -> usize {
-        self.vars.heap().saturating_add(self.threshold.heap())
+        sum([self.vars.heap(), self.threshold.heap(), self.scalar.heap()])
     }
 }
 

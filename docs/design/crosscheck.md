@@ -735,8 +735,9 @@ Schema `slice.v1`. Any field not listed here is an error.
     repeats;
   - optional `setup_mods` is a boolean;
   - `injected`, present exactly when `mode` lists `injected`, is a table of the capture points
-    the injected run enters and leaves at (§7.4): `entry` and `exit`, each a point id of
-    `meta/capture_points.toml`, and the `pass` both belong to.
+    the injected run enters and leaves at (§7.4): `entry`, a point id of
+    `meta/capture_points.toml`; `exit`, a non-empty list of such ids without repeats; and the
+    `pass` they belong to.
 - **Record slice:**
   - `level` is one of `L0` to `L3`;
   - `records` is a non-empty list of non-empty record ids.
@@ -1121,23 +1122,46 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
 - At **injection points**, the capture points whose `state` lists more than `output` (call or
   line points), `trace.v2` also captures the **state** the following block reads, per instance
   (schema `trace.v2`; encoding and object pool in design note 0011), on the fixtures opted into
-  state capture (§4.1). The committed injection point is `offence.entry`, with every kind. The
-  state is:
+  state capture (§4.1). The committed injection points are `offence.entry`, the offence line
+  points an injected slice enters at (`offence.costs`, `offence.pass_list`, `offence.hand_buffs`,
+  `offence.crit`, `offence.damage_effects`, `offence.hit_damage`, `offence.average_dps`) and
+  `offence.hit_chance_speed`, whose `pass.source` the pass list stage is checked against, each
+  with every kind. The state is:
   - modDB layers, with parent links, each layer's mods in the canonical order of §7.6;
   - conditions, multipliers and stats;
-  - for the instance's skill: flags, cfg, data, skill-modList layers (mods in the canonical order
-    of §7.6) and weapon data per hand;
-  - the named locals listed by the point.
-- Each injected slice declares an **entry** point, an **exit** point and a pass (§6). On each
+  - for the instance's skill: flags, cfg, data, level (`activeEffect.level`), its supports
+    (`supportList`: each support's granted effect and gem by reference, level and quality) and
+    skill-modList layers (mods in the canonical order of §7.6), and per hand the
+    actor's weapon data (`weaponData1`, `weaponData2`), the skill's cfg for the hand and the
+    actor's weapon range (`weaponRange1`, `weaponRange2`, set by the offence prelude and read by
+    loop B's area calculations), each when it exists, so a spell's weapons are captured without
+    a hand cfg;
+  - the env inputs offence reads (`env`): the config inputs CalcOffence.lua reads from
+    `configInput`, `enemyLevel`, `classId`, `mode`, `mode_buffs`, `mode_combat`,
+    `mode_effective` and `keystonesAdded`;
+  - the named locals listed by the point, each without the display `breakdown` a pass holds: the
+    per-pass points list the current `pass` and the `passList`, and `offence.average_dps` the hit
+    damage totals (`totalHitMin`, `totalHitMax`, `totalHitAvg`, `totalCritAvg`).
+- Each injected slice declares an **entry** point, its **exit** points and a pass (§6). On each
   fixture and actor of the slice, `tc_crosscheck::injected::instance_pairs` pairs every entry
-  instance of the actor in the pass with the exit instance of the same skill, hand and
-  occurrence. The slice is invalid if its fixture's trace is not `trace.v2` (the fixture is not
-  opted into state capture, §4.1), if the entry point has no such instance or an entry instance
-  carries no state (a point whose `state` lists only `output`), if an entry or exit instance has
-  no partner, or if an exit instance is captured before its entry, on any of its
-  fixtures; `xtask/tests/fixture_slices.rs` checks every committed injected slice against the
-  goldens. The judge reads the points and skips the slice in oracle mode; eval kind `injected` is
-  in `kinds.toml` (§14.5).
+  instance of the actor in the pass with the next capture of the same actor, skill and pass at
+  the entry point or an exit point, which must be at an exit point. A stage's exit is the point
+  of the stage after it, and a skill-level stage and a per-pass stage meet across scopes, so an
+  exit need not share the entry's hand or occurrence: on a dual wield, `offence.pass_list`
+  leaves at the main hand's `offence.hand_buffs`, and the main hand's `offence.average_dps` at
+  the off hand's `offence.hand_buffs` while the off hand's leaves at `offence.combine_leech`.
+  The slice is invalid if its fixture's trace is not `trace.v2` (the fixture is not opted into
+  state capture, §4.1), if the entry point has no such instance or an entry instance carries no
+  state (a point whose `state` lists only `output`), or if the capture after an entry instance
+  is missing or at the entry point, on any of its fixtures. `xtask/tests/fixture_slices.rs`
+  checks every committed injected slice against the goldens: its entry and exit instances are
+  exactly the pinned ones (§7.5), they pair, each of its keys is in the output of an exit
+  instance, no absent key is in any, and each key is absent at its entry instance, or differs
+  from its entry value, at an exit instance that holds it in at least one pair of the slice.
+  `crates/crosscheck/tests/injected_slices.rs` decodes every entry instance of every committed
+  injected slice with its skill state and checks that it injects and reads back as itself. The
+  judge reads the points and skips the slice in oracle mode; eval kind `injected` is in
+  `kinds.toml` (§14.5).
 - `tc_engine::testkit::ctx_from_checkpoint` (feature `testkit`) builds the state a `StageCtx` runs
   on from the entry state; the block runs; its outputs and intermediate totals are compared with the
   exit capture. `tc_crosscheck::injected::checkpoint` reads the entry state from a `trace.v2`
@@ -1145,8 +1169,15 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
   what the engine state models: each env actor's ModDb and its parent ModDbs (a Full DPS pass layers
   one over the setup ModDb), with their conditions and multipliers, the top-level output numbers
   `GetStat` reads (the capture's `output` for its actor, its `stats` for the others), and the
-  capture's skill with its ModList layers down to the actor's ModDb. The skill's flags, cfg, data
-  and weapon data join it when a stage reads them. It fails closed: a capture without `data`, `refs`
+  capture's skill with its ModList layers down to the actor's ModDb. `checkpoint_with` adds
+  what the stages read: the skill's flags, cfg, data, level and supports, each hand's cfg
+  (attached when its `skillStats` is the hand's output table, as the pass list leaves it),
+  weapon data and range; each actor's output flags and hand tables (`output.MainHand`,
+  `output.OffHand`), whose numbers an attached cfg mirrors; the offence call the `passList`
+  local holds (the pass list, checked against the current `pass`, and each hand's source after
+  PoB's overrides); the env inputs; and the number locals. Top-level outputs the engine state
+  does not model (strings, other tables, booleans that are not flags) are left out. It fails
+  closed: a capture without `data`, `refs`
   or `stats`, without its actor's layers, another actor's stats or its skill's ModList, a layer
   without `mods` (a ModDb), `conditions` or `multipliers`, a cycle of layers, a layer of another
   class, or a mod the model does not decode, is refused. `Injected::checkpoint` reads the state back
@@ -2225,7 +2256,8 @@ produces and appends the line in two jobs (§14.6):
   if `Score::parse` accepts it as one `score.v1` line of `<sha>`, and `GITHUB_REF` is
   `refs/heads/main`. It refuses a commit the history already scores, then writes the line
   `Score::to_json` produces (not the file's bytes) to `history.jsonl` on the `scoreboard` branch
-  through the contents API.
+  through the contents API. A missing branch is created through the git data API as a parentless
+  commit whose tree holds only `history.jsonl`.
 
 ## 10. Reproducibility check
 
@@ -2929,7 +2961,7 @@ Every file is one canon document in the nested form (§3.3), or one per line for
 
 | File | Content |
 |---|---|
-| `constants.json` | `data.misc`, every table that `Data/Misc.lua` returns under its `data.*` name, and `data.weaponTypeInfo` and `data.unarmedWeaponData` from `Modules/Data.lua`, with PoB's in-memory values |
+| `constants.json` | `data.misc`, every table that `Data/Misc.lua` returns under its `data.*` name, `data.weaponTypeInfo` and `data.unarmedWeaponData` from `Modules/Data.lua`, with PoB's in-memory values, and `data.characterMeleeSkills` with each default attack's gem resolved as `Data.lua` resolves it, named by its `data.gems` id, or `false` where none resolves |
 | `enums.json` | `ModFlag`, `KeywordFlag`, `SkillType` (`Data/Global.lua`). PoB has no mod-type table, so none is dumped |
 | `classes.json` | `{"classes": …}`: `tree.classes` as PoB holds it, keyed by `integerId`, with `startNodeId` and PoB's `ascendancies[0] = {name = "None"}`; the `class.classes` alias of `ascendancies` is left out |
 | `high_precision_mods.json` | `highPrecisionMods` and `defaultHighPrecision` |
@@ -2944,6 +2976,7 @@ Every file is one canon document in the nested form (§3.3), or one per line for
 | `gems.jsonl` | one gem per line, `data.gems[id]` after `setupGem`, ascending by id. PoB's `grantedEffect`, `grantedEffectList` and `additionalGrantedEffects` hold skill tables; the record leaves them out and has `grantedEffectIds`, the ids of `grantedEffectList` in its order |
 | `skill_stat_map.jsonl` | one stat per line, `{"map": …, "stat": …}`: `data.skillStatMap[stat]`, ascending by stat. Its mods are templates whose `value` is optional: flag mods (`flag`) and skill-data mods (`skill`, `LIST`) carry theirs, as do a few with a fixed value; the others have none, and the skill's stat value supplies it (374 of the 1,087 mods at the pin have a `value`) |
 | `config_defaults.json` | the config tab of a new build after `ConfigTab:BuildModList`: `player` and `enemy` (its mod lists in insertion order), `enemyLevel`, and the active set's `inputs` (the options' default states) and `placeholders` (design note 0003 §5.3). Its mods are at `/player/*` and `/enemy/*`, which datagen round-trips like the node mods; the manifest's `mod_paths` names only the node files |
+| `config_options.jsonl` | one entry of the config tab's option list (`Modules/ConfigOptions.lua`, as `ConfigTab` reads it) per line, in PoB's order: a section header (`section`, `col`), a label (`label` and show rules, no `var` or `type`) or an option. Functions (`apply`, a computed `tooltip`, `tooltipFunc`) are `$fn` markers keyed `configOption:<var>/<path>`; a `var` that repeats adds `#<n>` from its second option on (`configOption:<var>#2/apply`). A section or label holds no function |
 | `manifest.json` | schema `dump-data-manifest.v0`, below |
 
 **Node line.** `tree` is the node exactly as `TreeData/<ver>/tree.lua` gives it; the script
@@ -2983,7 +3016,7 @@ which `*` matches any one key: `/keystoneMod`, `/modList/*`, `/mods/*/list/*`,
 
 <!-- example: id=dump-manifest schema=dump-data-manifest.v0 owner=M1-01 -->
 ```json
-{"counts":{"bases":1910,"classes":10,"functions":15,"gems":1244,"item_mods":10515,"nodes":5422,"rares":118,"runes":318,"skill_stat_map":1015,"skills":1842,"uniques":443},"files":[{"path":"constants.json","records":1},{"path":"enums.json","records":1},{"path":"classes.json","records":1},{"path":"high_precision_mods.json","records":1},{"path":"tree.json","records":1},{"path":"nodes/part-000.jsonl","records":5422},{"path":"bases.jsonl","records":1910},{"path":"uniques.jsonl","records":443},{"path":"rares.jsonl","records":118},{"path":"item_mods.jsonl","records":10515},{"path":"runes.jsonl","records":318},{"path":"skills.jsonl","records":1842},{"path":"gems.jsonl","records":1244},{"path":"skill_stat_map.jsonl","records":1015},{"path":"config_defaults.json","records":1}],"mod_paths":{"nodes":["/keystoneMod","/modList/*","/mods/*/list/*","/options/*/modList/*","/options/*/mods/*/list/*"]},"schema":"dump-data-manifest.v0","tree_version":"1_0"}
+{"counts":{"bases":1910,"classes":10,"config_options":675,"functions":568,"gems":1244,"item_mods":10515,"minions":641,"nodes":5422,"rares":118,"runes":318,"skill_stat_map":1015,"skills":1842,"uniques":443},"files":[{"path":"constants.json","records":1},{"path":"enums.json","records":1},{"path":"classes.json","records":1},{"path":"high_precision_mods.json","records":1},{"path":"tree.json","records":1},{"path":"nodes/part-000.jsonl","records":5422},{"path":"bases.jsonl","records":1910},{"path":"uniques.jsonl","records":443},{"path":"rares.jsonl","records":118},{"path":"item_mods.jsonl","records":10515},{"path":"runes.jsonl","records":318},{"path":"skills.jsonl","records":1842},{"path":"gems.jsonl","records":1244},{"path":"skill_stat_map.jsonl","records":1015},{"path":"minions.jsonl","records":641},{"path":"config_defaults.json","records":1},{"path":"config_options.jsonl","records":675}],"mod_paths":{"nodes":["/keystoneMod","/modList/*","/mods/*/list/*","/options/*/modList/*","/options/*/mods/*/list/*"]},"schema":"dump-data-manifest.v0","tree_version":"1_0"}
 ```
 
 **Not dumped, deliberately:** rendering fields (`overlay`, `sprites`, `targetSize`, `rsq`, `size`
