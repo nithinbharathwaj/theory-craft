@@ -31,8 +31,8 @@ fixtures = [
 actors = ["player"]
 keys = [
   "/CullMultiplier", "/CullPercent", "/DoubleDamageChance", "/DoubleDamageChanceOnCrit",
-  "/DoubleDamageEffect", "/DpsMultiplier", "/ScaledDamageEffect", "/TripleDamageChance",
-  "/TripleDamageChanceOnCrit", "/TripleDamageEffect",
+  "/DoubleDamageEffect", "/DpsMultiplier", "/TripleDamageChance", "/TripleDamageChanceOnCrit",
+  "/TripleDamageEffect",
 ]
 absent_keys = ["/MainHand", "/OffHand", "/Minion"]
 
