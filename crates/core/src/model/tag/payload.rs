@@ -8,7 +8,8 @@
 // :496, MultiplierThreshold :574, PerStat :605, PercentStat :654, StatThreshold :704,
 // Condition :742, ActorCondition :773); ModParser.lua numeral tag fields from captures after the
 // first, which stay strings (lines 6610, 6646; for example 5291-5292), and the `actor` that
-// parseMod sets on the first tag of an `EnemyModifier`'s mod (line 7001) @ 0ed218c5
+// parseMod sets on the first tag of an `EnemyModifier`'s mod (line 7001) @ 0ed218c5;
+// CalcActiveSkill.lua checkForScalarMultiplier (`scalar`, lines 52-67) @ 868135ae
 
 use crate::model::tag::TagKind;
 use crate::model::tag::fields::{Misfit, Reader, Writer, required};
@@ -229,7 +230,9 @@ pub struct MultiplierTag {
     pub invert: bool,
     /// `base`: added after scaling.
     pub base: Option<Number>,
-    /// `scalar`: a multiplier the skill data names, which PoB's `EvalMod` does not read.
+    /// `scalar`: the multiplier whose sum, as a percentage, scales the skill stat value this
+    /// mod is merged with (`1 + scalar / 100`). Only the stat map merge reads it; `EvalMod`
+    /// does not.
     pub scalar: Option<VarId>,
 }
 
@@ -249,7 +252,9 @@ pub struct MultiplierThresholdTag {
     pub upper: bool,
     /// `equals`: the multiplier must equal the threshold.
     pub equals: bool,
-    /// `scalar`: a multiplier the skill data names, which PoB's `EvalMod` does not read.
+    /// `scalar`: the multiplier whose sum, as a percentage, scales the skill stat value this
+    /// mod is merged with (`1 + scalar / 100`). Only the stat map merge reads it; `EvalMod`
+    /// does not.
     pub scalar: Option<VarId>,
 }
 
