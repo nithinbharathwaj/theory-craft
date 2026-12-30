@@ -342,10 +342,24 @@ mod tests {
         GameData::load(&manifest, |path| files.get(path).map(Vec::as_slice)).unwrap()
     }
 
+    fn at_pin(test: &str, body: fn()) {
+        let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+        if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+            panic!("{drift}");
+        }
+    }
+
     /// The walk over every node's and option's stats with the oracle gives PoB's `modList`,
     /// without the `ConnectedTo` flags PoB adds after it.
     #[test]
     fn walk_reproduces_every_node_and_option_modlist_with_the_oracle() {
+        at_pin(
+            "walk_reproduces_every_node_and_option_modlist_with_the_oracle",
+            walk_reproduces_every_node_and_option_modlist_with_the_oracle_at_pin,
+        );
+    }
+
+    fn walk_reproduces_every_node_and_option_modlist_with_the_oracle_at_pin() {
         let data = data();
         let mut checked = 0;
         for node in data.nodes() {

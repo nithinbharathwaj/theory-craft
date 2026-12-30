@@ -137,8 +137,22 @@ fn notable_count(name: &str, value: u32) -> String {
     format!(r#"[{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{value}}}]"#)
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn setup_counts_allocated_notables_and_none_apply_to_armour_on_tree_1_0() {
+    at_pin(
+        "setup_counts_allocated_notables_and_none_apply_to_armour_on_tree_1_0",
+        setup_counts_allocated_notables_and_none_apply_to_armour_on_tree_1_0_at_pin,
+    );
+}
+
+fn setup_counts_allocated_notables_and_none_apply_to_armour_on_tree_1_0_at_pin() {
     let [all, armour] = smith_notable_counts(&DATA);
     assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
     // Tree 1_0 marks no node `applyToArmour`, so PoB adds no connected-notable count.
@@ -217,6 +231,13 @@ fn setup_weapon_set_follows_the_active_item_set() {
 
 #[test]
 fn setup_resist_penalty_takes_the_saved_input() {
+    at_pin(
+        "setup_resist_penalty_takes_the_saved_input",
+        setup_resist_penalty_takes_the_saved_input_at_pin,
+    );
+}
+
+fn setup_resist_penalty_takes_the_saved_input_at_pin() {
     let config = |value: &str| {
         format!(
             r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="resistancePenalty" {value}/></ConfigSet></Config>"#

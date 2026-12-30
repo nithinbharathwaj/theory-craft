@@ -1,5 +1,8 @@
 //! `tc calc`, run as the binary in a checkout: its report, errors and exit codes.
 
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
 mod common;
 
 use std::fs;
@@ -7,8 +10,22 @@ use std::path::Path;
 
 use common::{FIXTURE, assert_failures, repo, stderr, stdout, tc};
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn tc_calc_fixture_prints_the_player_output_as_its_xml_and_code_do() {
+    at_pin(
+        "tc_calc_fixture_prints_the_player_output_as_its_xml_and_code_do",
+        tc_calc_fixture_prints_the_player_output_as_its_xml_and_code_do_at_pin,
+    );
+}
+
+fn tc_calc_fixture_prints_the_player_output_as_its_xml_and_code_do_at_pin() {
     let out = tc(&repo().join("crates"), &["calc", FIXTURE]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     insta::assert_snapshot!("calc_empty_warrior_l1", stdout(&out));

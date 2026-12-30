@@ -318,8 +318,22 @@ const BLOCKED_BY_SKILL_DATA_STATE: [&str; 5] = [
     "port-skills-flicker-strike-power-charges-monk-l50 player|FlickerStrikePlayer|main|1",
 ];
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a() {
+    at_pin(
+        "every_l4_offence_call_matches_pob_after_loop_a_and_combine_a",
+        every_l4_offence_call_matches_pob_after_loop_a_and_combine_a_at_pin,
+    );
+}
+
+fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a_at_pin() {
     let root = repo().join("tests/crosscheck/golden/L4");
     let mut fixtures: Vec<PathBuf> = fs::read_dir(&root)
         .unwrap()
