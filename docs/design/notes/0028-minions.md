@@ -1,8 +1,8 @@
 # 0028 · Minions: the minion actor, its ModDB and skills, its perform, defence and offence (M5-15, M5-16)
 
-- Status: proposed; implemented by M5-15 (`m5-15a` onwards) and M5-16 (`m5-16a` onwards), after
-  the bump to PoB 60e8e7c4b (release 0.28.1). Every citation is at 60e8e7c4b; §12 lists what
-  changed from 868135ae.
+- Status: proposed (revised after review, 2026-12-30); implemented by M5-15 (`m5-15a`
+  onwards) and M5-16 (`m5-16a` onwards), after the bump to PoB 60e8e7c4b (release 0.28.1).
+  Every citation is at 60e8e7c4b; §12 lists what changed from 868135ae.
 - Task: PLAN M5-15, M5-16; consumed by M5-32 (minion Full DPS entries, design note 0030), M5-19
 - Requires: M3-07 (skill mod lists), M3-16 (note 0015), M5-02 (note 0022), M5-06 to M5-08 (the
   defence and estimation stages, notes 0031 to 0033), M5-33 (the party, note 0036), M5-32's pass
@@ -50,9 +50,19 @@ stages take their actor from the invocation (`perform/db.rs` `Db::of`), but
   fails the read and so is caught.
 - **Skills.** `minionList`, `minionUses`, `minionHasItemSet`, `minionSkillTypes` and the minion
   skills themselves (`MinionMeleeStep`, …) are in `skills.jsonl`.
-- **Build model** (`tc-build`, additive): per gem `skill_minion`, `skill_minion_skill`,
-  `skill_minion_item_set` and the stat-set lookup `skill_minion_skill_stat_set_index_lookup`;
-  per build `spectre_list` and `beast_list`. Saved values only; the engine resolves them.
+- **Build model** (`tc-build`, additive), saved values only; the engine resolves them:
+  - per gem `skill_minion`, `skill_minion_skill`, `skill_minion_item_set`, and the stat-set
+    lookup `skill_minion_skill_stat_set_index_lookup`, keyed by the gem's **granted effect id,
+    then by minion skill index** (the `MinionSkillIndexLookup` children, `Classes/SkillsTab.lua:392-402`;
+    read for the active effect's granted effect at `Modules/CalcActiveSkill.lua:1221`);
+  - per build `spectre_list` and `beast_list`: every saved `Spectre` and `BeastCompanion` id.
+    PoB keeps only ids present in `data.minions` (`Modules/Build.lua:1155-1162`); `tc-build` keeps
+    the saved ids and `m5-15c` applies that filter against `GameData::minion`;
+  - the `*Calcs` attributes (`skillMinionCalcs`, `skillMinionItemSetCalcs`,
+    `skillMinionSkillCalcs`, `MinionSkillIndexLookupCalcs`, `SkillsTab.lua:377-387`, `:398-402`)
+    serve only PoB's Calcs tab (`env.mode == "CALCS"`), which the engine does not model; they are
+    not read.
+  `tc-build` has no build-XML writer, so its tests read XML that PoB saved back into the model.
 
 ## 3. Ownership and lifetime
 
@@ -177,18 +187,36 @@ Spectre and companion ally life pools (`:3715-3736`) stay `minion.ally_life_pool
 `mergeBuff` into a `minionBuffs` table by name and the `AffectedBy<name>` conditions set on the
 minion:
 
-1. **Player skills' buffs** (`:2426-2436`: not hostile, `applyMinions`, or `BuffAppliesToAllies`
-   without `HiddenMonster`; scaled with the skill's `BuffEffect` and the minion's
+1. **Player skills' buffs** (`:2426-2436`: the minion is not hostile and the buff has
+   `applyMinions`, or `applyAllies`, or `remnantsAffectAllies` while the minion can receive
+   remnant buffs (`canReceiveRemnantBuffs`, `:66-69`: not hostile and not `HiddenMonster` or
+   `CanReceiveRemnantBuffs`), or the skill has `BuffAppliesToAllies` and the minion is not
+   `HiddenMonster`; scaled with the skill's `BuffEffect` and the minion's
    `BuffEffectOnSelf`), **warcries** (`:2522-2540`), **auras** (`:2597-2606`: not hostile or
    `AurasAffectEnemies`, not `HiddenMonster`; the minion's `BuffEffectOnSelf`/`AuraEffectOnSelf`),
    **links** (`:2805-2852`: `linksApplyToMinions`; `LinkEffectOnSelf`).
 2. **Minion skills' buffs** (`:2888-3100`), for the skills of every skill's minion in
-   `activeSkillList` order: `Buff` (to the player with `applyAllies`; to the minion when it is the
-   caster or `applyAllies`), `Aura` (to the player, to the minion, to the main totem skill),
-   `Curse` (into `minionCurses`), `Debuff`/`AuraDebuff` (to the enemy). Only the main skill's
-   minion is an actor; another skill's minion's skills are built for this loop only, on an
-   empty actor ModDB as PoB's (`:1436`); while that path is unbuilt it reports
-   `minion.other_minion_buffs` (§7).
+   `activeSkillList` order. A minion skill takes the parent skill's supports
+   (`CalcActiveSkill.lua:1243`), so its buff list holds its own `GlobalEffect` stats and those of
+   every support that supports it. The branches are gated differently:
+   - `Buff`, `Aura` and `Curse` (`:2895`, `:2937`, `:3038`) need `skillData.enable`, which only
+     the Spectre and Companion config options set (`Modules/ConfigOptions.lua:479-582`). Spectre
+     and Companion builds report `minion.spectre`/`minion.companion` (§7), so no supported build
+     reaches these branches, the `:2958` and `:2976` reads inside them included. They are not
+     built.
+   - `Debuff` and `AuraDebuff` (`:3049-3095`) have no `enable` gate and are reachable: for
+     example Blinding Potency (`blind_effect_+%`, `Data/Skills/sup_dex.lua:511`, a `BlindEffect`
+     INC with a `GlobalEffect` `Debuff` tag, `Data/SkillStatMap.lua:711`) supporting Raise
+     Zombie's minion skills. For the main skill's minion they are built: the stack count, the
+     effect (`DebuffEffect`, or for an aura debuff `AuraEffect`/`BuffEffect`/`DebuffEffect` and
+     `SelfAurasOnlyAffectYou`), the `:3073` read, `AffectedBy<name>` on the enemy and the minion,
+     the `<name>Stack` multiplier, merged into the debuffs, in effective mode only.
+   - Only the main skill's minion is an actor. PoB also builds every other skill's minion's
+     skills (`:1435-1439`), on an empty actor ModDB; those are not built here.
+     `minion.other_minion_buffs` (§7) is reported when another skill's minion has a minion skill
+     whose buff list would not be empty: the skill's own `GlobalEffect` stats plus those of each
+     parent support whose skill-type rules (`requireSkillTypes`, `excludeSkillTypes`,
+     `ignoreMinionTypes`) admit the minion skill. Over-reporting is allowed; missing one is not.
 3. **Allies' buffs** (party, note 0036) reaching the minion (`:3101-3205`, `:3512-3522`): other
    effects (remnant rule), auras and Vaal auras, warcries, extra auras, each unless the minion is
    `HiddenMonster` or already `AffectedBy<name>`. Allies' links do not reach the minion. This
@@ -210,12 +238,13 @@ minion:
 | `:3073` | minion-skill aura debuff | enemy | its effect is 0 when the ally's `AuraDebuff` of the name has `effect / 100 > mult` (as `:2690`) |
 
 An ally effect that is not a number reports `party.unreadable`, as today. **Reachability at
-60e8e7c4b:** no minion skill (`Data/Skills/minion.lua`) and no `ExtraMinionSkill` target carries a
-`GlobalEffect` stat, so rows `:2958`, `:2976` and `:3073` and the minion-skill branches of step 2
-are reached by no build at the pin. They are built with stage tests on hand-built minion skill
-buffs, and a data test fails when a dumped minion skill first carries a `GlobalEffect` stat; the
-fixture is owed then. Rows `:2583` and `:2601` and step 3 are reached through the party tab and
-get fixtures (§11).
+60e8e7c4b:** rows `:2958` and `:2976` sit in the `enable`-gated `Aura` branch and are not built
+(above). Row `:3073` is built with the debuff branch and covered by a stage test with hand-built
+party data. A data test enumerates every `GlobalEffect` stat a minion skill can get (its own
+stats, `ExtraMinionSkill` targets, and every support whose skill-type rules can admit a minion
+skill) and fails unless each is a `Debuff` or `AuraDebuff`, or is gated by `enable`, whose only
+sources are the Spectre and Companion options (checked against the config option dump). Rows
+`:2583` and `:2601`, step 3 and the debuff branch get fixtures (§11).
 
 ## 6. Output
 
@@ -234,7 +263,8 @@ player output; the stats sidebar shows nothing new until a UI task asks.
 | `minion.player_weapon` | `minionUseBowAndQuiver`, The Iron Mass, or `minionUses` |
 | `minion.talisman` | `env.talismanModList` |
 | `minion.other_minion_buffs` | another skill's minion has a skill with a `GlobalEffect` buff |
-| `minion.curses` | a minion skill curses, or the minion has `ExtraCurse` (`minionCurses`, `:3037`, `:3237`) |
+| `minion.curses` | the minion has `ExtraCurse` (`minionCurses`, `:3237`); a minion skill's curse needs `enable` (above) |
+| `minion.skill_debuffs` | only if `m5-16e` finds no debuff-granting support whose fixture differs in PoB: then the debuff branch is not shipped and a minion skill with a `Debuff`/`AuraDebuff` buff reports this |
 | `minion.ally_life_pool` | `TakenFromSpectresBeforeYou` or a companion redirect (`:3715-3736`) |
 | `defence.soul_link_parent`, `defence.soul_link_party_minion` | §4.3 |
 
@@ -263,7 +293,8 @@ Rows `defence.exit|minion` → `AfterDefence|minion`, `buildDefenceEstimations.e
   included; with `skip_ehp` no estimation instance of either actor.
 - **Production:** every key of `actors.minion` on `pass-minion-enemy-witch-l50` and the new
   fixtures, omission sensitive; the player's minion counts; no `actors.minion` on a build whose
-  main skill has no minion.
+  main skill has no minion; a build with Raise Zombie supported by Blinding Potency
+  beside a main player skill reports `minion.other_minion_buffs`.
 - **Crosscheck:** slices `M5-15` (actor `minion`: life, defences, resistances, attributes) and
   `M5-16` (actor `minion`: hit, speed, crit, DPS, ailments, the EHP keys) in oracle and parser
   modes.
@@ -289,16 +320,16 @@ mechanic and `meta/mechanics.toml` records the case.
 | Branch | Content | After | Size | Verify |
 |---|---|---|---|---|
 | `m5-15a-minion-fixtures` | the fixtures below, goldens and traces (harness, via `heavy.sh`), `mechanics.toml` cases | the bump | ~450 + generated | `cargo test -p xtask --test fixture_slices` |
-| `m5-15b-minion-build` | `tc-build` fields of §2, round trips | — | ~300 | `cargo test -p tc-build` |
-| `m5-15c-minion-spec` | `MinionSpec` in `setup.skills`, damage fixup, actor level; lifts `skills.minion_list` | b | ~800 | units of §9 |
+| `m5-15b-minion-build` | `tc-build` fields of §2 (no `*Calcs` attributes), read from PoB-saved XML | — | ~300 | `cargo test -p tc-build` |
+| `m5-15c-minion-spec` | `MinionSpec` in `setup.skills`, damage fixup, actor level; the `data.minions` filter on `spectre_list` and `beast_list` (`Build.lua:1155-1162`); the stat-set lookup by granted effect then minion skill index; lifts `skills.minion_list` | b | ~800 | units of §9; a saved spectre id absent from the data is dropped |
 | `m5-15d-minion-actor` | `reset_minion`, `perform.minion_skills`, the builder callable per actor | c | ~800 | skill-list test on `pass-minion-enemy-witch-l50`; reset tests |
 | `m5-15e-minion-mod-db` | `perform.minion_mod_db`, enemy-modifier order | d | ~600 | minion life and resistances against the golden |
 | `m5-15f-minion-counts` | `attributes/minion_counts.rs` (§4.1), `unmodelled` update | d | ~650 | count, Umbral Well and `OnlyMinion` fixtures; write-order units |
 | `m5-16a-minion-perform` | `perform.minion_attributes`, minion charges and misc (`YourFortifyEqualToParent`) | e | ~600 | minion attributes against the golden |
-| `m5-16b-minion-defence` | `DefenceStages`/`EstimationStages` push, the minion's tail in `PerformCall` up to `AfterDefenceEstimations`, §4.3 reads, checkpoint rows | a, m5-32c, the defence and party lanes on `main` | ~800 | instance test; soul-link fixtures |
+| `m5-16b-minion-defence` | `DefenceStages`/`EstimationStages` push, the minion's tail in `PerformCall` up to `AfterDefenceEstimations`, §4.3 reads, checkpoint rows | m5-16a (so 15c, 15d, 15e), m5-32c, the defence and party lanes on `main` | ~800 | instance test; soul-link fixtures |
 | `m5-16c-minion-offence` | the minion's offence and `AfterOffence` in `PerformCall`, its pass list; lifts `offence.minion_data` | b (16) | ~600 | production test of the offence keys |
 | `m5-16d-minion-buffs` | §5 steps 1 and 4 (player buffs to the minion, `MinionModifier` of buffs, slot and extra auras) | a (16) | ~800 | buff-to-minion fixtures |
-| `m5-16e-minion-skill-buffs` | §5 steps 2 and 3, the allies' aura reads; lifts `party.minion`, `skills.minion_buff_name`; the minion-skill data test | d (16) | ~800 | party-to-minion fixture; stage tests of §5 |
+| `m5-16e-minion-skill-buffs` | §5 step 2 (the debuff branch with the `:3073` read, the `minion.other_minion_buffs` check over built buff lists with supports) and step 3; lifts `party.minion`, `skills.minion_buff_name`; the data test | d (16) | ~850 | party-to-minion and blind-support fixtures; stage tests of §5 |
 | `m5-16f-minion-output` | `Calculation::minion_output`, `l4-oracle` answer, judge (protected), wasm | c (16) | ~450 | judge unit; answer schema |
 | `m5-16g-minion-slices` | slices `M5-15`, `M5-16` | a, e (16), f (16) | ~250 | slice check; crosscheck in CI |
 
@@ -319,6 +350,7 @@ and `m5-17a` (note 0029) lands second.
 | `minion-umbral-well-spell-main-witch-l50` (Storm Mage skeletons, main a player spell) | without Umbral Well | player `/TotalDPS` |
 | `minion-aura-witch-l50` (a player aura reaching the zombie) | `minion-zombie-l20-witch-l50` | `actors.minion` resistance of the aura |
 | `minion-party-aura-witch-l50` (the player aura of `minion-aura` plus a stronger party aura of the same name) | `minion-aura-witch-l50` | `actors.minion` resistance (row `:2601` and step 3) |
+| `minion-blind-support-witch-l50` (Raise Zombie main, supported by Blinding Potency; config `conditionEnemyBlinded`) | the same without the support | `/BlindEffectMod`, else the player output the enemy's blind scales (the task names the key that differs) |
 | `party-soul-link-sorceress-l50` (party member stats with `EnergyShieldRecoveryCap`, a party link with `TakenFromParentESBeforeYou`) | the same without the link | `/AlliedEnergyShield`, `/SoulLinkMitigation`, a `TotalHitPool` key |
 | `minion-soul-link-witch-l50` (a party aura line `TakenFromParentESBeforeYou` with a tag that holds on the minion only, player with energy shield) | the same without the line | `actors.minion` `/AlliedEnergyShield` |
 
