@@ -64,6 +64,10 @@ first. The Panel loses its border and padding (the form sits directly on the pag
 
 ## Import flow
 
+A GGG planner `.build` file (opened, dropped or pasted as JSON) takes its own flow, with a review
+step before the build is created: see [planner-import.md](planner-import.md).
+
+
 1. **Paste.** The format is detected on input, and the caption under the box shows "Path of Building
    code detected" or "XML detected". There is no import yet.
 2. **Import** (button or `Ctrl Enter`). The button enters its loading state and the box goes read-only.

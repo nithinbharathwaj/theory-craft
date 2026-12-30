@@ -103,6 +103,9 @@ ChoiceCard, ClassMedallion, Button, Banner, Kbd, BuildCard (M4-08); see
   `detectFormat`), the app navigates to `/import` with the text filled in and the format caption
   shown. It does not import on its own; Import is still one press. Anything else is ignored.
 - Opening an example runs the Import flow with that code and lands in the build view.
+- **Drop to import:** dragging a file over the page shows the File drop overlay; dropping a
+  `.build`, `.xml` or `.txt` file opens `/import` with it (see
+  [planner-import.md](planner-import.md#entry-points)).
 
 ## States
 
@@ -126,7 +129,7 @@ ChoiceCard, ClassMedallion, Button, Banner, Kbd, BuildCard (M4-08); see
   short steps, and you can change any of it later.", meta "Class · Ascendancy · Details", action
   "Start a new build".
 - Import card: title "Import a build", body "Paste a Path of Building code or XML, or open a saved
-  file. Builds stay in this browser.", tip "Or press Ctrl V on this page" (`⌘ V` on macOS), action
+  file or a game planner (.build) file. Builds stay in this browser.", tip "Or press Ctrl V on this page" (`⌘ V` on macOS), action
   "Import a build".
 - Examples label: "Or open an example".
 - Art credit: "Class art © Grinding Gear Games, from Path of Building's game files. theory-craft is

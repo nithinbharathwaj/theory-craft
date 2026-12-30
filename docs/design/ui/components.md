@@ -95,9 +95,23 @@ never `onClick` on a `div`.
 ### Code area (build code / XML paste)
 
 A textarea in `code` type, 160px minimum height, resizable vertically, `surface.sunken`. It accepts
-paste, typing, or a dropped `.xml` / `.txt` file. While a file is dragged over it, the area shows a
+paste, typing, or a dropped `.xml` / `.txt` file; a dropped `.build` file starts the planner import
+instead of filling the area ([screens/planner-import.md](screens/planner-import.md)). While a file is dragged over it, the area shows a
 dashed `border.accent` and the text "Drop to import". The character count sits bottom-right in `caption`.
 States are the same as Input. Its error message names the problem (see [screens/import.md](screens/import.md)).
+
+### File drop overlay
+
+Shown over `main` while a drag carrying files is over a page that accepts a drop anywhere (Start).
+
+- Fixed, inset 16px, `zIndex.popover`, opaque `accent.subtle` fill, `radius.lg`, a 2px dashed
+  `border.accent`. Centred: a 24px `file-up` icon in `text.accent`, a `title-small` title in
+  `text.primary` and a `dense` body in `text.secondary`.
+- It appears on `dragenter` with `Files` in `dataTransfer.types` and hides on `dragleave` of the
+  window, on drop, or on Esc. Fade over `duration.fast`; none under reduced motion.
+- `aria-hidden`: the page must offer a keyboard path to the same action (a file picker).
+  Forced colours: a `Highlight` dashed border on `Canvas`.
+- Not shown under `(pointer: coarse)`.
 
 ### Select and Combobox
 
@@ -608,7 +622,8 @@ Opened with `Ctrl K` / `⌘ K`, or from the top bar. It searches everything and 
 **M1 scope (2.1):** the palette ships before the tree, so in M1 it searches three groups:
 Commands, Examples (the bundled fixtures: "Open example: Mercenary", context "Level 90"), and
 Classes ("New Witch build", context the class's ascendancies; it opens `/new/ascendancy?class=…`).
-The M1 commands are New build, Import build and About.
+The M1 commands are New build, Import build and About; M7-05 adds "Import planner file…"
+(context ".build"), which opens the file picker directly ([planner-import.md](screens/planner-import.md#entry-points)).
 With an empty query it shows the commands, the examples and three classes. The top bar's
 "Search" button opens it, with its `Ctrl K` Kbd visible on wide layouts.
 

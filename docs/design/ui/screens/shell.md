@@ -21,6 +21,7 @@ toasts and global shortcuts. Shipped in M1-25 (minimal) and finished in M4-09.
 |---|---|---|
 | `/` | [Start](start.md) (home: New build or Import; recent builds from M4-08) | no |
 | `/import` | [Import](import.md) | no |
+| `/import/planner` | [Planner file import](planner-import.md) review step (needs the import result in router state, else redirects to `/import`) | no |
 | `/new/class`, `/new/ascendancy`, `/new/details` | [New build](new-build.md) flow (`/new` redirects to `/new/class`) | no |
 | `/b/:buildId` | Redirects to Tree. In M1, before the tree exists, it shows the [build overview](build-overview.md): the sidebar, the build header and Diagnostics. | yes |
 | `/b/:buildId/tree` | [Tree](tree.md) (default for a build) | yes |
