@@ -6,6 +6,7 @@ pub mod cost;
 pub mod crit;
 pub mod damage;
 pub mod damage_effects;
+pub mod full_dps;
 pub mod hands;
 pub mod hit_chance;
 pub mod hit_damage;
