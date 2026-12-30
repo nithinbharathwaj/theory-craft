@@ -24,10 +24,9 @@ use tc_engine::{ActorRef, DiagnosticKind, InvocationId, OutFamily, OutStat, Pass
 use tc_moddb::Precision;
 
 /// The runs blocked by what the stage cannot read, each with its problems: the minion data
-/// of a summoning skill, the skill mod conversion of Integrated Efficiency and of spell damage
-/// applying to attacks, and a `Multiplier` tag with `scalar` on Barrage's mods, which the mod
-/// model does not evaluate yet.
-const BLOCKED: [&str; 15] = [
+/// of a summoning skill and the skill mod conversion of Integrated Efficiency and of spell
+/// damage applying to attacks.
+const BLOCKED: [&str; 13] = [
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: Unsupported offence.minion_data",
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: /ActiveMinionLimit: Missing",
     "pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: Unsupported offence.minion_data",
@@ -41,8 +40,6 @@ const BLOCKED: [&str; 15] = [
     "port-attacks-integrated-efficiency-speed-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion",
     "port-attacks-integrated-efficiency-speed-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion",
     "port-attacks-spell-damage-to-attacks-witch-l50 MeleeUnarmedPlayer main: Unsupported offence.skill_mod_conversion",
-    "port-skills-barrage-ice-shot-ranger-l50 IceShotPlayer main: ModDb { stage: Some(StageId(\"offence.skill_data\")), source: UnknownTag { problem: UnexpectedShape } }",
-    "port-skills-barrage-spiral-volley-ranger-l50 SpiralVolleyPlayer main: ModDb { stage: Some(StageId(\"offence.skill_data\")), source: UnknownTag { problem: UnexpectedShape } }",
 ];
 
 fn repo() -> PathBuf {
@@ -132,10 +129,8 @@ fn capture_key(capture: &Value) -> String {
 
 /// One injected run: the stage's mismatches against the exit capture and its diagnostics.
 fn run_pair(bytes: &[u8], doc: &Value, entry: &InstanceKey, exit: &InstanceKey) -> Vec<String> {
-    let checkpoint = match checkpoint_with(bytes, entry, &DATA) {
-        Ok(checkpoint) => checkpoint,
-        Err(err) => panic!("{entry}: {err}"),
-    };
+    let checkpoint =
+        checkpoint_with(bytes, entry, &DATA).unwrap_or_else(|err| panic!("{entry}: {err}"));
     let mut injected = ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()).unwrap();
     let stage = SkillStats::new(&DATA);
     let invocation = InvocationId {

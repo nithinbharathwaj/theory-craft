@@ -12,30 +12,21 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use tc_core::RequestBudget;
-use tc_core::calc::damage::{DamageType, DamageTypeMap};
-use tc_core::calc::hit_damage::IgnoreChanceMode;
+use tc_core::calc::damage::DamageType;
 use tc_core::canon::{self, CanonValue};
 use tc_crosscheck::attribution::{InstanceKey, Name, parse_trace_captures};
 use tc_crosscheck::compare::ulp_distance;
 use tc_crosscheck::injected::{InjectedPoints, SliceHand, checkpoint_with, instance_pairs};
-use tc_engine::offence::hit_damage::{Equilibrium, HitDamage, HitDamageConfig};
-use tc_engine::offence::{BuffMode, Conversion};
-use tc_engine::testkit::{ConfigValue, EnvCheckpoint, ctx_from_checkpoint};
-use tc_engine::{ActorRef, CalcError, Hand, InvocationId, PassKind, Stage};
-use tc_moddb::{Precision, TagProblem};
+use tc_engine::offence::Conversion;
+use tc_engine::offence::hit_damage::HitDamage;
+use tc_engine::testkit::ctx_from_checkpoint;
+use tc_engine::{ActorRef, CalcEnv, Hand, InvocationId, PassKind, Stage};
+use tc_moddb::Precision;
 
 use common::DATA;
 
 /// The project's comparison rule (`tests/crosscheck/tolerance.toml`).
 const ULPS: u128 = 4;
-
-/// The fixtures whose skill's `Damage` MORE mods carry a `Multiplier` or `MultiplierThreshold`
-/// tag with a `scalar` (consumed charge effects), which the mod model does not read yet. Each
-/// runs once the model reads it, and must then leave this list.
-const BLOCKED_BY_TAG_SCALAR: [&str; 2] = [
-    "port-skills-barrage-spiral-volley-ranger-l50",
-    "port-skills-pinnacle-of-power-sorceress-l50",
-];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck")
@@ -121,46 +112,6 @@ fn hand(name: &Name) -> Hand {
         .unwrap()
 }
 
-/// The buff mode of the env's flags.
-fn mode(env: &EnvCheckpoint) -> BuffMode {
-    match (env.mode_effective, env.mode_combat, env.mode_buffs) {
-        (true, _, _) => BuffMode::Effective,
-        (false, true, _) => BuffMode::Combat,
-        (false, false, true) => BuffMode::Buffed,
-        (false, false, false) => BuffMode::Unbuffed,
-    }
-}
-
-/// The config inputs hit damage reads, from the env's `configInput`.
-fn config(env: &EnvCheckpoint) -> HitDamageConfig {
-    let input = |key: &str| {
-        env.config
-            .iter()
-            .find(|(name, _)| &**name == key)
-            .map(|(_, v)| v)
-    };
-    let equilibrium = match input("EEIgnoreHitDamage") {
-        Some(ConfigValue::Boolean(true)) => Equilibrium::IgnoresHitDamage,
-        _ => Equilibrium::CountsHitDamage,
-    };
-    let ignore_chance_mode = match input("ChanceToIgnoreEnemyPhysicalDamageReductionMode") {
-        Some(ConfigValue::Text(text)) => IgnoreChanceMode::from_input(Some(text)),
-        _ => IgnoreChanceMode::from_input(None),
-    };
-    let enemy_resists =
-        DamageTypeMap::from_fn(
-            |kind: DamageType| match input(&format!("enemy{kind}Resist")) {
-                Some(ConfigValue::Number(n)) => Some(*n),
-                _ => None,
-            },
-        );
-    HitDamageConfig {
-        equilibrium,
-        ignore_chance_mode,
-        enemy_resists,
-    }
-}
-
 /// The numbers of a capture's output, by path.
 fn exit_numbers(bytes: &[u8], key: &InstanceKey) -> BTreeMap<String, f64> {
     let captures = parse_trace_captures(bytes).unwrap();
@@ -205,7 +156,6 @@ fn stat_set_index(fixture: &str, skill: &str, actor: ActorRef) -> u32 {
 /// How one pair ran.
 enum Outcome {
     Pass,
-    TagScalar,
     Fail(String),
 }
 
@@ -222,8 +172,8 @@ fn run(
         Ok(checkpoint) => checkpoint,
         Err(err) => return Outcome::Fail(format!("entry state: {err}")),
     };
-    let env = checkpoint.env.as_ref().unwrap();
-    let stage = HitDamage::new(&DATA, mode(env), config(env)).unwrap();
+    let env = CalcEnv::try_from(checkpoint.env.as_ref().unwrap()).unwrap();
+    let stage = HitDamage::new(&DATA, env.buffs, env.offence.hit_damage).unwrap();
     let mut injected = ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()).unwrap();
     let skill = injected.skill().cloned();
     let actor = actor(&slice.actor);
@@ -247,16 +197,8 @@ fn run(
         return Outcome::Fail(format!("conversion: {err}"));
     }
     let call = invocation(&stage, hand);
-    match stage.run(&mut injected.ctx(&stage, &call), &call) {
-        Ok(()) => {}
-        Err(CalcError::ModDb {
-            source:
-                tc_moddb::Error::UnknownTag {
-                    problem: TagProblem::UnexpectedShape,
-                },
-            ..
-        }) => return Outcome::TagScalar,
-        Err(err) => return Outcome::Fail(format!("run: {err:?}")),
+    if let Err(err) = stage.run(&mut injected.ctx(&stage, &call), &call) {
+        return Outcome::Fail(format!("run: {err:?}"));
     }
     let state = injected.state();
     let ours = state.stats(actor).unwrap();
@@ -294,7 +236,6 @@ fn run(
 #[test]
 fn injected_hit_damage_matches_the_leech_entry_on_every_m3_12_slice_pair() {
     let mut passed = BTreeMap::new();
-    let mut tag_scalar = BTreeMap::<String, usize>::new();
     let mut failures = Vec::new();
     for slice in slices() {
         for fixture in &slice.fixtures {
@@ -303,7 +244,6 @@ fn injected_hit_damage_matches_the_leech_entry_on_every_m3_12_slice_pair() {
             for (entry, exit) in pairs {
                 match run(&slice, fixture, &bytes, &entry, &exit) {
                     Outcome::Pass => *passed.entry(slice.name.clone()).or_insert(0) += 1,
-                    Outcome::TagScalar => *tag_scalar.entry(fixture.clone()).or_insert(0) += 1,
                     Outcome::Fail(why) => {
                         failures.push(format!("{} {fixture} {entry}: {why}", slice.name))
                     }
@@ -311,16 +251,14 @@ fn injected_hit_damage_matches_the_leech_entry_on_every_m3_12_slice_pair() {
             }
         }
     }
-    println!("offence.hit_damage: {passed:?} passed, {tag_scalar:?} blocked");
+    println!("offence.hit_damage: {passed:?} passed");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let blocked: Vec<&str> = tag_scalar.keys().map(String::as_str).collect();
-    assert_eq!(blocked, BLOCKED_BY_TAG_SCALAR);
     let counts: Vec<(&str, usize)> = passed.iter().map(|(s, n)| (s.as_str(), *n)).collect();
     let want = [
-        ("M3-12-main-hand", 24),
+        ("M3-12-main-hand", 25),
         ("M3-12-minion", 1),
         ("M3-12-off-hand", 3),
-        ("M3-12-skill", 22),
+        ("M3-12-skill", 23),
     ];
     assert_eq!(counts, want);
 }
