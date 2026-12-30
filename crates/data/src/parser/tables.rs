@@ -712,38 +712,26 @@ mod tests {
         }
     }
 
+    const LOCALS: &str = r#"{"conquerorList":{"amanamu":{"id":1,"type":"abyss"}},"gemIdLookup":{"arc":"ArcPlayer"},"triggeredGemIdLookup":{"$t":"empty"}}"#;
+    const GLOBALS: &str = r#"{"data":{"gemForBaseName":{"arc support":"G"},"nonDamagingAilmentTypeList":["Chill"]},"reads":{"skills":"data_dump"}}"#;
+
+    fn read(text: &str, globals: bool) -> Result<ParserTables, String> {
+        let value = canon::decode(text.as_bytes()).unwrap();
+        let mut tables = ParserTables::default();
+        let at = At::root(&value);
+        let result = if globals {
+            tables.read_globals(&at)
+        } else {
+            tables.read_locals(&at)
+        };
+        result
+            .map(|()| tables)
+            .map_err(|Problem { path, problem }| format!("{path} {problem}"))
+    }
+
     #[test]
-    fn locals_and_globals_read_exactly_the_fields_the_functions_read() {
-        const LOCALS: &str = r#"{"conquerorList":{"amanamu":{"id":1,"type":"abyss"}},"gemIdLookup":{"arc":"ArcPlayer"},"triggeredGemIdLookup":{"$t":"empty"}}"#;
-        const GLOBALS: &str = r#"{"data":{"gemForBaseName":{"arc support":"G"},"nonDamagingAilmentTypeList":["Chill"]},"reads":{"skills":"data_dump"}}"#;
-        let read = |text: &str, globals: bool| {
-            let value = canon::decode(text.as_bytes()).unwrap();
-            let mut tables = ParserTables::default();
-            let at = At::root(&value);
-            let result = if globals {
-                tables.read_globals(&at)
-            } else {
-                tables.read_locals(&at)
-            };
-            result
-                .map(|()| tables)
-                .map_err(|Problem { path, problem }| format!("{path} {problem}"))
-        };
-        let tables = read(LOCALS, false).unwrap();
-        assert_eq!(
-            tables.gem_id_lookup,
-            Lookup::from([("arc".into(), "ArcPlayer".into())])
-        );
-        assert!(tables.triggered_gem_id_lookup.is_empty());
-        let abyss = Conqueror {
-            id: 1,
-            kind: "abyss".into(),
-        };
-        assert_eq!(
-            tables.conquerors,
-            BTreeMap::from([("amanamu".into(), abyss)])
-        );
-        assert!(tables.item_skill_by_name.is_empty());
+    fn locals_and_globals_read_the_optional_fields_when_present() {
+        assert!(read(LOCALS, false).unwrap().item_skill_by_name.is_empty());
         let locals = LOCALS.replace(
             r#""triggeredGemIdLookup""#,
             r#""itemSkillByName":{"Arc":"ArcPlayer","Twin":false},"triggeredGemIdLookup""#,
@@ -753,8 +741,6 @@ mod tests {
             Lookup::from([("Arc".into(), "ArcPlayer".into())])
         );
         let tables = read(GLOBALS, true).unwrap();
-        assert_eq!(tables.gem_for_base_name.len(), 1);
-        assert_eq!(*tables.non_damaging_ailment_types, [Box::from("Chill")]);
         assert!(tables.gem_for_skill.is_empty() && tables.affinities.is_empty());
         let globals = GLOBALS.replace(
             r#""nonDamagingAilmentTypeList""#,
@@ -782,6 +768,27 @@ mod tests {
             .unwrap_err(),
             "/data/affinities/aegis affinity/x unexpected field"
         );
+    }
+
+    #[test]
+    fn locals_and_globals_read_exactly_the_fields_the_functions_read() {
+        let tables = read(LOCALS, false).unwrap();
+        assert_eq!(
+            tables.gem_id_lookup,
+            Lookup::from([("arc".into(), "ArcPlayer".into())])
+        );
+        assert!(tables.triggered_gem_id_lookup.is_empty());
+        let abyss = Conqueror {
+            id: 1,
+            kind: "abyss".into(),
+        };
+        assert_eq!(
+            tables.conquerors,
+            BTreeMap::from([("amanamu".into(), abyss)])
+        );
+        let tables = read(GLOBALS, true).unwrap();
+        assert_eq!(tables.gem_for_base_name.len(), 1);
+        assert_eq!(*tables.non_damaging_ailment_types, [Box::from("Chill")]);
         let fails = [
             (
                 LOCALS.replace("conquerorList", "conquerors"),

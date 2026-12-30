@@ -65,8 +65,10 @@ impl StatValue {
     }
 }
 
+type Names = Box<[Box<str>]>;
+
 /// The names of the `baseFlags` table set to `true` and those set to `false`, each ascending.
-fn flag_table(at: &At<'_>) -> Result<(Box<[Box<str>]>, Box<[Box<str>]>), Problem> {
+fn flag_table(at: &At<'_>) -> Result<(Names, Names), Problem> {
     let (mut set, mut unset) = (Vec::new(), Vec::new());
     if let Some(flags) = at.opt_field("baseFlags")? {
         for (key, member) in flags.entries()? {
