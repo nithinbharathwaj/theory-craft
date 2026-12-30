@@ -27,6 +27,8 @@ pub struct StatMapping {
     pub scale: Scale,
     /// PoB's `skillFlag`: the skill flag a nonzero stat sets.
     pub skill_flag: Option<Box<str>>,
+    /// PoB's `fakeHitAilment`: the ailment a nonzero stat lets a skill without hits inflict.
+    pub fake_hit_ailment: Option<Box<str>>,
 }
 
 /// One item of a stat map entry.
@@ -128,9 +130,12 @@ impl StatMapping {
         let Split { items, named } = Split::read(at)?;
         let mut scale = Scale::default();
         let mut skill_flag = None;
+        let mut fake_hit_ailment = None;
         for (name, field) in named {
             if name == "skillFlag" {
                 skill_flag = Some(field.text()?);
+            } else if name == "fakeHitAilment" {
+                fake_hit_ailment = Some(field.text()?);
             } else {
                 scale.read_field(name, &field)?;
             }
@@ -140,6 +145,7 @@ impl StatMapping {
             parts,
             scale,
             skill_flag,
+            fake_hit_ailment,
         })
     }
 }
@@ -156,6 +162,12 @@ impl MapPart {
         let Split { items, named } = Split::read(at)?;
         let mut scale = Scale::default();
         for (name, field) in named {
+            if name == "value" && field.bool().is_ok() {
+                return Ok(Self::Invalid {
+                    path: TypedPath::default().join(&CanonKey::Str("value".into())),
+                    problem: ModProblem::WrongType,
+                });
+            }
             scale.read_field(name, &field)?;
         }
         let mods = items
@@ -287,6 +299,32 @@ mod tests {
                 path: TypedPath::parse("/flags").unwrap(),
                 problem: ModProblem::WrongType
             }]
+        );
+    }
+
+    #[test]
+    fn read_entry_fake_hit_ailment_is_kept() {
+        let got = mapping(r#"{"fakeHitAilment":"Chill"}"#).unwrap();
+        assert_eq!(got.fake_hit_ailment.as_deref(), Some("Chill"));
+        assert_eq!(
+            mapping(&format!("[{DAZE}]")).unwrap().fake_hit_ailment,
+            None
+        );
+    }
+
+    #[test]
+    fn read_group_with_a_flag_value_is_an_invalid_part() {
+        let json = format!(r##"[{{"#1":{DAZE},"value":true}},{DAZE}]"##);
+        let got = mapping(&json).unwrap();
+        let [invalid, MapPart::Mod(_)] = &*got.parts else {
+            panic!("{got:?}");
+        };
+        assert_eq!(
+            *invalid,
+            MapPart::Invalid {
+                path: TypedPath::parse("/value").unwrap(),
+                problem: ModProblem::WrongType
+            }
         );
     }
 
