@@ -98,7 +98,7 @@ pub fn calculate_with(
     perform: PerformStages<'_>,
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
-    let resolved = resolve(build, data, budget)?;
+    let resolved = resolve(build, data, source, budget)?;
     let env = CalcEnv::new(build, data, &resolved)?;
     let setup = SetupStages::new(build, data, &resolved, &env, source);
     let mut state = new_state(data, budget)?;

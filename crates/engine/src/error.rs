@@ -3,6 +3,7 @@
 use tc_core::budget::{BudgetExceeded, REQUEST_STAGE};
 use tc_core::stats::ValueKind;
 
+use crate::setup::SetupKey;
 use crate::{ActorRef, Hand, OutFamily, StageId};
 
 /// Why a calculation stopped.
@@ -106,6 +107,12 @@ pub enum CalcError {
         stage: StageId,
         /// The key it set.
         key: Box<str>,
+    },
+    /// The calculation holds no resolved setup for the key.
+    #[error("no setup for {key:?}")]
+    NoSetup {
+        /// The key.
+        key: SetupKey,
     },
     /// The skill id cannot be an instance key field.
     #[error("skill id is not a valid instance key field")]
