@@ -19,7 +19,7 @@ keys = [
   "/LifeCancellableReservation", "/LifeUncancellableReservation",
   "/ManaUnreserved", "/ManaUnreservedPercent", "/ManaReserved", "/ManaReservedPercent",
   "/ManaCancellableReservation", "/ManaUncancellableReservation",
-  "/SpiritUnreserved", "/SpiritUnreservedPercent", "/SpiritReserved", "/SpiritReservedPercent",
+  "/SpiritUnreserved", "/SpiritReserved",
   "/SpiritCancellableReservation", "/SpiritUncancellableReservation",
   "/FireResist", "/FireResistTotal", "/FireResistOverCap",
   "/FireResistOver75", "/FireResistOverTime", "/MissingFireResist",

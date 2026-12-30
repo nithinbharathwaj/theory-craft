@@ -611,7 +611,7 @@ mod tests {
         assert!(err.to_string().contains("no producer \"x\""), "{err}");
     }
 
-    const COMMIT: &str = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9";
+    const COMMIT: &str = "60e8e7c4b761f12421c6b883e17cf6fa7a94ab65";
 
     fn lock_text() -> String {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

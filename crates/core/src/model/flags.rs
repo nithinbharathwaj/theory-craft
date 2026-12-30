@@ -71,8 +71,8 @@ bitflags::bitflags! {
         const FLAIL = 0x0000_0000_0800_0000;
         /// PoB `ModFlag.Spear`.
         const SPEAR = 0x0000_0000_1000_0000;
-        /// PoB `ModFlag.Warstaff`.
-        const WARSTAFF = 0x0000_0000_2000_0000;
+        /// PoB `ModFlag.Quarterstaff`.
+        const QUARTERSTAFF = 0x0000_0000_2000_0000;
         /// PoB `ModFlag.Talisman`.
         const TALISMAN = 0x0000_0000_4000_0000;
         /// PoB `ModFlag.Trap`, from PoB 868548716 on.
@@ -85,7 +85,7 @@ bitflags::bitflags! {
         const WEAPON_1H = 0x0000_0004_0000_0000;
         /// PoB `ModFlag.Weapon2H`.
         const WEAPON_2H = 0x0000_0008_0000_0000;
-        // PoB's mask leaves out WARSTAFF (0x20000000); copied as is, never "fixed".
+        // PoB's mask leaves out QUARTERSTAFF (0x20000000); copied as is, never "fixed".
         /// PoB `ModFlag.WeaponMask`.
         const WEAPON_MASK = 0x0000_000F_5FFF_0000;
     }
