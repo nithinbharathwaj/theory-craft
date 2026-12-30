@@ -56,8 +56,14 @@ pub struct Skill {
     pub grants_thorns_damage: bool,
     /// PoB's `ignoreMinionTypes`: a support matches the skill's own types, not its minion's.
     pub ignore_minion_types: bool,
-    /// The ids of the minions the skill summons, PoB's `minionList`, in its order.
-    pub minion_list: Box<[Box<str>]>,
+    /// The ids of the minions the skill summons, PoB's `minionList`, in its order; `None` when
+    /// the skill has no such list, as against an empty one.
+    pub minion_list: Option<Box<[Box<str>]>>,
+    /// PoB's `minionHasItemSet`: the minion wears an item set of the build.
+    pub minion_has_item_set: bool,
+    /// PoB's `minionUses`: the weapon slots, such as `Weapon 1`, whose weapons the minion uses,
+    /// ascending.
+    pub minion_uses: Box<[Box<str>]>,
     /// The skill's gem colour, if it has one.
     pub colour: Option<Colour>,
     /// The name of the item base whose skill this is, for an item's skill.
@@ -115,17 +121,8 @@ pub enum Colour {
     White,
 }
 
-/// The fields of a skill record this crate does not read: gem selector and tooltip text, and
-/// minion data, which minion skills read.
-const SKILL_IGNORED: [&str; 7] = [
-    "description",
-    "flavourText",
-    "icon",
-    "isLineage",
-    "legacy",
-    "minionHasItemSet",
-    "minionUses",
-];
+/// The fields of a skill record this crate does not read: gem selector and tooltip text.
+const SKILL_IGNORED: [&str; 5] = ["description", "flavourText", "icon", "isLineage", "legacy"];
 
 impl Skill {
     /// Reads a skills record, whose stat sets map the stats they do not map themselves through
@@ -159,7 +156,10 @@ impl Skill {
             ignore_minion_types: flag(at, "ignoreMinionTypes")?,
             minion_list: at
                 .opt_field("minionList")?
-                .map_or(Ok(Box::default()), |list| list.list(At::text))?,
+                .map(|list| list.list(At::text))
+                .transpose()?,
+            minion_has_item_set: flag(at, "minionHasItemSet")?,
+            minion_uses: name_set(at, "minionUses")?,
             colour: at
                 .opt_field("color")?
                 .map(|colour| match colour.u32()? {
@@ -201,7 +201,7 @@ impl Skill {
 }
 
 /// The fields [`Skill::read`] reads.
-const SKILL_READ: [&str; 32] = [
+const SKILL_READ: [&str; 34] = [
     "id",
     "name",
     "modSource",
@@ -218,6 +218,8 @@ const SKILL_READ: [&str; 32] = [
     "grantsThornsDamage",
     "ignoreMinionTypes",
     "minionList",
+    "minionHasItemSet",
+    "minionUses",
     "color",
     "baseTypeName",
     "skillTotemId",

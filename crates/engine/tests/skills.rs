@@ -17,7 +17,7 @@ use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifie
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
-use tc_engine::{ActiveSkill, CalcError, DisableReason};
+use tc_engine::{ActiveSkill, CalcError, DisableReason, MinionSpec};
 use tc_engine::{DiagnosticKind, Envs, PassEnv, StageId};
 
 use common::{DATA, WITCH, Xml};
@@ -956,6 +956,9 @@ impl ModSource for Lines {
             "hollow palm" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"Keystone","type":"LIST","value":"Hollow Palm Technique"}"#
             }
+            "minion level 7" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"minionLevel","value":7}}"#
+            }
             _ => return Ok(None),
         };
         let modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
@@ -1555,4 +1558,102 @@ fn skill_buffs_gather_global_effects_by_name_merging_base_mods_into_the_first() 
     };
     assert_eq!((&**name, value), ("Life", &ModValue::Number(6.0)));
     assert_eq!(summary(2).len(), 1);
+}
+
+const WHEEL: &str = "Metadata/Monsters/CorpseWheel/PlagueCorpseWheel";
+
+/// The minion and flags of the one skill of `build`, and the mechanics `setup.skills` reports.
+fn minion_of(build: &Build) -> (Option<MinionSpec>, Vec<String>, Vec<&'static str>) {
+    let envs = run_with(build, &Lines);
+    let state = envs.get(PassEnv::Main);
+    let [effect] = state.effects() else {
+        panic!("one effect: {:?}", state.effects());
+    };
+    let flags = effect.skill.flags.iter().map(str::to_owned).collect();
+    (
+        effect.skill.minion.clone(),
+        flags,
+        stage_mechanics(build, &Lines),
+    )
+}
+
+fn minion_gem(attributes: &str, children: &str, lines: &str) -> Build {
+    let group = format!(r#"<Skill><Gem quality="0" {attributes}>{children}</Gem></Skill>"#);
+    witch_with_lines(&group, lines, "")
+}
+
+#[test]
+fn active_skill_minion_takes_the_level_table_level_and_the_saved_choices() {
+    let lookups = concat!(
+        r#"<MinionSkillIndexLookup grantedEffect="RaiseZombiePlayer">"#,
+        r#"<MinionSkillIndexMap skillIndex="1" statSetIndex="2"/></MinionSkillIndexLookup>"#,
+        r#"<MinionSkillIndexLookup grantedEffect="OtherPlayer">"#,
+        r#"<MinionSkillIndexMap skillIndex="2" statSetIndex="3"/></MinionSkillIndexLookup>"#,
+    );
+    let gem = r#"skillId="RaiseZombiePlayer" level="5" skillMinionSkill="2""#;
+    let (minion, flags, mechanics) = minion_of(&minion_gem(gem, lookups, ""));
+    let minion = minion.unwrap();
+    assert_eq!((&*minion.id, minion.level), ("RaisedZombie", 10));
+    assert_eq!(minion.main_skill, Some(2.0));
+    assert_eq!((minion.stat_set(1), minion.stat_set(2)), (2.0, 1.0));
+    let physical = minion.weapon.damage[tc_core::calc::damage::DamageType::Physical];
+    assert_eq!((physical.min, physical.max), (Some(9.0), Some(17.0)));
+    assert!(flags.iter().any(|flag| flag == "haveMinion"), "{flags:?}");
+    assert!(
+        !mechanics.iter().any(|m| m.starts_with("minion.")),
+        "{mechanics:?}"
+    );
+}
+
+#[test]
+fn active_skill_minion_is_the_saved_one_in_the_list_else_the_first() {
+    for (saved, want) in [
+        ("AncestralSpiritHulk", "AncestralSpiritHulk"),
+        ("RaisedZombie", "AncestralSpiritTurtle"),
+    ] {
+        let gem = format!(r#"skillId="AncestralSpiritsPlayer" level="1" skillMinion="{saved}""#);
+        let (minion, ..) = minion_of(&minion_gem(&gem, "", ""));
+        assert_eq!(minion.map(|m| m.id).as_deref(), Some(want), "{saved}");
+    }
+}
+
+#[test]
+fn active_skill_minion_level_reads_skill_data_from_the_players_mods() {
+    let gem = r#"skillId="RaiseZombiePlayer" level="5""#;
+    let (minion, ..) = minion_of(&minion_gem(gem, "", "minion level 7"));
+    assert_eq!(minion.map(|m| m.level), Some(7));
+}
+
+#[test]
+fn active_skill_disabled_summons_no_minion() {
+    let gem = r#"skillId="RaiseZombiePlayer" level="5""#;
+    let (minion, flags, _) = minion_of(&minion_gem(gem, "", "disable skills"));
+    assert_eq!(minion, None);
+    assert_eq!(flags, ["disable"]);
+}
+
+#[test]
+fn active_skill_spectre_and_companion_take_the_builds_lists_without_unknown_ids() {
+    for (skill, mechanic) in [
+        ("SummonSpectrePlayer", "minion.spectre"),
+        ("SummonBeastPlayer", "minion.companion"),
+    ] {
+        let gem = format!(r#"skillId="{skill}" level="1""#);
+        let mut build = minion_gem(&gem, "", "");
+        let saved = vec!["Metadata/Monsters/Unknown".to_owned(), WHEEL.to_owned()];
+        if skill == "SummonSpectrePlayer" {
+            build.spectre_list = saved;
+        } else {
+            build.beast_list = saved;
+        }
+        let (minion, _, mechanics) = minion_of(&build);
+        assert_eq!(minion.map(|m| m.id).as_deref(), Some(WHEEL), "{skill}");
+        assert!(mechanics.contains(&mechanic), "{skill}: {mechanics:?}");
+        build.spectre_list.truncate(1);
+        build.beast_list.truncate(1);
+        let (minion, flags, mechanics) = minion_of(&build);
+        assert_eq!(minion, None, "{skill}");
+        assert!(!flags.iter().any(|flag| flag == "haveMinion"), "{skill}");
+        assert!(!mechanics.contains(&mechanic), "{skill}: {mechanics:?}");
+    }
 }

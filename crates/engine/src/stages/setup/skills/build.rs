@@ -14,15 +14,18 @@ use tc_data::{AltQuality, GameData, Gem, Instance, Skill};
 use tc_moddb::{QueryCfg, SkillCfg, StoreId};
 
 use super::Unsupported;
+use super::buffs::separate;
 use super::construct::create;
 use super::flags::{Hand, Weapon, mod_flags, weapon_flags};
 use super::gem_property::Grade;
-use super::gems::valid_level;
+use super::gems::{MinionChoice, valid_level};
+use super::minion::{self, Minions, Summoner};
 use super::mod_list::{self, Active, GemSource, Instancing, SkillModList, Taken};
 use super::supports::has_type;
 use crate::stages::setup::tables::{GAME, Tables};
 use crate::{
-    ActiveSkill, ActorRef, CalcError, DisableReason, SkillBuff, SkillFlags, SkillId, StageCtx,
+    ActiveSkill, ActorRef, CalcError, DisableReason, MinionSpec, SkillBuff, SkillFlags, SkillId,
+    StageCtx,
 };
 
 /// PoB's `SkillType.RequiresShield`, `SkillType.Grenade`, `SkillType.DualWieldOnly` and
@@ -43,9 +46,11 @@ pub(super) struct Builder<'d> {
     grenades_use_main_hand: bool,
     alt_quality: AltQuality,
     base_effectiveness: f64,
+    minions: Minions<'d>,
 }
 
-/// An active effect to build: its skill, stat set index, level, quality, gem and gem instance.
+/// An active effect to build: its skill, stat set index, level, quality, gem, gem instance and
+/// the gem's saved minion choices.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Effect<'s> {
     pub(super) skill: &'s Skill,
@@ -54,18 +59,19 @@ pub(super) struct Effect<'s> {
     pub(super) gem: Option<&'s Gem>,
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
+    pub(super) minion: Option<&'s MinionChoice>,
 }
 
 impl<'d> Builder<'d> {
     /// The player's weapon data with no items equipped: the class's unarmed weapon in the main
     /// hand and nothing in the off hand, unless Hollow Palm Technique puts the unarmed weapon in
     /// both, each attacking as though with a staff, and sets the `HollowPalm` condition;
-    /// `CanAttackAsOneHandMaceUnarmed` adds a one-handed mace to the main hand's.
+    /// `CanAttackAsOneHandMaceUnarmed` adds a one-handed mace to the main hand's. Skills'
+    /// minions are created with `minions`.
     pub(super) fn new(
         ctx: &mut StageCtx<'_>,
-        actor: ActorRef,
-        data: &'d GameData,
-        class: u32,
+        (actor, class): (ActorRef, u32),
+        (data, minions): (&'d GameData, Minions<'d>),
         unsupported: &mut Unsupported,
     ) -> Result<Self, CalcError> {
         let store = ctx.state().mod_db(actor)?;
@@ -108,6 +114,7 @@ impl<'d> Builder<'d> {
             grenades_use_main_hand,
             alt_quality,
             base_effectiveness,
+            minions,
         })
     }
 
@@ -135,6 +142,7 @@ impl<'d> Builder<'d> {
             gem: None,
             gem_globals: &[],
             source: None,
+            minion: None,
         };
         self.build(ctx, effect, &[], unsupported)
     }
@@ -192,7 +200,7 @@ impl<'d> Builder<'d> {
             flags.set("disable");
         }
         let mod_list = ctx.add_skill(self.actor, SkillId::new(&skill.id)?)?;
-        let mut buffs = Vec::new();
+        let (mut buffs, mut minion) = (Vec::new(), None);
         if disabled.is_none() {
             let list = SkillModList {
                 store: ctx.state().skill(&mod_list)?.mod_list(),
@@ -200,7 +208,10 @@ impl<'d> Builder<'d> {
                 skill: mod_list.clone(),
             };
             let active = (effect, stat_set_at);
-            buffs = self.fill_mod_list(list, active, &taken, &mut cfg, unsupported)?;
+            (buffs, minion) = self.fill_mod_list(list, active, &taken, &mut cfg, unsupported)?;
+        }
+        if minion.is_some() {
+            flags.set("haveMinion");
         }
         Ok(ActiveSkill {
             id: skill.id.clone(),
@@ -213,6 +224,7 @@ impl<'d> Builder<'d> {
             disabled,
             mod_list,
             buffs: buffs.into_boxed_slice(),
+            minion,
         })
     }
 
@@ -256,7 +268,7 @@ impl<'d> Builder<'d> {
     }
 
     /// Fills the mod list of the skill of `effect`, with its stat set index from 0, which takes
-    /// the supports `taken`, and returns the skill's buffs.
+    /// the supports `taken`, and returns the skill's buffs and minion.
     fn fill_mod_list(
         &self,
         mut list: SkillModList<'_, '_>,
@@ -264,7 +276,7 @@ impl<'d> Builder<'d> {
         taken: &[Taken<'_>],
         cfg: &mut QueryCfg,
         unsupported: &mut Unsupported,
-    ) -> Result<Vec<SkillBuff>, CalcError> {
+    ) -> Result<(Vec<SkillBuff>, Option<MinionSpec>), CalcError> {
         let skill = effect.skill;
         let level = valid_level(skill, effect.gem, effect.grade.level).unwrap_or_else(|| {
             unsupported.add("skills.gem_level");
@@ -282,7 +294,16 @@ impl<'d> Builder<'d> {
             source: effect.source,
         };
         let instancing = self.instancing();
-        mod_list::build(&mut list, &instancing, active, taken, cfg, unsupported)
+        mod_list::build(&mut list, &instancing, active, taken, cfg, unsupported)?;
+        let summoner = Summoner {
+            skill,
+            level,
+            choice: effect.minion,
+        };
+        let minions = (self.data, &self.minions);
+        let minion = minion::create(&mut list, cfg, &summoner, minions, unsupported)?;
+        let buffs = separate(&mut list, skill, cfg, unsupported)?;
+        Ok((buffs, minion))
     }
 
     /// What the skill instances of the player are built with.

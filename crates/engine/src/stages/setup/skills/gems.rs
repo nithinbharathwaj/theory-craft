@@ -4,8 +4,9 @@
 // (lines 1318-1395), src/Modules/CalcTools.lua validateGemLevel (lines 60-77) @ 868135ae
 
 use std::sync::Arc;
-use tc_build::SavedGem;
+use tc_build::{MinionStatSets, SavedGem};
 use tc_core::RequestBudget;
+use tc_core::budget::Counter;
 
 use tc_data::{GameData, Gem, Skill, SkillLevel};
 
@@ -46,6 +47,47 @@ pub struct GemInstance<'d> {
     pub from_item: bool,
     /// Whether the gem takes no supports, as a granted skill may.
     pub no_supports: bool,
+    pub(super) minion: MinionChoice,
+}
+
+/// A gem's saved minion choices: the minion, the minion's main skill and, by the id of the gem
+/// skill whose minion it is, its skills' stat sets.
+#[derive(Clone, Debug, Default)]
+pub(super) struct MinionChoice {
+    pub(super) minion: Option<Box<str>>,
+    pub(super) main_skill: Option<f64>,
+    pub(super) stat_sets: Box<[(Box<str>, MinionStatSets)]>,
+}
+
+impl MinionChoice {
+    /// The choices of `saved`, charging `budget` for the stat set lookups it copies.
+    fn load(saved: &SavedGem, budget: &mut RequestBudget) -> Result<Self, CalcError> {
+        let lookups = &saved.skill_minion_skill_stat_set_index_lookup;
+        budget.charge_iter(Counter::Iterations, lookups.len())?;
+        let mut bytes = 0usize;
+        for (skill, stat_sets) in lookups {
+            let entries = stat_sets.len();
+            bytes = bytes
+                .saturating_add(skill.len())
+                .saturating_add(size_of::<(Box<str>, MinionStatSets)>())
+                .saturating_add(entries.saturating_mul(4 * size_of::<f64>()));
+        }
+        budget.reserve_bytes(bytes)?;
+        Ok(Self {
+            minion: saved.skill_minion.as_deref().map(Into::into),
+            main_skill: saved.skill_minion_skill,
+            stat_sets: lookups
+                .iter()
+                .map(|(skill, stat_sets)| (skill.as_str().into(), stat_sets.clone()))
+                .collect(),
+        })
+    }
+
+    /// The stat set lookup of the minion of the gem skill `skill`.
+    pub(super) fn stat_sets(&self, skill: &str) -> Option<&MinionStatSets> {
+        let found = self.stat_sets.iter().find(|(id, _)| &**id == skill);
+        found.map(|(_, stat_sets)| stat_sets)
+    }
 }
 
 impl<'d> GemInstance<'d> {
@@ -91,6 +133,7 @@ impl<'d> GemInstance<'d> {
             from_tree: false,
             from_item: false,
             no_supports: false,
+            minion: MinionChoice::load(saved, budget)?,
         };
         if instance.gem.is_none() && instance.skill_id.is_none() && saved.name_spec.trim() != "" {
             unsupported.add("skills.gem_name");
@@ -117,6 +160,7 @@ impl<'d> GemInstance<'d> {
             from_tree: true,
             from_item: false,
             no_supports,
+            minion: MinionChoice::default(),
         }
     }
 

@@ -109,6 +109,18 @@ impl MinionStatSets {
         self.0.get(&key(skill)).copied()
     }
 
+    /// How many minion skills have a stat set saved.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether no minion skill has a stat set saved.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// The `(skill index, stat set index)` pairs, in no meaningful order.
     pub fn iter(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
         self.0

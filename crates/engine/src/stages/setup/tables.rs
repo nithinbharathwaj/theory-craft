@@ -93,6 +93,31 @@ impl<'d> Tables<'d> {
         })
     }
 
+    /// `data.<table>[index]` as [`Self::entry`] reads it, or `None` where Lua reads nil: an
+    /// index that is not an integer from 1 to the list's length.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when there is no such list, or the entry is not a number.
+    pub(super) fn optional_entry(
+        self,
+        table: &'static str,
+        index: f64,
+    ) -> Result<Option<f64>, CalcError> {
+        let missing = CalcError::MissingData {
+            table,
+            key: "[index]",
+        };
+        let Some(CanonValue::Array(list)) = self.table(table) else {
+            return Err(missing);
+        };
+        let at = (1..=list.len())
+            .find(|&n| u32::try_from(n).is_ok_and(|n| f64::from(n).total_cmp(&index).is_eq()));
+        at.and_then(|n| list.get(n - 1))
+            .map(|value| number(Some(value)).ok_or(missing))
+            .transpose()
+    }
+
     fn table(self, table: &str) -> Option<&'d CanonValue> {
         let root = match table {
             "KeywordFlag" | "ModFlag" | "SkillType" => Some(self.enums),

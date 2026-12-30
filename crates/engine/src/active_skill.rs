@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use tc_core::model::{KeywordFlags, LuaTable, ModFlags, Modifier, SkillTypeId};
 use tc_data::{GameData, Gem, Skill};
 
-use crate::{CalcError, SkillRef};
+use crate::{CalcError, MinionSpec, SkillRef};
 
 /// An active skill's flags, PoB's `skillFlags`: the names it holds as true.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -107,6 +107,8 @@ pub struct ActiveSkill {
     pub mod_list: SkillRef,
     /// The effects the skill applies, in the order their first mods were in its mod list.
     pub buffs: Box<[SkillBuff]>,
+    /// The minion the skill summons, if it summons one.
+    pub minion: Option<MinionSpec>,
 }
 
 impl ActiveSkill {
@@ -126,6 +128,7 @@ impl ActiveSkill {
             })
             .sum();
         buffs
+            + self.minion.as_ref().map_or(0, MinionSpec::heap_bytes)
             + self.id.len()
             + std::mem::size_of_val(&*self.types)
             + std::mem::size_of_val(&*self.supports)

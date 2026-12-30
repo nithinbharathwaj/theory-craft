@@ -13,6 +13,7 @@ use tc_moddb::{KindFilter, QueryCfg};
 
 use super::build::{Builder, Effect};
 use super::gem_property::{Ambiguous, BaseNames, GemProperty, Grade, Target, Unreadable};
+use super::minion::Minions;
 use super::mod_list::{GemSource, Taken};
 use super::supports::{GroupGrades, support_level};
 use super::{ActiveEffect, Group, SkillSetup, Unsupported};
@@ -83,7 +84,13 @@ impl Stage for SkillsStage<'_> {
             unsupported.add("skills.item_granted");
         }
         let class = self.setup.class().id;
-        let builder = Builder::new(ctx, actor, self.data, class, &mut unsupported)?;
+        let minions = Minions {
+            spectres: &skills.spectres,
+            beasts: &skills.beasts,
+            character_level: skills.character_level,
+            enemy_level: self.data.config_defaults().enemy_level,
+        };
+        let builder = Builder::new(ctx, (actor, class), (self.data, minions), &mut unsupported)?;
         record_effects(ctx, skills, &properties, &builder, &mut unsupported)?;
         if skills.main_skill().is_none() {
             let skill = builder.default_skill(ctx, &mut unsupported)?;
@@ -265,6 +272,7 @@ fn effect_of<'s>(
             from_tree: gem.from_tree,
             stage_count: gem.skill_stage_count,
         }),
+        minion: instance.map(|gem| &gem.minion),
     }
 }
 

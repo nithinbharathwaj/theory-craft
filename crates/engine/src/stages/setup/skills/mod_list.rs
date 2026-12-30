@@ -11,12 +11,11 @@ use tc_data::{Gem, Skill, SkillLevel};
 use tc_moddb::{QueryCfg, StoreId};
 
 use super::Unsupported;
-use super::buffs::separate;
 use super::gem_property::Grade;
 use super::gems::level_of;
 use super::instance_mods::{ModSink, Sets, SkillInstance, merge};
 use crate::stages::setup::new_mod::NewMod;
-use crate::{CalcError, SkillBuff, SkillRef, StageCtx};
+use crate::{CalcError, SkillRef, StageCtx};
 
 /// A skill's mod list in the state, as a [`ModSink`].
 pub(super) struct SkillModList<'c, 'a> {
@@ -94,7 +93,7 @@ impl Instancing<'_> {
 }
 
 /// Fills the mod list of a skill that is not disabled, querying it with `cfg`, which takes the
-/// `GemCorrupted` skill condition of a corrupted gem, and returns the skill's buffs.
+/// `GemCorrupted` skill condition of a corrupted gem; its global effects stay in it.
 pub(super) fn build(
     list: &mut SkillModList<'_, '_>,
     instancing: &Instancing<'_>,
@@ -102,7 +101,7 @@ pub(super) fn build(
     supports: &[Taken<'_>],
     cfg: &mut QueryCfg,
     unsupported: &mut Unsupported,
-) -> Result<Vec<SkillBuff>, CalcError> {
+) -> Result<(), CalcError> {
     list.charge(supports.len())?;
     for support in supports {
         add_support(list, instancing, support, unsupported)?;
@@ -131,8 +130,7 @@ pub(super) fn build(
     {
         unsupported.add("skills.empower");
     }
-    add_stages(list, active, cfg)?;
-    separate(list, active.skill, cfg, unsupported)
+    add_stages(list, active, cfg)
 }
 
 /// For a skill with stages, `Multiplier:<name>MaxStages` above 0, the active stage counts: the

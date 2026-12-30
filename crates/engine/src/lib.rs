@@ -20,6 +20,7 @@ mod embedded;
 mod error;
 mod explain;
 mod ids;
+mod minion;
 mod offence_call;
 mod projection;
 mod schedule;
@@ -45,6 +46,7 @@ pub use ids::{
     ActorRef, CheckpointId, CheckpointInstance, Hand, InvocationId, PassEnv, PassKind, SkillId,
     SkillRef, StageId,
 };
+pub use minion::MinionSpec;
 pub use offence_call::{OffenceCall, StoredAccuracy};
 pub use schedule::{Envs, Progress, Schedule, Scope, Step};
 pub use skill_calc::{CfgSel, SkillCalc, SkillData, SupportGem};

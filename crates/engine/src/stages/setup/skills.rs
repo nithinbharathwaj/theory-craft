@@ -15,6 +15,7 @@ mod gem_property;
 mod gems;
 mod granted;
 mod instance_mods;
+mod minion;
 mod mod_list;
 mod records;
 mod stage;
@@ -46,6 +47,9 @@ pub struct SkillSetup<'d> {
     motes: MoteCounts,
     unsupported: Box<[&'static str]>,
     third_set_contexts: bool,
+    spectres: Box<[Box<str>]>,
+    beasts: Box<[Box<str>]>,
+    character_level: u32,
 }
 
 impl<'d> SkillSetup<'d> {
@@ -329,6 +333,8 @@ pub fn resolve_skills<'d>(
         env: weapon_set,
     };
     let found = active::activate(&groups, main, sets, &mut records, &mut unsupported, budget)?;
+    let spectres = known_minions(&build.spectre_list, data, budget)?;
+    let beasts = known_minions(&build.beast_list, data, budget)?;
     Ok(SkillSetup {
         groups: groups.into(),
         main_socket_group: main,
@@ -340,7 +346,25 @@ pub fn resolve_skills<'d>(
         motes: found.motes,
         unsupported: unsupported.0.into(),
         third_set_contexts: found.third_set_contexts,
+        spectres,
+        beasts,
+        character_level: u32::from(build.level.get()),
     })
+}
+
+/// The saved minion ids the minion data has, in order, as `Load` keeps the build's spectre and
+/// companion lists.
+// Behaviour reference: src/Modules/Build.lua buildMode:Load § spectreList, beastList
+// (lines 1155-1166) @ 868135ae
+fn known_minions(
+    saved: &[String],
+    data: &GameData,
+    budget: &mut RequestBudget,
+) -> Result<Box<[Box<str>]>, CalcError> {
+    budget.charge_iter(Counter::Iterations, saved.len())?;
+    let known = || saved.iter().filter(|id| data.minion(id).is_some());
+    budget.reserve_bytes(known().map(|id| id.len() + size_of::<Box<str>>()).sum())?;
+    Ok(known().map(|id| id.as_str().into()).collect())
 }
 
 /// The source of the group PoB creates for thorns damage.
