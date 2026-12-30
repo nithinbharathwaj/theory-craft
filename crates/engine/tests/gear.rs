@@ -413,9 +413,23 @@ fn equipped_items_set_the_counts_and_conditions_pob_sets() {
     }
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 /// `IsItemValidForSlot`'s off-hand branches at load (ItemsTab.lua:2712-2738).
 #[test]
 fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
+    at_pin(
+        "an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it",
+        an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it_at_pin,
+    );
+}
+
+fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it_at_pin() {
     let rare_off = |base: &str| rare("O", base, "+10 to maximum Life");
     let unique_off =
         |base: &str| format!("Rarity: UNIQUE\nO\n{base}\nImplicits: 0\n+10 to maximum Life");

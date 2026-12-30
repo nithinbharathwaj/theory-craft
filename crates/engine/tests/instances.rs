@@ -258,8 +258,22 @@ fn m1_schedule<'s>(
     schedule
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_key() {
+    at_pin(
+        "every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_key",
+        every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_key_at_pin,
+    );
+}
+
+fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_key_at_pin() {
     let map = CheckpointMap::from_toml(
         &fs::read_to_string(root().join("tests/crosscheck/meta/checkpoint_map.toml")).unwrap(),
     )

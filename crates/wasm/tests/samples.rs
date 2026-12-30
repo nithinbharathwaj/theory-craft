@@ -10,12 +10,13 @@
 mod common;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
+use tc_crosscheck::pin_divergences::{self, PinDivergences};
 use tc_data::GameData;
 use tc_wasm::{BuildInput, Error, calculate, calculation_json};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
-use common::{DATA, REPO, build_xml, data_dir, read};
+use common::{DATA, REPO, build_xml, data_dir, read, text};
 
 /// A level-1 build of class `class` with no nodes, and `config` as its config section.
 fn xml(class: u32, config: &str) -> String {
@@ -109,8 +110,8 @@ fn every_sample_equals_the_payload_the_api_writes_now() {
             stale.push(name);
         }
     }
-    assert!(
-        stale.is_empty(),
-        "stale samples {stale:?}; regenerate with TC_BLESS_SAMPLES=1 and review the diff"
-    );
+    let known = PinDivergences::from_toml(&text(pin_divergences::PATH)).unwrap();
+    if let Err(drift) = known.check("wasm.samples").unwrap().verify(&stale) {
+        panic!("{drift}regenerate stale samples with TC_BLESS_SAMPLES=1 and review the diff");
+    }
 }

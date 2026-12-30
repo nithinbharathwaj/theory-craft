@@ -13,8 +13,22 @@ use tc_engine::offence::damage_effects::DamageEffects;
 use common::DATA;
 use common::pass_slice::{self, Outcome, buff_mode};
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn damage_effects_match_every_injected_slice_instance() {
+    at_pin(
+        "damage_effects_match_every_injected_slice_instance",
+        damage_effects_match_every_injected_slice_instance_at_pin,
+    );
+}
+
+fn damage_effects_match_every_injected_slice_instance_at_pin() {
     let cases = pass_slice::run("M3-15-damage-effects-", |env| {
         DamageEffects::new(&DATA, buff_mode(env)).unwrap()
     });

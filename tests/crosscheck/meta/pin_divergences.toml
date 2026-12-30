@@ -48,3 +48,19 @@ counts = { answered = 3851, cache_rounded = 1 }
 [[check]]
 name = "l4.oracle"
 owner = "crates/cli/tests/l4_oracle.rs"
+
+# Each failing M1 slice key, as `<slice> <key>: <verdict>`, each `count` times: once per fixture.
+[[check]]
+name = "wasm.m1_slices"
+owner = "crates/wasm/tests/m1_slices.rs"
+
+# The committed API samples that are no longer the payload the API writes.
+[[check]]
+name = "wasm.samples"
+owner = "crates/wasm/tests/samples.rs"
+
+# The result fields, as `output/<stat>` for an output stat, our parser's answers change from the
+# oracle's.
+[[check]]
+name = "wasm.parser_parity"
+owner = "crates/wasm/tests/calculate.rs"

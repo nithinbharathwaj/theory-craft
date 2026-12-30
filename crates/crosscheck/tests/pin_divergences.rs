@@ -41,7 +41,7 @@ fn committed_failing_tests_each_name_a_test_that_runs_through_the_list() {
             source.contains(&format!("fn {test}(")),
             "{path} defines no {test}"
         );
-        let named = source.contains(&format!("\"::{test}\")"));
+        let named = source.contains(&format!("\"{test}\""));
         let run = named && source.contains(&format!("{test}_at_pin"));
         assert!(run, "{path} runs {test} not through the list");
     }

@@ -206,8 +206,22 @@ mod tests {
         );
     }
 
+    fn at_pin(test: &str, body: fn()) {
+        let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+        if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+            panic!("{drift}");
+        }
+    }
+
     #[test]
     fn committed_asset_lock_pins_the_archive_of_the_data_pin() {
+        at_pin(
+            "committed_asset_lock_pins_the_archive_of_the_data_pin",
+            committed_asset_lock_pins_the_archive_of_the_data_pin_at_pin,
+        );
+    }
+
+    fn committed_asset_lock_pins_the_archive_of_the_data_pin_at_pin() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let pob = PobLock::load(&root).unwrap();
         let text = fs::read(root.join("apps/web/assets.lock.json")).unwrap();

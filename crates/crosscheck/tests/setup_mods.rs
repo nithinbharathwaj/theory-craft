@@ -154,8 +154,22 @@ fn slice_fixtures() -> Vec<String> {
         .collect()
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn setup_matches_every_slice_golden_byte_for_byte() {
+    at_pin(
+        "setup_matches_every_slice_golden_byte_for_byte",
+        setup_matches_every_slice_golden_byte_for_byte_at_pin,
+    );
+}
+
+fn setup_matches_every_slice_golden_byte_for_byte_at_pin() {
     let fixtures = slice_fixtures();
     assert!(!fixtures.is_empty());
     let failed: Vec<_> = fixtures

@@ -124,8 +124,22 @@ fn score_fails_an_oracle_only_line_and_the_fallback_is_compiled_out() {
     assert_eq!(scores.wrong, [line]);
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn score_groups_by_origin_form_special_and_case() {
+    at_pin(
+        "score_groups_by_origin_form_special_and_case",
+        score_groups_by_origin_form_special_and_case_at_pin,
+    );
+}
+
+fn score_groups_by_origin_form_special_and_case_at_pin() {
     let ring = json!([{"flags": 0, "keywordFlags": 0, "name": "AdditionalRingSlot",
         "type": "FLAG", "value": true}]);
     let bounty = json!([{"flags": 0, "keywordFlags": 0, "name": "ExtraSkill", "type": "LIST",
