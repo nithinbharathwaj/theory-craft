@@ -162,7 +162,7 @@ fn witch(lines: &str, skill: &str, hands: [Option<&str>; 2]) -> Envs {
     }
     .build();
     build.main_socket_group = 1.0;
-    let setup = resolve(&build, &DATA, &mut RequestBudget::default()).unwrap();
+    let setup = resolve(&build, &DATA, &Lines, &mut RequestBudget::default()).unwrap();
     let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
     let stages = SetupStages::new(&build, &DATA, &setup, &env, &Lines);
     let mut budget = RequestBudget::default();

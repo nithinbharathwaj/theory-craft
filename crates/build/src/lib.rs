@@ -1,4 +1,5 @@
-//! Build codes, build XML, the `Build` model, the publication allowlist and build operations.
+//! Build codes, build XML, the `Build` model, the publication allowlist, build operations and
+//! passive tree pathing.
 //!
 //! Calculates nothing. Every input is untrusted: decoding and parsing are bounded by [`Limits`]
 //! and by the request's [`RequestBudget`](tc_core::RequestBudget), and fail with a typed
@@ -10,6 +11,7 @@ mod code;
 mod limits;
 mod model;
 mod ops;
+pub mod pathing;
 #[cfg(feature = "publish")]
 mod publish;
 mod xml;
