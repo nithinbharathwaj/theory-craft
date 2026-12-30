@@ -4,6 +4,7 @@ import type {
   BuildText,
   CalcResult,
   ClassInfo,
+  ConfigSection,
   EngineInfo,
   NumericOutputKey,
 } from "./contract.ts";
@@ -11,6 +12,7 @@ import type {
 export interface Engine {
   load(): Promise<EngineInfo>;
   classes(): Promise<readonly ClassInfo[]>;
+  configOptions(): Promise<readonly ConfigSection[]>;
   calculate(build: BuildText): Promise<CalcResult>;
   tree(): Promise<TreeModel>;
   explain(build: BuildText, stat: NumericOutputKey): Promise<Breakdown>;

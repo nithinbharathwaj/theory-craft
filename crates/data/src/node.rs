@@ -131,6 +131,7 @@ pub struct Node {
     pub free_allocate: bool,
     /// Whether the node is an option of a multiple-choice node, the tree's
     /// `isMultipleChoiceOption`: allocating it deallocates the other allocated options.
+    /// Build ops therefore refuse it (design note 0019 §3).
     pub multiple_choice_option: bool,
     /// The nodes whose deallocation deallocates this one, the tree's `unlockConstraint.nodes`,
     /// in the tree's order.
