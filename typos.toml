@@ -1,5 +1,12 @@
 [files]
-extend-exclude = ["Cargo.lock", "pnpm-lock.yaml", "data/", "tests/crosscheck/golden/"]
+extend-exclude = [
+    "Cargo.lock",
+    "pnpm-lock.yaml",
+    "data/",
+    "tests/crosscheck/golden/",
+    # PoB mechanic names, generated verbatim (PoB spells some of them its own way).
+    "tests/crosscheck/meta/mechanic_discovery.toml",
+]
 
 # Domain terms (game items, rendering).
 [default.extend-words]
@@ -9,6 +16,8 @@ explicits = "explicits"
 
 [default.extend-identifiers]
 PNGs = "PNGs"
+# PoB flag name (Prospero's Coin slots).
+EnableProsperosCoins = "EnableProsperosCoins"
 
 [default]
 # Build codes (base64 of zlib data, which starts "eJ") in fixtures and tests, and the
