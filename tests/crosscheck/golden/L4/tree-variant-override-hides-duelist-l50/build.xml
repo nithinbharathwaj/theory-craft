@@ -7,28 +7,27 @@
 		<PlayerStat stat="Int" value="7"/>
 		<PlayerStat stat="Devotion" value="0"/>
 		<PlayerStat stat="Tribute" value="0"/>
-		<PlayerStat stat="TotalEHP" value="507.70643733823"/>
-		<PlayerStat stat="PhysicalMaximumHitTaken" value="691"/>
-		<PlayerStat stat="LightningMaximumHitTaken" value="461"/>
-		<PlayerStat stat="FireMaximumHitTaken" value="461"/>
-		<PlayerStat stat="ColdMaximumHitTaken" value="461"/>
-		<PlayerStat stat="ChaosMaximumHitTaken" value="691"/>
+		<PlayerStat stat="TotalEHP" value="446.08294930876"/>
+		<PlayerStat stat="PhysicalMaximumHitTaken" value="638"/>
+		<PlayerStat stat="LightningMaximumHitTaken" value="399"/>
+		<PlayerStat stat="FireMaximumHitTaken" value="399"/>
+		<PlayerStat stat="ColdMaximumHitTaken" value="399"/>
+		<PlayerStat stat="ChaosMaximumHitTaken" value="638"/>
 		<PlayerStat stat="Nightguard" value="0"/>
 		<PlayerStat stat="ReservedNightguard" value="0"/>
-		<PlayerStat stat="Spirit" value="100"/>
-		<PlayerStat stat="SpiritUnreserved" value="100"/>
-		<PlayerStat stat="SpiritUnreservedPercent" value="100"/>
-		<PlayerStat stat="Life" value="691"/>
-		<PlayerStat stat="Spec:LifeInc" value="5"/>
-		<PlayerStat stat="LifeUnreserved" value="691"/>
-		<PlayerStat stat="LifeRecoverable" value="691"/>
+		<PlayerStat stat="Spirit" value="0"/>
+		<PlayerStat stat="SpiritUnreserved" value="0"/>
+		<PlayerStat stat="Life" value="638"/>
+		<PlayerStat stat="Spec:LifeInc" value="0"/>
+		<PlayerStat stat="LifeUnreserved" value="638"/>
+		<PlayerStat stat="LifeRecoverable" value="638"/>
 		<PlayerStat stat="LifeUnreservedPercent" value="100"/>
 		<PlayerStat stat="LifeRegenRecovery" value="0"/>
-		<PlayerStat stat="Mana" value="256"/>
+		<PlayerStat stat="Mana" value="244"/>
 		<PlayerStat stat="Spec:ManaInc" value="0"/>
-		<PlayerStat stat="ManaUnreserved" value="256"/>
+		<PlayerStat stat="ManaUnreserved" value="244"/>
 		<PlayerStat stat="ManaUnreservedPercent" value="100"/>
-		<PlayerStat stat="ManaRegenRecovery" value="10.2"/>
+		<PlayerStat stat="ManaRegenRecovery" value="9.8"/>
 		<PlayerStat stat="EnergyShield" value="0"/>
 		<PlayerStat stat="EnergyShieldRecoveryCap" value="0"/>
 		<PlayerStat stat="Spec:EnergyShieldInc" value="0"/>
@@ -53,11 +52,11 @@
 		<PlayerStat stat="AttackDodgeChance" value="0"/>
 		<PlayerStat stat="SpellDodgeChance" value="0"/>
 		<PlayerStat stat="EffectiveSpellSuppressionChance" value="0"/>
-		<PlayerStat stat="FireResist" value="-50"/>
+		<PlayerStat stat="FireResist" value="-60"/>
 		<PlayerStat stat="FireResistOverCap" value="0"/>
-		<PlayerStat stat="ColdResist" value="-50"/>
+		<PlayerStat stat="ColdResist" value="-60"/>
 		<PlayerStat stat="ColdResistOverCap" value="0"/>
-		<PlayerStat stat="LightningResist" value="-50"/>
+		<PlayerStat stat="LightningResist" value="-60"/>
 		<PlayerStat stat="LightningResistOverCap" value="0"/>
 		<PlayerStat stat="ChaosResist" value="0"/>
 		<PlayerStat stat="ChaosResistOverCap" value="0"/>
@@ -134,7 +133,6 @@
 			<Placeholder name="ChillStacks" number="1"/>
 			<Placeholder name="ScorchStacks" number="1"/>
 			<Placeholder name="ShockStacks" number="1"/>
-			<Placeholder name="conditionCorruptingCryStages" number="10"/>
 			<Placeholder name="demonFormStacks" number="10"/>
 			<Placeholder name="enemyArmour" number="8063"/>
 			<Placeholder name="enemyChaosDamage" number="386"/>
@@ -159,8 +157,11 @@
 			<Placeholder name="enemySpeed" number="700"/>
 			<Placeholder name="monsterPower" number="20"/>
 			<Placeholder name="multiplierCurrentEnergyShield" number="100"/>
+			<Placeholder name="multiplierDarkWhisper" number="10"/>
 			<Placeholder name="multiplierDifferentAmmoFired" number="1"/>
 			<Placeholder name="multiplierDifferentGrenadeFired" number="1"/>
+			<Placeholder name="multiplierLeviathanScale" number="10"/>
+			<Placeholder name="multiplierSacrificialFlame" number="3"/>
 			<Placeholder name="multiplierStunnedRecently" number="1"/>
 			<Placeholder name="multiplierWarcryUsedRecently" number="1"/>
 			<Placeholder name="multiplierWitheredStackCountSelf" number="10"/>
@@ -191,6 +192,9 @@
 			<Slot itemId="0" itemPbURL="" name="Charm 1"/>
 			<Slot itemId="0" itemPbURL="" name="Charm 2"/>
 			<Slot itemId="0" itemPbURL="" name="Charm 3"/>
+			<Slot itemId="0" itemPbURL="" name="Charm 4"/>
+			<Slot itemId="0" itemPbURL="" name="Charm 5"/>
+			<Slot itemId="0" itemPbURL="" name="Charm 6"/>
 			<Slot itemId="0" itemPbURL="" name="Flask 1"/>
 			<Slot itemId="0" itemPbURL="" name="Flask 2"/>
 			<Slot itemId="0" itemPbURL="" name="Arm 1"/>
