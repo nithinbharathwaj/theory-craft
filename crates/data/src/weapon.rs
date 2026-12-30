@@ -1,7 +1,8 @@
-//! PoB's weapon types and the weapon a class holds when it has none.
+//! PoB's weapon types, the weapon a class holds when it has none and the default attacks of
+//! each pair of weapon classes.
 
 // Behaviour reference: src/Modules/Data.lua data.weaponTypeInfo and data.unarmedWeaponData
-// (lines 616-650) @ 868135ae.
+// (lines 616-650), data.characterMeleeSkills (lines 1025, 1130-1140) @ 868135ae.
 
 use tc_core::canon::CanonKey;
 
@@ -41,6 +42,49 @@ pub struct UnarmedWeapon {
     pub physical_min: f64,
     /// The maximum physical damage, PoB's `PhysicalMax`.
     pub physical_max: f64,
+}
+
+/// The default attacks a main-hand weapon class grants with an off-hand class, PoB's
+/// `data.characterMeleeSkills[main_hand][off_hand]`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DefaultAttacks {
+    /// The main-hand class, such as `One Hand Mace`, `Unarmed` or `Any`.
+    pub main_hand: Box<str>,
+    /// The off-hand class, such as `One Hand Mace`, `Buckler`, `Unarmed` or `Any`.
+    pub off_hand: Box<str>,
+    /// The id of each default attack's gem, in PoB's order; `None` where the data has no gem.
+    pub gems: Box<[Option<Box<str>>]>,
+}
+
+impl DefaultAttacks {
+    /// Reads `data.characterMeleeSkills` from the constants record, ascending by main-hand,
+    /// then off-hand class.
+    pub(crate) fn read_all(constants: &At<'_>) -> Result<Box<[Self]>, Problem> {
+        let mut all = Vec::new();
+        for (main_hand, at) in constants.field("characterMeleeSkills")?.entries()? {
+            let CanonKey::Str(main_hand) = main_hand else {
+                return at.fail(RecordProblem::WrongType);
+            };
+            for (off_hand, at) in at.entries()? {
+                let CanonKey::Str(off_hand) = off_hand else {
+                    return at.fail(RecordProblem::WrongType);
+                };
+                let gems = at.list(|gem| match gem.bool() {
+                    Ok(false) => Ok(None),
+                    Ok(true) => gem.fail(RecordProblem::WrongType),
+                    Err(_) => gem.text().map(Some),
+                })?;
+                all.push(Self {
+                    main_hand: main_hand.as_str().into(),
+                    off_hand: off_hand.as_str().into(),
+                    gems,
+                });
+            }
+        }
+        all.sort_by(|a, b| (&a.main_hand, &a.off_hand).cmp(&(&b.main_hand, &b.off_hand)));
+        Ok(all.into_boxed_slice())
+    }
 }
 
 impl WeaponType {

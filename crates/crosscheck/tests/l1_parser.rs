@@ -22,7 +22,7 @@ fn root() -> PathBuf {
 }
 
 static RULES: LazyLock<Rules> = LazyLock::new(|| {
-    let dir = root().join("data/pob-868135ae");
+    let dir = data::committed_dir(&root()).unwrap();
     data::load_rules(&dir, &data::load_dir(&dir).unwrap()).unwrap()
 });
 
