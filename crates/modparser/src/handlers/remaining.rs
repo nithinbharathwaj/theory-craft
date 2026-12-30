@@ -18,7 +18,7 @@ use super::combinators::Field::{
 };
 use super::combinators::Source::{Cap, First};
 use super::combinators::{
-    Mods, TagLit, cap, field, fields, flag, list_mod, lit, num, skill_type, stat, stat_upper,
+    Mods, TagLit, cap, field, fields, flag, list_mod, lit, num, per, skill_type, stat, stat_upper,
     table, while_,
 };
 use super::{Arg, Args, Binding, HandlerCx, HandlerError, SpecialHandler};
@@ -54,7 +54,10 @@ const LIFE_ATTACKS: &[TagLit] = &[
 ];
 
 /// `{ type = "Multiplier", var = "BossFaceBroken" }`.
-const FACE_BROKEN: TagLit = table(&[("type", Str("Multiplier")), ("var", Str("BossFaceBroken"))]);
+const FACE_BROKEN: TagLit = per("BossFaceBroken").tag();
+
+/// `{ type = "Multiplier", var = "QualityOn{SlotName}", div = tonumber(cap[2]) }`.
+const QUALITY: TagLit = per("QualityOn{SlotName}").div(ToNumber(Cap(2))).tag();
 
 /// `{ type = "SkillType", skillTypeList = { SkillType.Storm, SkillType.Plant } }`.
 const STORM_OR_PLANT: TagLit = table(&[
@@ -501,11 +504,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^grants (%d+)%% increased accuracy per (%d+)%% quality$",
         "b98d7e10fa53568a",
-        &Mods([stat("Accuracy").inc(num()).tag(table(&[
-            ("type", Str("Multiplier")),
-            ("var", Str("QualityOn{SlotName}")),
-            ("div", ToNumber(Cap(2))),
-        ]))]),
+        &Mods([stat("Accuracy").inc(num()).tag(QUALITY)]),
     ),
     Binding::special(
         "^(%d+)%% increased attack speed per 8%% quality$",
@@ -520,20 +519,12 @@ pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^grants (%d+)%% increased elemental damage per (%d+)%% quality$",
         "3b235cdc5a86ba00",
-        &Mods([stat("ElementalDamage").inc(num()).tag(table(&[
-            ("type", Str("Multiplier")),
-            ("var", Str("QualityOn{SlotName}")),
-            ("div", ToNumber(Cap(2))),
-        ]))]),
+        &Mods([stat("ElementalDamage").inc(num()).tag(QUALITY)]),
     ),
     Binding::special(
         "^grants (%d+)%% increased area of effect per (%d+)%% quality$",
         "751819d4a0e8cea9",
-        &Mods([stat("AreaOfEffect").inc(num()).tag(table(&[
-            ("type", Str("Multiplier")),
-            ("var", Str("QualityOn{SlotName}")),
-            ("div", ToNumber(Cap(2))),
-        ]))]),
+        &Mods([stat("AreaOfEffect").inc(num()).tag(QUALITY)]),
     ),
     Binding::special(
         "^you take (%d+)%% reduced extra damage from critical hits while you have no power charges$",
@@ -635,13 +626,11 @@ pub(super) const BINDINGS: &[Binding] = &[
         "b7036de7c027f1a2",
         &Mods(
             [stat("Damage").inc(num()).keyword(KeywordFlags::HIT).tags(&[
-                table(&[
-                    ("type", Str("Multiplier")),
-                    ("var", Str("EnemyPresenceSeconds")),
-                    ("actor", Str("enemy")),
-                    ("limit", ToNumber(Cap(2))),
-                    ("limitTotal", Bool(true)),
-                ]),
+                per("EnemyPresenceSeconds")
+                    .actor("enemy")
+                    .limit(ToNumber(Cap(2)))
+                    .limit_total()
+                    .tag(),
                 table(&[
                     ("type", Str("ActorCondition")),
                     ("actor", Str("enemy")),
