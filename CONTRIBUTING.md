@@ -13,9 +13,10 @@ Thanks for helping. Start with [docs/PLAN.md](docs/PLAN.md) to find a task, and 
    toolchain and the `wasm32-unknown-unknown` target on first use.
 2. Install the check tools: `cargo install --locked cargo-deny typos-cli`.
 3. For the web app, install Node 26 or later (`engines` in `apps/web/package.json`) and pnpm, then
-   run `pnpm install` in `apps/web`. To run the app (`pnpm --dir apps/web dev`), also run
+   run `pnpm install` in `apps/web`. To run or typecheck the app, also run
    `cargo install --locked wasm-bindgen-cli --version 0.2.130` (the `wasm-bindgen` version in
-   `Cargo.lock`).
+   `Cargo.lock`), then `pnpm --dir apps/web engine` once to build the engine (`dev` and `build`
+   rerun it).
 4. To see class art, run `pnpm --dir apps/web art` once, before `pnpm dev` or `pnpm build`
    (restart a running dev server). It downloads the art from the pinned Path of Building commit
    into the gitignored `apps/web/public/art/`. It is a manual step: `pnpm build` does not run it.
@@ -296,7 +297,7 @@ is not its `proposed` run's records.
    inventory approval of the exact head SHA ([crosscheck §14.3](docs/design/crosscheck.md)); a new
    push invalidates it. Symlinks and submodules are not accepted anywhere. Never
    edit goldens by hand: they come only from `cargo xtask crosscheck regen`, and baselines change
-   only through `cargo xtask crosscheck --update-baseline`. Owning tasks legitimately add schemas,
+   only through `TC_UPDATE_BASELINE=1 cargo test -p tc-cli --test l4_oracle`. Owning tasks legitimately add schemas,
    `landed.toml` entries and slices.
 5. **Parity must not regress.** Your PR must show that the task's records pass and that no
    previously passing record fails ([ADR-0003](docs/adr/0003-crosscheck-differential-suite.md)).
