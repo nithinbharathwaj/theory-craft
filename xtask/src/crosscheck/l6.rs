@@ -3,7 +3,7 @@
 //! through the live oracle, and the build states they leave must be equal. Also holds the op
 //! lists' JSON form, `l6-ops.v1`, which the live oracle takes.
 
-mod generate;
+pub(crate) mod generate;
 mod state;
 
 use std::collections::BTreeMap;
@@ -32,15 +32,15 @@ const USAGE: &str = "usage: cargo xtask crosscheck l6 [--seed <u64>] [--variants
 const DEFAULT_VARIANTS: u64 = 200;
 
 /// A base of the variants: an active L4 fixture's committed build.
-struct Base {
-    id: String,
-    xml: String,
-    build: Build,
+pub(crate) struct Base {
+    pub(crate) id: String,
+    pub(crate) xml: String,
+    pub(crate) build: Build,
 }
 
 /// How the engines' states after a variant's ops compare.
 #[derive(Debug, PartialEq, Eq)]
-enum Verdict {
+pub(crate) enum Verdict {
     /// The states are equal.
     Match,
     /// The states differ in the named parts.
@@ -228,13 +228,13 @@ impl fmt::Display for Coverage {
     }
 }
 
-fn printable(verdict: &Verdict) -> String {
+pub(crate) fn printable(verdict: &Verdict) -> String {
     crate::harness::printable(verdict.to_string().as_bytes())
 }
 
 /// `base` as PoB loads and saves it again. A saved build can hold what the load drops, such as
 /// nodes it prunes (crosscheck.md §4), so the variants start from the build PoB holds.
-fn resave(oracle: &mut Oracle, base: &Base) -> Result<Base, Verdict> {
+pub(crate) fn resave(oracle: &mut Oracle, base: &Base) -> Result<Base, Verdict> {
     let xml = match oracle.build(&base.xml, &Value::Array(Vec::new())) {
         Ok(Answer::Served(saved)) => saved.build_xml,
         Ok(Answer::Refused(err)) => return Err(Verdict::Refused(err)),
@@ -266,7 +266,7 @@ fn parse_args(args: &[&str]) -> Result<(u64, u64)> {
 }
 
 /// The repository's one generated game data directory.
-fn load_data(root: &Path) -> Result<GameData> {
+pub(crate) fn load_data(root: &Path) -> Result<GameData> {
     let dirs = crate::data::generated_dirs(&root.join("data"))?;
     let [dir] = dirs.as_slice() else {
         bail!("data/ holds {} generated directories, not one", dirs.len());
@@ -275,7 +275,7 @@ fn load_data(root: &Path) -> Result<GameData> {
 }
 
 /// Every active L4 fixture's committed build, in id order.
-fn bases(root: &Path) -> Result<Vec<Base>> {
+pub(crate) fn bases(root: &Path) -> Result<Vec<Base>> {
     let inventory = Inventory::load(root)?;
     inventory
         .active_l4()
@@ -294,7 +294,7 @@ fn bases(root: &Path) -> Result<Vec<Base>> {
         .collect()
 }
 
-fn read_build(xml: &str) -> Result<Build> {
+pub(crate) fn read_build(xml: &str) -> Result<Build> {
     Ok(Build::from_xml(
         xml.as_bytes(),
         &Limits::default(),
@@ -378,7 +378,7 @@ fn check(
 
 /// How `ours` compares with `theirs`, the build PoB saved; inputs equal to a placeholder of PoB's
 /// count as left out on both sides.
-fn compare(ours: &Build, theirs: &Build, data: &GameData) -> Verdict {
+pub(crate) fn compare(ours: &Build, theirs: &Build, data: &GameData) -> Verdict {
     let (defaults, placeholders) = (data.config_defaults(), &theirs.config.placeholders);
     let state = |build| State::of(build, defaults, placeholders);
     let parts = state(ours).diff(&state(theirs));
