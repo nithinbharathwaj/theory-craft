@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use tc_build::{Build, BuildError, Limits, RemovedKey, SavedGem, Skills};
 use tc_core::RequestBudget;
+use tc_core::budget::{BudgetLimits, Counter};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -238,11 +239,13 @@ fn gem(attributes: &str, children: &str) -> Result<SavedGem, BuildError> {
     Ok(build.skills.groups.remove(0).gems.remove(0))
 }
 
-/// The pairs of `gem`'s minion stat sets for `skill`.
+/// The pairs of `gem`'s minion stat sets for `skill`, by skill index.
 fn minion_stat_sets(gem: &SavedGem, skill: &str) -> Vec<(f64, f64)> {
-    gem.skill_minion_skill_stat_set_index_lookup[skill]
+    let mut pairs: Vec<_> = gem.skill_minion_skill_stat_set_index_lookup[skill]
         .iter()
-        .collect()
+        .collect();
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    pairs
 }
 
 #[test]
@@ -277,7 +280,7 @@ fn from_xml_reads_a_gem_s_minion_fields_as_pob_saves_them() {
     let lookup = &gem.skill_minion_skill_stat_set_index_lookup["RaiseZombiePlayer"];
     assert_eq!(
         minion_stat_sets(&gem, "RaiseZombiePlayer"),
-        [(3.0, 2.0), (1.0, 1.0)]
+        [(1.0, 1.0), (3.0, 2.0)]
     );
     assert_eq!((lookup.get(3.0), lookup.get(2.0)), (Some(2.0), None));
 }
@@ -320,8 +323,8 @@ fn from_xml_minion_stat_set_lookup_follows_lua_table_assignment() {
     .unwrap();
     // A key read again is replaced, any child element is a map, and a nil index removes.
     let a = minion_stat_sets(&gem, "A");
-    assert_eq!(a, [(1.0, 2.0), (0.0, 4.0), (2.0, 5.0)]);
-    assert!(a[1].0.is_sign_positive());
+    assert_eq!(a, [(0.0, 4.0), (1.0, 2.0), (2.0, 5.0)]);
+    assert!(a[0].0.is_sign_positive());
     let lookup = &gem.skill_minion_skill_stat_set_index_lookup["A"];
     assert_eq!((lookup.get(-0.0), lookup.get(7.0)), (Some(4.0), None));
     // A repeated lookup replaces the earlier one; one without `grantedEffect` is skipped.
@@ -406,4 +409,32 @@ fn from_xml_reads_the_committed_zombie_minion() {
         (Some(1.0), None)
     );
     assert!(build.spectre_list.is_empty() && build.beast_list.is_empty());
+}
+
+#[test]
+fn from_xml_large_minion_stat_set_lookup_is_charged_to_the_budget() {
+    const MAPS: usize = 20_000;
+    let maps: String = (0..MAPS)
+        .map(|i| format!(r#"<MinionSkillIndexMap skillIndex="{i}" statSetIndex="1"/>"#))
+        .collect();
+    let xml = format!(
+        r#"<PathOfBuilding2><Build level="50"/><Tree><Spec treeVersion="0_5" classInternalId="1"
+        ascendancyInternalId="" nodes="1"/></Tree><Skills><SkillSet id="1"><Skill><Gem>
+        <MinionSkillIndexLookup grantedEffect="A">{maps}</MinionSkillIndexLookup>
+        </Gem></Skill></SkillSet></Skills></PathOfBuilding2>"#
+    );
+    let read =
+        |budget: &mut RequestBudget| Build::from_xml(xml.as_bytes(), &Limits::default(), budget);
+    let mut budget = RequestBudget::default();
+    let build = read(&mut budget).unwrap();
+    let lookup = &build.skills.groups[0].gems[0].skill_minion_skill_stat_set_index_lookup["A"];
+    assert_eq!(lookup.iter().count(), MAPS);
+    assert_eq!(lookup.get(19_999.0), Some(1.0));
+    let used = budget.used(Counter::Iterations);
+    assert!(used >= u64::try_from(MAPS).unwrap(), "{used}");
+    let mut short = RequestBudget::new(BudgetLimits::default().with(Counter::Iterations, used - 1));
+    assert!(matches!(
+        read(&mut short),
+        Err(BuildError::BudgetExceeded(exceeded)) if exceeded.counter == Counter::Iterations
+    ));
 }

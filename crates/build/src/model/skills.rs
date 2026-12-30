@@ -97,24 +97,23 @@ pub struct SavedGem {
     pub skill_minion_skill_stat_set_index_lookup: BTreeMap<String, MinionStatSets>,
 }
 
-/// The stat set index chosen for each minion skill index, as `(skill index, stat set index)`
-/// pairs with distinct skill indexes, in first-saved order.
+/// The stat set index chosen for each minion skill index, keyed as a Lua table keys numbers:
+/// `1` and `1.0` are one key, as are `-0` and `0`.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct MinionStatSets(Vec<(f64, f64)>);
+pub struct MinionStatSets(BTreeMap<u64, f64>);
 
 impl MinionStatSets {
     /// The stat set index saved for minion skill `skill`.
     #[must_use]
     pub fn get(&self, skill: f64) -> Option<f64> {
-        self.0
-            .iter()
-            .find(|&&(index, _)| same_key(index, skill))
-            .map(|&(_, stat_set)| stat_set)
+        self.0.get(&key(skill)).copied()
     }
 
-    /// The `(skill index, stat set index)` pairs.
+    /// The `(skill index, stat set index)` pairs, in no meaningful order.
     pub fn iter(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
-        self.0.iter().copied()
+        self.0
+            .iter()
+            .map(|(&skill, &stat_set)| (f64::from_bits(skill), stat_set))
     }
 }
 
@@ -294,7 +293,7 @@ fn minion_lookup(
     lookup: &Element,
     budget: &mut RequestBudget,
 ) -> Result<MinionStatSets, BuildError> {
-    let mut pairs: Vec<(f64, f64)> = Vec::new();
+    let mut stat_sets = BTreeMap::new();
     budget.charge_iter(Counter::Iterations, lookup.children.len())?;
     for child in &lookup.children {
         let Node::Element(map) = child else {
@@ -310,22 +309,21 @@ fn minion_lookup(
                 field: "skillIndex",
             })?;
         match lua_number(attr(map, "statSetIndex")) {
-            Some(stat_set) => match pairs.iter_mut().find(|(index, _)| same_key(*index, skill)) {
-                Some(pair) => pair.1 = stat_set,
-                None => {
-                    reserve_items(&mut pairs, 1, budget)?;
-                    pairs.push((skill + 0.0, stat_set));
-                }
-            },
-            None => pairs.retain(|&(index, _)| !same_key(index, skill)),
+            Some(stat_set) => {
+                reserve_btree_entry::<u64, f64>(budget)?;
+                stat_sets.insert(key(skill), stat_set);
+            }
+            None => {
+                stat_sets.remove(&key(skill));
+            }
         }
     }
-    Ok(MinionStatSets(pairs))
+    Ok(MinionStatSets(stat_sets))
 }
 
-/// Whether `a` and `b` are the same Lua table key: equal numbers, so `-0` is `0`.
-fn same_key(a: f64, b: f64) -> bool {
-    (a + 0.0).to_bits() == (b + 0.0).to_bits()
+/// The map key of Lua table key `skill`: its bits once `-0` is `0`.
+fn key(skill: f64) -> u64 {
+    (skill + 0.0).to_bits()
 }
 
 /// An attribute's text, copied.
