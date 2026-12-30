@@ -1,15 +1,11 @@
 // Behaviour reference: LuaJIT lj_str/lib_string.c gmatch_aux, as PartyTab.lua and
 // ModTools.lua use it @ 868135ae
 
-/// The captures of `text:gmatch("([^<sep>]*)<sep>?")`: the pieces between separators, then
-/// one empty piece when `text` is not empty and does not end with `sep`, as the last empty
-/// match at the end yields.
 pub(crate) fn lua_fields(text: &str, sep: char) -> impl Iterator<Item = &str> {
     let trailing = !text.is_empty() && !text.ends_with(sep);
     text.split(sep).chain(trailing.then_some(""))
 }
 
-/// The pieces of `text:gmatch("([^<sep>]*)<sep>?")` that are not empty.
 pub(crate) fn pieces(text: &str, sep: char) -> impl Iterator<Item = &str> {
     text.split(sep).filter(|piece| !piece.is_empty())
 }

@@ -10,8 +10,6 @@ use super::Unreadable;
 use super::formatted::{FlagNames, FormattedMod};
 use super::text::lua_fields;
 
-/// The party's enemy list: its mods in PoB's order, and whether a line read as a mod the model
-/// cannot hold was left out.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct EnemyList {
     pub(crate) mods: Vec<Modifier>,
@@ -19,7 +17,6 @@ pub(crate) struct EnemyList {
 }
 
 impl EnemyList {
-    /// The enemy conditions and enemy mods of `party`, each list in document order.
     pub(crate) fn read(party: &Party, flags: FlagNames<'_>) -> Result<Self, Unreadable> {
         let mut list = Self::default();
         for import in &party.imports {
@@ -32,7 +29,6 @@ impl EnemyList {
         Ok(list)
     }
 
-    /// `NewMod(line:gsub("Condition:", "Condition:Party:"), "FLAG", true, "Party")` per line.
     fn conditions(&mut self, text: &str) {
         for line in lua_fields(text, '\n').filter(|line| !line.is_empty()) {
             let name = line.replace("Condition:", "Condition:Party:");
@@ -50,8 +46,6 @@ impl EnemyList {
         }
     }
 
-    /// A line without `|` names the mods after it; a mod line gets source `Party<source>`.
-    /// PoB's label raises on a mod line before any name line.
     fn enemy_mods(&mut self, text: &str, flags: FlagNames<'_>) -> Result<(), Unreadable> {
         let mut named = false;
         for line in lua_fields(text, '\n') {
