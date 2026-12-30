@@ -1,7 +1,8 @@
 # 0030 · Full DPS rounds, skill passes and the skill cache (M5-32)
 
-- Status: proposed; implemented by M5-32 (`m5-32a` onwards), after the bump to PoB 60e8e7c4b
-  (release 0.28.1). Every citation is at 60e8e7c4b; §12 lists what changed from 868135ae.
+- Status: proposed (revised after review, 2026-12-30); implemented by M5-32 (`m5-32a`
+  onwards), after the bump to PoB 60e8e7c4b (release 0.28.1). Every citation is at 60e8e7c4b;
+  §12 lists what changed from 868135ae.
 - Task: PLAN M5-32; consumed by M5-16 (minion entries, design note 0028), M5-17 and M5-18
   (trigger sources, note 0029) and the web app
 - Requires: M3-16 (design note 0015), the offence, ailment and DoT stages (notes 0010, 0024,
@@ -70,20 +71,40 @@ through the ten kept keys; skill flags and the base list survive whole. A round 
 - `PassEnv` gains `FullDps` (the one Full DPS env) and `Skill(u16)` (one per `skill` pass);
   `Envs` holds `main`, `full_dps: Option<State>` and `skill: Vec<State>`. `SkillRef`s are per
   state; the root maps skills between envs by `SkillUuid`, never by index.
-- `CalcEnv` gains `mode: CalcMode` (`Main`, `Calculator`). The main pass is `Main`, the Full DPS
-  env `Calculator`, and a `skill` pass takes the mode of the pass that asks for it: `Main` for
-  the cost checks, `Calculator` for a trigger source inside a Full DPS round (note 0029). Only the
-  stages that read `env.mode` take it (the trigger source cache, the party export, which is not
-  modelled). `BuffMode` is unchanged: every pass here is `EFFECTIVE`.
-- `setup::resolve_with(build, data, &SetupOverride, budget)`, where `SetupOverride { main_group,
-  weapon_set }` is `getSocketGroupOverride` (`Calcs.lua:261-266`); `resolve` is `resolve_with`
-  with no override.
+- **One stage set serves every pass (decision).** The stages are built once per calculation
+  (`Pipeline::new`) and the schedule holds `&'s dyn Stage`, so nothing that differs between envs
+  may live in a stage. What differs, the env's mode and its resolved setup, lives in the env's
+  `State` and stages read it at run time:
+  - `EnvSetup { mode: CalcMode, setup: SetupKey }` in `State`, given to `new_state` when the
+    env is made and read with `State::mode()` and `StageCtx::setup()`. `CalcMode` is `Main` or
+    `Calculator`: the main pass is `Main`, the Full DPS env `Calculator`, and a `skill` pass
+    takes the mode of the pass that asks for it (`Main` for the cost checks, `Calculator` for a
+    trigger source inside a Full DPS round, note 0029). Only the stages that read `env.mode`
+    read it (the trigger source cache; the party export is not modelled). `BuffMode` is
+    unchanged: every pass here is `EFFECTIVE`.
+  - `SetupKey` is `Main` (no override) or `Group(u16)`, the override of one saved socket group.
+    `Setups<'d>` (`setup/setups.rs`), one per calculation, holds one `OnceCell<Setup<'d>>` per
+    key, sized when the calculation starts; the root fills a key with `resolve_with` before it
+    makes an env with that key, never during a stage run. The stage set borrows `&'d Setups<'d>`
+    and `StageCtx::setup()` returns the setup of the state's key (an error if the root did not
+    fill it).
+  - The setup stages that read the resolved setup today through a borrowed `&Setup`
+    (`setup.class_attributes`, `setup.items` and `setup.item_bonuses` for the weapon set,
+    `setup.tree`, `setup.skills`) read `ctx.setup()` instead. `CalcEnv` stays one per
+    calculation: its fields (buff mode, class, enemy level, offence config) are the same in
+    every env, and it gains no mode.
+  - The resolved setup sits behind a key and not by value in `State` because `Setup<'d>`
+    borrows the game data: owning it would put a lifetime on `State` and every user of it.
+- `setup::resolve_with(base: &Setup, build, data, &SetupOverride, budget)`, where
+  `SetupOverride { main_group, weapon_set }` is `getSocketGroupOverride`
+  (`Calcs.lua:261-266`): it keeps the base's class and tree resolution and re-resolves the skill
+  setup with the override; `resolve` is the `Main` key.
 - `SkillUuid` (`skill_uuid.rs`): PoB's `cacheSkillUUID`, `<name>_<slot>_<slot index>_<group
   index>_WS<set>`, computed from the resolved setup; equality is string equality.
 
 ## 4. Env construction and the per-perform skill lists
 
-- **Main and `skill` envs** are fresh states (`new_state`), as today.
+- **Main and `skill` envs** are fresh states (`new_state` with their `EnvSetup`, §3).
 - **The Full DPS env** is layered on the main env's cache: its actors are built with
   `State::add_layered_actor(actor, 1, …)`, and the stages whose PoB writes happen inside
   `if not cachedPlayerDB` (`CalcSetup.lua:987-1071`) write the **parent** store, the rest the
@@ -244,8 +265,9 @@ that is not the main one).
 
 **Cost checks** (MAIN only, `Calcs.lua:536-577`), **one skill at a time**, in `activeSkillList`
 order, skipping a bare default attack of the other set (`:541-542`): if the skill has no `Main`
-entry **at that moment**, the root runs its `skill` pass (fresh env, `SetupOverride` of its
-group, main skill := it, `skip_ehp`, mode `Main`) and records the entries that pass's performs
+entry **at that moment**, the root runs its `skill` pass (fresh env with `EnvSetup { Main,
+Group(n) }` for its group n, the root first filling that key with `resolve_with`, main skill := it,
+`skip_ehp`) and records the entries that pass's performs
 leave (its trigger sources included); then it moves to the next skill and checks the cache again.
 Then the root imports one `CachedCost` per skill and `build_output.cost_warnings` writes
 `<Cost>Warning` (only for the main skill's name), `<Cost>WarningList`,
@@ -303,6 +325,9 @@ inventory changes.
   PoB then does not recompute.
 - A pass type per caller (main, round, skill, trigger source): four copies of the perform push
   and the error handling; `Passes` plus `PerformCall` is one.
+- A stage set per pass (a `SetupStages` arena per override and mode): the schedule borrows its
+  stages for its whole life, so every arena would have to outlive it, and the sets multiply with
+  the passes; per-env data in `State` keeps one set.
 - Reusing PoB's Full DPS result cache (`fullDPSCache`): nil in `buildOutput`; M6's optimiser
   decides whether to cache rounds.
 
@@ -329,15 +354,16 @@ fixture names its mechanic and `meta/mechanics.toml` records the case.
 |---|---|---|---|---|
 | `m5-32a-fixtures` | the fixtures below, their goldens and traces (harness, via `heavy.sh`), `mechanics.toml` cases; no slice yet | the bump | ~350 + generated | `cargo test -p xtask --test fixture_slices` |
 | `m5-32b-full-dps-merge` | `tc_core::calc::full_dps` with the §6 order, unit tests of §10 | — | ~550 | `cargo test -p tc-core` |
-| `m5-32c-passes` | `PassEnv::{FullDps, Skill}`, `Envs`, `CalcMode`, `Passes` with the pass stack, `PerformCall`, `PerformOptions { skip_ehp }` on `PerformStages::push`; `Pipeline::run` and `calculate_with` move onto them with no change in the schedule | — | ~750 | existing schedule and instance tests unchanged; pass-stack and `skip_ehp` tests |
-| `m5-32d-setup-override` | `SetupOverride`, `resolve_with`, `SkillUuid` | — | ~400 | uuid units on hand-built groups |
-| `m5-32e-env-rebuild` | layered Full DPS env, `setup.wipe`, `setup.skill_data`, `setup.rebuild`, `initEnv.exit` and its map rows, `perform.skill_lists` | c, d | ~900 | state tests of §10 |
-| `m5-32f-rounds` | the plan, rounds, rebuild placement, harvest, import; map rows for `fulldps` instances; data tests (Vaal, Absolution) | b, e | ~800 | instance test on `pass-fulldps-two-skills-sorceress-l50` |
+| `m5-32c-passes` | `PassEnv::{FullDps, Skill}`, `Envs`, `EnvSetup` and `CalcMode` in `State` (`new_state` takes them, `State::mode`), `Passes` with the pass stack, `PerformCall`, `PerformOptions { skip_ehp }` on `PerformStages::push`; `Pipeline::run` and `calculate_with` move onto them with no change in the schedule | the defence lane on `main` (`EstimationStages`, `AFTER_DEFENCE_ESTIMATIONS`, `origin/m5-08d-maximum-hit`) | ~800 | existing schedule and instance tests unchanged; pass-stack and `skip_ehp` tests |
+| `m5-32d1-setups` | `SetupKey`, `Setups`, `SetupOverride`, `resolve_with`, `StageCtx::setup()`; the four setup stages read it; `SetupStages::new` takes `&Setups`; the roots (`calculate`, `calculate_with`, testkit, `tc-wasm`, `tc-cli`) build `Setups` | c | ~850 | setup and existing production tests unchanged; a state with key `Group(n)` resolves group n as main |
+| `m5-32d2-skill-uuid` | `SkillUuid` | d1 | ~350 | uuid units on hand-built groups |
+| `m5-32e-env-rebuild` | layered Full DPS env (`EnvSetup { Calculator, Main }`), `setup.wipe`, `setup.skill_data`, `setup.rebuild`, `initEnv.exit` and its map rows, `perform.skill_lists` | d1 | ~900 | state tests of §10 |
+| `m5-32f-rounds` | the plan, rounds, rebuild placement, harvest, import; map rows for `fulldps` instances; data tests (Vaal, Absolution) | b, e | ~800 | the `main` and `fulldps` instances of `tests/crosscheck/fixtures-inventory/instances/pass-fulldps-two-skills-sorceress-l50.toml` |
 | `m5-32g-build-output` | `build_output.full_dps`, `build_output.spec_totals` | f | ~400 | production test on every Full DPS fixture |
-| `m5-32h-skill-cache` | `SkillCache`, one-at-a-time cost-check `skill` passes, `build_output.cost_warnings`, map rows for `skill` instances | g | ~900 | instance test incl. the `skill` pass; cost-warning fixture |
+| `m5-32h-skill-cache` | `SkillCache`, one-at-a-time cost-check `skill` passes (`EnvSetup { Main, Group(n) }`), `build_output.cost_warnings`, map rows for `skill` instances | g, d2 | ~900 | the whole instance file of `pass-fulldps-two-skills-sorceress-l50`, `skill` pass included; cost-warning fixture |
 | `m5-32i-slices` | slices `M5-32`, `M5-32-skill-dps` (§10) | a, h | ~250 | `cargo xtask` slice check, crosscheck in CI |
 
-a, b, c and d run in parallel. The minion entries of `pass-minion-fulldps-witch-l50` pass only
+a, b and c run in parallel; d1 follows c, and d2 and e follow d1. Against the first cut, `CalcMode` moved from `CalcEnv` into `State` (task c), and task d grew the `Setups` arena and the stage switch, so `SkillUuid` split off into d2. The minion entries of `pass-minion-fulldps-witch-l50` pass only
 after M5-16 (note 0028); until then the minion skill reports its setup diagnostics.
 
 **Fixtures** (`tests/crosscheck/fixtures/L4/`):
@@ -347,7 +373,7 @@ after M5-16 (note 0028); until then the minion skill reports its setup diagnosti
 | `fulldps-three-skills-sorceress-l50` (Arc, Spark, Fireball in Full DPS: two rebuilds) | `pass-fulldps-two-skills-sorceress-l50` | `FullDPS`, `/SkillDPS/#3/dps` |
 | `fulldps-best-ignite-sorceress-l50` (two fire skills in Full DPS, custom mod "100% chance to Ignite") | the same without the mod | `/SkillDPS/#3/name` = "Best Ignite DPS", its `source`, `FullDotDPS` |
 | `fulldps-count-zero-witch-l50` (Spark with count 0 beside Arc) | the same with count 1 | `FullDPS`, `/SkillDPS/#2/count` |
-| `fulldps-disabled-main-group-witch-l50` (the main group disabled but in Full DPS) | the same group enabled | `/SkillDPS/#1/dps` of the main skill's entry |
+| `fulldps-disabled-main-group-witch-l50` (the main group disabled but in Full DPS: setup still builds its skills, `CalcSetup.lua:2618`) | the same disabled group made non-main (setup builds no skill for it) | `/SkillDPS/#1/name` (the disabled main group's entry is absent in the control) |
 | `fulldps-skill-data-round-sorceress-l50` (a skill whose offence writes a `skillData` key that the next round reads, before a skill with a kept key) | one skill only | the second entry's `dps` |
 | `cost-warning-mana-sorceress-l1` (a second skill whose cost exceeds unreserved mana) | the same at level 50 | `ManaCostWarningList` |
 
