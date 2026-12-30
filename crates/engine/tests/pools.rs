@@ -120,11 +120,12 @@ fn maxima_read_each_pool_mod_and_floor_an_empty_pool_at_one() {
             OutStat::Mana,
             OutStat::Spirit,
             OutStat::LowestOfMaximumLifeAndMaximumMana,
+            OutStat::LifeBeforeChaosInoculation,
         ],
     );
     assert_eq!(
         got,
-        [147.0, 60.0, 1.0, 60.0].map(Some),
+        [147.0, 60.0, 1.0, 60.0, 147.0].map(Some),
         "(100 × 0.5 + 20) × 2 + 7"
     );
     assert_eq!(flag(&state, OutStat::LifeHasOverride), Some(false));
@@ -178,9 +179,13 @@ fn chaos_inoculation_sets_life_to_one_and_full_life() {
     ]);
     let got = stats(
         &state,
-        [OutStat::Life, OutStat::LowestOfMaximumLifeAndMaximumMana],
+        [
+            OutStat::Life,
+            OutStat::LowestOfMaximumLifeAndMaximumMana,
+            OutStat::LifeBeforeChaosInoculation,
+        ],
     );
-    assert_eq!(got, [Some(1.0), Some(1.0)]);
+    assert_eq!(got, [Some(1.0), Some(1.0), Some(500.0)]);
     assert_eq!(flag(&state, OutStat::ChaosInoculation), Some(true));
     assert!(condition(&state, "FullLife"));
 }
