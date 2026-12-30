@@ -209,6 +209,9 @@ fn build(error: &BuildError) -> String {
             .text("feature", feature)
             .finish(),
         E::BudgetExceeded(exceeded) => budget_exceeded(exceeded),
+        E::InvalidOp(fault) => Object::kind("InvalidOp")
+            .text("fault", &format!("{fault:?}"))
+            .finish(),
         error => other(error),
     }
 }
@@ -313,7 +316,7 @@ fn line_origin(origin: LineOrigin) -> String {
 mod tests {
     use std::num::NonZeroU32;
 
-    use tc_build::XmlFault;
+    use tc_build::{OpFault, XmlFault};
     use tc_core::budget::Counter;
     use tc_engine::{ActorRef, InvocationId, PassKind, ScheduleProblem};
 
@@ -325,6 +328,10 @@ mod tests {
             (
                 Error::Build(BuildError::CodeTooLarge { len: 9, max: 8 }),
                 r#"{"source":"build","error":{"kind":"CodeTooLarge","len":9,"max":8}}"#,
+            ),
+            (
+                Error::Build(BuildError::InvalidOp(OpFault::NoPath)),
+                r#"{"source":"build","error":{"kind":"InvalidOp","fault":"NoPath"}}"#,
             ),
             (
                 Error::Build(BuildError::Xml(XmlFault::Unclosed)),

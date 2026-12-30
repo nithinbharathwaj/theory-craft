@@ -194,11 +194,49 @@ local APPLY = {
 	set_variant = set_variant,
 }
 
--- Loads `xml` as the current build, applies each op of `ops` in order, recalculates, and returns
--- the build saved as XML. An error names the op it failed at, from 1.
--- Behaviour reference: HeadlessWrapper.lua loadBuildFromXML and Modules/Build.lua buildMode:SaveDB
--- @ 868135ae
-function l6_ops.build(xml, ops)
+local function tree_node(edit, allocated)
+	local id = integer(edit.node_id, "node_id")
+	local node = build.spec.nodes[id]
+	if not node then
+		error(format("unknown tree node %d", id), 0)
+	elseif allocated and not node.alloc then
+		error(format("tree node %d is not allocated", id), 0)
+	elseif not allocated and node.alloc then
+		error(format("tree node %d is already allocated", id), 0)
+	end
+	return node
+end
+
+-- PoB's own edits of the tree, which tc_build::pathing turns into ops.
+-- Behaviour reference: Classes/PassiveTreeView.lua PassiveTreeViewClass:OnFrame (left click),
+-- Classes/TreeTab.lua TreeTabClass:ModifyVariantPopup and Classes/PassiveSpec.lua
+-- PassiveSpecClass:AllocNode, DeallocNode, SwitchVariantNode @ 868135ae
+local EDITS = {
+	alloc = function(edit)
+		local node = tree_node(edit, false)
+		build.spec:AllocNode(node)
+		if not node.alloc then
+			error(format("tree node %d cannot be connected", node.id), 0)
+		end
+	end,
+	dealloc = function(edit)
+		local node = tree_node(edit, true)
+		if node.type == "ClassStart" or node.type == "AscendClassStart" then
+			error(format("tree node %d is a start node", node.id), 0)
+		end
+		build.spec:DeallocNode(node)
+	end,
+	set_variant = function(edit)
+		local node = tree_node(edit, true)
+		local effect = integer(edit.effect_id, "effect_id")
+		if not build.spec:SwitchVariantNode(node.id, effect) then
+			error(format("tree node %d has no variant %d", node.id, effect), 0)
+		end
+		build.spec:BuildAllDependsAndPaths()
+	end,
+}
+
+local function load_with(xml, ops)
 	wipeGlobalCache()
 	loadBuildFromXML(xml, "l6")
 	for i, op in ipairs(ops) do
@@ -212,7 +250,36 @@ function l6_ops.build(xml, ops)
 		end
 		runCallback("OnFrame")
 	end
+end
+
+local function saved()
 	return build:SaveDB("l6") or error("PoB could not write the build XML", 0)
+end
+
+-- Loads `xml` as the current build, applies each op of `ops` in order, recalculates, and returns
+-- the build saved as XML. An error names the op it failed at, from 1.
+-- Behaviour reference: HeadlessWrapper.lua loadBuildFromXML and Modules/Build.lua buildMode:SaveDB
+-- @ 868135ae
+function l6_ops.build(xml, ops)
+	load_with(xml, ops)
+	return saved()
+end
+
+-- As `build`, then makes the tree edit `edit` ({op = "alloc" | "dealloc" | "set_variant",
+-- node_id, effect_id}) as PoB's tree view and variant popup make it, and returns the build saved.
+function l6_ops.edit(xml, ops, edit)
+	load_with(xml, ops)
+	local make = type(edit) == "table" and EDITS[edit.op]
+	if not make then
+		error("unknown edit", 0)
+	end
+	local ok, err = pcall(make, edit)
+	if not ok then
+		error(format("edit (%s): %s", edit.op, tostring(err)), 0)
+	end
+	changed()
+	runCallback("OnFrame")
+	return saved()
 end
 
 return l6_ops

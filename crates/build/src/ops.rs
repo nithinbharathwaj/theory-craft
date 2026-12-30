@@ -4,12 +4,18 @@
 //! An op that PoB2 would carry out in more than one step, or with side effects on other parts of
 //! the build, is refused with [`OpFault`], never approximated: `alloc` takes only a node next to
 //! the allocation, so no path is chosen, `dealloc` only a node no other allocated node
-//! depends on, and `set_variant` only a choice that deallocates nothing.
+//! depends on, and `set_variant` only a choice that deallocates nothing. [`crate::pathing`]
+//! turns PoB2's multi-step edits into lists of these ops.
+//!
+//! `alloc` and `dealloc` accept normal, notable, keystone and jewel socket nodes, in the main tree
+//! or an ascendancy, except multiple-choice options; all others are
+//! [`OpFault::NotAllocatable`] (design note 0019 §3).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use tc_core::RequestBudget;
 use tc_core::budget::{Counter, reserve_btree_entry};
+use tc_core::model::{ModName, Modifier};
 use tc_data::{GameData, NodeKind, NodeOptions, VariantRequirement};
 
 use crate::model::{is_lua_space, lua_number, owned, reserve_items};
@@ -42,7 +48,8 @@ pub enum Op {
     SetLevel(Level),
     /// Empties an item slot of the active item set.
     RemoveItem(String),
-    /// Picks the variant of a multiple-choice variant node.
+    /// Picks the variant of a multiple-choice variant node. Refused while an allocated node needs
+    /// the old choice; [`crate::pathing::set_variant`] deallocates those first.
     SetVariant {
         /// The variant node.
         node: NodeId,
@@ -62,7 +69,8 @@ pub enum OpFault {
     /// multiple-choice node.
     #[error("the node cannot be allocated or deallocated by an op")]
     NotAllocatable,
-    /// The node's unlock constraint or variant requirement is not met.
+    /// The node's unlock constraint or variant requirement is not met, so no path may enter it
+    /// until the nodes or the variant it names are allocated or chosen.
     #[error("the node is locked")]
     Locked,
     /// The node is already allocated.
@@ -92,16 +100,19 @@ pub enum OpFault {
     /// The slot holds no item.
     #[error("the slot holds no item")]
     EmptySlot,
-    /// The node is not a variant node with that variant.
+    /// The effect is not one of the node's variants, or the node has none.
     #[error("the node has no such variant")]
     UnknownVariant,
-    /// No path connects the node to the allocated tree.
+    /// No path connects the node to the allocated tree under PoB2's step rules (design note 0019
+    /// §1).
     #[error("no path connects the node to the allocated tree")]
     NoPath,
     /// The node's path starts in a weapon set, which PoB2 would move out of its set.
+    /// Weapon-set allocation is not modelled yet (design note 0019 §5).
     #[error("the node's path starts in a weapon set")]
     WeaponSetBranch,
-    /// An allocated node changes how PoB2 paths in a way pathing does not model.
+    /// An allocated node or chosen variant changes PoB2's path roots, which pathing does not model
+    /// (design note 0019 §5).
     #[error("an allocated node changes pathing in a way that is not modelled")]
     Unmodelled,
 }
@@ -122,6 +133,8 @@ pub(crate) struct TreeNode {
     pub(crate) unlock_constraint: Box<[NodeId]>,
     pub(crate) variants: Box<[EffectId]>,
     pub(crate) requirement: Option<VariantRequirement>,
+    pub(crate) radius_leap: bool,
+    pub(crate) alternate_start: Box<[EffectId]>,
 }
 
 /// How ops may treat a node.
@@ -170,6 +183,20 @@ impl Tree {
                     unlock_constraint: node.unlock_constraint.iter().map(id).collect(),
                     variants: variants.iter().map(effect).collect(),
                     requirement: node.variant_requirement,
+                    radius_leap: node
+                        .mods
+                        .iter()
+                        .any(|m| is_stat(m, "AllocateFromNodeRadius")),
+                    alternate_start: variants
+                        .iter()
+                        .filter(|(_, option)| {
+                            option
+                                .mods
+                                .iter()
+                                .any(|m| is_stat(m, "AlternateClassStart"))
+                        })
+                        .map(effect)
+                        .collect(),
                 };
                 (NodeId(node.id.get()), tree_node)
             })
@@ -249,6 +276,10 @@ fn met(
     let parent = NodeId(requirement.node.get());
     let choice = choices.get(&parent).map(|e| tc_data::EffectId::new(e.0));
     requirement.is_met(allocated(parent), choice)
+}
+
+fn is_stat(modifier: &Modifier, name: &str) -> bool {
+    matches!(&modifier.name, ModName::Stat(stat) if stat.pob_name() == name)
 }
 
 impl Build {
@@ -609,6 +640,8 @@ pub(crate) mod tests {
             unlock_constraint: Box::default(),
             variants: Box::default(),
             requirement: None,
+            radius_leap: false,
+            alternate_start: Box::default(),
         }
     }
 
