@@ -84,6 +84,18 @@ const PAGES_ART_GUARD: &str = "ls apps/web/dist/art/pob-*/manifest.json";
 /// The directory the Pages `build` job uploads: the built site, which the art guard checked.
 const PAGES_DIST: &str = "apps/web/dist/";
 
+const PAGES_ASSET_FETCH: &str = "pnpm --dir apps/web assets:fetch";
+
+const PAGES_SITE_BUILD: &str = "pnpm --dir apps/web build";
+
+const PAGES_DEEP_LINKS: &str = "cp apps/web/dist/index.html apps/web/dist/404.html";
+
+const PAGES_ASSET_GUARD: &str = "ls apps/web/dist/assets/pob-*-*/assets-manifest.json";
+
+const PAGES_SITE_RELEASE: &str = "pnpm --dir apps/web site:release";
+
+const PAGES_SITE_URL: &str = "TC_SITE_URL";
+
 /// The step the Pages `smoke` job must run, unconditionally, against the deployed site.
 const PAGES_SMOKE: &str = "pnpm --dir apps/web e2e:deployed";
 
@@ -309,6 +321,10 @@ enum Violation {
     PagesArtGuard,
     /// The Pages `build` job's upload `path` is not [`PAGES_DIST`].
     PagesUploadPath,
+    PagesAssetFetch,
+    PagesAssetGuard,
+    PagesSiteRelease,
+    PagesSiteUrl,
     /// The Pages `smoke` job does not need `deploy`, has an `if:`, can fail without failing the
     /// run, or has no [`PAGES_SMOKE`] step, or one with an `if:`, `continue-on-error` or another environment
     /// than [`PAGES_SMOKE_ENV`].
@@ -966,6 +982,23 @@ fn lint_pages(doc: &Yaml, out: &mut Vec<Violation>) {
     }
     lint_pages_build(&doc["jobs"]["build"], out);
     lint_pages_smoke(&doc["jobs"]["smoke"], out);
+    lint_pages_site_url(doc, out);
+}
+
+fn lint_pages_site_url(doc: &Yaml, out: &mut Vec<Violation>) {
+    let set = doc["env"][PAGES_SITE_URL]
+        .as_str()
+        .is_some_and(|url| !url.is_empty());
+    let overridden = ["build", "smoke"].iter().any(|job| {
+        let job = &doc["jobs"][*job];
+        steps(job)
+            .iter()
+            .chain([job])
+            .any(|node| !node["env"][PAGES_SITE_URL].is_badvalue())
+    });
+    if !set || overridden {
+        out.push(Violation::PagesSiteUrl);
+    }
 }
 
 /// Whether `step` always runs and fails its job when it fails: no `if:` and no
@@ -999,6 +1032,48 @@ fn lint_pages_build(build: &Yaml, out: &mut Vec<Violation>) {
     }
     if upload.is_none_or(|i| steps[i]["with"]["path"].as_str() != Some(PAGES_DIST)) {
         out.push(Violation::PagesUploadPath);
+    }
+    let at = |run: &str| -> Vec<usize> {
+        (0..steps.len())
+            .filter(|&i| steps[i]["run"].as_str() == Some(run))
+            .collect()
+    };
+    let build_at = at(PAGES_SITE_BUILD);
+    let deep_links_at = at(PAGES_DEEP_LINKS);
+    let release_at = at(PAGES_SITE_RELEASE);
+    let upload_at = Vec::from_iter(upload);
+    let rules = [
+        (
+            PAGES_ASSET_FETCH,
+            vec![],
+            vec![&build_at, &upload_at],
+            Violation::PagesAssetFetch,
+        ),
+        (
+            PAGES_ASSET_GUARD,
+            vec![&build_at],
+            vec![&release_at, &upload_at],
+            Violation::PagesAssetGuard,
+        ),
+        (
+            PAGES_SITE_RELEASE,
+            vec![&build_at, &deep_links_at],
+            vec![&upload_at],
+            Violation::PagesSiteRelease,
+        ),
+    ];
+    for (run, after, before, violation) in rules {
+        let found = at(run);
+        let placed = !found.is_empty()
+            && after.iter().all(|anchors| !anchors.is_empty())
+            && found.iter().all(|&i| {
+                unconditional(&steps[i])
+                    && after.iter().flat_map(|a| a.iter()).all(|&a| a < i)
+                    && before.iter().flat_map(|b| b.iter()).all(|&b| i < b)
+            });
+        if !placed {
+            out.push(violation);
+        }
     }
 }
 
@@ -2270,6 +2345,131 @@ fn lint_requires_the_class_art_in_the_uploaded_pages_site() {
                 "          path: .\n",
             ),
             vec![Violation::PagesUploadPath],
+        ),
+    ]);
+}
+
+fn pages_moved(step: &str, after: &str) -> Vec<Violation> {
+    let text = workflow_text(PAGES);
+    assert_eq!(text.matches(step).count(), 1, "{step:?}");
+    let text = text.replacen(step, "", 1);
+    assert_eq!(text.matches(after).count(), 1, "{after:?}");
+    lint(
+        PAGES,
+        &load(&text.replacen(after, &format!("{after}{step}"), 1)),
+    )
+}
+
+#[test]
+fn lint_requires_the_asset_package_and_release_in_the_uploaded_pages_site() {
+    let fetch = format!(
+        "      - name: Fetch the asset package the lock pins\n        run: {PAGES_ASSET_FETCH}\n"
+    );
+    let build =
+        format!("          TC_BASE_PATH: /theory-craft/\n        run: {PAGES_SITE_BUILD}\n");
+    let deep_links =
+        format!("      - name: Serve the app for deep links\n        run: {PAGES_DEEP_LINKS}\n");
+    let guard = format!(
+        "      - name: Check the asset package is in the site\n        run: {PAGES_ASSET_GUARD}\n"
+    );
+    let release = format!(
+        "      - name: Keep the previous release and index this one\n        env:\n          TC_COMMIT: ${{{{ github.sha }}}}\n        run: {PAGES_SITE_RELEASE}\n"
+    );
+    let upload = "          path: apps/web/dist/\n";
+    let conditional = |step: &str| format!("{step}        if: false\n");
+    assert_found(&[
+        (
+            "no asset fetch",
+            planted_in(PAGES, "build", &fetch, ""),
+            vec![Violation::PagesAssetFetch],
+        ),
+        (
+            "a conditional asset fetch",
+            planted_in(PAGES, "build", &fetch, &conditional(&fetch)),
+            vec![Violation::PagesAssetFetch],
+        ),
+        (
+            "the asset fetch after the site build",
+            pages_moved(&fetch, &build),
+            vec![Violation::PagesAssetFetch],
+        ),
+        (
+            "no asset guard",
+            planted_in(PAGES, "build", &guard, ""),
+            vec![Violation::PagesAssetGuard],
+        ),
+        (
+            "a conditional asset guard",
+            planted_in(PAGES, "build", &guard, &conditional(&guard)),
+            vec![Violation::PagesAssetGuard],
+        ),
+        (
+            "the asset guard before the site build",
+            pages_moved(&guard, &fetch),
+            vec![Violation::PagesAssetGuard],
+        ),
+        (
+            "the asset guard after the release, which carries the previous package",
+            pages_moved(&guard, &release),
+            vec![Violation::PagesAssetGuard],
+        ),
+        (
+            "no release",
+            planted_in(PAGES, "build", &release, ""),
+            vec![Violation::PagesSiteRelease],
+        ),
+        (
+            "a conditional release",
+            planted_in(PAGES, "build", &release, &conditional(&release)),
+            vec![Violation::PagesSiteRelease],
+        ),
+        (
+            "the release before the 404 copy",
+            pages_moved(&deep_links, &release),
+            vec![Violation::PagesSiteRelease],
+        ),
+        (
+            "the release after the upload",
+            pages_moved(&release, upload),
+            vec![Violation::PagesSiteRelease],
+        ),
+    ]);
+}
+
+#[test]
+fn lint_requires_the_workflow_site_url_in_the_pages_build_and_smoke() {
+    let url = "  TC_SITE_URL: https://nithinbharathwaj.github.io/theory-craft/\n";
+    let other = "      TC_SITE_URL: https://example.com/\n";
+    assert_found(&[
+        (
+            "no site url",
+            planted(PAGES, url, ""),
+            vec![Violation::PagesSiteUrl],
+        ),
+        (
+            "an empty site url",
+            planted(PAGES, url, "  TC_SITE_URL: ''\n"),
+            vec![Violation::PagesSiteUrl],
+        ),
+        (
+            "a build with its own site url",
+            planted_in(
+                PAGES,
+                "build",
+                "    cache-mode: none\n",
+                &format!("    cache-mode: none\n    env:\n{other}"),
+            ),
+            vec![Violation::PagesSiteUrl],
+        ),
+        (
+            "a smoke step with its own site url",
+            planted_in(
+                PAGES,
+                "smoke",
+                "          TC_EXPECT_COMMIT: ${{ github.sha }}\n",
+                &format!("          TC_EXPECT_COMMIT: ${{{{ github.sha }}}}\n    {other}"),
+            ),
+            vec![Violation::PagesSiteUrl],
         ),
     ]);
 }

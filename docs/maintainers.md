@@ -105,7 +105,11 @@ jobs:
   `smoke-results` artifact with the page snapshot and a Playwright trace.
 
 Runs queue one at a time and are never cancelled midway. The workflow lint pins its triggers, its
-jobs and their permissions, the art build and check before the upload, and the smoke test.
+jobs and their permissions, the art build and check before the upload, and the smoke test. It also
+pins, unconditional and before the upload, the asset fetch before the site build, the asset package
+check after the build and before `site:release` (the previous release's carried package would also
+pass it), and `site:release` after the build and the 404 copy. The workflow-level `TC_SITE_URL`
+must be set, and neither `build` nor `smoke` may override it.
 
 No Pages job uses a cache (`cache-mode: none`, no cache actions). `build` fetches the class art
 fresh from Path of Building at the pin on every run and builds without a Rust cache, so a
