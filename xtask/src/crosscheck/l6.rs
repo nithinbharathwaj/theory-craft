@@ -15,7 +15,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tc_build::{Build, ConfigValue, Level, Limits, NodeId, Op, OpFault, Tree};
+use tc_build::{Build, ConfigValue, EffectId, Level, Limits, NodeId, Op, OpFault, Tree};
 use tc_core::RequestBudget;
 use tc_crosscheck::data::load_dir;
 use tc_data::GameData;
@@ -399,6 +399,7 @@ enum OpRecord {
     SetConfig { key: String, value: ConfigRecord },
     SetLevel { level: u8 },
     RemoveItem { slot: String },
+    SetVariant { node_id: u32, effect_id: u32 },
 }
 
 /// A config value as JSON holds it.
@@ -440,6 +441,10 @@ fn op(record: OpRecord) -> Result<Op> {
             Level::new(level).with_context(|| format!("level {level} is not 1 to 100"))?,
         ),
         OpRecord::RemoveItem { slot } => Op::RemoveItem(slot),
+        OpRecord::SetVariant { node_id, effect_id } => Op::SetVariant {
+            node: NodeId(node_id),
+            effect: EffectId(effect_id),
+        },
     })
 }
 
@@ -458,6 +463,10 @@ fn record(op: &Op) -> Result<OpRecord> {
         },
         Op::SetLevel(level) => OpRecord::SetLevel { level: level.get() },
         Op::RemoveItem(slot) => OpRecord::RemoveItem { slot: slot.clone() },
+        Op::SetVariant { node, effect } => OpRecord::SetVariant {
+            node_id: node.0,
+            effect_id: effect.0,
+        },
         other => bail!("{other:?} has no l6-ops.v1 form"),
     })
 }
@@ -687,6 +696,10 @@ mod tests {
                 value,
             });
         }
+        all.push(Op::SetVariant {
+            node: NodeId(635),
+            effect: EffectId(20051),
+        });
         let doc = ops_to_json(&all).unwrap();
         schema().validate(&doc).unwrap();
         assert_eq!(ops_from_json(&doc).unwrap(), all);
@@ -704,6 +717,7 @@ mod tests {
             json!([{"op": "set_level", "level": 101}]),
             json!([{"op": "set_config", "key": "k", "value": [1]}]),
             json!([{"op": "jump"}]),
+            json!([{"op": "set_variant", "node_id": 635}]),
             json!({"op": "alloc", "node_id": 1}),
         ] {
             assert!(ops_from_json(&bad).is_err(), "{bad}");
