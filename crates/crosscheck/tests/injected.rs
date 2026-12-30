@@ -15,12 +15,13 @@ use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
 use tc_core::model::ModValue;
 use tc_core::model::{OutputName, VarId};
 use tc_crosscheck::Error;
-use tc_crosscheck::attribution::{InstanceKey, parse_trace_captures};
+use tc_crosscheck::attribution::{InstanceKey, Name, parse_trace_captures};
 use tc_crosscheck::data::load_dir;
 use tc_crosscheck::injected::{InjectedPoints, checkpoint, checkpoint_with, instance_pairs};
 use tc_data::GameData;
-use tc_engine::testkit::{Checkpoint, Layer, ctx_from_checkpoint};
-use tc_engine::{ActorRef, Hand};
+use tc_engine::offence::{AttackHands, PassList};
+use tc_engine::testkit::{Checkpoint, ConfigValue, Layer, ctx_from_checkpoint};
+use tc_engine::{ActorRef, Hand, HandStat};
 use tc_moddb::Precision;
 
 const FIXTURES: [&str; 3] = [
@@ -338,9 +339,57 @@ fn checkpoint_refuses_a_missing_key_and_a_trace_v1() {
 fn points(entry: &str, exit: &str, pass: &str) -> InjectedPoints {
     InjectedPoints {
         entry: entry.parse().unwrap(),
-        exit: exit.parse().unwrap(),
+        exit: exit
+            .split(' ')
+            .map(|point| point.parse().unwrap())
+            .collect(),
         pass: pass.parse().unwrap(),
     }
+}
+
+/// The `(entry, exit)` pairs of the player's main pass in the dual-wield trace, as
+/// `point|hand` texts.
+fn dual_wield_pairs(entry: &str, exit: &str) -> Vec<(String, String)> {
+    let player = "player".parse().unwrap();
+    let pairs = instance_pairs(&trace(FIXTURES[0]), &points(entry, exit, "main"), &player);
+    let at = |key: &InstanceKey| {
+        format!(
+            "{}|{}",
+            key.point,
+            key.hand.as_ref().map_or("-", |h| h.as_str())
+        )
+    };
+    pairs
+        .unwrap()
+        .iter()
+        .map(|(entry, exit)| (at(entry), at(exit)))
+        .collect()
+}
+
+#[test]
+fn an_entry_pairs_with_the_next_exit_capture_of_its_call_across_hands() {
+    let pair = |entry: &str, exit: &str| (entry.to_owned(), exit.to_owned());
+    assert_eq!(
+        dual_wield_pairs("offence.pass_list", "offence.hand_buffs"),
+        [pair("offence.pass_list|-", "offence.hand_buffs|MainHand")]
+    );
+    assert_eq!(
+        dual_wield_pairs(
+            "offence.average_dps",
+            "offence.hand_buffs offence.combine_leech"
+        ),
+        [
+            pair("offence.average_dps|MainHand", "offence.hand_buffs|OffHand"),
+            pair("offence.average_dps|OffHand", "offence.combine_leech|-"),
+        ]
+    );
+    assert_eq!(
+        dual_wield_pairs("offence.crit", "offence.damage_effects"),
+        [
+            pair("offence.crit|MainHand", "offence.damage_effects|MainHand"),
+            pair("offence.crit|OffHand", "offence.damage_effects|OffHand"),
+        ]
+    );
 }
 
 #[test]
@@ -385,7 +434,11 @@ fn a_slice_whose_entry_or_exit_point_lacks_an_instance_is_rejected() {
         ),
         (
             points("offence.entry", "defence.exit", "main"),
-            "injected exit order",
+            "injected exit",
+        ),
+        (
+            points("offence.hand_buffs", "offence.combine_dps", "main"),
+            "injected exit",
         ),
     ];
     for (points, field) in cases {
@@ -673,12 +726,21 @@ fn the_dual_wield_skill_state_decodes_both_hands_cfgs_and_weapons() {
 }
 
 #[test]
-fn a_spell_skill_state_has_no_hands() {
+fn a_spell_skill_state_has_no_hand_cfgs_but_its_actors_weapons() {
     let got = with_skill_state(FIXTURES[1]);
     let calc = got.skill.as_ref().unwrap().calc.as_ref().unwrap();
     assert!(!calc.flags.contains("attack"));
     assert_eq!(calc.hands, [None, None]);
-    assert!(got.actors.iter().all(|actor| actor.weapons == [None, None]));
+    let weapons = |actor: ActorRef| {
+        let entry = got.actors.iter().find(|a| a.actor == actor).unwrap();
+        entry.weapons.clone()
+    };
+    let [main, off] = weapons(ActorRef::Player);
+    let main = main.unwrap();
+    assert_eq!(main.weapon_type.as_deref(), Some("None"));
+    assert_eq!(main.attack_rate, Some(1.65));
+    assert_eq!(off, Some(tc_engine::WeaponSource::default()));
+    assert_eq!(weapons(ActorRef::Enemy), [None, None]);
 }
 
 #[test]
@@ -724,4 +786,126 @@ fn checkpoint_with_refuses_an_unknown_cfg_field_and_a_broken_inheritance() {
         object_mut(doc, &index)["data"] = serde_json::json!({ "Extra": true });
     });
     assert_eq!(invalid_field(broken), "hand skillCond index");
+}
+
+#[test]
+fn checkpoint_with_decodes_the_supports_with_their_gem_colours() {
+    let bytes = trace(FIXTURES[0]);
+    let key = entry_keys(&bytes).remove(0);
+    let shock = DATA
+        .gems()
+        .iter()
+        .find(|gem| &*gem.granted_effect == "SupportShockPlayer")
+        .unwrap();
+    let decode = |gem: Option<&str>, level: Value| {
+        let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
+        let captures = doc["captures"].as_array_mut().unwrap();
+        let capture = captures
+            .iter_mut()
+            .find(|c| c.get("state").is_some())
+            .unwrap();
+        let state = &mut capture["state"];
+        state["data"]["skill"]["supports"] = serde_json::json!([{ "level": level, "quality": 20 }]);
+        let refs = state["refs"].as_object_mut().unwrap();
+        refs.insert(
+            "/skill/supports/#1/skill".into(),
+            "skill:SupportShockPlayer".into(),
+        );
+        if let Some(gem) = gem {
+            refs.insert("/skill/supports/#1/gem".into(), format!("gem:{gem}").into());
+        }
+        checkpoint_with(serde_json::to_vec(&doc).unwrap().as_slice(), &key, &DATA)
+    };
+    let got = decode(Some(&shock.id), Value::from(3)).unwrap();
+    let calc = got.skill.unwrap().calc.unwrap();
+    let support = calc.supports.first().unwrap();
+    assert_eq!(&*support.skill, "SupportShockPlayer");
+    assert_eq!(support.colour, Some(tc_data::Colour::Green));
+    assert_eq!((support.level, support.quality), (3.0, Some(20.0)));
+    let no_gem = decode(None, Value::from(3))
+        .unwrap()
+        .skill
+        .unwrap()
+        .calc
+        .unwrap();
+    assert_eq!(no_gem.supports.first().unwrap().colour, None);
+    assert_eq!(
+        invalid_field(decode(Some("NoSuchGem"), Value::from(3))),
+        "support gem"
+    );
+    assert_eq!(
+        invalid_field(decode(None, Value::from("3"))),
+        "support number"
+    );
+}
+
+/// The dual wield's first capture of `point` in `hand`, inside loop B, decoded after `edit`.
+fn in_hand(point: &str, hand: &str, edit: impl FnOnce(&mut Value)) -> Result<Checkpoint, Error> {
+    let bytes = trace(FIXTURES[0]);
+    let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
+    let keys = parse_trace_captures(&bytes).unwrap().into_iter();
+    let (at, key) = (keys.map(|instance| instance.key).enumerate())
+        .find(|(_, key)| {
+            key.point.as_str() == point && key.hand.as_ref().map(Name::as_str) == Some(hand)
+        })
+        .unwrap();
+    edit(&mut doc["captures"][at]);
+    checkpoint_with(serde_json::to_vec(&doc).unwrap().as_slice(), &key, &DATA)
+}
+
+fn off_hand_buffs(edit: impl FnOnce(&mut Value)) -> Result<Checkpoint, Error> {
+    in_hand("offence.hand_buffs", "OffHand", edit)
+}
+
+#[test]
+fn a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env() {
+    let got = off_hand_buffs(|_| {}).unwrap();
+    let player = got
+        .actors
+        .iter()
+        .find(|a| a.actor == ActorRef::Player)
+        .unwrap();
+    let offence = player.offence.as_ref().unwrap();
+    assert_eq!(offence.passes, PassList::Attack(AttackHands::Both));
+    let rates = (offence.sources.each_ref()).map(|s| s.as_ref().unwrap().attack_rate);
+    assert_eq!(rates, [Some(1.45), Some(1.4)]);
+    let main = player.hands[0].as_ref().unwrap();
+    assert!(main.iter().any(|(stat, _)| *stat == HandStat::TotalDPS));
+    let calc = got.skill.as_ref().unwrap().calc.as_ref().unwrap();
+    assert_eq!((calc.attached, calc.level), ([true, true], Some(1)));
+    let env = got.env.as_ref().unwrap();
+    assert!(env.mode_effective);
+    assert_eq!(&*env.mode, "MAIN");
+    let repeat = ("repeatMode".into(), ConfigValue::Text("AVERAGE".into()));
+    assert!(env.config.contains(&repeat));
+}
+
+#[test]
+fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit() {
+    let swapped = off_hand_buffs(|capture| {
+        let at = "/skill/weapons/MainHand/cfg/skillStats";
+        refs_mut(capture).insert(at.to_owned(), "output:player/OffHand".into());
+    });
+    assert_eq!(invalid_field(swapped), "cfg reference");
+    let relabelled = off_hand_buffs(|capture| {
+        capture["state"]["data"]["locals"]["pass"]["label"] = "Main Hand".into();
+    });
+    assert_eq!(invalid_field(relabelled), "pass label");
+    let reordered = off_hand_buffs(|capture| {
+        let passes = &mut capture["state"]["data"]["locals"]["passList"];
+        passes.as_array_mut().unwrap().reverse();
+    });
+    assert_eq!(invalid_field(reordered), "pass list");
+    let hand_text = off_hand_buffs(|capture| {
+        capture["output"]["/MainHand/TotalDPS"] = "text".into();
+    });
+    assert_eq!(invalid_field(hand_text), "hand stat");
+}
+
+#[test]
+fn the_average_dps_capture_decodes_the_hit_damage_totals() {
+    let got = in_hand("offence.average_dps", "MainHand", |_| {}).unwrap();
+    let names: Vec<&str> = got.locals.iter().map(|(name, _)| &**name).collect();
+    let totals = ["totalCritAvg", "totalHitAvg", "totalHitMax", "totalHitMin"];
+    assert_eq!(names, totals);
 }

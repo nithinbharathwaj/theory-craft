@@ -11,6 +11,11 @@ element = ["Fire", "Cold", "Lightning", "Chaos"]
 pool = ["Life", "Mana", "Spirit"]
 damage = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
 leech = ["Life", "Mana", "EnergyShield"]
+cost = [
+  "Mana", "Life", "ES", "Ward", "Soul", "Rage", "ManaPercent", "LifePercent", "WardPercent",
+  "ManaPerSecond", "LifePerSecond", "WardPerSecond", "ManaPercentPerSecond",
+  "LifePercentPerSecond", "ESPerSecond", "ESPercentPerSecond",
+]
 
 # Mod stat names and condition or multiplier variables that engine code names as constants,
 # such as `StatId::LIFE` and `VarId::FULL_LIFE`. Templates expand as for stats. Every other name
@@ -33,8 +38,9 @@ vars = [
   "FullLife",
 ]
 
-# Scalar families. A stage declares the families it writes. `numbers` hold Lua numbers and
-# `flags` Lua booleans. An `actor` stat projects to `/<name>`; a `hand` stat projects into each
+# Scalar families. A stage declares the families it writes. `numbers` hold Lua numbers,
+# `flags` Lua booleans, and `labels` a Lua number or string, as PoB's `ChainMaxString` holds a
+# count or "Cannot chain". An `actor` stat projects to `/<name>`; a `hand` stat projects into each
 # hand table of the `Hand` collection, `/MainHand/<name>` or `/OffHand/<name>`.
 
 # Behaviour reference: CalcPerform.lua calcs.perform § mergeCharms (lines 1775-1857) @ 0ed218c5
@@ -153,7 +159,10 @@ numbers = [
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
   "{damage}EffMult", "DpsMultiplier", "Repeats", "AverageBurstHits", "Speed", "CastRate", "Time",
-  "Cooldown",
+  "Cooldown", "AccuracyHitChanceUncapped", "TriggerTime", "HitTime", "HitSpeed", "BrandTicks",
+  "ChannelTime", "ChannelSpeed", "TotemActionSpeed", "FiringRate", "BoltCount",
+  "EffectiveBoltCount", "ChanceToNotConsumeAmmo", "ChanceToReloadInstantly", "TotalFiringTime",
+  "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
   "CritBifurcates",
@@ -201,7 +210,10 @@ numbers = [
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
   "{damage}EffMult", "DpsMultiplier", "Repeats", "AverageBurstHits", "Speed", "CastRate", "Time",
-  "Cooldown",
+  "Cooldown", "AccuracyHitChanceUncapped", "TriggerTime", "HitTime", "HitSpeed", "BrandTicks",
+  "ChannelTime", "ChannelSpeed", "TotemActionSpeed", "FiringRate", "BoltCount",
+  "EffectiveBoltCount", "ChanceToNotConsumeAmmo", "ChanceToReloadInstantly", "TotalFiringTime",
+  "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
   "CritBifurcates",
@@ -224,23 +236,58 @@ numbers = [
 [[family]]
 name = "OffenceSkill"
 scope = "actor"
-numbers = ["AreaOfEffectMod", "ArmourBreakPerHit"]
+numbers = [
+  "AreaOfEffectMod", "ArmourBreakPerHit", "ActiveTrapLimit", "ActiveMineLimit", "RepeatCount",
+  "ActiveMinionLimit", "SummonedMinionsPerCast",
+  "ChainMax", "TerrainChain", "Chain", "ChainRemaining",
+  "ProjectileCount", "BounceCount", "SplitCount", "ForkCountMax", "ForkedCount", "ForkRemaining",
+  "PierceCount", "PiercedCount", "ProjectileSpeedMod", "TwoAdditionalProjectiles",
+  "WeaponRange", "WeaponRangeMetre", "StrikeTargets",
+  "AreaOfEffectRadius", "AreaOfEffectRadiusMetres", "AreaOfEffectModSecondary",
+  "AreaOfEffectRadiusSecondary", "AreaOfEffectRadiusSecondaryMetres",
+  "AuraEffectMod", "SpiritReservedMod", "CurseEffectMod", "CurseDelayBase", "CurseDelay",
+  "MarkEffectMod", "PerfectTiming", "LinkEffectMod", "IceCrystalLife",
+  "EffectiveCooldown", "StoredUses",
+  "DurationMod", "Duration", "DurationSecondary", "DurationTertiary", "AuraDuration",
+  "ReserveDuration", "SoulGainPreventionDuration", "TotemDurationMod", "TotemDuration",
+  "DurationUptime", "DurationSecondaryUptime", "DurationTertiaryUptime", "AuraDurationUptime",
+  "DetonationTime",
+]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § costs (lines 2344-2582) @ 868135ae
 [[family]]
 name = "OffenceCosts"
 scope = "actor"
-numbers = ["ManaCostPayablePool"]
+numbers = [
+  "{cost}Cost", "ManaCostRaw", "ManaPercentCostRaw", "ManaPerSecondCostRaw",
+  "ManaPercentPerSecondCostRaw", "ManaCostPayablePool",
+]
+flags = ["{cost}HasCost"]
 
-# Behaviour reference: CalcOffence.lua calcs.offence § speed and its combination
-# (lines 2840-3492) @ 868135ae
+# Behaviour reference: CalcOffence.lua calcs.offence § configure damage passes
+# (lines 2666-2750), speed and its combination (lines 2840-3492) @ 868135ae
 [[family]]
 name = "OffenceSpeed"
 scope = "actor"
 numbers = [
-  "HitTime", "HitSpeed", "ChannelTime", "ChannelSpeed", "QuantityMultiplier",
-  "MovementSpeedWhileUsingSkill", "MovementSpeedWhileUsingSkillPercent", "SustainableTrauma",
+  "QuantityMultiplier", "MovementSpeedWhileUsingSkill", "MovementSpeedWhileUsingSkillPercent",
+  "SustainableTrauma",
 ]
+flags = ["enemyHasSpellBlock", "PreciseTechnique"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § reservation DPS multiplier (line 4270)
+# @ 868135ae
+[[family]]
+name = "OffenceHitDamage"
+scope = "actor"
+numbers = ["ReservationDpsMultiplier"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § double and triple damage, the DPS
+# multiplier and culling (lines 4199-4268) @ 868135ae
+[[family]]
+name = "OffenceDamageEffects"
+scope = "actor"
+numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
 
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a

@@ -13,8 +13,8 @@ use super::combinators::Field::{
 };
 use super::combinators::Source::{Cap, First};
 use super::combinators::{
-    Mods, TagTable, field, fields, flag, list_mod, lit, num, skill_type, stat, stat_upper, table,
-    while_,
+    Mods, TagTable, field, fields, flag, list_mod, lit, num, per, skill_type, stat, stat_upper,
+    table, while_,
 };
 use super::{Arg, Args, Binding, HandlerCx, HandlerError, SpecialHandler};
 
@@ -189,11 +189,9 @@ pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^enemies take (%d+)%% increased elemental damage from your hits for each withered you have inflicted on them$",
         "85ba8bd182d8f5de",
-        &Mods([(stat("ElementalDamageTaken").inc(num()).tag(table(&[
-            ("type", Str("Multiplier")),
-            ("var", Str("WitheredStack")),
-            ("limit", Num(15.0)),
-        ])))
+        &Mods([(stat("ElementalDamageTaken")
+            .inc(num())
+            .tag(per("WitheredStack").limit(Num(15.0)).tag()))
         .inside("EnemyModifier")]),
     ),
     Binding::special(
@@ -325,6 +323,7 @@ fn abyssal_resistance(
         source: None,
         tags: Box::default(),
         hidden_tags: HiddenTags::default(),
+        source_slot: None,
     };
     let mut grant = fields([("applyToEnemy", Some(ModValue::Bool(true)))])?;
     grant.set_nested_mod(Some(resist));
