@@ -42,6 +42,8 @@ pub struct GemInstance<'d> {
     pub stat_sets: Vec<(Box<str>, f64)>,
     /// Whether a passive tree node grants the gem.
     pub from_tree: bool,
+    /// Whether an item grants the gem, as a weapon grants its default attack.
+    pub from_item: bool,
     /// Whether the gem takes no supports, as a granted skill may.
     pub no_supports: bool,
 }
@@ -87,6 +89,7 @@ impl<'d> GemInstance<'d> {
                 .map(|(skill, index)| (skill.as_str().into(), *index))
                 .collect(),
             from_tree: false,
+            from_item: false,
             no_supports: false,
         };
         if instance.gem.is_none() && instance.skill_id.is_none() && saved.name_spec.trim() != "" {
@@ -112,6 +115,7 @@ impl<'d> GemInstance<'d> {
             skill_stage_count: None,
             stat_sets: Vec::new(),
             from_tree: true,
+            from_item: false,
             no_supports,
         }
     }
