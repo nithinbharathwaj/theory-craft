@@ -7,6 +7,7 @@ use tc_core::canon::{self, CanonValue, TypedPath};
 use crate::ailment::AilmentTables;
 use crate::class::Class;
 use crate::config::ConfigDefaults;
+use crate::config_option::ConfigEntry;
 use crate::cost::Cost;
 use crate::error::{Counted, Error, RecordProblem};
 use crate::geometry::{Layout, NodeLinks, TreeGeometry};
@@ -33,6 +34,7 @@ pub struct GameData {
     classes: Box<[Class]>,
     tables: ConstantTables,
     config_defaults: ConfigDefaults,
+    config_options: Box<[ConfigEntry]>,
     nodes: Box<[Node]>,
     geometry: TreeGeometry,
     oracle: OracleModSource,
@@ -79,6 +81,8 @@ impl GameData {
         let tables = ConstantTables::read(&constants)?;
         let config_defaults = ConfigDefaults::read(&At::root(&single(FileName::ConfigDefaults)?))
             .map_err(in_record(FileName::ConfigDefaults, 1))?;
+        let config_options =
+            read_all(&manifest, FileName::ConfigOptions, &file, ConfigEntry::read)?;
         let layout = Layout::read(&At::root(&tree)).map_err(in_record(FileName::Tree, 1))?;
         let (nodes, geometry) = read_nodes(&records(&manifest, FileName::Nodes, &file)?, &layout)?;
         let oracle =
@@ -99,27 +103,7 @@ impl GameData {
         )?);
         let minions = read_keyed(&manifest, FileName::Minions, &file, Minion::read, |m| &m.id)?;
         let functions: Box<[EmbeddedFunction]> = identities(&manifest, FileName::Functions, &file)?;
-        let listed = manifest.counts;
-        let counts = [
-            (Counted::Classes, classes.len(), listed.classes),
-            (Counted::Nodes, nodes.len(), listed.nodes),
-            (Counted::Bases, item_bases.len(), listed.bases),
-            (Counted::Uniques, uniques.len(), listed.uniques),
-            (Counted::Rares, rares.len(), listed.rares),
-            (Counted::ItemMods, item_mods.len(), listed.item_mods),
-            (Counted::Runes, runes.len(), listed.runes),
-            (Counted::Skills, skills.len(), listed.skills),
-            (Counted::Gems, gems.len(), listed.gems),
-            (
-                Counted::SkillStatMap,
-                skill_stat_map.len(),
-                listed.skill_stat_map,
-            ),
-            (Counted::Minions, minions.len(), listed.minions),
-            (Counted::Functions, functions.len(), listed.functions),
-        ];
-        check_counts(counts)?;
-        Ok(Self {
+        let data = Self {
             manifest,
             constants,
             enums,
@@ -129,6 +113,7 @@ impl GameData {
             classes,
             tables,
             config_defaults,
+            config_options,
             nodes,
             geometry,
             oracle,
@@ -142,7 +127,37 @@ impl GameData {
             skill_stat_map,
             minions: minions.into_boxed_slice(),
             functions,
-        })
+        };
+        data.check_counts()?;
+        Ok(data)
+    }
+
+    /// Checks that the data holds what the manifest counts.
+    fn check_counts(&self) -> Result<(), Error> {
+        let listed = self.manifest.counts;
+        check_counts([
+            (Counted::Classes, self.classes.len(), listed.classes),
+            (Counted::Nodes, self.nodes.len(), listed.nodes),
+            (Counted::Bases, self.item_bases.len(), listed.bases),
+            (Counted::Uniques, self.uniques.len(), listed.uniques),
+            (Counted::Rares, self.rares.len(), listed.rares),
+            (Counted::ItemMods, self.item_mods.len(), listed.item_mods),
+            (Counted::Runes, self.runes.len(), listed.runes),
+            (Counted::Skills, self.skills.len(), listed.skills),
+            (Counted::Gems, self.gems.len(), listed.gems),
+            (
+                Counted::SkillStatMap,
+                self.skill_stat_map.len(),
+                listed.skill_stat_map,
+            ),
+            (Counted::Minions, self.minions.len(), listed.minions),
+            (Counted::Functions, self.functions.len(), listed.functions),
+            (
+                Counted::ConfigOptions,
+                self.config_options.len(),
+                listed.config_options,
+            ),
+        ])
     }
 
     /// The manifest the data was checked against.
@@ -185,6 +200,12 @@ impl GameData {
     #[must_use]
     pub fn config_defaults(&self) -> &ConfigDefaults {
         &self.config_defaults
+    }
+
+    /// The config tab's option list, in PoB's order: its sections, labels and options.
+    #[must_use]
+    pub fn config_options(&self) -> &[ConfigEntry] {
+        &self.config_options
     }
 
     /// Every class, in id order.
@@ -408,6 +429,19 @@ pub(crate) fn records<'a>(
                 problem: RecordProblem::Canon(err.into()),
             })
         })
+        .collect()
+}
+
+/// Each record of `name`, read by `read`, in file order.
+fn read_all<'a, T>(
+    manifest: &Manifest,
+    name: FileName,
+    file: &impl Fn(&str) -> Option<&'a [u8]>,
+    read: impl Fn(&At<'_>) -> Result<T, Problem>,
+) -> Result<Box<[T]>, Error> {
+    (1..)
+        .zip(&records(manifest, name, file)?)
+        .map(|(record, value)| read(&At::root(value)).map_err(in_record(name, record)))
         .collect()
 }
 
@@ -678,6 +712,10 @@ mod tests {
                 ),
                 (FileName::Tree, TREE),
                 (FileName::ConfigDefaults, CONFIG),
+                (
+                    FileName::ConfigOptions,
+                    r#"{"defaultState":true,"label":"Moving?","type":"check","var":"conditionMoving"}"#,
+                ),
                 (FileName::Nodes, NODES),
                 (FileName::OracleParse, ORACLE),
                 (
@@ -727,6 +765,7 @@ mod tests {
                     skill_stat_map: 1,
                     minions: 1,
                     functions: 1,
+                    config_options: 1,
                 },
             }
         }
@@ -788,6 +827,10 @@ mod tests {
         let fixture = Fixture::new();
         let data = fixture.load().unwrap();
         assert_eq!(data.manifest(), &fixture.manifest());
+        let [ConfigEntry::Option(moving)] = data.config_options() else {
+            panic!("{:?}", data.config_options());
+        };
+        assert_eq!(&*moving.var, "conditionMoving");
         let ids: Vec<u32> = data.nodes().iter().map(|node| node.id.get()).collect();
         assert_eq!(ids, [1, 2]);
         assert_eq!(
@@ -930,7 +973,7 @@ mod tests {
             "{err}"
         );
         let mut manifest = fixture.manifest();
-        manifest.files[6].records = 3;
+        manifest.files[7].records = 3;
         let err = fixture.load_with(&manifest, None).unwrap_err();
         assert!(
             matches!(
@@ -998,6 +1041,12 @@ mod tests {
                 r#"{"div":1000}"#,
                 r#"{"div":"x"}"#,
                 "1 /map/div wrong value type",
+            ),
+            (
+                FileName::ConfigOptions,
+                r#""type":"check""#,
+                r#""type":"slider""#,
+                "1 /type wrong value type",
             ),
             (
                 FileName::SkillStatMap,
@@ -1188,6 +1237,20 @@ mod tests {
                     counted: Counted::Functions,
                     found: 1,
                     listed: 0
+                }
+            ),
+            "{err}"
+        );
+        fixture.counts.functions = 1;
+        fixture.counts.config_options = 2;
+        let err = fixture.load().unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::Count {
+                    counted: Counted::ConfigOptions,
+                    found: 1,
+                    listed: 2
                 }
             ),
             "{err}"
