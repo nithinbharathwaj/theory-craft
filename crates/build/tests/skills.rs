@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use tc_build::{Build, BuildError, Limits, RemovedKey, Skills};
+use tc_build::{Build, BuildError, Limits, RemovedKey, SavedGem, Skills};
 use tc_core::RequestBudget;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -224,4 +224,186 @@ fn from_xml_reads_the_committed_dual_wield_skills() {
             Some(12.0)
         )
     );
+}
+
+/// The only gem of a group whose `Gem` element has `attributes` and `children`.
+fn gem(attributes: &str, children: &str) -> Result<SavedGem, BuildError> {
+    let mut build = read(
+        "",
+        &format!(
+            r#"<Skills><SkillSet id="1"><Skill><Gem {attributes}>{children}</Gem></Skill>
+            </SkillSet></Skills>"#
+        ),
+    )?;
+    Ok(build.skills.groups.remove(0).gems.remove(0))
+}
+
+/// The pairs of `gem`'s minion stat sets for `skill`.
+fn minion_stat_sets(gem: &SavedGem, skill: &str) -> Vec<(f64, f64)> {
+    gem.skill_minion_skill_stat_set_index_lookup[skill]
+        .iter()
+        .collect()
+}
+
+#[test]
+fn from_xml_reads_a_gem_s_minion_fields_as_pob_saves_them() {
+    let gem = gem(
+        r#"nameSpec="Raise Zombie" skillId="RaiseZombiePlayer" skillMinion="RaisedZombie"
+        skillMinionCalcs="Other" skillMinionItemSet="2" skillMinionItemSetCalcs="5"
+        skillMinionSkill="3" skillMinionSkillCalcs="4""#,
+        r#"<StatSetIndex grantedEffect="RaiseZombiePlayer" index="1"/>
+        <MinionSkillIndexLookup grantedEffect="RaiseZombiePlayer">
+        <MinionSkillIndexMap skillIndex="3" statSetIndex="2"/>
+        <MinionSkillIndexMap skillIndex="1" statSetIndex="1"/></MinionSkillIndexLookup>
+        <MinionSkillIndexLookupCalcs grantedEffect="Calcs">
+        <MinionSkillIndexMap skillIndex="1" statSetIndex="9"/></MinionSkillIndexLookupCalcs>"#,
+    )
+    .unwrap();
+    assert_eq!(gem.skill_minion.as_deref(), Some("RaisedZombie"));
+    assert_eq!(
+        (gem.skill_minion_skill, gem.skill_minion_item_set),
+        (Some(3.0), Some(2.0))
+    );
+    assert_eq!(
+        gem.stat_sets,
+        BTreeMap::from([("RaiseZombiePlayer".to_owned(), 1.0)])
+    );
+    assert_eq!(
+        gem.skill_minion_skill_stat_set_index_lookup
+            .keys()
+            .collect::<Vec<_>>(),
+        ["RaiseZombiePlayer"]
+    );
+    let lookup = &gem.skill_minion_skill_stat_set_index_lookup["RaiseZombiePlayer"];
+    assert_eq!(
+        minion_stat_sets(&gem, "RaiseZombiePlayer"),
+        [(3.0, 2.0), (1.0, 1.0)]
+    );
+    assert_eq!((lookup.get(3.0), lookup.get(2.0)), (Some(2.0), None));
+}
+
+#[test]
+fn from_xml_gem_without_minion_fields_reads_none() {
+    let gem = gem(
+        r#"skillMinion="" skillMinionSkill="x" skillMinionItemSet="""#,
+        "",
+    )
+    .unwrap();
+    assert_eq!(gem.skill_minion.as_deref(), Some(""));
+    assert_eq!(
+        (gem.skill_minion_skill, gem.skill_minion_item_set),
+        (None, None)
+    );
+    let gem = self::gem("", "").unwrap();
+    assert_eq!(gem.skill_minion, None);
+    assert!(gem.skill_minion_skill_stat_set_index_lookup.is_empty());
+}
+
+#[test]
+fn from_xml_minion_stat_set_lookup_follows_lua_table_assignment() {
+    let gem = gem(
+        "",
+        r#"<MinionSkillIndexLookup grantedEffect="A">
+        <MinionSkillIndexMap skillIndex="1" statSetIndex="1"/>
+        <MinionSkillIndexMap skillIndex="1.0" statSetIndex="2"/>
+        <MinionSkillIndexMap skillIndex="-0" statSetIndex="3"/>
+        <MinionSkillIndexMap skillIndex="0" statSetIndex="4"/>
+        <Other skillIndex="2" statSetIndex="5"/>
+        <MinionSkillIndexMap skillIndex="7" statSetIndex="6"/>
+        <MinionSkillIndexMap skillIndex="7"/></MinionSkillIndexLookup>
+        <MinionSkillIndexLookup grantedEffect="B">
+        <MinionSkillIndexMap skillIndex="1" statSetIndex="1"/></MinionSkillIndexLookup>
+        <MinionSkillIndexLookup grantedEffect="B">
+        <MinionSkillIndexMap skillIndex="2" statSetIndex="2"/></MinionSkillIndexLookup>
+        <MinionSkillIndexLookup><MinionSkillIndexMap skillIndex="x"/></MinionSkillIndexLookup>"#,
+    )
+    .unwrap();
+    // A key read again is replaced, any child element is a map, and a nil index removes.
+    let a = minion_stat_sets(&gem, "A");
+    assert_eq!(a, [(1.0, 2.0), (0.0, 4.0), (2.0, 5.0)]);
+    assert!(a[1].0.is_sign_positive());
+    let lookup = &gem.skill_minion_skill_stat_set_index_lookup["A"];
+    assert_eq!((lookup.get(-0.0), lookup.get(7.0)), (Some(4.0), None));
+    // A repeated lookup replaces the earlier one; one without `grantedEffect` is skipped.
+    assert_eq!(minion_stat_sets(&gem, "B"), [(2.0, 2.0)]);
+    assert_eq!(gem.skill_minion_skill_stat_set_index_lookup.len(), 2);
+}
+
+#[test]
+fn from_xml_minion_stat_set_lookup_errors_where_pob_fails() {
+    let lookup = |children: &str| {
+        gem(
+            "",
+            &format!(
+                r#"<MinionSkillIndexLookup grantedEffect="A">{children}</MinionSkillIndexLookup>"#
+            ),
+        )
+    };
+    for map in [
+        r#"<MinionSkillIndexMap statSetIndex="1"/>"#,
+        r#"<MinionSkillIndexMap skillIndex="one" statSetIndex="1"/>"#,
+        r#"<MinionSkillIndexMap skillIndex="x"/>"#,
+        r#"<MinionSkillIndexMap skillIndex="nan" statSetIndex="1"/>"#,
+    ] {
+        assert!(
+            matches!(
+                lookup(map),
+                Err(BuildError::InvalidField {
+                    element: "MinionSkillIndexMap",
+                    field: "skillIndex",
+                })
+            ),
+            "{map}"
+        );
+    }
+    assert!(matches!(
+        lookup("text"),
+        Err(BuildError::InvalidField {
+            element: "MinionSkillIndexLookup",
+            field: "text",
+        })
+    ));
+}
+
+#[test]
+fn from_xml_reads_the_spectre_and_beast_lists_in_order() {
+    let xml = r#"<PathOfBuilding2><Build level="50"><Spectre id="B"/><BeastCompanion id="W"/>
+        <Spectre/><Spectre id="A"/><Other id="O"/><BeastCompanion id=""/></Build>
+        <Spectre id="Outside"/><Tree><Spec treeVersion="0_5" classInternalId="1"
+        ascendancyInternalId="" nodes="1"/></Tree></PathOfBuilding2>"#;
+    let build = Build::from_xml(
+        xml.as_bytes(),
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )
+    .unwrap();
+    assert_eq!(build.spectre_list, ["B", "A"]);
+    assert_eq!(build.beast_list, ["W", ""]);
+    let build = read("", "").unwrap();
+    assert!(build.spectre_list.is_empty() && build.beast_list.is_empty());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn from_xml_reads_the_committed_zombie_minion() {
+    let path = format!(
+        "{}/../../tests/crosscheck/golden/L4/pass-minion-enemy-witch-l50/build.xml",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let xml = std::fs::read(path).unwrap();
+    let build = Build::from_xml(&xml, &Limits::default(), &mut RequestBudget::default()).unwrap();
+    let zombie = build
+        .skills
+        .groups
+        .iter()
+        .flat_map(|group| &group.gems)
+        .find(|gem| gem.skill_minion.is_some())
+        .unwrap();
+    assert_eq!(zombie.skill_id.as_deref(), None);
+    assert_eq!(zombie.skill_minion.as_deref(), Some("RaisedZombie"));
+    assert_eq!(
+        (zombie.skill_minion_skill, zombie.skill_minion_item_set),
+        (Some(1.0), None)
+    );
+    assert!(build.spectre_list.is_empty() && build.beast_list.is_empty());
 }

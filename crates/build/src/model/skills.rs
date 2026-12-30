@@ -6,7 +6,7 @@ use tc_core::RequestBudget;
 use tc_core::budget::{Counter, reserve_btree_entry};
 
 use super::{attr, elements, lua_number, owned, reserve_items};
-use crate::{BuildError, Element};
+use crate::{BuildError, Element, Node};
 
 /// The active skill set: its socket groups, and the groups PoB2 keeps aside for granted skills
 /// that are gone.
@@ -87,6 +87,35 @@ pub struct SavedGem {
     pub skill_part: Option<f64>,
     /// The stage count chosen for a skill with stages, PoB2's `skillStageCount`.
     pub skill_stage_count: Option<f64>,
+    /// The minion chosen, PoB2's `skillMinion`, as saved.
+    pub skill_minion: Option<String>,
+    /// The minion's main skill, PoB2's `skillMinionSkill`.
+    pub skill_minion_skill: Option<f64>,
+    /// The item set the minion uses, PoB2's `skillMinionItemSet`.
+    pub skill_minion_item_set: Option<f64>,
+    /// The stat set chosen for each minion skill, by the gem skill id it belongs to.
+    pub skill_minion_skill_stat_set_index_lookup: BTreeMap<String, MinionStatSets>,
+}
+
+/// The stat set index chosen for each minion skill index, as `(skill index, stat set index)`
+/// pairs with distinct skill indexes, in first-saved order.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MinionStatSets(Vec<(f64, f64)>);
+
+impl MinionStatSets {
+    /// The stat set index saved for minion skill `skill`.
+    #[must_use]
+    pub fn get(&self, skill: f64) -> Option<f64> {
+        self.0
+            .iter()
+            .find(|&&(index, _)| same_key(index, skill))
+            .map(|&(_, stat_set)| stat_set)
+    }
+
+    /// The `(skill index, stat set index)` pairs.
+    pub fn iter(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        self.0.iter().copied()
+    }
 }
 
 /// Reads the active skill set of a `Skills` section. A `Skill` outside a `SkillSet` belongs to
@@ -200,6 +229,7 @@ fn load_skill(
 
 /// Reads a gem, any child element of a `Skill`, as `LoadSkill` does. `statSetIndex` is read and
 /// then replaced at the pin, so only `StatSetIndex` children choose stat sets.
+// Behaviour reference: src/Classes/SkillsTab.lua LoadSkill (lines 324-404) @ 60e8e7c4
 fn saved_gem(gem: &Element, budget: &mut RequestBudget) -> Result<SavedGem, BuildError> {
     let gem_id = text(gem, "gemId", budget)?;
     let skill_id = match gem_id {
@@ -207,22 +237,28 @@ fn saved_gem(gem: &Element, budget: &mut RequestBudget) -> Result<SavedGem, Buil
         None => text(gem, "skillId", budget)?,
     };
     let mut stat_sets = BTreeMap::new();
+    let mut minion_stat_sets = BTreeMap::new();
     budget.charge_iter(Counter::Iterations, gem.children.len())?;
     for child in elements(gem) {
-        if child.name != "StatSetIndex" {
-            continue;
-        }
         let Some(skill) = attr(child, "grantedEffect") else {
             continue;
         };
-        match lua_number(attr(child, "index")) {
-            Some(index) => {
-                reserve_btree_entry::<String, f64>(budget)?;
-                stat_sets.insert(owned(skill, budget)?, index);
+        match child.name.as_str() {
+            "StatSetIndex" => match lua_number(attr(child, "index")) {
+                Some(index) => {
+                    reserve_btree_entry::<String, f64>(budget)?;
+                    stat_sets.insert(owned(skill, budget)?, index);
+                }
+                None => {
+                    stat_sets.remove(skill);
+                }
+            },
+            "MinionSkillIndexLookup" => {
+                let lookup = minion_lookup(child, budget)?;
+                reserve_btree_entry::<String, MinionStatSets>(budget)?;
+                minion_stat_sets.insert(owned(skill, budget)?, lookup);
             }
-            None => {
-                stat_sets.remove(skill);
-            }
+            _ => {}
         }
     }
     Ok(SavedGem {
@@ -243,7 +279,53 @@ fn saved_gem(gem: &Element, budget: &mut RequestBudget) -> Result<SavedGem, Buil
         stat_sets,
         skill_part: lua_number(attr(gem, "skillPart")),
         skill_stage_count: lua_number(attr(gem, "skillStageCount")),
+        skill_minion: text(gem, "skillMinion", budget)?,
+        skill_minion_skill: lua_number(attr(gem, "skillMinionSkill")),
+        skill_minion_item_set: lua_number(attr(gem, "skillMinionItemSet")),
+        skill_minion_skill_stat_set_index_lookup: minion_stat_sets,
     })
+}
+
+/// Reads a `MinionSkillIndexLookup`: each child element maps its `skillIndex` to its
+/// `statSetIndex`, a later one replacing an earlier one and a `statSetIndex` Lua reads as nil
+/// removing it. PoB2 fails on text there and on a `skillIndex` Lua reads as nil or NaN.
+// Behaviour reference: src/Classes/SkillsTab.lua LoadSkill § MinionSkillIndexLookup (lines 392-397) @ 60e8e7c4
+fn minion_lookup(
+    lookup: &Element,
+    budget: &mut RequestBudget,
+) -> Result<MinionStatSets, BuildError> {
+    let mut pairs: Vec<(f64, f64)> = Vec::new();
+    budget.charge_iter(Counter::Iterations, lookup.children.len())?;
+    for child in &lookup.children {
+        let Node::Element(map) = child else {
+            return Err(BuildError::InvalidField {
+                element: "MinionSkillIndexLookup",
+                field: "text",
+            });
+        };
+        let skill = lua_number(attr(map, "skillIndex"))
+            .filter(|index| !index.is_nan())
+            .ok_or(BuildError::InvalidField {
+                element: "MinionSkillIndexMap",
+                field: "skillIndex",
+            })?;
+        match lua_number(attr(map, "statSetIndex")) {
+            Some(stat_set) => match pairs.iter_mut().find(|(index, _)| same_key(*index, skill)) {
+                Some(pair) => pair.1 = stat_set,
+                None => {
+                    reserve_items(&mut pairs, 1, budget)?;
+                    pairs.push((skill + 0.0, stat_set));
+                }
+            },
+            None => pairs.retain(|&(index, _)| !same_key(index, skill)),
+        }
+    }
+    Ok(MinionStatSets(pairs))
+}
+
+/// Whether `a` and `b` are the same Lua table key: equal numbers, so `-0` is `0`.
+fn same_key(a: f64, b: f64) -> bool {
+    (a + 0.0).to_bits() == (b + 0.0).to_bits()
 }
 
 /// An attribute's text, copied.

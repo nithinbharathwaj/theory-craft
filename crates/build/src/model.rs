@@ -15,12 +15,12 @@ use std::mem::size_of;
 use std::str::FromStr;
 
 use tc_core::RequestBudget;
-use tc_core::budget::reserve_btree_entry;
+use tc_core::budget::{Counter, reserve_btree_entry};
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 
 pub use config::{ConfigSet, ConfigValue, CustomModBlock};
 pub use inactive::{InactiveSpecClass, LegacyId};
-pub use skills::{RemovedKey, SavedGem, Skills, SocketGroup};
+pub use skills::{MinionStatSets, RemovedKey, SavedGem, Skills, SocketGroup};
 
 use crate::{BuildError, Element, Limits, Node, parse};
 
@@ -46,6 +46,10 @@ pub struct Build {
     /// The main socket group's index, from 1, as Lua reads it; the engine clamps it to the
     /// groups.
     pub main_socket_group: f64,
+    /// The saved spectre ids, in order; PoB2 keeps those its minion data has.
+    pub spectre_list: Vec<String>,
+    /// The saved beast companion ids, in order; PoB2 keeps those its minion data has.
+    pub beast_list: Vec<String>,
     /// The `Items` element as saved, if any. Not yet typed.
     pub items: Option<Element>,
     /// For each inactive spec PoB2 selects a class for, the ids it selects. Every class id must be
@@ -110,6 +114,8 @@ impl Build {
             .ok_or(BuildError::MissingElement { element: "Build" })?;
         let level = read_level(build)?;
         let main_socket_group = main_socket_group(build);
+        let spectre_list = minion_list(build, "Spectre", budget)?;
+        let beast_list = minion_list(build, "BeastCompanion", budget)?;
         let tree = elements(&root)
             .find(|e| e.name == "Tree")
             .ok_or(BuildError::MissingElement { element: "Tree" })?;
@@ -142,10 +148,31 @@ impl Build {
             inactive_spec_classes,
             skills,
             main_socket_group,
+            spectre_list,
+            beast_list,
             items,
             party_buffs,
         })
     }
+}
+
+/// The `id` of each `name` child of `build` that has one, in order.
+// Behaviour reference: src/Modules/Build.lua Load § spectreList, beastList (lines 1152-1163) @ 60e8e7c4
+fn minion_list(
+    build: &Element,
+    name: &str,
+    budget: &mut RequestBudget,
+) -> Result<Vec<String>, BuildError> {
+    budget.charge_iter(Counter::Iterations, build.children.len())?;
+    let mut ids = Vec::new();
+    for id in elements(build)
+        .filter(|e| e.name == name)
+        .filter_map(|e| attr(e, "id"))
+    {
+        reserve_items(&mut ids, 1, budget)?;
+        ids.push(owned(id, budget)?);
+    }
+    Ok(ids)
 }
 
 /// Whether `party` has an `ImportedBuffs` element PoB2 reads, one with a name it knows, whose
