@@ -79,6 +79,31 @@ fn committed_weapon_tables_hold_pobs_weapon_types_and_unarmed_weapons() {
     assert_eq!((max(6), max(1), max(5)), (Some(8.0), Some(5.0), None));
 }
 
+// Behaviour reference: src/Data/CharacterMeleeSkills.lua, src/Modules/Data.lua
+// (lines 1130-1140) @ 868135ae
+#[test]
+fn committed_default_attacks_name_pobs_resolved_gems() {
+    let data = load(&files());
+    let gems = |main, off| {
+        let attacks = data.default_attacks(main, off).unwrap();
+        attacks
+            .gems
+            .iter()
+            .map(Option::as_deref)
+            .collect::<Vec<_>>()
+    };
+    let mace_mace = "Metadata/Items/Gems/SkillGemPlayerDefaultMaceMace";
+    assert_eq!(gems("One Hand Mace", "One Hand Mace"), [Some(mace_mace)]);
+    assert_eq!(gems("Two Hand Mace", "One Hand Mace"), [Some(mace_mace)]);
+    assert_eq!(gems("Claw", "Claw"), [None]);
+    assert_eq!(gems("Spear", "Unarmed").len(), 2);
+    assert!(data.default_attacks("Unarmed", "Unarmed").is_none());
+    assert_eq!(
+        data.gem(mace_mace).map(|gem| &*gem.name),
+        Some("Mace Strike")
+    );
+}
+
 // Behaviour reference: src/Data/Minions.lua RaisedZombie and SummonedRagingSpirit,
 // src/Data/Spectres.lua Cocoon3Spectre, src/Data/Skills/act_int.lua RaiseZombiePlayer @ 868135ae
 #[test]
