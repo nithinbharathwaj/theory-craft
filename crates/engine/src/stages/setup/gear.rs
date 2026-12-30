@@ -7,9 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use tc_build::{Element, Node as XmlNode};
-use tc_core::ModSource;
 use tc_core::calc::pob_math::lua::tostring;
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, Source, TableKey, TagKind, VarId};
+use tc_core::{ModSource, RequestBudget};
 use tc_data::{GameData, ItemBase};
 use tc_item::{Item, ItemData, ItemError, Limits, Rarity, Section, SlotMods, has_range};
 use tc_moddb::QueryCfg;
@@ -264,11 +264,7 @@ impl<'d> Gear<'d> {
         data: &ItemData<'_>,
         report: Report,
     ) -> Result<Option<Item>, CalcError> {
-        let text = element.children.iter().rev().find_map(|child| match child {
-            XmlNode::Text(text) => Some(text.as_str()),
-            XmlNode::Element(_) => None,
-        });
-        let Some(text) = text else {
+        let Some(text) = item_text(element) else {
             return Ok(None);
         };
         let limits = Limits::default();
@@ -525,6 +521,93 @@ fn add_bonuses(
         }
     }
     Ok(())
+}
+
+/// `defaultAttackSlots`: the main-hand and off-hand slot of each weapon set.
+pub(super) const DEFAULT_ATTACK_SLOTS: [[&str; 2]; 3] = [
+    ["Weapon 1", "Weapon 2"],
+    ["Weapon 1 Swap", "Weapon 2 Swap"],
+    ["Weapon 1 Set 3", "Weapon 2 Set 3"],
+];
+
+/// The weapon set of the weapon slot named `name`.
+pub(super) fn slot_weapon_set(name: &str) -> Option<f64> {
+    SLOTS
+        .iter()
+        .find(|slot| slot.name == name)
+        .and_then(|slot| slot.weapon_set)
+}
+
+/// `getCharacterMeleeSkillClass` of the item selected in each slot of
+/// [`DEFAULT_ATTACK_SLOTS`], in the active item set: `Buckler` for a buckler, a weapon's
+/// `subType` or `type`, else `Unarmed`. An item that does not parse counts as none; the items
+/// stage reports it.
+pub(super) fn melee_classes<'d>(
+    items: Option<&Element>,
+    data: &'d GameData,
+    source: &dyn ModSource,
+    budget: &mut RequestBudget,
+) -> Result<[[&'d str; 2]; 3], CalcError> {
+    let mut classes = [["Unarmed"; 2]; 3];
+    let Some(items) = items else {
+        return Ok(classes);
+    };
+    let saved = saved_items(items);
+    let selected = selections(items);
+    budget.charge_iter(tc_core::budget::Counter::Iterations, selected.len())?;
+    let mut item_data = None;
+    for (slots, classes) in DEFAULT_ATTACK_SLOTS.iter().zip(&mut classes) {
+        for (slot, class) in slots.iter().zip(classes) {
+            let Some(element) = selected.get(slot).and_then(|&id| saved.get(&key(id))) else {
+                continue;
+            };
+            let item_data = item_data.get_or_insert_with(|| ItemData::new(data));
+            let Some(item) = parse_quiet(element, item_data, source, budget)? else {
+                continue;
+            };
+            let Some(base) = item_data.bases.by_id(&item.base) else {
+                continue;
+            };
+            if base.has_tag("buckler") {
+                *class = "Buckler";
+            } else if base.weapon.is_some() {
+                *class = base.sub_type.as_deref().unwrap_or(&base.kind);
+            }
+        }
+    }
+    Ok(classes)
+}
+
+/// Reads `element`'s item, if it parses, without reporting.
+fn parse_quiet(
+    element: &Element,
+    data: &ItemData<'_>,
+    source: &dyn ModSource,
+    budget: &mut RequestBudget,
+) -> Result<Option<Item>, CalcError> {
+    let Some(text) = item_text(element) else {
+        return Ok(None);
+    };
+    match tc_item::parse(text, data, source, &Limits::default(), budget) {
+        Ok(item) => Ok(Some(item)),
+        Err(ItemError::Budget(exceeded)) => Err(CalcError::BudgetExceeded(exceeded)),
+        Err(ItemError::Parse(tc_core::Error::BudgetExceeded(exceeded))) => {
+            Err(CalcError::BudgetExceeded(exceeded))
+        }
+        Err(ItemError::Parse(source)) => Err(CalcError::ModSource {
+            stage: StageId::new("setup.items"),
+            source,
+        }),
+        Err(_) => Ok(None),
+    }
+}
+
+/// The item text of a saved `Item` element: its last text child.
+fn item_text(element: &Element) -> Option<&str> {
+    element.children.iter().rev().find_map(|child| match child {
+        XmlNode::Text(text) => Some(text.as_str()),
+        XmlNode::Element(_) => None,
+    })
 }
 
 fn rejected(ctx: &mut StageCtx<'_>, error: ItemError, report: Report) -> Result<(), CalcError> {
