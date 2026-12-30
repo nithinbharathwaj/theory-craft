@@ -26,7 +26,7 @@ use tc_item::{
 
 use crate::Error;
 
-const CORPUS: &str = ".cache/harness/gen_l3/items.jsonl";
+const CORPUS_DIR: &str = ".cache/harness/gen_l3/items";
 
 /// The oracle parse table of the corpus: PoB's answer for every line its items parsed.
 const PARSE_TABLE: &str = ".cache/harness/gen_l3/parse.jsonl";
@@ -236,7 +236,25 @@ pub fn score_repo(root: &Path, data: &GameData) -> Result<Scores, Error> {
     };
     let oracle = oracle(&read(PARSE_TABLE)?)?;
     let items = ItemData::new(data);
-    score(&read(CORPUS)?, &items, &oracle)
+    score(&corpus(&root.join(CORPUS_DIR))?, &items, &oracle)
+}
+
+/// The corpus parts in `dir`, its `*.jsonl` files, joined in name order.
+fn corpus(dir: &Path) -> Result<String, Error> {
+    let listing = |e| Error::io(format!("listing {}", dir.display()), e);
+    let mut paths = fs::read_dir(dir)
+        .map_err(listing)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(listing)?;
+    paths.retain(|path| path.extension().is_some_and(|ext| ext == "jsonl"));
+    paths.sort();
+    paths.iter().try_fold(String::new(), |mut text, path| {
+        let part = fs::read_to_string(path)
+            .map_err(|e| Error::io(format!("reading {}", path.display()), e))?;
+        text.push_str(&part);
+        Ok(text)
+    })
 }
 
 /// The oracle parse table of the JSON-lines `text`: `{line, mods, extra}` per line, ascending
@@ -671,6 +689,26 @@ mod tests {
         format!(
             r#"{{"id":"{id}","raw":"{raw}","lines":[{line}],"parsed":{{"name":"{name}, Fine Belt","rarity":"RARE","itemLevel":null}}}}"#
         )
+    }
+
+    #[test]
+    fn corpus_joins_the_jsonl_parts_in_name_order() {
+        let dir = std::env::temp_dir().join(format!("tc-l3-items-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for (name, text) in [
+            ("002.jsonl", "b\n"),
+            ("001.jsonl", "a\n"),
+            ("notes.txt", "x\n"),
+        ] {
+            fs::write(dir.join(name), text).unwrap();
+        }
+        let text = corpus(&dir);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(text.unwrap(), "a\nb\n");
+        assert!(matches!(
+            corpus(Path::new("/nonexistent")),
+            Err(Error::Io { .. })
+        ));
     }
 
     #[test]

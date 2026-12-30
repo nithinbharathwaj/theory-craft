@@ -39,6 +39,7 @@ local leaf, object = doc.leaf, doc.object
 local plain, sorted_keys = pob_value.plain, pob_value.sorted_keys
 
 local OUT = ".cache/harness/gen_l3/"
+local PART_BYTES = 32 * 1024 * 1024
 -- Behaviour reference: Classes/Item.lua ItemClass:BuildModList, section order @ 868135ae
 local SECTIONS = {
 	{ "enchant", "enchantModLines" },
@@ -390,12 +391,20 @@ end
 pastes:close()
 
 local ids = sorted_keys(records)
-local lines = {}
-for i, id in ipairs(ids) do
-	lines[i] = records[id]
+local parts, part, part_bytes = {}, {}, 0
+for _, id in ipairs(ids) do
+	local line = records[id]
+	if #part > 0 and part_bytes + #line > PART_BYTES then
+		parts[#parts + 1], part, part_bytes = part, {}, 0
+	end
+	part[#part + 1] = line
+	part_bytes = part_bytes + #line
 end
+parts[#parts + 1] = part
 summary.total = #ids
-emit.file(OUT .. "items.jsonl", table.concat(lines))
+for n, lines in ipairs(parts) do
+	emit.file(format("%sitems/%03d.jsonl", OUT, n), table.concat(lines))
+end
 emit.file(OUT .. "summary.json", canon.encode(summary) .. "\n")
 local parsed_lines = {}
 for i, line in ipairs(sorted_keys(answers)) do

@@ -74,6 +74,12 @@ const DUMP_FILES: [&str; 18] = [
 /// Runs the batch `script` with `args` after removing its output directory, checks that stdout
 /// lists exactly `paths`, and returns the output directory.
 fn emitted(script: &str, args: &[&str], paths: &[&str]) -> Result<PathBuf> {
+    let (dir, written) = run_fresh(script, args)?;
+    assert_eq!(written, paths);
+    Ok(dir)
+}
+
+fn run_fresh(script: &str, args: &[&str]) -> Result<(PathBuf, Vec<String>)> {
     let repo = repo_root()?;
     let dir = repo.join(".cache/harness").join(script);
     if dir.exists() {
@@ -86,9 +92,11 @@ fn emitted(script: &str, args: &[&str], paths: &[&str]) -> Result<PathBuf> {
         .collect();
     let stdout = stdout_of(&argv, "")?;
     let prefix = format!(".cache/harness/{script}/");
-    let expected: Vec<String> = paths.iter().map(|path| format!("{prefix}{path}")).collect();
-    assert_eq!(stdout.lines().collect::<Vec<_>>(), expected);
-    Ok(dir)
+    let written = stdout
+        .lines()
+        .map(|line| line.strip_prefix(&prefix).unwrap_or(line).to_owned())
+        .collect();
+    Ok((dir, written))
 }
 
 #[test]
@@ -1374,12 +1382,21 @@ fn gen_luapat_covers_every_pattern_list_and_error_and_reproduces() -> Result<()>
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`; takes about 15 minutes"]
 fn gen_l3_records_every_variant_and_fixture_item_and_reproduces() -> Result<()> {
-    let dir = emitted(
-        "gen_l3",
-        &["L4", "L3/paste.jsonl"],
-        &["items.jsonl", "summary.json"],
-    )?;
-    let items = records_by_id(&fs::read_to_string(dir.join("items.jsonl"))?)?;
+    let (dir, written) = run_fresh("gen_l3", &["L4", "L3/paste.jsonl"])?;
+    let (parts, rest) = written.split_at(written.len().saturating_sub(2));
+    assert_eq!(rest, ["summary.json", "parse.jsonl"]);
+    let mut text = String::new();
+    for (n, part) in (1..).zip(parts) {
+        assert_eq!(*part, format!("items/{n:03}.jsonl"));
+        let part_text = fs::read_to_string(dir.join(part))?;
+        assert!(
+            part_text.len() <= 64 << 20,
+            "{part}: {} bytes",
+            part_text.len()
+        );
+        text.push_str(&part_text);
+    }
+    let items = records_by_id(&text)?;
     let summary: Value = serde_json::from_slice(&fs::read(dir.join("summary.json"))?)?;
     assert_eq!(summary["total"], items.len());
     let validator = schema("l3-items.v1.json")?;
