@@ -36,13 +36,15 @@ pub enum OutFamily {
     OffenceSpeed,
     /// The `OffenceHitDamage` family of `outputs.toml`.
     OffenceHitDamage,
+    /// The `OffenceDamageEffects` family of `outputs.toml`.
+    OffenceDamageEffects,
     /// The `SkillDps` family of `outputs.toml`.
     SkillDps,
 }
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -57,6 +59,7 @@ impl OutFamily {
         Self::OffenceCosts,
         Self::OffenceSpeed,
         Self::OffenceHitDamage,
+        Self::OffenceDamageEffects,
         Self::SkillDps,
     ];
 
@@ -78,6 +81,7 @@ impl OutFamily {
             Self::OffenceCosts => "OffenceCosts",
             Self::OffenceSpeed => "OffenceSpeed",
             Self::OffenceHitDamage => "OffenceHitDamage",
+            Self::OffenceDamageEffects => "OffenceDamageEffects",
             Self::SkillDps => "SkillDps",
         }
     }
@@ -1100,11 +1104,17 @@ pub enum OutStat {
     PreciseTechnique,
     /// PoB's `ReservationDpsMultiplier`, in family `OffenceHitDamage`.
     ReservationDpsMultiplier,
+    /// PoB's `TriggerOverlaps`, in family `OffenceDamageEffects`.
+    TriggerOverlaps,
+    /// PoB's `CullPercent`, in family `OffenceDamageEffects`.
+    CullPercent,
+    /// PoB's `CullMultiplier`, in family `OffenceDamageEffects`.
+    CullMultiplier,
 }
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 507] = [
+    pub const ALL: [Self; 510] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1612,6 +1622,9 @@ impl OutStat {
         Self::EnemyHasSpellBlock,
         Self::PreciseTechnique,
         Self::ReservationDpsMultiplier,
+        Self::TriggerOverlaps,
+        Self::CullPercent,
+        Self::CullMultiplier,
     ];
 
     /// PoB's output key: the projection table.
@@ -2125,6 +2138,9 @@ impl OutStat {
             Self::EnemyHasSpellBlock => "enemyHasSpellBlock",
             Self::PreciseTechnique => "PreciseTechnique",
             Self::ReservationDpsMultiplier => "ReservationDpsMultiplier",
+            Self::TriggerOverlaps => "TriggerOverlaps",
+            Self::CullPercent => "CullPercent",
+            Self::CullMultiplier => "CullMultiplier",
         }
     }
 
@@ -2639,6 +2655,9 @@ impl OutStat {
             Self::EnemyHasSpellBlock => OutFamily::OffenceSpeed,
             Self::PreciseTechnique => OutFamily::OffenceSpeed,
             Self::ReservationDpsMultiplier => OutFamily::OffenceHitDamage,
+            Self::TriggerOverlaps => OutFamily::OffenceDamageEffects,
+            Self::CullPercent => OutFamily::OffenceDamageEffects,
+            Self::CullMultiplier => OutFamily::OffenceDamageEffects,
         }
     }
 
@@ -3153,6 +3172,9 @@ impl OutStat {
             Self::EnemyHasSpellBlock => ValueKind::Bool,
             Self::PreciseTechnique => ValueKind::Bool,
             Self::ReservationDpsMultiplier => ValueKind::Number,
+            Self::TriggerOverlaps => ValueKind::Number,
+            Self::CullPercent => ValueKind::Number,
+            Self::CullMultiplier => ValueKind::Number,
         }
     }
 
@@ -3167,7 +3189,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 507] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -3280,6 +3302,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 507] = [
     ("CritChance", OutStat::CritChance),
     ("CritEffect", OutStat::CritEffect),
     ("CritMultiplier", OutStat::CritMultiplier),
+    ("CullMultiplier", OutStat::CullMultiplier),
+    ("CullPercent", OutStat::CullPercent),
     ("CurseDelay", OutStat::CurseDelay),
     ("CurseDelayBase", OutStat::CurseDelayBase),
     ("CurseEffectMod", OutStat::CurseEffectMod),
@@ -3656,6 +3680,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 507] = [
     ("TotemLightningResistOverCap", OutStat::TotemLightningResistOverCap),
     ("TotemLightningResistTotal", OutStat::TotemLightningResistTotal),
     ("Tribute", OutStat::Tribute),
+    ("TriggerOverlaps", OutStat::TriggerOverlaps),
     ("TriggerTime", OutStat::TriggerTime),
     ("TripleDamageChance", OutStat::TripleDamageChance),
     ("TripleDamageChanceOnCrit", OutStat::TripleDamageChanceOnCrit),
@@ -3678,7 +3703,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 507] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 507] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 510] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -4186,6 +4211,9 @@ pub(crate) static OUT_STAT_NAMES: [&str; 507] = [
     "enemyHasSpellBlock",
     "PreciseTechnique",
     "ReservationDpsMultiplier",
+    "TriggerOverlaps",
+    "CullPercent",
+    "CullMultiplier",
 ];
 
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.
