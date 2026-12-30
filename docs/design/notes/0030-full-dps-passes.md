@@ -82,10 +82,14 @@ through the ten kept keys; skill flags and the base list survive whole. A round 
     trigger source inside a Full DPS round, note 0029). Only the stages that read `env.mode`
     read it (the trigger source cache; the party export is not modelled). `BuffMode` is
     unchanged: every pass here is `EFFECTIVE`.
-  - `SetupKey` is `Main` (no override) or `Group(u16)`, the override of one saved socket group.
-    `Setups<'d>` (`setup/setups.rs`), one per calculation, holds one `OnceCell<Setup<'d>>` per
-    key, sized when the calculation starts; the root fills a key with `resolve_with` before it
-    makes an env with that key, never during a stage run. The stage set borrows `&'d Setups<'d>`
+  - `SetupKey` is `Main` (no override) or `Group(u16)`. `n` is a 0-based index into the main
+    setup's resolved socket groups, granted groups included, not the saved groups: PoB's
+    `mainSocketGroup` indexes the list after grants (`Calcs.lua:264`).
+    `Setups<'d>` (`setup/setups.rs`), one per calculation, holds the main setup and one
+    `std::sync::OnceLock<Setup<'d>>` per group (`OnceLock`, not `OnceCell`, because `Stage` is
+    `Send + Sync`, `crates/engine/src/stage.rs`), sized when the calculation starts; the root
+    fills a key with `Setups::fill`, which takes the `&dyn ModSource` source and calls
+    `resolve_with`, before it makes an env with that key, never during a stage run. The stage set borrows `&'d Setups<'d>`
     and `StageCtx::setup()` returns the setup of the state's key (an error if the root did not
     fill it).
   - The setup stages that read the resolved setup today through a borrowed `&Setup`
@@ -95,7 +99,8 @@ through the ten kept keys; skill flags and the base list survive whole. A round 
     every env, and it gains no mode.
   - The resolved setup sits behind a key and not by value in `State` because `Setup<'d>`
     borrows the game data: owning it would put a lifetime on `State` and every user of it.
-- `setup::resolve_with(base: &Setup, build, data, &SetupOverride, budget)`, where
+- `setup::resolve_with(base: &Setup, build, data, source: &dyn ModSource, &SetupOverride,
+  budget)` (skills read weapon item text from `source`), where
   `SetupOverride { main_group, weapon_set }` is `getSocketGroupOverride`
   (`Calcs.lua:261-266`): it keeps the base's class and tree resolution and re-resolves the skill
   setup with the override; `resolve` is the `Main` key.
@@ -355,15 +360,16 @@ fixture names its mechanic and `meta/mechanics.toml` records the case.
 | `m5-32a-fixtures` | the fixtures below, their goldens and traces (harness, via `heavy.sh`), `mechanics.toml` cases; no slice yet | the bump | ~350 + generated | `cargo test -p xtask --test fixture_slices` |
 | `m5-32b-full-dps-merge` | `tc_core::calc::full_dps` with the §6 order, unit tests of §10 | — | ~550 | `cargo test -p tc-core` |
 | `m5-32c-passes` | `PassEnv::{FullDps, Skill}`, `Envs`, `EnvSetup` and `CalcMode` in `State` (`new_state` takes them, `State::mode`), `Passes` with the pass stack, `PerformCall`, `PerformOptions { skip_ehp }` on `PerformStages::push`; `Pipeline::run` and `calculate_with` move onto them with no change in the schedule | the defence lane on `main` (`EstimationStages`, `AFTER_DEFENCE_ESTIMATIONS`, `origin/m5-08d-maximum-hit`) | ~800 | existing schedule and instance tests unchanged; pass-stack and `skip_ehp` tests |
-| `m5-32d1-setups` | `SetupKey`, `Setups`, `SetupOverride`, `resolve_with`, `StageCtx::setup()`; the four setup stages read it; `SetupStages::new` takes `&Setups`; the roots (`calculate`, `calculate_with`, testkit, `tc-wasm`, `tc-cli`) build `Setups` | c | ~850 | setup and existing production tests unchanged; a state with key `Group(n)` resolves group n as main |
+| `m5-32d1-setups` | `SetupKey`, `Setups`, `SetupOverride`, `resolve_with` | — | ~600 | setup tests unchanged; the setup of key `Group(n)` resolves group n as main |
+| `m5-32d3-setup-switch` | deferred from d1 until c lands: `StageCtx::setup()`; the four setup stages read it; `SetupStages::new` takes `&Setups`; the roots (`calculate`, `calculate_with`, testkit, `tc-wasm`, `tc-cli`) build `Setups` | c, d1 | ~300 | existing production tests unchanged; a state with key `Group(n)` reads that setup |
 | `m5-32d2-skill-uuid` | `SkillUuid` | d1 | ~350 | uuid units on hand-built groups |
-| `m5-32e-env-rebuild` | layered Full DPS env (`EnvSetup { Calculator, Main }`), `setup.wipe`, `setup.skill_data`, `setup.rebuild`, `initEnv.exit` and its map rows, `perform.skill_lists` | d1 | ~900 | state tests of §10 |
+| `m5-32e-env-rebuild` | layered Full DPS env (`EnvSetup { Calculator, Main }`), `setup.wipe`, `setup.skill_data`, `setup.rebuild`, `initEnv.exit` and its map rows, `perform.skill_lists` | d3 | ~900 | state tests of §10 |
 | `m5-32f-rounds` | the plan, rounds, rebuild placement, harvest, import; map rows for `fulldps` instances; data tests (Vaal, Absolution) | b, e | ~800 | the `main` and `fulldps` instances of `tests/crosscheck/fixtures-inventory/instances/pass-fulldps-two-skills-sorceress-l50.toml` |
 | `m5-32g-build-output` | `build_output.full_dps`, `build_output.spec_totals` | f | ~400 | production test on every Full DPS fixture |
 | `m5-32h-skill-cache` | `SkillCache`, one-at-a-time cost-check `skill` passes (`EnvSetup { Main, Group(n) }`), `build_output.cost_warnings`, map rows for `skill` instances | g, d2 | ~900 | the whole instance file of `pass-fulldps-two-skills-sorceress-l50`, `skill` pass included; cost-warning fixture |
 | `m5-32i-slices` | slices `M5-32`, `M5-32-skill-dps` (§10) | a, h | ~250 | `cargo xtask` slice check, crosscheck in CI |
 
-a, b and c run in parallel; d1 follows c, and d2 and e follow d1. Against the first cut, `CalcMode` moved from `CalcEnv` into `State` (task c), and task d grew the `Setups` arena and the stage switch, so `SkillUuid` split off into d2. The minion entries of `pass-minion-fulldps-witch-l50` pass only
+a, b, c and d1 run in parallel; d2 follows d1, d3 follows c and d1, and e follows d3. Against the first cut, `CalcMode` moved from `CalcEnv` into `State` (task c), and task d grew the `Setups` arena and the stage switch, so `SkillUuid` split off into d2 and the stage switch into d3. The minion entries of `pass-minion-fulldps-witch-l50` pass only
 after M5-16 (note 0028); until then the minion skill reports its setup diagnostics.
 
 **Fixtures** (`tests/crosscheck/fixtures/L4/`):
