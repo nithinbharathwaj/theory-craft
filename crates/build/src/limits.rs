@@ -31,6 +31,11 @@ pub struct Limits {
     /// Maximum memory for the parsed tree: names, attributes, text and child slots, each charged
     /// before it is allocated. Default 32 MiB.
     pub max_tree_bytes: usize,
+    /// Maximum size of a BuildPlanner file. Default 16 MiB.
+    pub max_planner_bytes: usize,
+    /// Maximum number of members the arrays and objects of a BuildPlanner file set, all
+    /// together. Default 100,000.
+    pub max_planner_entries: usize,
 }
 
 impl Default for Limits {
@@ -44,6 +49,8 @@ impl Default for Limits {
             max_field_bytes: 64 * 1024,
             max_text_bytes: MIB,
             max_tree_bytes: 32 * MIB,
+            max_planner_bytes: 16 * MIB,
+            max_planner_entries: 100_000,
         }
     }
 }

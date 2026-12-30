@@ -1,0 +1,27 @@
+{
+  "name": "Test Plan",
+  "author": "Someone",
+  "link": "https://example.invalid/plan",
+  "description": "A synthetic plan",
+  "ascendancy": "Testclass2",
+  "passives": [
+    "node_alpha",
+    { "id": "node_beta", "weapon_set": 1, "additional_text": "<rgb(134, 189, 163)>{Dexterity}" },
+    { "id": "node_gamma", "weapon_set": 0 },
+    { "id": "node_delta", "weapon_set": 3 }
+  ],
+  "skills": [
+    {
+      "id": "Metadata/Items/Gems/SkillGemTestActive",
+      "additional_text": "Level 20",
+      "support_skills": [
+        "Metadata/Items/Gems/SupportGemTestOne",
+        { "id": "Metadata/Items/Gems/SupportGemTestTwo", "additional_text": "Level 3" }
+      ]
+    },
+    "Metadata/Items/Gems/SkillGemTestBare"
+  ],
+  "inventory_slots": [
+    { "inventory_id": "Weapon1", "slot_x": 0, "unique_name": "Test Unique", "additional_text": "<b>{x}" }
+  ]
+}

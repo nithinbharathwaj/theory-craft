@@ -1,0 +1,24 @@
+{
+  "name": "Staged",
+  "passives": [
+    { "id": "early", "level_interval": [1, 40] },
+    { "id": "always" },
+    { "id": "late", "level_interval": [41, 100] },
+    { "id": "late_text", "level_interval": ["41", "100"] },
+    { "id": "lower_bound_only", "level_interval": [100] }
+  ],
+  "skills": [
+    {
+      "id": "Metadata/Items/Gems/SkillGemTestEarly",
+      "level_interval": [1, 30]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemTestLate",
+      "level_interval": [30, 90],
+      "support_skills": [
+        { "id": "Metadata/Items/Gems/SupportGemTestEarly", "level_interval": [30, 60] },
+        { "id": "Metadata/Items/Gems/SupportGemTestLate", "level_interval": [60, 95] }
+      ]
+    }
+  ]
+}
