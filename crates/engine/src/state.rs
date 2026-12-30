@@ -5,6 +5,7 @@
 // minion links (lines 968-972) and skill mod lists (line 510) @ 0ed218c5
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use tc_core::budget::{BudgetedVec, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
@@ -114,7 +115,7 @@ pub struct State {
     default_skill: Option<ActiveSkill>,
     alt_quality: AltQuality,
     keystones: BudgetedVec<Box<str>>,
-    party: PartyMembers,
+    party: Arc<PartyMembers>,
     diagnostics: BudgetedVec<Diagnostic>,
 }
 
@@ -132,7 +133,7 @@ impl State {
             default_skill: None,
             alt_quality: AltQuality::Without,
             keystones: BudgetedVec::new(),
-            party: PartyMembers::default(),
+            party: Arc::default(),
             diagnostics: BudgetedVec::new(),
         }
     }
@@ -673,8 +674,12 @@ impl State {
         &self.party
     }
 
+    pub(crate) fn shared_party(&self) -> Arc<PartyMembers> {
+        Arc::clone(&self.party)
+    }
+
     pub(crate) fn set_party(&mut self, party: PartyMembers) {
-        self.party = party;
+        self.party = Arc::new(party);
     }
 
     pub(crate) fn add_keystone(

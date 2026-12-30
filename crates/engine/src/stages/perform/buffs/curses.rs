@@ -11,7 +11,7 @@ use tc_core::model::{Amount, EffectType, ModKind, Modifier, VarId};
 use tc_moddb::Rounding;
 
 use self::slots::{Limits, Slots};
-use super::{Gathered, LoopSkill, On, Player, affected_by, compact, extra_mods, scaled};
+use super::{Gathered, LoopSkill, On, Player, affected_by, allies, compact, extra_mods, scaled};
 use crate::party;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{ActorRef, CalcError, SkillBuff, StageCtx};
@@ -76,7 +76,12 @@ pub(super) fn debuff(
         let mult = if player.on().flag(ctx, &["SelfAurasOnlyAffectYou"])? {
             0.0
         } else {
-            skill.on().effect(ctx, &AURA_DEBUFF, &AURA_DEBUFF)?
+            let mult = skill.on().effect(ctx, &AURA_DEBUFF, &AURA_DEBUFF)?;
+            if allies::debuff_outshines(ctx, &buff.name, mult, gathered) {
+                0.0
+            } else {
+                mult
+            }
         };
         (mult, extra)
     } else {

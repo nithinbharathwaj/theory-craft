@@ -2,7 +2,7 @@
 
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 984-1045) @ 0ed218c5
 
-use tc_build::{Build, ConfigValue, Element, Node as XmlNode, Party, PartyList};
+use tc_build::{Build, ConfigValue, Element, Node as XmlNode};
 use tc_core::model::{ActorLink, KeywordFlags, ModFlags, ModKind, ModValue, SkillTypeId};
 use tc_data::{ConfigInput, GameData};
 
@@ -11,7 +11,7 @@ use super::new_mod::{
     skill_type,
 };
 use super::tables::{CHARACTER, GAME, Tables};
-use crate::{CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId};
+use crate::{CalcError, InvocationId, OutFamily, Stage, StageCtx, StageId};
 
 /// Stage 4: the rest of the character's base mods (`CalcSetup.lua:984-1045`), and the
 /// `Unsupported` diagnostics for the build parts setup does not read.
@@ -32,24 +32,11 @@ impl Stage for Character<'_> {
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
-        if unmodelled_party(&self.build.party) {
-            ctx.diagnose(DiagnosticKind::Unsupported { mechanic: "party" })?;
-        }
         for modifier in self.mods()? {
             ctx.add_mod(invocation.actor, modifier.build())?;
         }
         Ok(())
     }
-}
-
-fn unmodelled_party(party: &Party) -> bool {
-    let read = [
-        PartyList::EnemyConditions,
-        PartyList::EnemyMods,
-        PartyList::MemberStats,
-        PartyList::Curses,
-    ];
-    (party.imports.iter()).any(|import| !import.text.is_empty() && !read.contains(&import.list))
 }
 
 impl Character<'_> {

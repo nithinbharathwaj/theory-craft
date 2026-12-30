@@ -333,7 +333,7 @@ fn setup_with_a_trap_limit_constant_that_is_not_a_number_is_missing_data() {
 }
 
 #[test]
-fn setup_reports_config_options_item_skills_and_party_lists_it_does_not_read() {
+fn setup_reports_config_options_and_item_skills_it_does_not_read() {
     let changed = [
         r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#,
         r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="1"/></ConfigSet></Config>"#,
@@ -353,7 +353,7 @@ fn setup_reports_config_options_item_skills_and_party_lists_it_does_not_read() {
     );
     let envs = set_up(&witch("", used));
     let state = envs.get(PassEnv::Main);
-    assert_eq!(unsupported(state), ["party", "skills.item_granted"]);
+    assert_eq!(unsupported(state), ["skills.item_granted"]);
     let ignored = concat!(
         r#"<Party><ImportedBuffs name="Aura"></ImportedBuffs>"#,
         r#"<ImportedBuffs name="EnemyMods">Condition:Blinded</ImportedBuffs>"#,
@@ -823,11 +823,17 @@ fn setup_reports_a_party_list_pob_fails_to_load_and_adds_none_of_it() {
 }
 
 #[test]
-fn setup_reads_party_member_stats_without_reporting_them() {
-    let build = party(&[(
-        "PartyMemberStats",
-        "PartyMemberFortifyEqualToYours\nFortificationStacks=7",
-    )]);
+fn setup_reads_every_party_list_without_reporting_it() {
+    let build = party(&[
+        (
+            "PartyMemberStats",
+            "PartyMemberFortifyEqualToYours\nFortificationStacks=7",
+        ),
+        ("Aura", "Wrath\n100\n1|S|Life|BASE|-|-|-"),
+        ("Curse", "1\nDespair\n100\nfalse\n1|S|Life|BASE|-|-|-"),
+        ("Warcry Skills", "Cry\n100\n1|S|Life|BASE|-|-|-"),
+        ("Link Skills", "Link\n100\n1|S|Life|BASE|-|-|-"),
+    ]);
     let envs = set_up(&build);
     let state = envs.get(PassEnv::Main);
     assert_eq!(unsupported(state), Vec::<&str>::new());

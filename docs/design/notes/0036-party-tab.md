@@ -93,8 +93,8 @@ PoB keeps the allies' groups in tables keyed by name and walks them with `pairs`
 varies per process (crosscheck.md §3.5). The engine walks them in name order. As in design notes
 0022 §3 and 0026 §3, only float sums of one stat over two buffs could see the order, with two
 exceptions it reports: two group names in one walk that set the same `AffectedBy` condition
-(the first one wins in PoB), and curse slots whose outcome depends on which curse comes first
-(already `perform.curse_priority`).
+(the first one wins in PoB), and allies' curses of one kind that outnumber the free slots (an
+ally's curse, at priority 0, takes only a free slot, so which ones do follows the walk).
 
 ## 6. Reported (`Unsupported`)
 
@@ -102,9 +102,11 @@ exceptions it reports: two group names in one walk that set the same `AffectedBy
 |---|---|
 | `party.unreadable` | a party list PoB fails to load (§3) |
 | `party.mod_text` | a list line PoB reads as a mod the model cannot hold: an unknown mod type, or a tag whose string fields the typed tag rejects |
-| `party.order` | two allies' groups in one walk set the same condition (§5) |
+| `party.order` | two allies' groups in one walk set the same condition, or allies' curses outnumber the free slots (§5) |
+| `party.unreadable`, at calculation | a value PoB's calculation raises on: a nil or non-numeric effect it reads, a table where it reads a number, a warcry mod without tags, a `Vaal` entry where a walk expects a buff, a party read on an actor without the party |
+| `party.minion` | the main skill has a minion and the allies have auras, other effects, extra auras, warcries or links, which PoB also gives the minion (M5-15) |
 
-`party` itself is no longer reported on this stack.
+`party` itself is no longer reported.
 
 ## 7. Tests
 

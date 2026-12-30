@@ -8,7 +8,7 @@ use tc_build::{Party, PartyList};
 
 use crate::{CalcError, DiagnosticKind, StageCtx};
 
-pub(crate) use buffs::{BuffList, BuffType, ReadWith};
+pub(crate) use buffs::{AllyBuff, BuffList, BuffType, Group, ReadWith};
 pub(crate) use enemy::EnemyList;
 pub(crate) use formatted::FlagNames;
 pub(crate) use members::{MemberStats, MemberValue};

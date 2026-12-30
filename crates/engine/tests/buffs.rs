@@ -6,7 +6,7 @@
 
 mod common;
 
-use tc_build::Build;
+use tc_build::{Build, Party, PartyImport, PartyList};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
@@ -100,7 +100,11 @@ fn run(build: &Build, mode: BuffMode) -> Envs {
 
 /// The values of the player's mods named `name`, in insertion order.
 fn values(state: &State, name: &str) -> Vec<CanonValue> {
-    let snapshot = state.mods_snapshot(ActorRef::Player).unwrap();
+    values_of(state, ActorRef::Player, name)
+}
+
+fn values_of(state: &State, actor: ActorRef, name: &str) -> Vec<CanonValue> {
+    let snapshot = state.mods_snapshot(actor).unwrap();
     let key = |k: &str| CanonKey::Str(k.into());
     let CanonValue::Object(top) = snapshot else {
         panic!("{snapshot:?}")
@@ -394,4 +398,186 @@ fn buffs_scale_read_of_a_flask_condition_is_unsupported_and_of_a_charge_is_not()
         unsupported(envs.get(PassEnv::Main)),
         ["perform.charges_misc_buffs"]
     );
+}
+
+fn with_party(mut build: Build, lists: &[(PartyList, &str)]) -> Build {
+    let imports = lists.iter().map(|(list, text)| PartyImport {
+        list: *list,
+        text: (*text).to_owned(),
+    });
+    build.party = Party {
+        imports: imports.collect(),
+    };
+    build
+}
+
+fn ally(kind: &str) -> String {
+    format!("type=GlobalEffect/effectType={kind}")
+}
+
+#[test]
+fn buffs_allys_auras_merge_by_name_scaled_by_their_effect() {
+    let aura = ally("Aura");
+    let text = format!(
+        "Ally Aura\n150\n10|S|BuffTest|BASE|-|-|{aura}\n---\nVaal Ally\n50\n8|S|BuffTest|BASE|-|-|{aura}"
+    );
+    let build = with_party(witch(&[FIREBALL], &[]), &[(PartyList::Auras, &text)]);
+    let envs = run(&build, BuffMode::Effective);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(values(state, "BuffTest"), numbers(&[15.0, 4.0]));
+    for name in [
+        "AffectedByAura",
+        "AffectedByAllyAura",
+        "AffectedByVaalAlly",
+        "AffectedByAlly",
+    ] {
+        assert!(condition(state, name), "{name}");
+    }
+    assert_eq!(multiplier(state, "BuffOnSelf"), 2.0);
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+}
+
+#[test]
+fn buffs_the_stronger_of_the_players_and_an_allys_aura_of_one_name_applies() {
+    let own = effect(10, r#""effectType":"Aura","effectName":"Test Aura""#);
+    let cases = [("150", vec![], 30.0), ("50", vec![], 10.0)];
+    let cannot = line("AlliesAurasCannotAffectSelf", "FLAG", "true");
+    let cases = cases.into_iter().chain([("150", vec![cannot], 10.0)]);
+    for (effect, mut lines, want) in cases {
+        lines.push(own.clone());
+        let text = format!(
+            "Test Aura\n{effect}\n20|S|BuffTest|BASE|-|-|{}",
+            ally("Aura")
+        );
+        let build = with_party(witch(&[FIREBALL], &lines), &[(PartyList::Auras, &text)]);
+        let envs = run(&build, BuffMode::Effective);
+        let state = envs.get(PassEnv::Main);
+        assert_eq!(
+            values(state, "BuffTest"),
+            numbers(&[want]),
+            "{effect} {lines:?}"
+        );
+    }
+}
+
+#[test]
+fn buffs_an_allys_stronger_aura_debuff_zeroes_the_players_and_applies_alone_otherwise() {
+    let own = effect(
+        10,
+        r#""effectType":"AuraDebuff","effectName":"Test Debuff""#,
+    );
+    let text = format!(
+        "Test Debuff\n200\n20|S|BuffTest|BASE|-|-|{}",
+        ally("AuraDebuff")
+    );
+    let lists = [(PartyList::Auras, text.as_str())];
+    let envs = run(
+        &with_party(witch(&[FIREBALL], &[own]), &lists),
+        BuffMode::Effective,
+    );
+    let enemy = values_of(envs.get(PassEnv::Main), ActorRef::Enemy, "BuffTest");
+    assert_eq!(enemy, numbers(&[0.0]));
+    let envs = run(
+        &with_party(witch(&[FIREBALL], &[]), &lists),
+        BuffMode::Effective,
+    );
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(
+        values_of(state, ActorRef::Enemy, "BuffTest"),
+        numbers(&[40.0])
+    );
+    let affected = VarId::from_pob("AffectedByTestDebuff");
+    assert!(state.condition(ActorRef::Enemy, &affected).unwrap());
+    let envs = run(
+        &with_party(witch(&[FIREBALL], &[]), &lists),
+        BuffMode::Unbuffed,
+    );
+    assert_eq!(
+        values_of(envs.get(PassEnv::Main), ActorRef::Enemy, "BuffTest"),
+        Vec::new()
+    );
+}
+
+#[test]
+fn buffs_allys_other_effects_add_the_players_effect_on_self_to_theirs() {
+    let text = "otherEffects\nOnslaught|50|10|S|BuffTest|BASE|-|-|-";
+    let lines = [
+        line("BuffEffectOnSelf", "INC", "30"),
+        line("AuraEffectOnSelf", "MORE", "50"),
+    ];
+    let build = with_party(witch(&[FIREBALL], &lines), &[(PartyList::Auras, text)]);
+    let envs = run(&build, BuffMode::Effective);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(values(state, "BuffTest"), numbers(&[12.0]));
+    assert!(condition(state, "AffectedByOnslaught"));
+}
+
+#[test]
+fn buffs_allys_warcries_and_links_scale_by_their_effect() {
+    let warcry = format!("Cry\n200\n5|S|BuffTest|BASE|-|-|{}", ally("Warcry"));
+    let link = format!("Link\n50\n8|S|ParentBuffTest|BASE|-|-|{}", ally("Link"));
+    let lists = [
+        (PartyList::Warcries, warcry.as_str()),
+        (PartyList::Links, &link),
+    ];
+    let envs = run(
+        &with_party(witch(&[FIREBALL], &[]), &lists),
+        BuffMode::Effective,
+    );
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(values(state, "BuffTest"), numbers(&[10.0]));
+    assert_eq!(values(state, "PartyMemberBuffTest"), numbers(&[4.0]));
+    for name in ["AffectedByWarcry", "AffectedByCry", "AffectedByLink"] {
+        assert!(condition(state, name), "{name}");
+    }
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+}
+
+#[test]
+fn buffs_an_allys_warcry_mod_without_tags_is_reported() {
+    let warcry = format!(
+        "Cry\n100\n5|S|BuffTest|BASE|-|-|{}\n6|S|BuffTest|BASE|-|-|-",
+        ally("Warcry")
+    );
+    let lists = [(PartyList::Warcries, warcry.as_str())];
+    let envs = run(
+        &with_party(witch(&[FIREBALL], &[]), &lists),
+        BuffMode::Effective,
+    );
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), ["party.unreadable"]);
+    assert_eq!(values(state, "BuffTest"), Vec::new());
+}
+
+#[test]
+fn buffs_allys_extra_auras_are_scaled_by_the_players_effect_on_self() {
+    let text = "extraAura\n10|S|BuffTest|BASE|-|-|-";
+    let lines = [line("AuraEffectOnSelf", "INC", "50")];
+    let build = with_party(witch(&[FIREBALL], &lines), &[(PartyList::Auras, text)]);
+    let envs = run(&build, BuffMode::Effective);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(values(state, "BuffTest"), numbers(&[15.0]));
+    assert_eq!(multiplier(state, "BuffOnSelf"), 0.0);
+}
+
+#[test]
+fn buffs_allys_auras_of_one_compact_name_report_the_party_order() {
+    let aura = ally("Aura");
+    let text = format!(
+        "Ally Aura\n100\n1|S|BuffTest|BASE|-|-|{aura}\n---\nAllyAura\n100\n2|S|BuffTest|BASE|-|-|{aura}"
+    );
+    let build = with_party(witch(&[FIREBALL], &[]), &[(PartyList::Auras, &text)]);
+    let envs = run(&build, BuffMode::Effective);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), ["party.order"]);
+    assert_eq!(values(state, "BuffTest"), numbers(&[1.0]));
+}
+
+#[test]
+fn buffs_allys_buffs_with_a_minion_main_skill_are_reported() {
+    let minion = r#"<Gem skillId="SummonSkeletalWarriorsPlayer" level="1" quality="0"/>"#;
+    let text = format!("Ally Aura\n100\n1|S|BuffTest|BASE|-|-|{}", ally("Aura"));
+    let build = with_party(witch(&[minion], &[]), &[(PartyList::Auras, &text)]);
+    let envs = run(&build, BuffMode::Effective);
+    assert!(unsupported(envs.get(PassEnv::Main)).contains(&"party.minion"));
 }

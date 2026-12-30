@@ -1,11 +1,11 @@
 export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
   Object.entries({
     skills: "Skills aren't calculated yet. Stats ignore your skill gems.",
-    party: "Party auras, warcries and links aren't calculated yet. Stats ignore them.",
     "party.unreadable": "The party tab's text can't be loaded, so stats ignore the whole party.",
     "party.mod_text": "Some party modifiers can't be read yet, so they're ignored.",
+    "party.minion": "Party buffs on your minions aren't calculated yet.",
     "party.order":
-      "Which party curses fill the free curse slots depends on an order Path of Building leaves open.",
+      "Which party curses or same-named party buffs apply depends on an order Path of Building leaves open.",
     "config.options": "Some configuration options aren't calculated yet. Stats ignore them.",
     "defence.energy_shield_to_ward": "Converting energy shield to ward isn't calculated yet.",
     "defence.pool_conversion":

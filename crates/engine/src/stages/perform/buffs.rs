@@ -8,6 +8,7 @@
 // buffs and buff application (lines 3340-3375), § extra auras (lines 3416-3437);
 // calcs.getSkillBuffs (lines 121-131) @ 868135ae
 
+mod allies;
 mod curses;
 mod merge;
 
@@ -558,20 +559,33 @@ fn aura_on_player(
     if !skill.data.aura_cannot_affect_self {
         let scale = skill.on().effect(ctx, &AURA_EFFECT, &AURA_EFFECT)?;
         gathered.read_scale_of(skill);
-        ctx.set_condition(ActorRef::Player, VarId::from_pob("AffectedByAura"), true)?;
-        if buff.name.starts_with("Vaal") {
-            let rest = buff.name.get(5..).unwrap_or_default();
-            ctx.set_condition(ActorRef::Player, affected_by(rest), true)?;
+        if !allies::outshines(ctx, player, &buff.name, scale, gathered)? {
+            aura_on_self(ctx, buff, &extra, scale, gathered)?;
         }
-        ctx.set_condition(ActorRef::Player, affected_by(&buff.name), true)?;
-        let mut src = scaled(ctx, &buff.mods, scale, Rounding::Truncate)?;
-        src.extend(scaled(ctx, &extra, scale, Rounding::Truncate)?);
-        gathered.buffs.merge(&buff.name, src);
     }
     if player.main_totem && !player.on().flag(ctx, &AURAS_SPARE_ALLIES)? {
         gathered.unsupported("perform.totem_auras");
     }
     curses::aura_extra_debuff(ctx, player, skill, buff, gathered)
+}
+
+fn aura_on_self(
+    ctx: &mut StageCtx<'_>,
+    buff: &SkillBuff,
+    extra: &[Modifier],
+    scale: f64,
+    gathered: &mut Gathered,
+) -> Result<(), CalcError> {
+    ctx.set_condition(ActorRef::Player, VarId::from_pob("AffectedByAura"), true)?;
+    if buff.name.starts_with("Vaal") {
+        let rest = buff.name.get(5..).unwrap_or_default();
+        ctx.set_condition(ActorRef::Player, affected_by(rest), true)?;
+    }
+    ctx.set_condition(ActorRef::Player, affected_by(&buff.name), true)?;
+    let mut src = scaled(ctx, &buff.mods, scale, Rounding::Truncate)?;
+    src.extend(scaled(ctx, extra, scale, Rounding::Truncate)?);
+    gathered.buffs.merge(&buff.name, src);
+    Ok(())
 }
 
 /// `name:gsub(" ", "")`.
@@ -738,9 +752,12 @@ impl Stage for Buffs<'_> {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let main = invocation.skill.as_ref();
-        let main_totem = match main {
-            Some(main) => ctx.state().skill_calc(main)?.flags.contains("totem"),
-            None => false,
+        let (main_totem, main_minion) = match main {
+            Some(main) => {
+                let flags = &ctx.state().skill_calc(main)?.flags;
+                (flags.contains("totem"), flags.contains("haveMinion"))
+            }
+            None => (false, false),
         };
         let player = Player {
             store: ctx.state().mod_db(ActorRef::Player)?,
@@ -764,8 +781,13 @@ impl Stage for Buffs<'_> {
             self.skill_buffs(ctx, &player, &skill, &mut gathered)?;
             index += 1;
         }
+        allies::merge(ctx, &player, &mut gathered)?;
+        if main_minion && allies::reach_a_minion(ctx.state().party()) {
+            gathered.unsupported("party.minion");
+        }
         apply(ctx, &player, &mut gathered)?;
         extra_auras(ctx, &player, &mut gathered)?;
+        allies::extra_auras(ctx, &player, &mut gathered)?;
         check_scale_reads(ctx, &player, &mut gathered)?;
         for mechanic in gathered.unsupported {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
