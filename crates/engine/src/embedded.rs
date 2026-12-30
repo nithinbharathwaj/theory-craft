@@ -76,6 +76,31 @@ mod tests {
             .collect()
     }
 
+    fn known_kind(key: &str) -> bool {
+        if let Some(rest) = key.strip_prefix("configOption:") {
+            return rest.rsplit_once('/').is_some_and(|(var, member)| {
+                !var.is_empty() && ["apply", "tooltip", "tooltipFunc"].contains(&member)
+            });
+        }
+        ["skill:", "parser:", "local:"]
+            .iter()
+            .any(|kind| key.starts_with(kind))
+    }
+
+    #[test]
+    fn known_kind_accepts_config_option_members_only() {
+        assert!(known_kind("configOption:ActiveBrands/apply"));
+        assert!(known_kind(
+            "configOption:conditionEnemyExitedPresenceRecently#2/apply"
+        ));
+        assert!(known_kind("configOption:conditionFullLife/tooltip"));
+        assert!(known_kind("configOption:presetBossSkills/tooltipFunc"));
+        assert!(!known_kind("configOption:ActiveBrands/other"));
+        assert!(!known_kind("configOption:/apply"));
+        assert!(!known_kind("configOption:ActiveBrands"));
+        assert!(!known_kind("config:ActiveBrands/apply"));
+    }
+
     #[test]
     fn hooks_ascend_by_key() {
         assert!(HOOKS.is_sorted_by(|(a, _), (b, _)| a < b));
@@ -96,6 +121,7 @@ mod tests {
                 Some(site),
                 "{key} is not in the data at this site"
             );
+            assert!(key.starts_with("skill:"), "{key} is not a skill function");
             assert_eq!(embedded_hook(key), None, "{key} is implemented");
         }
         let missing: Vec<&str> = functions
@@ -109,14 +135,7 @@ mod tests {
             Vec::<&str>::new(),
             "neither implemented nor listed"
         );
-        let foreign: Vec<&String> = functions
-            .keys()
-            .filter(|key| {
-                ["skill:", "parser:", "local:"]
-                    .iter()
-                    .all(|kind| !key.starts_with(kind))
-            })
-            .collect();
+        let foreign: Vec<&String> = functions.keys().filter(|key| !known_kind(key)).collect();
         assert_eq!(
             foreign,
             Vec::<&String>::new(),
