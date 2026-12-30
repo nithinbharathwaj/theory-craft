@@ -1,4 +1,5 @@
 import { Copy } from "lucide-react";
+import { Link } from "react-router";
 
 import { dataUrl } from "../../engine/dataUrl.ts";
 import {
@@ -10,6 +11,7 @@ import {
 } from "../../lib/project.ts";
 import { SUPPORT_URL } from "../../lib/supportUrl.ts";
 import { type BuildState, useBuildStore } from "../../stores/build.tsx";
+import { usePreferencesStore } from "../../stores/preferencesContext.tsx";
 import { useClassArt } from "../../ui/art/artStore.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { ExternalLink } from "../../ui/ExternalLink.tsx";
@@ -38,6 +40,8 @@ export function AboutPage() {
   const data = useBuildStore(dataText);
   const engine = useBuildStore(engineText);
   const art = useClassArt();
+  const gameArt = usePreferencesStore((s) => s.gameArt !== false);
+  const setPreference = usePreferencesStore((s) => s.setPreference);
   const versions = [
     ["App", `${__APP_VERSION__} (${__APP_COMMIT__})`],
     ["Data", data],
@@ -69,6 +73,17 @@ export function AboutPage() {
           </div>
         ))}
       </dl>
+      <label className={styles.toggle}>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={gameArt}
+          onChange={(event) => {
+            setPreference("gameArt", event.target.checked);
+          }}
+        />
+        Use game art
+      </label>
       <div>
         <Button
           variant="ghost"
@@ -94,7 +109,8 @@ export function AboutPage() {
       <p>
         Calculations follow{" "}
         <ExternalLink href={POB_URL}>Path of Building Community (PoE2)</ExternalLink>, MIT licence,
-        and are checked against it continuously.
+        and are checked against it continuously; the <Link to="/scoreboard">parity scoreboard</Link>{" "}
+        shows how closely they match.
       </p>
       <h3 className={styles.credit}>Fonts</h3>
       <p>
