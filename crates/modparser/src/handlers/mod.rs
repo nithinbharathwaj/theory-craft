@@ -11,6 +11,7 @@ mod ascendancy_c;
 mod bleed_poison_deflection;
 mod buffs;
 mod combinators;
+mod coverage;
 mod explode_keystones;
 mod extra_skill_conversion_crit;
 mod fingerprint;
@@ -39,6 +40,8 @@ use fingerprint::{fingerprint, globals};
 pub(crate) use gem_data::GemData;
 
 pub(crate) use combinators::skill_type_tag;
+pub(crate) use coverage::coverage;
+pub use coverage::{BindingState, FunctionCoverage, HandlerCoverage};
 
 /// A `specialModList` function: the whole line to PoB's two return values. It charges the
 /// budget for the mods it returns.
@@ -411,19 +414,33 @@ impl<'t> Registry<'t> {
         Self::new(GROUPS, GLOBALS, tables)
     }
 
-    fn handler(&mut self, function: &HandlerRef) -> Option<Handler> {
+    /// The binding of `function` and, when it is current, its handler.
+    fn lookup(&mut self, function: &HandlerRef) -> (BindingState, Option<Handler>) {
         let Some(binding) = self.by_key.get(&*function.key) else {
-            self.report.unbound.push(function.key.clone());
-            return None;
+            return (BindingState::Unbound, None);
         };
         self.found.insert(function.key.to_string());
         if !self.globals
             || fingerprint(self.functions, &function.key).as_deref() != Some(binding.digest)
         {
-            self.report.changed.push(function.key.clone());
-            return None;
+            return (BindingState::Changed, None);
         }
-        Some(binding.handler)
+        (BindingState::Bound, Some(binding.handler))
+    }
+
+    /// The binding of `function`, without reporting it.
+    pub(crate) fn state(&mut self, function: &HandlerRef) -> BindingState {
+        self.lookup(function).0
+    }
+
+    fn handler(&mut self, function: &HandlerRef) -> Option<Handler> {
+        let (state, handler) = self.lookup(function);
+        match state {
+            BindingState::Bound => {}
+            BindingState::Changed => self.report.changed.push(function.key.clone()),
+            BindingState::Unbound => self.report.unbound.push(function.key.clone()),
+        }
+        handler
     }
 
     /// `entry` with its function bound to a special handler.
