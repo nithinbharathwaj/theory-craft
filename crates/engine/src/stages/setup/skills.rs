@@ -151,7 +151,8 @@ impl<'d> Group<'d> {
             slot: saved.slot.as_deref().map(Into::into),
             enabled: saved.enabled,
             include_in_full_dps: saved.include_in_full_dps,
-            weapon_sets: weapon_sets(saved.weapon_sets),
+            weapon_sets: granted::slot_sets(saved.source.as_deref(), saved.slot.as_deref())
+                .unwrap_or_else(|| weapon_sets(saved.weapon_sets)),
             main_active_skill: saved.main_active_skill,
             no_supports: false,
             gems,
@@ -225,8 +226,9 @@ impl Unsupported {
 }
 
 /// Resolves `build`'s skill setup against `data`, with the tree nodes `allocated` in the order
-/// `initEnv` merges them and `active` as the active item set's weapon set, charging `budget`
-/// for each group and gem.
+/// `initEnv` merges them, `active` as the active item set's weapon set and `weapons` as the
+/// main-hand and off-hand class of each weapon set's items, charging `budget` for each group
+/// and gem.
 ///
 /// # Errors
 ///
@@ -237,6 +239,7 @@ pub fn resolve_skills<'d>(
     data: &'d GameData,
     allocated: &[AllocatedNode<'d>],
     active: f64,
+    weapons: &[[&str; 2]; 3],
     has_items: bool,
     budget: &mut RequestBudget,
 ) -> Result<SkillSetup<'d>, CalcError> {
@@ -266,6 +269,8 @@ pub fn resolve_skills<'d>(
         &granted::Context {
             level,
             main: build.main_socket_group,
+            active,
+            weapons,
         },
         &mut unsupported,
         budget,
