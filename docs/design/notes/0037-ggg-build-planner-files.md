@@ -326,13 +326,11 @@ Order: I1 ∥ I2 → I3 → I4; I5 after PB-00. E1 with the PB catch-up → E2 �
 optional for launch. The UI specs for the import warnings and the export dialog come from the UI
 design pass before I4 and E3 (`docs/design/ui/`).
 
-## 10. Open questions
+## 10. Decisions
 
-- **Q1. Reproduce PoB's attribute quirk?** Recommended: yes. The attribute choice changes results,
-  and an imported file must calculate as it does in PoB. We pin the quirk in a test and report it
-  upstream. When PoB fixes it, a pin bump flips the test.
-- **Q2. Character level of an imported build.** PoB imports into the open build. Our new build
-  starts at level 1, PoB's default. Recommended: level 1, editable in the import dialog. An
-  alternative is the largest finite `level_interval` bound (not PoB).
-- **Q3. `weapon_set` 3 versus GGG's 0 to 2.** We follow PoB. Whether the game reads PoB's values
-  correctly needs a check in the game client. **[unverified]**
+- **Q1. PoB's attribute quirk: reproduce it.** Parity comes first: an imported file calculates as it
+  does in PoB. A test pins the quirk, and a later pin bump flips the test once PoB fixes it.
+- **Q2. Character level of an imported build: level 1**, PoB's new-build default, editable in the
+  import dialog.
+- **Q3. `weapon_set` values: follow PoB (0 to 3).** Whether the game client reads 3 is still
+  **[unverified]**; check it in the game before calling export supported.
