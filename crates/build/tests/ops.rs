@@ -4,43 +4,14 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 #![cfg(not(target_arch = "wasm32"))]
 
-use std::collections::BTreeMap;
+mod common;
+
 use std::fs;
-use std::path::{Path, PathBuf};
 
 use tc_build::{Build, BuildError, Limits, NodeId, Op, OpFault, Tree};
 use tc_core::RequestBudget;
-use tc_data::{GameData, Manifest};
 
-fn repo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
-
-fn game_data() -> GameData {
-    let data = repo().join("data");
-    let dir = fs::read_dir(&data)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| {
-            path.file_name()
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .starts_with("pob-")
-        })
-        .unwrap();
-    let manifest = fs::read(dir.join("manifest.json")).unwrap();
-    let files: BTreeMap<String, Vec<u8>> = Manifest::parse(&manifest)
-        .unwrap()
-        .files
-        .into_iter()
-        .map(|entry| {
-            let bytes = fs::read(dir.join(&entry.path)).unwrap();
-            (entry.path, bytes)
-        })
-        .collect();
-    GameData::load(&manifest, |path| files.get(path).map(Vec::as_slice)).unwrap()
-}
+use common::{game_data, repo};
 
 fn fixtures() -> Vec<(String, Build)> {
     let dir = repo().join("tests/crosscheck/golden/L4");

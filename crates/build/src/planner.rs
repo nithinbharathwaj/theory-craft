@@ -1,8 +1,12 @@
 //! GGG BuildPlanner `.build` files (design note 0037).
 
+mod import;
 mod json;
 mod read;
 
+pub use import::{
+    AscendancyWarning, Draft, ImportedGem, ImportedGroup, PlannerImport, Warnings, draft,
+};
 pub use read::{File, Passive, Skill, Value, WeaponSetChoice, read};
 
 /// Why a BuildPlanner file was rejected. Carries no input text.
