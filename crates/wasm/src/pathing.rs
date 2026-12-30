@@ -1,0 +1,111 @@
+//! Tree pathing for the tree screen (design note 0019 §6): the ops of an edit, in `l6-ops.v1`
+//! form, and the path a hovered node would allocate.
+
+use tc_build::pathing::{Paths, dealloc, set_variant};
+use tc_build::{EffectId, NodeId, Op, Tree};
+use tc_core::RequestBudget;
+
+use crate::{BuildInput, Error, read_build};
+
+/// A tree edit the tree screen asks for; node and effect ids are the passive tree's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TreeEdit {
+    /// Allocates the node along its path.
+    Alloc(u32),
+    /// Deallocates the node and every node that goes with it.
+    Dealloc(u32),
+    /// Gives the variant node the variant.
+    SetVariant {
+        /// The variant node.
+        node: u32,
+        /// The variant.
+        effect: u32,
+    },
+}
+
+/// The ops that make `edit` to the build `input`, as `{"ops":[…]}` in `l6-ops.v1` form, within
+/// `budget`. The build is not changed: the caller applies the ops in order (design note 0019 §6).
+///
+/// # Errors
+///
+/// [`Error::Build`] when the build is rejected, the edit is refused, or the budget runs out.
+pub fn edit_json(
+    tree: &Tree,
+    input: BuildInput<'_>,
+    edit: TreeEdit,
+    budget: &mut RequestBudget,
+) -> Result<String, Error> {
+    let build = read_build(input, budget)?;
+    let ops = match edit {
+        TreeEdit::Alloc(node) => Paths::new(&build, tree, budget)?.alloc(NodeId(node)),
+        TreeEdit::Dealloc(node) => dealloc(&build, tree, NodeId(node), budget),
+        TreeEdit::SetVariant { node, effect } => {
+            set_variant(&build, tree, NodeId(node), EffectId(effect), budget)
+        }
+    }?;
+    let ops: Vec<String> = ops.iter().map(op_json).collect();
+    Ok(format!("{{\"ops\":[{}]}}", ops.join(",")))
+}
+
+/// The nodes allocating `node` on the build `input` would allocate, `node` first, as
+/// `{"path":[…]}`; `[]` when it is already allocated, `{"path":null}` when no path reaches it.
+///
+/// # Errors
+///
+/// [`Error::Build`] when the build is rejected, its allocation is one pathing does not model, or
+/// the budget runs out.
+pub fn path_json(
+    tree: &Tree,
+    input: BuildInput<'_>,
+    node: u32,
+    budget: &mut RequestBudget,
+) -> Result<String, Error> {
+    let build = read_build(input, budget)?;
+    let path = Paths::new(&build, tree, budget)?.path(NodeId(node));
+    let path = path.map_or_else(
+        || "null".to_owned(),
+        |path| {
+            let ids: Vec<String> = path.iter().map(|id| id.0.to_string()).collect();
+            format!("[{}]", ids.join(","))
+        },
+    );
+    Ok(format!("{{\"path\":{path}}}"))
+}
+
+fn op_json(op: &Op) -> String {
+    match op {
+        Op::Alloc(node) => format!("{{\"op\":\"alloc\",\"node_id\":{}}}", node.0),
+        Op::Dealloc(node) => format!("{{\"op\":\"dealloc\",\"node_id\":{}}}", node.0),
+        Op::SetVariant { node, effect } => format!(
+            "{{\"op\":\"set_variant\",\"node_id\":{},\"effect_id\":{}}}",
+            node.0, effect.0
+        ),
+        // `Op` is non-exhaustive; pathing emits only the three ops above.
+        _ => "{\"op\":\"other\"}".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn op_json_writes_the_l6_ops_form() {
+        assert_eq!(
+            op_json(&Op::Alloc(NodeId(4))),
+            r#"{"op":"alloc","node_id":4}"#
+        );
+        assert_eq!(
+            op_json(&Op::Dealloc(NodeId(5))),
+            r#"{"op":"dealloc","node_id":5}"#
+        );
+        let switch = Op::SetVariant {
+            node: NodeId(635),
+            effect: EffectId(20051),
+        };
+        assert_eq!(
+            op_json(&switch),
+            r#"{"op":"set_variant","node_id":635,"effect_id":20051}"#
+        );
+    }
+}

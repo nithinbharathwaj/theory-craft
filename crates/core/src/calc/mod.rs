@@ -7,6 +7,7 @@ pub mod conversion;
 pub mod cost;
 pub mod crit;
 pub mod damage;
+pub mod damage_effects;
 pub mod damage_shift;
 pub mod hands;
 pub mod hit_chance;
