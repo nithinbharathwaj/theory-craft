@@ -233,7 +233,13 @@ impl<'d> Tree<'d> {
         for inner in radius.inner_lines() {
             ctx.charge_iter(1)?;
             match ctx.parse(self.source, inner.line())? {
-                Some(ParseResult { mods, extra }) => inner.answer(mods, extra.is_some()),
+                Some(ParseResult { mods, extra }) => {
+                    if inner.answer(mods, extra.is_some()).is_err() {
+                        ctx.diagnose(DiagnosticKind::Unsupported {
+                            mechanic: "tree.radius_function",
+                        })?;
+                    }
+                }
                 None => ctx.diagnose(DiagnosticKind::ModLine {
                     origin: LineOrigin::TreeNode {
                         node: inner.socket.get(),

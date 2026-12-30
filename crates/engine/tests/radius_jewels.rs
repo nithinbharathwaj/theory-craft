@@ -12,7 +12,7 @@ use std::fs;
 use std::path::Path;
 
 use tc_build::{Build, Limits};
-use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{
     HiddenTags, JewelFunc, JewelFuncKind, JewelFuncStage, KeywordFlags, ModFlags, ModKind, ModName,
     ModValue, Modifier,
@@ -33,6 +33,8 @@ const CONVERSION: &str = "Strength from Passives in Radius is Transformed to Dex
 const SMALL_EFFECT: &str = "25% increased Effect of Small Passive Skills in Radius";
 const NOTABLES_NOTHING: &str = "Notable Passive Skills in Radius grant nothing";
 const NON_KEYSTONE: &str = "50% increased Effect of non-Keystone Passive Skills in Radius";
+const ALSO_PARRY: &str = "Small Passive Skills in Radius also grant 2% increased Parry Damage";
+const PARRY: &str = "2% increased parry damage";
 
 /// PoB's answers from the oracle, and the `JewelFunc` mods of the two jewel lines, as the
 /// parser gives them.
@@ -44,6 +46,12 @@ impl ModSource for Lines {
         line: &str,
         budget: &mut RequestBudget,
     ) -> Result<Option<ParseResult>, tc_core::Error> {
+        if line == PARRY {
+            let json = r##"{"#1":{"type":"SkillName","skillName":"Parry","includeTransfigured":true},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":2}"##;
+            let parry = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+            let (mods, extra) = (Some(vec![parry]), None);
+            return Ok(Some(ParseResult { mods, extra }));
+        }
         let (kind, site) = match line {
             PER_STRENGTH => (JewelFuncKind::Itself, "Modules/ModParser.lua:7295"),
             PER_UNALLOCATED_STRENGTH => (
@@ -51,6 +59,7 @@ impl ModSource for Lines {
                 "Modules/ModParser.lua:7295",
             ),
             CONVERSION | NOTABLES_NOTHING => (JewelFuncKind::Other, "Modules/ModParser.lua:7450"),
+            ALSO_PARRY => (JewelFuncKind::Other, "Modules/ModParser.lua:7212"),
             SMALL_EFFECT | NON_KEYSTONE => (JewelFuncKind::Other, "Modules/ModParser.lua:7456"),
             _ => return DATA.oracle().parse(line, budget),
         };
@@ -66,6 +75,12 @@ impl ModSource for Lines {
                     captures: [Some("50".into()), None, None, None, None],
                 },
                 "(%d+)%% increased effect of non%-keystone passive skills in radius".to_owned(),
+            ),
+            ALSO_PARRY => (
+                JewelFuncStage::Called {
+                    captures: [Some("small".into()), Some(PARRY.into()), None, None, None],
+                },
+                "^(%w+) passive skills in radius also grant (.*)$".to_owned(),
             ),
             _ => (JewelFuncStage::Entry, line.to_lowercase()),
         };
@@ -371,6 +386,17 @@ fn a_per_stat_jewel_leaves_out_the_stats_of_a_node_allocated_for_one_weapon_set(
     let source = format!("Tree:{SOCKET}");
     assert_eq!(reduction(""), [(source.clone(), 1.0)]);
     assert_eq!(reduction(r#"<WeaponSet1 nodes="17468"/>"#), [(source, 0.0)]);
+}
+
+#[test]
+fn an_inner_line_whose_answer_reads_a_skill_name_grants_nothing_and_is_reported() {
+    let envs = set_up(&build(
+        "jewel-rare-warrior-l50",
+        &format!("Radius: Medium\n{ALSO_PARRY}"),
+    ));
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(jewel_mods(state, "Damage"), []);
+    assert_eq!(unsupported(state), ["tree.radius_function"]);
 }
 
 #[test]

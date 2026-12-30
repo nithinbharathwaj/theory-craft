@@ -11,7 +11,7 @@ use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::canon::CanonValue;
 use tc_core::model::{
     EffectType, GlobalEffectTag, JewelFunc, JewelFuncKind, JewelFuncStage, KeywordFlags, ModFlags,
-    ModKind, ModName, ModValue, Modifier, OneOrList, Tag, TagKind,
+    ModKind, ModName, ModValue, Modifier, NameMatch, OneOrList, Tag, TagKind, VarId, VarSet,
 };
 use tc_data::{Captured, GameData, HandlerRef, JewelSocket, Node, NodeId, NodeKind, RadiusIndex};
 
@@ -370,16 +370,42 @@ impl InnerLine<'_> {
 
     /// Sets the mods the line grants from PoB's answer `mods`, `extra`: none unless it parsed
     /// fully into a mod or more, each with the jewel's source and the capitalized line.
-    pub(super) fn answer(self, mods: Option<Vec<Modifier>>, extra: bool) {
+    pub(super) fn answer(self, mods: Option<Vec<Modifier>>, extra: bool) -> Result<(), Unmodelled> {
         let mut mods = mods
             .filter(|mods| !extra && !mods.is_empty())
             .unwrap_or_default();
+        if mods.iter().any(reads_skill_name) {
+            self.grant.mods = Vec::new();
+            return Err(Unmodelled);
+        }
         let parsed_line = capitalize_words(&self.grant.line);
         for modifier in &mut mods {
             modifier.parsed_line = Some(Box::new(parsed_line.as_str().into()));
             modifier.set_source(self.source);
         }
         self.grant.mods = mods;
+        Ok(())
+    }
+}
+
+fn reads_skill_name(modifier: &Modifier) -> bool {
+    let skill_tag = modifier.slots().flatten().any(|tag| match &tag.kind {
+        TagKind::SkillName(tag) => tag.matching == NameMatch::Transfigured,
+        TagKind::Condition(tag) => vars(&tag.vars).any(|var| {
+            let name = var.pob_name();
+            name.starts_with("AffectedBy") || name.starts_with("SelfCast")
+        }),
+        _ => false,
+    });
+    skill_tag
+        || matches!(&modifier.value, ModValue::Table(table)
+            if table.nested_mod().is_some_and(reads_skill_name))
+}
+
+fn vars(vars: &VarSet) -> impl Iterator<Item = &VarId> {
+    match vars {
+        OneOrList::One(var) => std::slice::from_ref(var).iter(),
+        OneOrList::List(vars) => vars.iter(),
     }
 }
 
@@ -1006,11 +1032,21 @@ mod tests {
     }
 
     fn answered(radius: &mut RadiusJewels<'_>, mods: Option<&[Modifier]>, extra: bool) {
+        assert_eq!(answer(radius, mods, extra), Ok(()));
+    }
+
+    fn answer(
+        radius: &mut RadiusJewels<'_>,
+        mods: Option<&[Modifier]>,
+        extra: bool,
+    ) -> Result<(), Unmodelled> {
+        let mut answered = Ok(());
         for inner in radius.inner_lines() {
             assert_eq!(inner.socket, NodeId::new(SOCKET));
-            inner.answer(mods.map(<[_]>::to_vec), extra);
+            answered = answered.and(inner.answer(mods.map(<[_]>::to_vec), extra));
         }
         radius.refresh_caches();
+        answered
     }
 
     const STR_5: &str = r#"{"flags":0,"keywordFlags":0,"name":"Str","parsedLine":"+5 to Strength","source":"Tree:15484","type":"BASE","value":5}"#;
@@ -1061,6 +1097,44 @@ mod tests {
         let entry = func(JewelFuncKind::Other, ALSO_GRANT, JewelFuncStage::Entry);
         let (_, unbound) = list(&[entry]);
         assert_eq!(unbound, ["tree.radius_function"]);
+    }
+
+    #[test]
+    fn also_grant_grants_nothing_for_an_inner_line_that_reads_a_skill_name() {
+        let parry = r#"{"type":"SkillName","skillName":"Parry","includeTransfigured":true}"#;
+        let affected = r#"{"type":"Condition","var":"AffectedByArc"}"#;
+        let self_cast = r#"{"type":"Condition","varList":["X","SelfCastArc"]}"#;
+        let tagged = |tag: &str| {
+            modifier(&format!(
+                r##"{{"#1":{tag},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC","value":2}}"##
+            ))
+        };
+        let nested = modifier(&format!(
+            r#"{{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{{"mod":{}}}}}"#,
+            encoded(&[tagged(parry)])[0]
+        ));
+        let node = visited(16090, NodeKind::Normal, false);
+        for mods in [
+            vec![tagged(parry)],
+            vec![base("Str", 5.0), tagged(affected)],
+            vec![tagged(self_cast)],
+            vec![nested],
+        ] {
+            let (mut radius, _) = list(&[also_grant("small", "2% increased parry damage")]);
+            assert_eq!(
+                answer(&mut radius, Some(&mods), false),
+                Err(Unmodelled),
+                "{mods:?}"
+            );
+            assert!(first_pass(&radius, &node).is_empty());
+        }
+        let condition = r#"{"type":"Condition","var":"WeaponSet1"}"#;
+        let exact = r#"{"type":"SkillName","skillName":"Parry"}"#;
+        for tag in [condition, exact] {
+            let (mut radius, _) = list(&[also_grant("small", "2% increased parry damage")]);
+            answered(&mut radius, Some(&[tagged(tag)]), false);
+            assert_eq!(first_pass(&radius, &node).len(), 1);
+        }
     }
 
     #[test]
