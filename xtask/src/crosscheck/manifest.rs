@@ -115,7 +115,7 @@ mod tests {
             "{\n",
             "  \"schema\": \"golden-manifest.v1\",\n",
             "  \"pob\": {\n",
-            "    \"commit\": \"868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9\",\n",
+            "    \"commit\": \"60e8e7c4b761f12421c6b883e17cf6fa7a94ab65\",\n",
             "    \"image\": \"sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf\",\n",
             "    \"harness_version\": 1,\n",
             "    \"tree_version\": \"1_0\"\n",
