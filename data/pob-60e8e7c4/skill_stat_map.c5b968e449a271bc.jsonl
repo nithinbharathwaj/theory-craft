@@ -14,7 +14,7 @@
 {"map":[{"#1":{"type":"Condition","var":"CastOnFrostbolt"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"MORE"}],"stat":"active_skill_area_of_effect_+%_final_when_cast_on_frostbolt"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"AreaOfEffectRadius","type":"MORE"}],"stat":"active_skill_area_of_effect_radius_+%_final"}
 {"map":[{"#1":{"type":"Multiplier","var":"EnduranceCharge"},"flags":1,"keywordFlags":0,"name":"Damage","type":"MORE"}],"stat":"active_skill_attack_damage_+%_final_per_endurance_charge"}
-{"map":[{"flags":1,"keywordFlags":0,"name":"Speed","type":"MORE"}],"stat":"active_skill_attack_speed_+%_final"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"attackSpeedFinal"}}],"stat":"active_skill_attack_speed_+%_final"}
 {"map":[{"#1":{"type":"Condition","var":"DualWielding"},"flags":1,"keywordFlags":0,"name":"Speed","type":"MORE"}],"stat":"active_skill_attack_speed_+%_final_while_dual_wielding"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"DamageGainAsChaos","type":"BASE"}],"stat":"active_skill_base_all_damage_%_to_gain_as_chaos"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"DamageGainAsCold","type":"BASE"}],"stat":"active_skill_base_all_damage_%_to_gain_as_cold"}
@@ -56,8 +56,10 @@
 {"map":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Burning"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}],"stat":"active_skill_damage_+%_final_vs_burning_enemies"}
 {"map":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Chilled"},"flags":4,"keywordFlags":0,"name":"Damage","type":"MORE"}],"stat":"active_skill_damage_+%_final_vs_chilled_enemies"}
 {"map":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Immobilised"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}],"stat":"active_skill_damage_+%_final_vs_immobilised_enemies"}
+{"map":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Unique"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}],"stat":"active_skill_damage_+%_final_vs_unique_enemies"}
 {"map":[{"#1":{"type":"Condition","var":"CastOnFrostbolt"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC"}],"stat":"active_skill_damage_+%_final_when_cast_on_frostbolt"}
-{"map":[{"#1":{"type":"Condition","var":"DualWielding"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"},{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"doubleHitsWhenDualWielding","value":true}}],"stat":"active_skill_damage_+%_final_while_dual_wielding"}
+{"map":[{"#1":{"type":"Condition","var":"DualWielding"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}],"stat":"active_skill_damage_+%_final_while_dual_wielding"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"hitTimeOverride"}},"div":1000},"stat":"active_skill_damage_tick_interval_ms"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyElectrocuteBuildup","type":"MORE"}],"stat":"active_skill_electrocutes_as_though_dealt_damage_+%_final"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnergyGeneratedFromSkill","type":"MORE"}],"stat":"active_skill_energy_generated_+%_final"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"FireDamage","type":"MORE"}],"stat":"active_skill_fire_damage_+%_final"}
@@ -94,6 +96,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyShockChance","type":"MORE"}],"stat":"active_skill_shock_chance_+%_final"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyShockMagnitude","type":"MORE"}],"stat":"active_skill_shock_effect_+%_final"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"TrapThrowingSpeed","type":"MORE"}],"stat":"active_skill_trap_throwing_speed_+%_final"}
+{"map":[{"#1":{"neg":true,"skillType":64,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AdditionalCooldownUses","type":"BASE"}],"stat":"added_cooldown_count_if_not_instant"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"AddedDamage","type":"MORE"}],"stat":"added_damage_+%_final"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"CritChance","type":"BASE"},"div":100},"stat":"additional_base_critical_strike_chance"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"BeamChainCountMax","type":"BASE"}],"stat":"additional_beam_only_chains"}
@@ -106,7 +109,9 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"arrowSpeedAppliesToAreaOfEffect","value":true}}],"stat":"additive_arrow_speed_modifiers_apply_to_area_of_effect"}
 {"map":{"$t":"empty"},"stat":"additive_cast_speed_modifiers_apply_to_sigil_repeat_frequency"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"mineDurationAppliesToSkill","value":true}}],"stat":"additive_mine_duration_modifiers_apply_to_buff_effect_duration"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"LightRadiusAppliesToAreaOfEffect","type":"BASE"},"value":100},"stat":"additive_modifiers_to_light_radius_also_apply_to_area_of_effect"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ThornsDamageApplyToAttackDamage","type":"FLAG","value":true}],"stat":"additive_thorns_damage_modifiers_apply_to_attack_damage"}
+{"map":[{"#1":{"type":"Condition","var":"Unbound"},"#2":{"effectName":"Unbound Avatar","effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"ElementalDamage","type":"MORE"},{"#1":{"type":"Condition","var":"Unbound"},"#2":{"effectName":"Unbound Avatar","effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"AllDamageContributesToElementalAilments","type":"FLAG","value":true}],"stat":"ailment_bearer_elemental_damage_+%_final"}
 {"map":[{"#1":{"type":"Multiplier","var":"FrenzyCharge"},"flags":0,"keywordFlags":524288,"name":"Damage","type":"INC"}],"stat":"ailment_damage_+%_per_frenzy_charge"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"PhysicalCanFreeze","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"LightningCanFreeze","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"FireCanFreeze","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ChaosCanFreeze","type":"FLAG","value":true}],"stat":"all_damage_can_freeze"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"PhysicalCanIgnite","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"LightningCanIgnite","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ColdCanIgnite","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ChaosCanIgnite","type":"FLAG","value":true}],"stat":"all_damage_can_ignite"}
@@ -124,6 +129,7 @@
 {"map":[{"#1":{"effectName":"ArmourBreak","effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Condition:CanArmourBreak","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ArmourBreakPerHit","type":"BASE"}],"stat":"apply_X_armour_break_on_hit"}
 {"map":[{"#1":{"effectName":"Incision","effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Condition:CanInflictIncision","type":"FLAG","value":true}],"stat":"apply_X_incision_on_hit"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"Condition:CanWither","type":"FLAG","value":true}],"stat":"apply_x_wither_on_hit"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"hitTimeOverride"}},"div":1000},"stat":"archon_of_chayula_tornado_attack_interval_ms"}
 {"map":[{"flags":512,"keywordFlags":0,"name":"Damage","type":"INC"}],"stat":"area_damage_+%"}
 {"map":[{"#1":{"type":"Multiplier","var":"RemovableTotalCharges"},"flags":2,"keywordFlags":0,"name":"AreaOfEffect","type":"MORE"}],"stat":"area_of_effect_+%_final_per_removable_power_frenzy_or_endurance_charge"}
 {"map":[{"#1":{"div":50,"stat":"Str","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"AreaOfEffect"}}],"stat":"area_of_effect_+%_per_50_strength"}
@@ -164,6 +170,7 @@
 {"map":[{"#1":{"type":"Multiplier","var":"BannerValour"},"#2":{"type":"Condition","var":"BannerPlanted"},"flags":0,"keywordFlags":0,"name":"AuraEffect","type":"MORE"}],"stat":"banner_aura_magnitude_+%_final_per_resource"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"totemLevel"}}],"stat":"base_active_skill_totem_level"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"AdditionalCooldownUses","type":"BASE"}],"stat":"base_added_cooldown_count"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"aggravateBleedingOnHitChance"}}],"stat":"base_aggravate_bleeding_on_attack_hit_chance_%"}
 {"map":[{"flags":0,"keywordFlags":524288,"name":"Damage","type":"INC"}],"stat":"base_ailment_damage_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyAilmentDuration","type":"INC"}],"stat":"base_all_ailment_duration_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"CanPin","type":"FLAG","value":true}],"stat":"base_all_damage_can_pin"}
@@ -173,6 +180,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"AvoidStun","type":"BASE"}],"stat":"base_avoid_stun_%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyBleedDuration","type":"INC"}],"stat":"base_bleed_duration_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"BlockEffect","type":"BASE"}],"stat":"base_block_%_damage_taken"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"Condition:CannotParry","type":"FLAG","value":true}],"stat":"base_cannot_apply_parried"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"Condition:CannotBeDamaged","type":"FLAG"}],"stat":"base_cannot_be_damaged"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"FreezeImmune","type":"FLAG","value":true}],"stat":"base_cannot_be_frozen"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"StunImmune","type":"FLAG","value":true}],"stat":"base_cannot_be_stunned"}
@@ -201,6 +209,8 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"CurseDelay","type":"INC"}],"stat":"base_curse_delay_+%"}
 {"map":[{"flags":0,"keywordFlags":2,"name":"Duration","type":"INC"}],"stat":"base_curse_duration_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"DealNoChaos","type":"FLAG","value":true}],"stat":"base_deal_no_chaos_damage"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"DealNoDamage","type":"FLAG","value":true}],"stat":"base_deal_no_damage"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"DealNoDamageOverTime","type":"FLAG","value":true}],"stat":"base_deal_no_damage_over_time"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"decayRemovedPerSecond"}},"div":60},"stat":"base_decay_to_consume_per_minute"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"decayPerSecond"}},"div":60},"stat":"base_decay_to_inflict_per_minute"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyElementalAilmentDuration","type":"INC"}],"stat":"base_elemental_status_ailment_duration_+%"}
@@ -225,7 +235,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"LifeReservationEfficiency","type":"INC"}],"stat":"base_life_reservation_efficiency_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"LightningCanElectrocute","type":"FLAG","value":true}],"stat":"base_lightning_damage_can_electrocute"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE"}],"stat":"base_lightning_damage_resistance_%"}
-{"map":[{"flags":0,"keywordFlags":0,"name":"AdditionalCooldownUses","type":"BASE"}],"stat":"base_limit_+"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"SkillLimit","type":"BASE"}],"stat":"base_limit_+"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ManaCostNoMult","type":"BASE"}],"stat":"base_mana_cost_+"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"ManaCost","type":"INC"},"mult":-1},"stat":"base_mana_cost_-%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ManaCostEfficiency","type":"INC"}],"stat":"base_mana_cost_efficiency_+%"}
@@ -234,6 +244,8 @@
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"ManaRegen","type":"BASE"},"div":60},"stat":"base_mana_regeneration_rate_per_minute"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ManaReserved","type":"INC"}],"stat":"base_mana_reservation_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ManaReservationEfficiency","type":"INC"}],"stat":"base_mana_reservation_efficiency_+%"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"parryRangeNonProj"}},"div":10},"stat":"base_maximum_active_block_distance_for_non_projectiles"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"parryRangeProj"}},"div":10},"stat":"base_maximum_active_block_distance_for_projectiles"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ColdResistMax","type":"BASE"}],"stat":"base_maximum_cold_damage_resistance_%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"BASE"}],"stat":"base_maximum_energy_shield"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"FireResistMax","type":"BASE"}],"stat":"base_maximum_fire_damage_resistance_%"}
@@ -243,7 +255,7 @@
 {"map":[{"#1":{"modFlags":16777216,"type":"ModFlagOr"},"flags":0,"keywordFlags":0,"name":"RepeatCount","type":"BASE"},{"#1":{"skillType":10,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"RepeatCount","type":"BASE"}],"stat":"base_melee_attack_repeat_count"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"minChannelTime","value":true}},"div":1000},"stat":"base_minimum_channel_time_ms"}
 {"map":[{"#1":{"skillType":77,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Duration","type":"INC"}],"stat":"base_minion_duration_+%"}
-{"map":[{"flags":0,"keywordFlags":0,"name":"NoAdditionalProjectiles","type":"FLAG","value":true}],"stat":"base_modifiers_to_projectile_count_do_not_apply"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"NoAdditionalProjectiles","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"fixedProjectileCount","value":true}}],"stat":"base_modifiers_to_projectile_count_do_not_apply"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"MovementSpeed","type":"INC"}],"stat":"base_movement_velocity_+%"}
 {"map":{"#1":{"#1":{"div":1,"stat":"EnergyShield","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"FireDegen","type":"BASE"},"div":6000},"stat":"base_nonlethal_fire_damage_%_of_maximum_energy_shield_taken_per_minute"}
 {"map":{"#1":{"#1":{"div":1,"stat":"Life","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"FireDegen","type":"BASE"},"div":6000},"stat":"base_nonlethal_fire_damage_%_of_maximum_life_taken_per_minute"}
@@ -252,9 +264,10 @@
 {"map":{"#1":{"flags":0,"keywordFlags":2048,"name":"ProjectileCount","type":"BASE"},"base":-1},"stat":"base_number_of_arrows"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ActiveSentinelOfPurityLimit","type":"BASE"}],"stat":"base_number_of_champions_of_light_allowed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"CrossbowBoltCount","type":"BASE"}],"stat":"base_number_of_crossbow_bolts"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"ActiveEarthquakeLimit","type":"BASE"}],"stat":"base_number_of_earthquakes_allowed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ActiveGolemLimit","type":"BASE"}],"stat":"base_number_of_golems_allowed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ActiveLivingLightningLimit","type":"BASE"}],"stat":"base_number_of_living_lightning_allowed"}
-{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"ProjectileCount","type":"BASE"},"base":-1},"stat":"base_number_of_projectiles"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"ProjectileCount","type":"BASE"},"#2":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"extraBaseProjectiles"}},"base":-1},"stat":"base_number_of_projectiles"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ActiveRagingSpiritLimit","type":"BASE"}],"stat":"base_number_of_raging_spirits_allowed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"BrandsAttachedLimit","type":"BASE"}],"stat":"base_number_of_sigils_allowed_per_target"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ActiveUnearthBoneConstructLimit","type":"BASE"}],"stat":"base_number_of_skeletal_constructs_allowed"}
@@ -264,7 +277,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"ActiveTotemLimit","type":"BASE"}],"stat":"base_number_of_totems_allowed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"WardboundLimit","type":"BASE"}],"stat":"base_number_of_wardbound_minions_allowed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ActiveZombieLimit","type":"BASE"}],"stat":"base_number_of_zombies_allowed"}
-{"map":[{"#1":{"effectCond":"ParryActive","effectName":"Parry Debuff","effectType":"Debuff","type":"GlobalEffect"},"#2":{"type":"Condition","var":"Effective"},"flags":1,"keywordFlags":0,"name":"DamageTaken","type":"MORE"},{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"parryDebuffBaseMagnitude"}},{"flags":0,"keywordFlags":0,"name":"CanParry","type":"FLAG","value":true}],"stat":"base_parry_buff_damage_taken_+%_final_to_apply"}
+{"map":[{"#1":{"effectCond":"ParryActive","effectName":"Parry Debuff","effectType":"Debuff","type":"GlobalEffect"},"#2":{"type":"Condition","var":"Effective"},"flags":1,"keywordFlags":0,"name":"DamageTaken","type":"MORE"},{"#1":{"effectCond":"ParryActive","effectName":"Parry Debuff","effectType":"Debuff","type":"GlobalEffect"},"#2":{"type":"Condition","var":"Effective"},"flags":0,"keywordFlags":0,"name":"CannotEvade","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"parryDebuffBaseMagnitude"}},{"#1":{"neg":true,"type":"Condition","var":"CannotParry"},"flags":0,"keywordFlags":0,"name":"CanParry","type":"FLAG","value":true}],"stat":"base_parry_buff_damage_taken_+%_final_to_apply"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"parryDebuffDuration"}},"div":1000},"stat":"base_parry_duration_ms"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ElementalPenetration","type":"BASE"}],"stat":"base_penetrate_elemental_resistances_%"}
 {"map":{"#1":{"#1":{"div":1,"stat":"EnergyShield","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"PhysicalDegen","type":"BASE"},"div":6000},"stat":"base_physical_damage_%_of_maximum_energy_shield_to_deal_per_minute"}
@@ -293,12 +306,14 @@
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SelfIgniteDuration","type":"INC"},"mult":-1},"stat":"base_self_ignite_duration_-%"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SelfShockDuration","type":"INC"},"mult":-1},"stat":"base_self_shock_duration_-%"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"repeatFrequency"}},"div":1000},"stat":"base_sigil_repeat_frequency_ms"}
+{"map":[{"#1":{"#1":{"effectCond":"ParryActive","effectName":"Parry Debuff","effectType":"Debuff","type":"GlobalEffect"},"#2":{"type":"Condition","var":"Effective"},"flags":1,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":50},"value":50},{"#1":{"#1":{"effectCond":"ParryActive","effectName":"Parry Debuff","effectType":"Debuff","type":"GlobalEffect"},"#2":{"type":"Condition","var":"Effective"},"flags":0,"keywordFlags":0,"name":"CannotEvade","type":"FLAG","value":true},"value":true},{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"parryDebuffBaseMagnitude","value":50}},"value":50},{"#1":{"#1":{"neg":true,"type":"Condition","var":"CannotParry"},"flags":0,"keywordFlags":0,"name":"CanParry","type":"FLAG","value":true},"value":true}],"stat":"base_skill_applies_parry"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC"}],"stat":"base_skill_area_of_effect_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldRecharge","type":"INC"}],"stat":"base_skill_buff_energy_shield_recharge_rate_+%_to_apply"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"CostLifeInsteadOfMana","type":"FLAG","value":true}],"stat":"base_skill_cost_life_instead_of_mana"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"HybridManaAndLifeCost_Life","type":"BASE"}],"stat":"base_skill_cost_life_instead_of_mana_%"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"DetonationTime","type":"BASE"},"div":1000},"stat":"base_skill_detonation_time"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"duration"}},"div":1000},"stat":"base_skill_effect_duration"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"ManaCostAsEnergyShieldCost","type":"BASE"}],"stat":"base_skill_gain_es_cost_%_of_mana_cost"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"Condition:BallistaSkill","type":"FLAG","value":true}],"stat":"base_skill_is_ballistified"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"HasSeals","type":"FLAG","value":true}],"stat":"base_skill_is_sealed_skill"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"BloodMagicReserved","type":"FLAG","value":true}],"stat":"base_skill_reserve_life_instead_of_mana"}
@@ -315,6 +330,9 @@
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"EnemyStunThreshold","type":"INC"},"mult":-1},"stat":"base_stun_threshold_reduction_+%"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"durationTertiary"}},"div":1000},"stat":"base_tertiary_skill_effect_duration"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"TotemDuration","type":"BASE"},"div":1000},"stat":"base_totem_duration"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"WardCost","type":"BASE"}],"stat":"base_ward_cost_+"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"hitTimeOverride"}},"div":1000},"stat":"batwing_brume_batstorm_hit_interval_ms"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"hitTimeOverride"}},"div":1000},"stat":"blade_pillar_beam_frequency_ms"}
 {"map":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"FullLife"},"flags":0,"keywordFlags":0,"name":"BleedChance","type":"INC"}],"stat":"bleed_chance_+%_vs_full_life_enemy"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"bleedDurationIsSkillDuration","value":true}}],"stat":"bleed_duration_is_skill_duration"}
 {"map":[{"flags":1,"keywordFlags":0,"name":"BleedChance","type":"BASE"}],"stat":"bleed_on_hit_with_attacks_%"}
@@ -322,6 +340,7 @@
 {"map":[{"flags":0,"keywordFlags":4194304,"name":"Damage","type":"INC"}],"stat":"bleeding_damage_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"BleedStacksMax","type":"OVERRIDE"}],"stat":"bleeding_stacks_up_to_x_times"}
 {"map":[{"#1":{"effectType":"Debuff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"BlindEffect","type":"INC"}],"stat":"blind_effect_+%"}
+{"map":{"#1":{"#1":{"actor":"enemy","type":"ActorCondition","var":"FullLife"},"flags":0,"keywordFlags":0,"name":"BlindChance","type":"BASE"},"mult":100},"stat":"blind_on_hit_vs_enemies_on_full_life"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"UnlimitedBrandDuration","type":"FLAG","value":true}],"stat":"brand_atttached_duration_is_infinite"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"Condition:CannotRecallBrand","type":"FLAG","value":true}],"stat":"brand_cannot_be_recalled"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"BreachFlameChaosGain","type":"BASE"}],"stat":"breach_flame_chaos_addition_%"}
@@ -346,18 +365,18 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"Condition:SinglePoison","type":"FLAG","value":true}],"stat":"cannot_poison_poisoned_enemies"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"NoEnergyShieldRecharge","type":"FLAG","value":true}],"stat":"cannot_recharge_energy_shield"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"CannotHeavyStun","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"CannotStun","type":"FLAG","value":true}],"stat":"cannot_stun"}
-{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnMeleeHit"}},"div":100},"stat":"cast_fire_spell_on_hit_gain_X_centienergy_per_monster_power_on_hit"}
-{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnMeleeHit"}},"div":100},"stat":"cast_lightning_spell_on_hit_gain_X_centienergy_per_monster_power_on_hit"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnMeleeHit"}},"#2":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"UsesMonsterPower","type":"FLAG","value":true},"div":100},"stat":"cast_fire_spell_on_hit_gain_X_centienergy_per_monster_power_on_hit"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnMeleeHit"}},"#2":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"UsesMonsterPower","type":"FLAG","value":true},"div":100},"stat":"cast_lightning_spell_on_hit_gain_X_centienergy_per_monster_power_on_hit"}
 {"map":[{"#1":{"skillType":1,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"chanceToTriggerOnCrit"}}],"stat":"cast_linked_spells_on_attack_crit_%"}
 {"map":[{"#1":{"skillType":1,"type":"SkillType"},"#2":{"skillType":20,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"chanceToTriggerOnMeleeKill"}}],"stat":"cast_linked_spells_on_melee_kill_%"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyOnBlock"}},"div":100},"stat":"cast_on_block_gain_X_centienergy_on_block"}
-{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnCrit"}},"div":100},"stat":"cast_on_crit_gain_X_centienergy_per_monster_power_on_crit"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnCrit"}},"#2":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"UsesMonsterPower","type":"FLAG","value":true},"div":100},"stat":"cast_on_crit_gain_X_centienergy_per_monster_power_on_crit"}
 {"map":[{"#1":{"skillType":31,"type":"SkillType"},"#2":{"skillType":2,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"triggeredByDamageTaken"}}],"stat":"cast_on_damage_taken_threshold"}
 {"map":{"#1":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"DodgeRollDistance","type":"BASE"},"div":10},"stat":"cast_on_dodge_dodge_roll_distance_granted_+"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerMetreDodgeRolling"}},"div":100},"stat":"cast_on_dodge_roll_gain_X_centienergy_per_unit_travelled_while_dodge_rolling"}
-{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnFreeze"}},"div":100},"stat":"cast_on_freeze_gain_X_centienergy_per_monster_power_on_freeze"}
-{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnIgnite"}},"div":100},"stat":"cast_on_ignite_gain_X_centienergy_per_monster_power_on_ignite"}
-{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnShock"}},"div":100},"stat":"cast_on_shock_gain_X_centienergy_per_monster_power_on_shock"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnFreeze"}},"#2":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"UsesMonsterPower","type":"FLAG","value":true},"div":100},"stat":"cast_on_freeze_gain_X_centienergy_per_monster_power_on_freeze"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnIgnite"}},"#2":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"UsesMonsterPower","type":"FLAG","value":true},"div":100},"stat":"cast_on_ignite_gain_X_centienergy_per_monster_power_on_ignite"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnShock"}},"#2":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"UsesMonsterPower","type":"FLAG","value":true},"div":100},"stat":"cast_on_shock_gain_X_centienergy_per_monster_power_on_shock"}
 {"map":[{"#1":{"skillType":31,"type":"SkillType"},"#2":{"skillType":2,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"chanceToTriggerOnStun"}}],"stat":"cast_on_stunned_%"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerCharmCharge"}},"div":100},"stat":"cast_on_using_charm_gain_X_centienergy_per_charm_charge_used_on_using_charm"}
 {"map":[{"flags":16,"keywordFlags":0,"name":"Speed","type":"INC"}],"stat":"cast_speed_+%_granted_from_skill"}
@@ -390,7 +409,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"triggerOnCrit","value":true}},{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"chanceToTriggerOnCrit"}}],"stat":"chance_to_trigger_carried_spectral_bell_shockwave_on_crit_%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"TriggeredSkillMod","type":"LIST","value":{"mod":{"#1":{"skillName":"Fiery Death","type":"SkillName"},"#2":{"actor":"enemy","type":"ActorCondition","var":"Ignited"},"flags":0,"keywordFlags":0,"name":"TriggerChance","type":"BASE"}}}],"stat":"chance_to_trigger_fiery_death_on_ignited_enemy_death_%"}
 {"map":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Ignited"},"flags":0,"keywordFlags":0,"name":"TriggerChance","type":"BASE"}],"stat":"chance_to_trigger_volcanic_eruption"}
-{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"channelPercentOfAttackTime"}},"div":100},"stat":"channel_end_duration_as_%_of_attack_time"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"channelPercentOfAttackTime"}},"div":100},"stat":"channel_end_duration_as_%_of_use_time"}
 {"map":[{"#1":{"skillType":48,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC"}],"stat":"channelled_skill_damage_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"CooldownDoesNotLimitSkillSpeed","type":"FLAG","value":true}],"stat":"channelled_skill_do_not_go_on_cooldown_on_finishing_channel"}
 {"map":[{"#1":{"effectName":"ArmourBreak","effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Condition:CanArmourBreak","type":"FLAG","value":true}],"stat":"chaos_damage_%_dealt_as_armour_break"}
@@ -406,13 +425,14 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyChillMagnitude","type":"INC"},{"flags":0,"keywordFlags":0,"name":"EnemyFreezeBuildup","type":"INC"}],"stat":"cold_ailment_effect_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ColdDamageGainAsFire","type":"BASE"}],"stat":"cold_damage_%_to_add_as_fire"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ColdDamage","type":"INC"}],"stat":"cold_damage_+%"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"ColdCanBleed","type":"FLAG","value":true}],"stat":"cold_damage_can_inflict_bleeding"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ColdDamageTaken","type":"INC"}],"stat":"cold_damage_taken_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ColdDotMultiplier","type":"BASE"}],"stat":"cold_dot_multiplier_+"}
-{"map":[{"#1":{"effectType":"Buff","type":"GlobalEffect","unscalable":true},"flags":0,"keywordFlags":0,"name":"TakenFromCompanionBeforeYou","type":"BASE"}],"stat":"companion_takes_%_damage_before_you_from_support"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Gigantic","type":"FLAG","value":true}}}],"stat":"companions_are_gigantic"}
 {"map":[{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"ConsecratedGroundEffect","type":"INC"}],"stat":"consecrated_ground_effect_+%"}
 {"map":[{"#1":{"effectType":"Debuff","type":"GlobalEffect"},"#2":{"type":"Condition","var":"OnConsecratedGround"},"flags":0,"keywordFlags":0,"name":"DamageTakenConsecratedGround","type":"INC"}],"stat":"consecrated_ground_enemy_damage_taken_+%"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"corpseExplosionLifeMultiplier"}},"div":100},"stat":"corpse_explosion_monster_life_%"}
+{"map":{"fakeHitAilment":"Poison","skillFlag":"gasCloudPoison"},"stat":"corpse_explosion_monster_life_permillage_chaos"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"corpseExplosionLifeMultiplier"}},"div":1000},"stat":"corpse_explosion_monster_life_permillage_physical"}
 {"map":[{"#1":{"type":"Condition","var":"CriticalStrike"},"flags":0,"keywordFlags":0,"name":"DotMultiplier","type":"BASE"}],"stat":"critical_ailment_dot_multiplier_+"}
 {"map":[{"#1":{"div":100,"stat":"EnergyShieldOnWeapon 2","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"BASE"}],"stat":"critical_multiplier_+%_per_100_max_es_on_shield"}
@@ -429,6 +449,7 @@
 {"map":[{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":0,"name":"CritMultiplier","type":"BASE"}],"stat":"critical_strike_multiplier_+_per_power_charge"}
 {"map":[{"#1":{"skillType":116,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"BarrageAttackTimePenalty","type":"BASE"}],"stat":"crossbow_barrage_attack_time_ratio_%"}
 {"map":[{"#1":{"effectName":"ArmourBreak","effectType":"Buff","type":"GlobalEffect"},"#2":{"actor":"enemy","type":"ActorCondition","var":"Crushed"},"flags":0,"keywordFlags":0,"name":"Condition:CanArmourBreak","type":"FLAG","value":true}],"stat":"crushed_target_%_physical_damage_taken_as_armour_break"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"curseZone","value":true}}],"stat":"curse_apply_as_curse_zone"}
 {"map":[{"flags":0,"keywordFlags":2,"name":"AreaOfEffect","type":"INC"}],"stat":"curse_area_of_effect_+%"}
 {"map":[{"flags":16,"keywordFlags":0,"name":"Speed","type":"INC"}],"stat":"curse_cast_speed_+%"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"curseDelay"}},"div":1000},"stat":"curse_delay_duration_ms"}
@@ -460,11 +481,15 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"DamageTakenOverTime","type":"INC"}],"stat":"degen_effect_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"CannotRepeat","type":"FLAG","value":true}],"stat":"disable_skill_repeats"}
 {"map":[{"#1":{"limit":1,"type":"Multiplier","var":"RemovableEnduranceCharge"},"#2":{"limit":1,"type":"Multiplier","var":"RemovableFrenzyCharge"},"#3":{"limit":1,"type":"Multiplier","var":"RemovablePowerCharge"},"flags":0,"keywordFlags":0,"name":"Damage","type":"INC"}],"stat":"discharge_damage_+%_if_3_charge_types_removed"}
-{"map":{"#1":{"flags":1,"keywordFlags":0,"name":"BleedChance","type":"BASE"},"value":100},"stat":"display_fake_attack_hit_bleed"}
-{"map":{"#1":{"flags":1,"keywordFlags":0,"name":"EnemyIgniteChance","type":"BASE"},"value":100},"stat":"display_fake_attack_hit_ignite"}
-{"map":{"#1":{"flags":1,"keywordFlags":0,"name":"PoisonChance","type":"BASE"},"value":100},"stat":"display_fake_attack_hit_poison"}
+{"map":{"#1":{"flags":1,"keywordFlags":0,"name":"BleedChance","type":"BASE"},"fakeHitAilment":"Bleed","value":100},"stat":"display_fake_attack_hit_bleed"}
+{"map":{"fakeHitAilment":"Chill"},"stat":"display_fake_attack_hit_chill"}
+{"map":{"#1":{"flags":1,"keywordFlags":0,"name":"PoisonChance","type":"BASE"},"fakeHitAilment":"Poison","skillFlag":"gasCloudPoison","value":100},"stat":"display_fake_attack_hit_gas_poison"}
+{"map":{"#1":{"flags":1,"keywordFlags":0,"name":"EnemyIgniteChance","type":"BASE"},"fakeHitAilment":"Ignite","value":100},"stat":"display_fake_attack_hit_ignite"}
+{"map":{"#1":{"flags":1,"keywordFlags":0,"name":"PoisonChance","type":"BASE"},"fakeHitAilment":"Poison","value":100},"stat":"display_fake_attack_hit_poison"}
+{"map":{"#1":{"flags":1,"keywordFlags":0,"name":"PoisonChance","type":"BASE"},"fakeHitAilment":"Poison","skillFlag":"necroticPoison","value":100},"stat":"display_fake_attack_hit_stacking_poison"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"minionLevelIsTriggeredSkillLevel","value":true}}],"stat":"display_minion_level_from_triggering_skill_level"}
 {"map":[{"#1":{"skillType":1,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"triggeredBySaviour","value":true}}],"stat":"display_mirage_warriors_no_spirit_strikes"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"doubleHitsWhenDualWielding","value":true}}],"stat":"display_skill_hits_with_both_weapons_when_dual_wielding"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"minionLevelIsEnemyLevel","value":true}}],"stat":"display_skill_minions_level_is_corpse_level"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"reservesInAllWeaponSets","value":true}}],"stat":"display_skill_reserves_in_all_weapon_sets"}
 {"map":{"skillFlag":"fakeHit"},"stat":"display_statset_no_hit_damage"}
@@ -474,10 +499,11 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"RepeatAreaOfEffect","type":"INC"}],"stat":"echoed_spell_area_of_effect_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ElementalDamage","type":"INC"}],"stat":"elemental_damage_+%"}
 {"map":[{"flags":0,"keywordFlags":65536,"name":"ElementalDamage","type":"INC"}],"stat":"elemental_damage_with_attack_skills_+%"}
-{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnFreeze"}},"div":100},"stat":"elemental_invocation_gain_X_centienergy_per_monster_power_on_freeze"}
-{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnIgnite"}},"div":100},"stat":"elemental_invocation_gain_X_centienergy_per_monster_power_on_ignite"}
-{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnShock"}},"div":100},"stat":"elemental_invocation_gain_X_centienergy_per_monster_power_on_shock"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnFreeze"}},"#2":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"UsesMonsterPower","type":"FLAG","value":true},"div":100},"stat":"elemental_invocation_gain_X_centienergy_per_monster_power_on_freeze"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnIgnite"}},"#2":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"UsesMonsterPower","type":"FLAG","value":true},"div":100},"stat":"elemental_invocation_gain_X_centienergy_per_monster_power_on_ignite"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"energyPerPowerOnShock"}},"#2":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"UsesMonsterPower","type":"FLAG","value":true},"div":100},"stat":"elemental_invocation_gain_X_centienergy_per_monster_power_on_shock"}
 {"map":[{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"ElusiveEffect","type":"MAX"}],"stat":"elusive_effect_+%"}
+{"map":{"#1":{"#1":{"type":"Condition","var":"Empowered"},"flags":0,"keywordFlags":0,"name":"HitsInvertEleResChance","type":"CHANCE"},"div":100},"stat":"empowered_skills_treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance"}
 {"map":[{"#1":{"effectType":"Debuff","type":"GlobalEffect"},"#2":{"type":"Condition","var":"Shocked"},"flags":0,"keywordFlags":0,"name":"PhysicalDamageTaken","type":"INC"}],"stat":"enemies_you_shock_take_%_increased_physical_damage"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"EnemyPhysicalDamageReduction","type":"BASE"},"mult":-1},"stat":"enemy_phys_reduction_%_penalty_vs_hit"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnergyGenerated","type":"INC"}],"stat":"energy_generated_+%"}
@@ -499,6 +525,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyFreezeDuration","type":"INC"}],"stat":"freeze_duration_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"IceCrystalLifeBase","type":"BASE"}],"stat":"frost_wall_maximum_life"}
 {"map":[{"#1":{"percent":100,"stat":"Int","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"ESCostNoMult","type":"BASE"}],"stat":"gain_energy_shield_cost_equal_to_intelligence"}
+{"map":[{"#1":{"effectName":"Kurgal's Leash","effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Condition:UnholyMight","type":"FLAG","value":true}],"stat":"gain_unholy_might_for_X_ms_on_command"}
 {"map":[{"#1":{"effectName":"Rage","effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Condition:CanGainRage","type":"FLAG","value":true}],"stat":"gain_x%_of_maximum_rage_on_melee_hit"}
 {"map":[{"#1":{"effectName":"Rage","effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Condition:CanGainRage","type":"FLAG","value":true}],"stat":"gain_x_rage_on_attack_hit"}
 {"map":[{"#1":{"effectName":"Rage","effectType":"Buff","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Condition:CanGainRage","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Condition:CanGainRage","type":"FLAG","value":true}}}],"stat":"gain_x_rage_on_melee_hit"}
@@ -528,7 +555,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"CooldownRecovery","type":"INC"}}}],"stat":"golem_cooldown_recovery_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"GrenadeActivateTwice","type":"BASE"}],"stat":"grenade_skill_%_chance_to_explode_twice"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"CooldownRecovery","type":"INC"}],"stat":"grenade_skill_cooldown_speed_+%"}
-{"map":[{"#1":{"skillType":203,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"HazardRearmChance","type":"BASE"}],"stat":"hazard_rearm_%_chance"}
+{"map":[{"#1":{"skillType":203,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"HazardRearmChance","type":"BASE"}],"stat":"hazard_rearm_surpassing_%_chance"}
 {"map":[{"flags":4,"keywordFlags":0,"name":"Damage","type":"INC"}],"stat":"hit_damage_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyFreezeBuildup","type":"INC"}],"stat":"hit_damage_freeze_multiplier_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyImmobilisationBuildup","type":"INC"}],"stat":"hit_damage_immobilisation_multiplier_+%"}
@@ -571,6 +598,8 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"LightningDamage","type":"INC"}],"stat":"lightning_damage_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"LightningCannotShock","type":"FLAG","value":true}],"stat":"lightning_damage_cannot_shock"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"LightningDamageTaken","type":"INC"}],"stat":"lightning_damage_taken_+%"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"hitTimeOverride"}},"div":1000},"stat":"lightning_storm_hit_frequency_ms"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"maxHitRatePerEnemy"}},"div":1000},"stat":"lightning_storm_hit_prevention_duration_ms"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"LinkEffectOnSelf","type":"INC"}],"stat":"link_buff_effect_on_self_+%"}
 {"map":[{"#1":{"percent":1,"stat":"Dex","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"PhysicalMin","type":"BASE"},{"#1":{"percent":1,"stat":"Dex","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE"}],"stat":"main_hand_base_physical_damage_from_%_dex"}
 {"map":[{"flags":0,"keywordFlags":65536,"name":"ColdMax","type":"BASE"}],"stat":"main_hand_weapon_maximum_cold_damage"}
@@ -594,6 +623,7 @@
 {"map":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Chilled"},"flags":0,"keywordFlags":0,"name":"ColdMax","type":"BASE"}],"stat":"maximum_added_cold_damage_vs_chilled_enemies"}
 {"map":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Ignited"},"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE"}],"stat":"maximum_added_fire_damage_vs_ignited_enemies"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"BeetleLimit","type":"BASE"}],"stat":"maximum_corpse_beetles_allowed"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"curseZoneLimit"}}],"stat":"maximum_curse_zones_allowed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ActiveSkitteringStoneLimit","type":"BASE"}],"stat":"maximum_hatching_elementals_allowed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"CorpseLife","type":"INC"}],"stat":"maximum_life_+%_for_corpses_you_create"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"AdditionalStrikeTarget","type":"BASE"}],"stat":"melee_attack_number_of_spirit_strikes"}
@@ -633,6 +663,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"INC"}}}],"stat":"minion_damage_taken_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE"}}}],"stat":"minion_elemental_resistance_%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE"}}}],"stat":"minion_fire_damage_resistance_%"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Condition:UnholyMight","type":"FLAG","value":true}}}],"stat":"minion_gain_unholy_might_for_X_ms_on_command"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"FireDamageLeech","type":"BASE"}}},"#2":{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"LightningDamageLeech","type":"BASE"}}},"#3":{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"ColdDamageLeech","type":"BASE"}}},"div":100},"stat":"minion_life_leech_from_elemental_damage_permyriad"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE"}}},"div":60},"stat":"minion_life_regeneration_rate_per_minute_%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"ElementalResistMax","type":"BASE"}}}],"stat":"minion_maximum_all_elemental_resistances_%"}
@@ -678,6 +709,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"DamageGainAsLightning","type":"BASE"}],"stat":"non_skill_base_all_damage_%_to_gain_as_lightning"}
 {"map":[{"flags":1,"keywordFlags":0,"name":"DamageGainAsLightning","type":"BASE"}],"stat":"non_skill_base_all_damage_%_to_gain_as_lightning_with_attacks"}
 {"map":[{"#1":{"effectType":"Buff","type":"GlobalEffect"},"#2":{"stat":"ManaCost","threshold":1,"type":"StatThreshold"},"flags":2,"keywordFlags":0,"name":"DamageGainAsLightning","type":"BASE"}],"stat":"non_skill_base_all_damage_%_to_gain_as_lightning_with_spells_from_buff"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"DamageGainAsPhysical","type":"BASE"}],"stat":"non_skill_base_all_damage_%_to_gain_as_physical"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ColdDamageGainAsChaos","type":"BASE"}],"stat":"non_skill_base_cold_damage_%_to_gain_as_chaos"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"FireDamageGainAsChaos","type":"BASE"}],"stat":"non_skill_base_fire_damage_%_to_gain_as_chaos"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"LightningDamageGainAsChaos","type":"BASE"}],"stat":"non_skill_base_lightning_damage_%_to_gain_as_chaos"}
@@ -696,7 +728,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"ChainCountMax","type":"BASE"}],"stat":"number_of_chains"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"MinionPerCastCount","type":"BASE"}],"stat":"number_of_mage_skeletons_to_summon"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"MinionPerCastCount","type":"BASE"}],"stat":"number_of_melee_skeletons_to_summon"}
-{"map":[{"flags":0,"keywordFlags":0,"name":"NoAdditionalProjectiles","type":"FLAG","value":true}],"stat":"number_of_projectiles_cannot_be_modified"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"NoAdditionalProjectiles","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"fixedProjectileCount","value":true}}],"stat":"number_of_projectiles_cannot_be_modified"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ActiveSpiderLimit","type":"BASE"}],"stat":"number_of_spider_minions_allowed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"ActiveWolfLimit","type":"BASE"}],"stat":"number_of_wolves_allowed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"setOffHandAttackTime"}}],"stat":"off_hand_base_weapon_attack_duration_ms"}
@@ -738,8 +770,10 @@
 {"map":[{"#1":{"div":10,"stat":"Str","type":"PerStat"},"flags":8192,"keywordFlags":0,"name":"PhysicalDamage","type":"INC"}],"stat":"physical_weapon_damage_+%_per_10_str"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"PierceChance","type":"BASE"}],"stat":"pierce_%"}
 {"map":[{"flags":0,"keywordFlags":4096,"name":"CooldownRecovery","type":"INC"}],"stat":"placing_traps_cooldown_recovery_+%"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"areaPerStoredPercent"}}],"stat":"plague_bearer_nova_area_+%_final_per_incubation_%"}
 {"map":[{"flags":0,"keywordFlags":2097152,"name":"DotMultiplier","type":"BASE"}],"stat":"poison_dot_multiplier_+"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"poisonDurationIsSkillDuration","value":true}}],"stat":"poison_duration_is_skill_duration"}
+{"map":{"skillFlag":"necroticPoison"},"stat":"poisons_you_inflict_can_stack_infintely"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"PierceCount","type":"BASE"}],"stat":"projectile_base_number_of_targets_to_pierce"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"CannotSplit","type":"FLAG","value":true}],"stat":"projectile_behaviour_only_explode"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"TerrainChainChance","type":"BASE"}],"stat":"projectile_chance_to_chain_1_extra_time_from_terrain_%"}
@@ -791,6 +825,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"ManaCostGainAsReservation","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"LifeCostGainAsReservation","type":"FLAG","value":true}],"stat":"remote_mined_by_support"}
 {"map":{"$t":"empty"},"stat":"retaliation_base_use_window_duration_ms"}
 {"map":[{"#1":{"type":"Condition","var":"ReturningProjectile"},"flags":0,"keywordFlags":0,"name":"PierceAllTargets","type":"FLAG","value":true}],"stat":"returning_projectiles_always_pierce"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"hitTimeOverride"}},"div":1000},"stat":"sand_disk_hit_frequency_ms"}
 {"map":[{"#1":{"effectType":"Buff","remnant":true,"type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"Condition:CanGainRage","type":"FLAG","value":true}],"stat":"sanguine_revelry_rage_gain_per_pickup"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"ChaosMax"}}],"stat":"secondary_maximum_base_chaos_damage"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"ColdMax"}}],"stat":"secondary_maximum_base_cold_damage"}
@@ -831,7 +866,6 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"combinesHitsWhenDualWielding","value":true}}],"stat":"skill_combines_hits_when_dual_wielding"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageConvertToRandom","type":"BASE"}],"stat":"skill_convert_%_physical_damage_to_random_element"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"DetonationTime","type":"INC"}],"stat":"skill_detonation_time_+%"}
-{"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"doubleHitsWhenDualWielding","value":true}}],"stat":"skill_double_hits_when_dual_wielding"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"Duration","type":"INC"}],"stat":"skill_effect_duration_+%"}
 {"map":[{"#1":{"type":"Multiplier","var":"RemovableFrenzyCharge"},"flags":0,"keywordFlags":0,"name":"Duration","type":"INC"}],"stat":"skill_effect_duration_+%_per_removable_frenzy_charge"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillFireDamageConvertToChaos","type":"BASE"}],"stat":"skill_fire_damage_%_to_convert_to_chaos"}
@@ -861,6 +895,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"snipeAilmentMulti","type":"BASE"}],"stat":"snipe_triggered_skill_ailment_damage_+%_final_per_stage"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}],"stat":"snipe_triggered_skill_damage_+%_final"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"snipeHitMulti","type":"BASE"}],"stat":"snipe_triggered_skill_hit_damage_+%_final_per_stage"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"hitTimeOverride"}},"div":1000},"stat":"solar_orb_base_pulse_frequency_ms"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"selfFireExplosionLifeMultiplier"}},"div":100},"stat":"spell_base_fire_damage_%_maximum_life"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SpellCastTimeAddedToCooldownIfTriggered","type":"FLAG","value":true}],"stat":"spell_cast_time_added_to_cooldown_if_triggered"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"fixedCastTime","value":true}}],"stat":"spell_cast_time_cannot_be_modified"}
@@ -912,19 +947,22 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"TotemPlacementSpeed","type":"INC"}],"stat":"summon_totem_cast_speed_+%"}
 {"map":[{"flags":1,"keywordFlags":0,"name":"Speed","type":"MORE"}],"stat":"supplementary_stat_container_attack_speed_+%_final"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SealGainFrequency","type":"BASE"}],"stat":"support_%_of_total_cast_time_as_base_skill_seal_gain_interval"}
-{"map":[{"#1":{"neg":true,"skillType":64,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AdditionalCooldownUses","type":"BASE"}],"stat":"support_added_cooldown_count_if_not_instant"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"MineThrowCount","type":"BASE"},"#2":{"flags":0,"keywordFlags":0,"name":"TrapThrowCount","type":"BASE"},"div":100},"stat":"support_additional_trap_mine_%_chance_for_1_additional_trap_mine"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"MineThrowCount","type":"BASE"},"#2":{"flags":0,"keywordFlags":0,"name":"TrapThrowCount","type":"BASE"},"div":50},"stat":"support_additional_trap_mine_%_chance_for_2_additional_trap_mine"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"MineThrowCount","type":"BASE"},"#2":{"flags":0,"keywordFlags":0,"name":"TrapThrowCount","type":"BASE"},"div":33.333333333333336},"stat":"support_additional_trap_mine_%_chance_for_3_additional_trap_mine"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SealCount","type":"BASE"}],"stat":"support_anticipation_rapid_fire_count"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"EnemyDazeChance","type":"BASE"},"value":100},"stat":"support_apply_daze_on_warcry"}
+{"map":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"ExposureDuration","type":"BASE"},{"#1":{"actor":"enemy","type":"ActorCondition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"InflictExposure","type":"FLAG","value":true}],"stat":"support_apply_exposure_for_X_ms_on_freeze"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"MORE"}],"stat":"support_area_of_effect_+%_final"}
 {"map":[{"#1":{"skillTypeList":[31,2,64],"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"triggeredByAutomation"}}],"stat":"support_autocast_instant_spells"}
 {"map":[{"#1":{"skillType":31,"type":"SkillType"},"#2":{"skillType":63,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"triggeredByAutoCry"}}],"stat":"support_autocast_warcries"}
 {"map":[{"#1":{"type":"Condition","varList":["UsingBow","UsingWand"]},"#2":{"stat":"ProjectileCount","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"SkillAttackTime","type":"MORE"}],"stat":"support_barrage_attack_time_+%_per_projectile_fired"}
 {"map":[{"#1":{"stat":"ProjectileCount","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"SkillMineThrowingTime","type":"MORE"},{"#1":{"stat":"ProjectileCount","type":"PerStat"},"flags":0,"keywordFlags":0,"name":"SkillTrapThrowingTime","type":"MORE"}],"stat":"support_barrage_trap_and_mine_throwing_time_+%_final_per_projectile_fired"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"CurseEffect","type":"MORE"}],"stat":"support_blasphemy_curse_effect_+%_final"}
+{"map":{"#1":{"#1":{"percentVar":"CurrentLifePercentage","stat":"LifeUnreserved","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"PhysicalMin","type":"BASE"},"#2":{"#1":{"percentVar":"CurrentLifePercentage","stat":"LifeUnreserved","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE"},"div":100},"stat":"support_blood_nova_%_of_current_life_consumed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyHeavyStunBuildup","type":"MORE"}],"stat":"support_brink_hit_damage_stun_multiplier_+%_final"}
 {"map":[{"#1":{"skillType":31,"type":"SkillType"},"#2":{"skillType":2,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"triggeredByKitavaThirst","value":true}}],"stat":"support_cast_on_mana_spent"}
+{"map":[{"#1":{"type":"Multiplier","var":"NonInstantSpellCastRecently"},"flags":16,"keywordFlags":0,"name":"Speed","type":"INC"}],"stat":"support_cast_speed_+%_per_num_unique_spells_cast_in_last_8_seconds"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"#1":{"type":"Condition","var":"CommandableSkill"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}}}],"stat":"support_command_skill_damage_+%_final"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"CooldownRecovery","type":"INC"}],"stat":"support_cooldown_reduction_cooldown_recovery_+%"}
 {"map":[{"#1":{"limitVar":"ComboStacksMax","type":"Multiplier","var":"ComboStacks"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}],"stat":"support_culmination_damage_+%_final_per_combo_stack"}
@@ -935,6 +973,8 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}],"stat":"support_grenade_damage_+%_final"}
 {"map":{"$t":"empty"},"stat":"support_hourglass_display_cooldown_time_ms"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyFreezeBuildup","type":"MORE"}],"stat":"support_hypothermia_hit_damage_freeze_multiplier_+%_final"}
+{"map":[{"flags":0,"keywordFlags":2,"name":"Duration","type":"MORE"}],"stat":"support_impending_doom_curse_duration_+%_final"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"loyaltyRedirect"}}],"stat":"support_loyalty_parent_damage_takes_%_from_companion_life"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"PvpDamageMultiplier","type":"MORE"}],"stat":"support_makes_skill_mine_pvp_damage_+%_final"}
 {"map":{"#1":{"#1":{"percentVar":"CurrentManaPercentage","stat":"Mana","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"FireMin","type":"BASE"},"#2":{"#1":{"percentVar":"CurrentManaPercentage","stat":"Mana","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"FireMax","type":"BASE"},"div":100},"stat":"support_mana_flare_%_of_current_mana_consumed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Life","type":"MORE"}}}],"stat":"support_minion_damage_minion_life_+%_final"}
@@ -946,11 +986,15 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyPinBuildup","type":"MORE"}],"stat":"support_pin_pin_buildup_+%_final"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnemyShockDuration","type":"MORE"}],"stat":"support_pure_shock_shock_duration_+%_final"}
 {"map":[{"flags":8,"keywordFlags":0,"name":"Damage","type":"MORE"}],"stat":"support_rapid_decay_damage_over_time_+%_final"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"spellCascadesPerSide"}}],"stat":"support_spell_cascade_number_of_cascades_per_side"}
 {"map":[{"#1":{"type":"Condition","var":"FullMana"},"flags":0,"keywordFlags":131072,"name":"Damage","type":"MORE"}],"stat":"support_spell_damage_+%_final_while_above_90%_maximum_mana"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"RepeatAreaOfEffect","type":"INC"}],"stat":"support_spell_echo_area_of_effect_+%"}
 {"map":[{"#1":{"skillType":56,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"RepeatCount","type":"BASE"}],"stat":"support_spell_echo_number_of_echo_cascades"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SealRepeatPenalty","type":"MORE"}],"stat":"support_spell_rapid_fire_repeat_use_damage_+%_final"}
-{"map":[{"#1":{"skillType":254,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AdditionalCooldownUses","type":"BASE"}],"stat":"support_storm_skill_limit_+"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"ElementalDamage","type":"MORE"}],"stat":"support_steel_infusion_elemental_damage_+%_final"}
+{"map":[{"#1":{"skillType":254,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillLimit","type":"BASE"}],"stat":"support_storm_skill_limit_+"}
+{"map":[{"flags":4,"keywordFlags":0,"name":"Damage","type":"MORE"}],"stat":"support_stronger_ignites_hit_damage_+%_final"}
+{"map":[{"flags":0,"keywordFlags":8388608,"name":"AilmentMagnitude","type":"MORE"}],"stat":"support_stronger_ignites_ignite_effect_+%_final"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"Duration","type":"MORE"},{"flags":0,"keywordFlags":0,"name":"DamagingAilmentDuration","type":"MORE"}],"stat":"support_swift_affliction_skill_effect_and_damaging_ailment_duration_+%_final"}
 {"map":[{"flags":0,"keywordFlags":4096,"name":"Damage","type":"MORE"}],"stat":"support_trap_damage_+%_final"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"TriggeredSkillMod","type":"LIST","value":{"mod":{"#1":{"skillName":"Mana Flare","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"TriggerOnCrit","type":"FLAG","value":true}}}],"stat":"support_trigger_mana_flare_on_crit"}
@@ -980,6 +1024,8 @@
 {"map":[{"flags":16,"keywordFlags":16384,"name":"Speed","type":"INC"}],"stat":"totem_skill_cast_speed_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"totemLevel"}}],"stat":"totem_support_gem_level"}
 {"map":{"#1":{"flags":0,"keywordFlags":16384,"name":"LifeRegenPercent","type":"BASE"},"div":60},"stat":"totems_regenerate_%_life_per_minute"}
+{"map":{"#1":{"#1":{"type":"Multiplier","var":"PustuleGrowth"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"BASE"},"div":100},"stat":"toxic_pustule_max_additional_burst_base_radius_+"}
+{"map":{"#1":{"#1":{"type":"Multiplier","var":"PustuleGrowth"},"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"},"div":100},"stat":"toxic_pustule_max_burst_damage_+%_final_from_stored_poison"}
 {"map":[{"#1":{"type":"Multiplier","var":"PowerCharge"},"flags":0,"keywordFlags":4096,"name":"CritMultiplier","type":"BASE"}],"stat":"trap_critical_strike_multiplier_+_per_power_charge"}
 {"map":[{"flags":0,"keywordFlags":4096,"name":"Damage","type":"INC"}],"stat":"trap_damage_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"TrapThrowingSpeed","type":"INC"}],"stat":"trap_throwing_speed_+%"}
@@ -987,6 +1033,7 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"TrapTriggerAreaOfEffect","type":"INC"}],"stat":"trap_trigger_radius_+%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"TraumaSelfDamageTakenLife","type":"BASE"}],"stat":"trauma_strike_self_damage_per_trauma"}
 {"map":{"#1":{"flags":0,"keywordFlags":0,"name":"HitsInvertEleResChance","type":"CHANCE"},"div":100},"stat":"treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance"}
+{"map":[{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"doomBlastOnCurseRemoved","value":true}}],"stat":"trigger_doom_blast_when_curse_is_removed"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}],"stat":"trigger_meta_gem_damage_+%_final"}
 {"map":[{"#1":{"skillType":31,"type":"SkillType"},"#2":{"skillType":99,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"triggerMarkOnRareOrUnique","value":true}}],"stat":"trigger_on_attack_hit_against_rare_or_unique"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"EnergyRefundChance","type":"BASE"}],"stat":"trigger_skills_refund_half_energy_spent_chance_%"}
@@ -998,9 +1045,11 @@
 {"map":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Shocked"},"flags":0,"keywordFlags":0,"name":"TriggerChance","type":"BASE"}],"stat":"triggered_on_killing_shocked_enemy_%_with_enemy_location_as_origin"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"INC"}],"stat":"triggered_skill_damage_+%"}
 {"map":[{"#1":{"skillType":31,"type":"SkillType"},"#2":{"skillType":2,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"triggeredWhenHexEnds"}}],"stat":"triggered_vicious_hex_explosion"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"hitTimeOverride"}},"div":1000},"stat":"twister_hit_interval_ms"}
 {"map":[{"#1":{"skillType":31,"type":"SkillType"},"#2":{"skillType":2,"type":"SkillType"},"#3":{"skillType":29,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"triggeredByCospris","value":true}},{"#1":{"skillType":31,"type":"SkillType"},"#2":{"skillType":2,"type":"SkillType"},"#3":{"skillType":29,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"triggerOnCrit","value":true}}],"stat":"unique_cospris_malice_cold_spells_triggered"}
 {"map":[{"#1":{"skillType":31,"type":"SkillType"},"#2":{"skillType":30,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"triggeredByMjolner","value":true}}],"stat":"unique_mjolner_lightning_spells_triggered"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"SealGainFrequency","type":"BASE"}],"stat":"unleash_support_seal_gain_frequency_as_%_of_total_cast_time"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"hitTimeOverride"}},"div":1000},"stat":"voltaic_barrier_damage_interval_ms"}
 {"map":[{"#1":{"effectType":"Warcry","type":"GlobalEffect"},"flags":0,"keywordFlags":0,"name":"UsesWarcryPower","type":"FLAG","value":true}],"stat":"warcry_count_power_from_enemies"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"WarcryPowerPer","type":"BASE"}],"stat":"warcry_empowers_per_X_monster_power"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"WarcryPowerCap","type":"BASE"}],"stat":"warcry_empowers_per_X_monster_power_mp_cap"}
@@ -1013,3 +1062,4 @@
 {"map":[{"flags":0,"keywordFlags":0,"name":"Condition:CanWither","type":"FLAG","value":true}],"stat":"withered_on_hit_chance_%"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"Condition:CanWither","type":"FLAG","value":true}],"stat":"withered_on_hit_chance_%_for_every_100%_target_ailment_threshold_dealt_as_chaos_damage"}
 {"map":[{"flags":0,"keywordFlags":0,"name":"Condition:CanWither","type":"FLAG","value":true}],"stat":"withered_on_hit_for_2_seconds_%_chance"}
+{"map":{"#1":{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"hitTimeOverride"}},"div":1000},"stat":"world_cutter_sand_hit_frequency_ms"}
