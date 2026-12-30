@@ -1242,7 +1242,7 @@ snapshot with the declarative options.
 | M7-02 | CONTRIBUTING guides: the recipes from `docs/standards/architecture.md`, adding a fixture, pin bumps | M5 / — | S |
 | M7-03 | Release deploy hardening: versioned data and assets on Pages under the base path; deployed smoke test on every release | M1-27, M4-01 / — | S |
 | M7-04 | Scoreboard page (chart of `history.jsonl`) | M1-21 / — | S |
-| M7-05 | GGG `.build` research note, then import and export | M4-08 / — | M then M |
+| M7-05 | GGG `.build` research note (design note 0037), then import and export (tasks in note 0037 §9; live checks after PB-00) | M4-08 / — | M then M |
 
 ---
 
