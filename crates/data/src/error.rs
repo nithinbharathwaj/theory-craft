@@ -184,6 +184,8 @@ pub enum Counted {
     Minions,
     /// Functions embedded in the data.
     Functions,
+    /// Entries of the config tab's option list.
+    ConfigOptions,
     /// Entries of a parser pattern table.
     ParserEntries(PatternList),
 }
@@ -203,6 +205,7 @@ impl fmt::Display for Counted {
             Self::SkillStatMap => "skill stat map stats",
             Self::Minions => "minions",
             Self::Functions => "embedded functions",
+            Self::ConfigOptions => "config option entries",
             Self::ParserEntries(list) => return write!(f, "{} entries", list.pob_name()),
         })
     }

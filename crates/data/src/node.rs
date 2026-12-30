@@ -129,6 +129,10 @@ pub struct Node {
     /// Whether the node counts as connected without a path to a start node, the tree's
     /// `isFreeAllocate`.
     pub free_allocate: bool,
+    /// Whether the node is an option of a multiple-choice node, the tree's
+    /// `isMultipleChoiceOption`: allocating it deallocates the other allocated options.
+    /// Build ops therefore refuse it (design note 0019 §3).
+    pub multiple_choice_option: bool,
     /// The nodes whose deallocation deallocates this one, the tree's `unlockConstraint.nodes`,
     /// in the tree's order.
     pub unlock_constraint: Box<[NodeId]>,
@@ -257,6 +261,7 @@ impl Node {
             options: NodeOptions::read(at, &tree)?,
             linked: at.field("linkedId")?.list(|id| id.u32().map(NodeId))?,
             free_allocate: flag("isFreeAllocate")?,
+            multiple_choice_option: flag("isMultipleChoiceOption")?,
             unlock_constraint: match tree.opt_field("unlockConstraint")? {
                 Some(constraint) => constraint.field("nodes")?.list(|id| id.u32().map(NodeId))?,
                 None => Box::default(),
@@ -524,6 +529,7 @@ mod tests {
             options: NodeOptions::None,
             linked: Box::new([NodeId::new(1), NodeId::new(2)]),
             free_allocate: false,
+            multiple_choice_option: false,
             unlock_constraint: Box::default(),
             variant_requirement: None,
             art: NodeArt::default(),
@@ -531,10 +537,11 @@ mod tests {
             contains_jewel_socket: false,
         };
         assert_eq!(node, want);
-        let tree = r#"{"isFreeAllocate":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
+        let tree = r#"{"isFreeAllocate":true,"isMultipleChoiceOption":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
         let text = record("").replace(r#"{"name":"Iron Reflexes"}"#, tree);
         let node = read(&text).unwrap();
         assert!(node.free_allocate);
+        assert!(node.multiple_choice_option);
         let socket = record("").replace(
             r#"{"name":"Iron Reflexes"}"#,
             r#"{"containJewelSocket":true,"name":"Iron Reflexes"}"#,

@@ -92,6 +92,14 @@ xtask live client), also rebuild every active L4 fixture live and compare it wit
 cargo xtask crosscheck live
 ```
 
+When touching tree pathing or ops (`crates/build/src/pathing.rs`, `crates/build/src/ops.rs` or
+`harness/lua/lib/l6_ops.lua`), also compare seeded tree edits with PoB live (needs Docker; see
+[docs/cli.md](docs/cli.md#cargo-xtask-crosscheck-pathing)):
+
+```sh
+cargo xtask crosscheck pathing
+```
+
 When touching `tc_core::model` or the data dump (`harness/lua/dump_data.lua`), also convert every
 dumped mod to the model and back (the Docker suite above runs the same check at the pin):
 
