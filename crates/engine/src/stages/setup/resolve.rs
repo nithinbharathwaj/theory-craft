@@ -18,7 +18,7 @@ use tc_data::{Ascendancy, Class, EffectId, GameData, Node, NodeId, NodeKind, Nod
 
 use super::gear::read_weapons;
 use super::prune::{Allocated, BYTES_PER_NODE, prune};
-use super::skills::{SkillSetup, resolve_skills};
+use super::skills::{Equipped, SetupOverride, SkillSetup, resolve_skills};
 use super::tables::{TREE_CLASSES, Tables};
 use super::tree::weapon_set;
 use super::variants::Variants;
@@ -244,7 +244,14 @@ pub fn resolve<'d>(
         .iter()
         .filter_map(|id| by_id.get(id).copied())
         .collect();
-    let skills = skills(build, data, &allocated, source, budget)?;
+    let skills = skills(
+        build,
+        data,
+        &allocated,
+        source,
+        &SetupOverride::default(),
+        budget,
+    )?;
     Ok(Setup {
         class,
         ascendancy,
@@ -261,18 +268,70 @@ pub fn resolve<'d>(
     })
 }
 
-/// The skill setup of `build`, with the tree nodes `allocated` and the weapons of each weapon
-/// set read with `source`.
+/// `base`, the setup [`resolve`] gives for `build`, with its skill setup resolved again with the
+/// main group and weapon set `setup_override` gives instead of those the build implies; the
+/// class and tree resolution are kept.
+///
+/// # Errors
+///
+/// [`CalcError::ModSource`] when `source` fails on a weapon's mod line;
+/// [`CalcError::SkillData`] when a skill record the build names does not decode;
+/// [`CalcError::BudgetExceeded`].
+pub fn resolve_with<'d>(
+    base: &Setup<'d>,
+    build: &Build,
+    data: &'d GameData,
+    source: &dyn ModSource,
+    setup_override: &SetupOverride,
+    budget: &mut RequestBudget,
+) -> Result<Setup<'d>, CalcError> {
+    let nodes = base
+        .saved
+        .len()
+        .saturating_add(base.allocated.len())
+        .saturating_add(base.unknown.len())
+        .saturating_add(base.pruned.len());
+    budget.reserve_bytes(nodes.saturating_mul(size_of::<AllocatedNode<'_>>()))?;
+    let skills = skills(build, data, &base.allocated, source, setup_override, budget)?;
+    Ok(Setup {
+        class: base.class,
+        ascendancy: base.ascendancy,
+        class_start: base.class_start,
+        ascendancy_start: base.ascendancy_start,
+        saved: base.saved.clone(),
+        unknown: base.unknown.clone(),
+        allocated: base.allocated.clone(),
+        pruned: base.pruned.clone(),
+        notables: base.notables,
+        unsupported: base.unsupported.clone(),
+        variants: base.variants.clone(),
+        skills,
+    })
+}
+
+/// The skill setup of `build`, with the tree nodes `allocated`, the weapons of each weapon set
+/// read with `source` and `setup_override`'s main group and weapon set.
 fn skills<'d>(
     build: &Build,
     data: &'d GameData,
     allocated: &[AllocatedNode<'d>],
     source: &dyn ModSource,
+    setup_override: &SetupOverride,
     budget: &mut RequestBudget,
 ) -> Result<SkillSetup<'d>, CalcError> {
     let items = build.items.as_ref();
     let weapons = read_weapons(items, data, source, budget)?;
-    resolve_skills(build, data, allocated, weapon_set(items), &weapons, budget)
+    resolve_skills(
+        build,
+        data,
+        allocated,
+        &Equipped {
+            active: weapon_set(items),
+            weapons: &weapons,
+        },
+        setup_override,
+        budget,
+    )
 }
 
 /// The active spec's class and ascendancy.
