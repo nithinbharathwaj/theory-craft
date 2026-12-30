@@ -267,6 +267,7 @@ mod tests {
         use std::sync::{Arc, Mutex};
 
         use tc_core::model::{JewelFuncStage, ModValue};
+        use tc_crosscheck::pin_divergences::PinDivergences;
         use tc_data::Entry;
 
         use super::*;
@@ -446,7 +447,13 @@ mod tests {
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3851, 1));
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let known = PinDivergences::load(&root).unwrap();
+            let known = known.check("modparser.oracle_lines").unwrap();
+            let counts = [("answered", answered), ("cache_rounded", cache_rounded)];
+            if let Err(drift) = known.verify_counts(&counts) {
+                panic!("{drift}");
+            }
         }
 
         #[test]
