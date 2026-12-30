@@ -4,12 +4,14 @@
 //! An op that PoB2 would carry out in more than one step, or with side effects on other parts of
 //! the build, is refused with [`OpFault`], never approximated: `alloc` takes only a node next to
 //! the allocation, so no path is chosen, `dealloc` only a node no other allocated node
-//! depends on, and `set_variant` only a choice that deallocates nothing.
+//! depends on, and `set_variant` only a choice that deallocates nothing. [`crate::pathing`]
+//! turns PoB2's multi-step edits into lists of these ops.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use tc_core::RequestBudget;
 use tc_core::budget::{Counter, reserve_btree_entry};
+use tc_core::model::{ModName, Modifier};
 use tc_data::{GameData, NodeKind, NodeOptions, VariantRequirement};
 
 use crate::model::{is_lua_space, lua_number, owned, reserve_items};
@@ -122,6 +124,8 @@ pub(crate) struct TreeNode {
     pub(crate) unlock_constraint: Box<[NodeId]>,
     pub(crate) variants: Box<[EffectId]>,
     pub(crate) requirement: Option<VariantRequirement>,
+    pub(crate) radius_leap: bool,
+    pub(crate) alternate_start: Box<[EffectId]>,
 }
 
 /// How ops may treat a node.
@@ -170,6 +174,20 @@ impl Tree {
                     unlock_constraint: node.unlock_constraint.iter().map(id).collect(),
                     variants: variants.iter().map(effect).collect(),
                     requirement: node.variant_requirement,
+                    radius_leap: node
+                        .mods
+                        .iter()
+                        .any(|m| is_stat(m, "AllocateFromNodeRadius")),
+                    alternate_start: variants
+                        .iter()
+                        .filter(|(_, option)| {
+                            option
+                                .mods
+                                .iter()
+                                .any(|m| is_stat(m, "AlternateClassStart"))
+                        })
+                        .map(effect)
+                        .collect(),
                 };
                 (NodeId(node.id.get()), tree_node)
             })
@@ -249,6 +267,10 @@ fn met(
     let parent = NodeId(requirement.node.get());
     let choice = choices.get(&parent).map(|e| tc_data::EffectId::new(e.0));
     requirement.is_met(allocated(parent), choice)
+}
+
+fn is_stat(modifier: &Modifier, name: &str) -> bool {
+    matches!(&modifier.name, ModName::Stat(stat) if stat.pob_name() == name)
 }
 
 impl Build {
@@ -609,6 +631,8 @@ pub(crate) mod tests {
             unlock_constraint: Box::default(),
             variants: Box::default(),
             requirement: None,
+            radius_leap: false,
+            alternate_start: Box::default(),
         }
     }
 
