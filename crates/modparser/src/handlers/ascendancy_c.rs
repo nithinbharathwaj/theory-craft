@@ -7,7 +7,7 @@
 use super::Binding;
 use super::combinators::Field::{Arg, List, Num, SkillType, Str};
 use super::combinators::Source::Cap;
-use super::combinators::{Mods, flag, num, stat, table, while_};
+use super::combinators::{Mods, flag, num, per, stat, table, while_};
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
@@ -44,12 +44,12 @@ pub(super) const BINDINGS: &[Binding] = &[
         "7b0df13e45d27944",
         &Mods([stat("ArmourDefense")
             .max(num())
-            .tag(table(&[
-                ("type", Str("Multiplier")),
-                ("var", Str("CurrentEnergyShield")),
-                ("div", Arg(Cap(2))),
-                ("limit", Num(150.0)),
-            ]))
+            .tag(
+                per("CurrentEnergyShield")
+                    .div(Arg(Cap(2)))
+                    .limit(Num(150.0))
+                    .tag(),
+            )
             .tags(&[while_("UseCurrentEnergyShield")])]),
     ),
     Binding::special(
