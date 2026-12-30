@@ -6,7 +6,7 @@ use tc_data::GameData;
 use crate::CalcError;
 
 /// PoB's `data.characterConstants`.
-pub(super) const CHARACTER: &str = "characterConstants";
+pub(in crate::stages) const CHARACTER: &str = "characterConstants";
 /// PoB's `data.gameConstants`.
 pub(super) const GAME: &str = "gameConstants";
 
