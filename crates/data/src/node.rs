@@ -108,6 +108,11 @@ pub struct Node {
     pub kind: NodeKind,
     /// The node's name.
     pub name: Box<str>,
+    /// The tree's `stringId`, such as `strength89`.
+    pub string_id: Option<Box<str>>,
+    /// The classes a class start node starts, the tree's `classesStart`, in the tree's order;
+    /// empty for any other node.
+    pub classes_start: Box<[Box<str>]>,
     /// The ascendancy the node belongs to, PoB's `node.ascendancyName`; `None` for a node of the
     /// main tree.
     pub ascendancy: Option<Box<str>>,
@@ -223,6 +228,13 @@ impl Node {
             id: NodeId(at.field("id")?.u32()?),
             kind,
             name: tree.field("name")?.text()?,
+            string_id: tree
+                .opt_field("stringId")?
+                .map(|id| id.text())
+                .transpose()?,
+            classes_start: tree
+                .opt_field("classesStart")?
+                .map_or(Ok(Box::default()), |names| names.list(At::text))?,
             ascendancy,
             is_attribute: flag("isAttribute")?,
             apply_to_armour: flag("applyToArmour")?,
@@ -448,6 +460,8 @@ mod tests {
             id: NodeId::new(3),
             kind: NodeKind::Keystone,
             name: "Iron Reflexes".into(),
+            string_id: None,
+            classes_start: Box::default(),
             ascendancy: None,
             is_attribute: false,
             apply_to_armour: false,
@@ -472,6 +486,28 @@ mod tests {
 
     fn with_tree(fields: &str, tree: &str) -> String {
         record(fields).replace(r#"{"name":"Iron Reflexes"}"#, tree)
+    }
+
+    #[test]
+    fn read_class_start_keeps_its_string_id_and_classes_in_tree_order() {
+        let tree = r#"{"classesStart":["Ranger","Huntress"],"name":"Iron Reflexes","stringId":"ranger596"}"#;
+        let node = read(&with_tree("", tree)).unwrap();
+        assert_eq!(node.string_id.as_deref(), Some("ranger596"));
+        assert_eq!(*node.classes_start, ["Ranger".into(), "Huntress".into()]);
+        let cases = [
+            (
+                r#"{"name":"Iron Reflexes","stringId":7}"#,
+                "/tree/stringId wrong value type",
+            ),
+            (
+                r#"{"classesStart":"Ranger","name":"Iron Reflexes"}"#,
+                "/tree/classesStart wrong value type",
+            ),
+        ];
+        for (tree, want) in cases {
+            let Problem { path, problem } = read(&with_tree("", tree)).unwrap_err();
+            assert_eq!(format!("{path} {problem}"), want, "{tree}");
+        }
     }
 
     fn variant_record(tree_options: &str) -> String {

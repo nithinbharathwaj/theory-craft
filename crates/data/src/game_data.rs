@@ -2,10 +2,10 @@
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use tc_core::canon::{self, CanonValue, TypedPath};
+use tc_core::canon::{self, CanonKey, CanonValue, TypedPath};
 
 use crate::ailment::AilmentTables;
-use crate::class::Class;
+use crate::class::{self, Class};
 use crate::config::ConfigDefaults;
 use crate::config_option::ConfigEntry;
 use crate::cost::Cost;
@@ -32,6 +32,7 @@ pub struct GameData {
     mod_scalability: ModScalability,
     tree: CanonValue,
     classes: Box<[Class]>,
+    default_class: u32,
     tables: ConstantTables,
     config_defaults: ConfigDefaults,
     config_options: Box<[ConfigEntry]>,
@@ -45,6 +46,7 @@ pub struct GameData {
     runes: Box<[Rune]>,
     skills: Box<[SkillRecord]>,
     gems: Box<[Gem]>,
+    gems_by_game_id: Box<[usize]>,
     skill_stat_map: StatMap,
     minions: Box<[Minion]>,
     functions: Box<[EmbeddedFunction]>,
@@ -78,6 +80,8 @@ impl GameData {
         check_tree_version(&tree, &manifest.tree_version)?;
         let classes = Class::read_all(&At::root(&single(FileName::Classes)?))
             .map_err(in_record(FileName::Classes, 1))?;
+        let default_class = class::read_default_class(&At::root(&tree), &classes)
+            .map_err(in_record(FileName::Tree, 1))?;
         let tables = ConstantTables::read(&constants)?;
         let config_defaults = ConfigDefaults::read(&At::root(&single(FileName::ConfigDefaults)?))
             .map_err(in_record(FileName::ConfigDefaults, 1))?;
@@ -94,6 +98,7 @@ impl GameData {
         let runes: Box<[Rune]> = identities(&manifest, FileName::Runes, &file)?;
         let skills = read_skills(&lines(&manifest, FileName::Skills, &file)?)?;
         let gems = read_keyed(&manifest, FileName::Gems, &file, Gem::read, |g| &g.id)?;
+        let gems_by_game_id = index_by_game_id(&gems)?;
         let skill_stat_map = StatMap::from_sorted(read_keyed(
             &manifest,
             FileName::SkillStatMap,
@@ -111,6 +116,7 @@ impl GameData {
             mod_scalability,
             tree,
             classes,
+            default_class,
             tables,
             config_defaults,
             config_options,
@@ -124,6 +130,7 @@ impl GameData {
             runes,
             skills,
             gems: gems.into_boxed_slice(),
+            gems_by_game_id,
             skill_stat_map,
             minions: minions.into_boxed_slice(),
             functions,
@@ -212,6 +219,13 @@ impl GameData {
     #[must_use]
     pub fn classes(&self) -> &[Class] {
         &self.classes
+    }
+
+    /// The `integerId` of the class a new build starts as, the tree's
+    /// `constants.classes.DexClass`; one of [`classes`](Self::classes) has it.
+    #[must_use]
+    pub fn default_class_id(&self) -> u32 {
+        self.default_class
     }
 
     /// Every weapon type, PoB's `data.weaponTypeInfo`, ascending by name.
@@ -379,6 +393,18 @@ impl GameData {
     pub fn gem(&self, id: &str) -> Option<&Gem> {
         let index = self.gems.binary_search_by(|gem| (*gem.id).cmp(id)).ok()?;
         self.gems.get(index)
+    }
+
+    /// The gem whose item has the game id `game_id`, PoB's `data.gemsByGameId[game_id]`: no
+    /// two gems share a game id.
+    #[must_use]
+    pub fn gem_by_game_id(&self, game_id: &str) -> Option<&Gem> {
+        let game_id_at = |index: usize| self.gems.get(index).map(|gem| &*gem.game_id);
+        let found = self
+            .gems_by_game_id
+            .binary_search_by(|&index| game_id_at(index).cmp(&Some(game_id)))
+            .ok()?;
+        self.gems.get(*self.gems_by_game_id.get(found)?)
     }
 
     /// Every gem, ascending by id.
@@ -648,6 +674,21 @@ fn read_keyed<'a, T>(
     Ok(items)
 }
 
+fn index_by_game_id(gems: &[Gem]) -> Result<Box<[usize]>, Error> {
+    let mut by_game_id: Vec<(&str, usize)> =
+        gems.iter().map(|gem| &*gem.game_id).zip(0..).collect();
+    by_game_id.sort_unstable();
+    if let Some([_, (_, repeated)]) = by_game_id.array_windows().find(|[a, b]| a.0 == b.0) {
+        return Err(Error::Record {
+            file: FileName::Gems,
+            record: repeated.saturating_add(1),
+            path: TypedPath::default().join(&CanonKey::Str("gameId".to_owned())),
+            problem: RecordProblem::RepeatedGameId,
+        });
+    }
+    Ok(by_game_id.into_iter().map(|(_, index)| index).collect())
+}
+
 /// Reads the node records, which must ascend by id, and places them in `layout`.
 fn read_nodes(
     records: &[CanonValue],
@@ -681,7 +722,7 @@ mod tests {
     const CLASSES: &str = r##"{"classes":[{"ascendancies":{"#0":{"name":"None"}},"base_dex":7,"base_int":7,"base_str":15,"integerId":1,"name":"Warrior","startNodeId":1}]}"##;
     const NODES: &str = r#"{"id":1,"linkedId":[2],"modList":{"$t":"empty"},"sd":{"$t":"empty"},"tree":{"name":"Warrior"},"type":"ClassStart"}
 {"id":2,"linkedId":[1],"modList":{"$t":"empty"},"sd":["+5 to Strength"],"tree":{"name":"Strength"},"type":"Normal"}"#;
-    const TREE: &str = r#"{"constants":{"orbitAnglesByOrbit":[[0]],"orbitRadii":[0]},"groups":{"$t":"empty"},"scaleImage":1,"treeVersion":"0_5"}"#;
+    const TREE: &str = r#"{"constants":{"classes":{"DexClass":1,"StrClass":1},"orbitAnglesByOrbit":[[0]],"orbitRadii":[0]},"groups":{"$t":"empty"},"scaleImage":1,"treeVersion":"0_5"}"#;
     const CONFIG: &str = r#"{"enemy":{"$t":"empty"},"enemyLevel":82,"inputs":{"$t":"empty"},"placeholders":{"$t":"empty"},"player":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}]}"#;
     const ORACLE: &str = r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}],"origin":"tree"}
 {"extra":"Rage ","line":"Rage","origin":"forms"}"#;
@@ -1121,6 +1162,55 @@ mod tests {
                 r#""Divisor":60,"#,
                 "",
                 "1 /costs/#2/Divisor missing field",
+            ),
+        ];
+        assert_record_errors(&cases);
+    }
+
+    const ARC_GEM_END: &str = r#""variantId":"Arc"}"#;
+
+    fn zap_gem(game_id: &str) -> String {
+        format!(
+            "{ARC_GEM_END}\n{}",
+            r#"{"gameId":"Metadata/G","gemType":"Spell","grantedEffectId":"ArcPlayer","grantedEffectIds":["ArcPlayer"],"id":"Metadata/Zap","name":"Zap","naturalMaxLevel":20,"reqDex":0,"reqInt":100,"reqStr":0,"tags":{"spell":true},"variantId":"Zap"}"#
+                .replace("Metadata/G", game_id)
+        )
+    }
+
+    #[test]
+    fn load_fixture_gives_the_default_class_and_each_gem_by_its_game_id() {
+        let mut fixture = Fixture::new().edit(FileName::Gems, ARC_GEM_END, &zap_gem("Metadata/A"));
+        fixture.counts.gems = 2;
+        let data = fixture.load().unwrap();
+        assert_eq!(data.default_class_id(), 1);
+        let id = |game_id| data.gem_by_game_id(game_id).map(|gem| &*gem.id);
+        assert_eq!(
+            [id("Metadata/A"), id("Metadata/G"), id("Metadata/Arc")],
+            [Some("Metadata/Zap"), Some("Metadata/Arc"), None]
+        );
+    }
+
+    #[test]
+    fn load_unknown_default_class_or_repeated_game_id_is_an_error_in_its_record() {
+        let repeated = zap_gem("Metadata/G");
+        let cases = [
+            (
+                FileName::Tree,
+                r#""DexClass":1"#,
+                r#""DexClass":5"#,
+                "1 /constants/classes/DexClass unknown class",
+            ),
+            (
+                FileName::Tree,
+                r#""classes":{"DexClass":1,"StrClass":1},"#,
+                "",
+                "1 /constants/classes missing field",
+            ),
+            (
+                FileName::Gems,
+                ARC_GEM_END,
+                &repeated,
+                "2 /gameId repeated game id",
             ),
         ];
         assert_record_errors(&cases);

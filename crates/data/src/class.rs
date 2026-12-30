@@ -85,6 +85,19 @@ impl Class {
     }
 }
 
+pub(crate) fn read_default_class(tree: &At<'_>, classes: &[Class]) -> Result<u32, Problem> {
+    let at = tree
+        .field("constants")?
+        .field("classes")?
+        .field("DexClass")?;
+    let id = at.u32()?;
+    if classes.iter().any(|class| class.id == id) {
+        Ok(id)
+    } else {
+        at.fail(RecordProblem::UnknownClass)
+    }
+}
+
 impl Ascendancy {
     fn read(key: &CanonKey, at: &At<'_>) -> Result<Self, Problem> {
         let index = match key {
@@ -173,6 +186,30 @@ mod tests {
             ]),
         };
         assert_eq!(*warrior, want);
+    }
+
+    #[test]
+    fn read_default_class_gives_the_dex_class_id_when_a_class_has_it() {
+        let classes = read_all(&format!(r#"{{"classes":[{WARRIOR}]}}"#)).unwrap();
+        let read = |tree: &str| {
+            read_default_class(
+                &At::root(&canon::decode(tree.as_bytes()).unwrap()),
+                &classes,
+            )
+            .map_err(|Problem { path, problem }| format!("{path} {problem}"))
+        };
+        assert_eq!(
+            read(r#"{"constants":{"classes":{"DexClass":6,"StrClass":2}}}"#),
+            Ok(6)
+        );
+        assert_eq!(
+            read(r#"{"constants":{"classes":{"DexClass":2,"StrClass":6}}}"#),
+            Err("/constants/classes/DexClass unknown class".to_owned())
+        );
+        assert_eq!(
+            read(r#"{"constants":{"classes":{"StrClass":6}}}"#),
+            Err("/constants/classes/DexClass missing field".to_owned())
+        );
     }
 
     #[test]
