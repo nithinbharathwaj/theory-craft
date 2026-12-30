@@ -110,12 +110,23 @@ fn import_tree_ascendancy_node_after_its_pruned_link_goes_with_it() {
 }
 
 #[test]
-fn import_tree_file_order_leaves_the_same_tree() {
+fn import_tree_file_order_leaves_the_same_pruned_set() {
     let sets = r#"<WeaponSet1 nodes="24295,35801"/>"#;
     let forward = imported(&build(RANGER1, "24295,37336,35801", sets));
-    let backward = imported(&build(RANGER1, "35801,37336,24295,35801", sets));
-    assert_eq!(ids(&backward), ids(&forward));
-    assert_eq!(backward.pruned(), forward.pruned());
+    for order in ["35801,24295,37336", "35801,37336,24295,35801"] {
+        let other = imported(&build(RANGER1, order, sets));
+        assert_eq!(sorted(other.pruned()), sorted(forward.pruned()), "{order}");
+        assert_eq!(sorted(&ids(&other)), sorted(&ids(&forward)), "{order}");
+    }
+}
+
+#[test]
+fn import_tree_allocation_order_follows_the_file_order() {
+    let sets = r#"<WeaponSet1 nodes="24295,35801"/>"#;
+    let forward = imported(&build(RANGER1, "24295,37336,35801", sets));
+    let rotated = imported(&build(RANGER1, "35801,24295,37336", sets));
+    assert_eq!(ids(&forward), [24295, 35801, 50459, 46990]);
+    assert_eq!(ids(&rotated), [46990, 35801, 50459, 24295]);
 }
 
 #[test]

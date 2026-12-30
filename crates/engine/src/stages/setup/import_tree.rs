@@ -22,7 +22,10 @@ pub struct ImportedTree<'d> {
 }
 
 impl<'d> ImportedTree<'d> {
-    /// The allocated nodes, start nodes included, in `pairs` order over the spec's node table.
+    /// The allocated nodes, start nodes included, in the order `initEnv` merges them: `pairs`
+    /// over its copy of the spec's node table. The order depends on the imported node order.
+    /// PoB's `Save` writes the allocated ids sorted ascending instead, without the granted free
+    /// nodes.
     #[must_use]
     pub fn allocated(&self) -> &[AllocatedNode<'d>] {
         &self.allocated
@@ -48,8 +51,12 @@ impl<'d> ImportedTree<'d> {
     }
 }
 
-/// Allocates `spec`'s nodes, in order, on a fresh spec of `data`'s tree as PoB imports a node
-/// list, with one rebuild pass, charging `budget`.
+/// Allocates `spec`'s nodes on a fresh spec of `data`'s tree as PoB imports a node list, with
+/// one rebuild pass, charging `budget`.
+///
+/// `spec.nodes` must be in file order, first occurrence, since the table's layout and so the
+/// allocation order depend on it. The spec must have no variant or attribute overrides: PoB's
+/// import passes none.
 ///
 /// # Errors
 ///
@@ -60,6 +67,10 @@ pub fn import_tree<'d>(
     spec: &PassiveSpec,
     budget: &mut RequestBudget,
 ) -> Result<ImportedTree<'d>, CalcError> {
+    debug_assert!(
+        spec.variant_overrides.is_empty() && spec.attribute_overrides.is_empty(),
+        "an imported spec has no overrides"
+    );
     let classes = class_and_ascendancy(spec, data)?;
     let tree = ResolvedTree::new(spec, data, classes, IMPORT_REBUILDS, budget)?;
     Ok(ImportedTree {
