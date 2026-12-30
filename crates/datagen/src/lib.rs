@@ -237,13 +237,7 @@ fn dumped_file(
 
 /// `pob-` and the first 8 digits of `commit`.
 fn dir_name(commit: &str) -> Result<String, Error> {
-    let hex = commit
-        .bytes()
-        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    match commit.get(..8) {
-        Some(short) if hex => Ok(format!("pob-{short}")),
-        _ => Err(Error::Commit),
-    }
+    tc_data::data_dir_name(commit).ok_or(Error::Commit)
 }
 
 #[cfg(test)]
