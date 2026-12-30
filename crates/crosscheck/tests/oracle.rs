@@ -30,9 +30,7 @@ fn toml(path: &str) -> toml::Table {
 
 /// The committed data directory of the pin.
 fn committed_dir() -> PathBuf {
-    let lock = toml("harness/pob.lock.toml");
-    let commit = lock["commit"].as_str().unwrap();
-    root().join("data").join(format!("pob-{}", &commit[..8]))
+    data::committed_dir(&root()).unwrap()
 }
 
 /// The committed data of the pin.
