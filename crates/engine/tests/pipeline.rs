@@ -8,12 +8,18 @@ mod common;
 
 use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
+use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{CanonKey, CanonValue};
+use tc_data::FileName;
+use tc_engine::perform::{
+    Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MiscBuffs, PerformStages, Pools,
+    Resistances, SpeedMods,
+};
 use tc_engine::setup::resolve;
-use tc_engine::{CalcEnv, DiagnosticKind, Pipeline, Step, calculate};
+use tc_engine::{CalcEnv, CalcError, DiagnosticKind, Pipeline, Step, calculate, calculate_with};
 
-use common::traced::fixture_xml;
-use common::{DATA, WITCH, Xml};
+use common::traced::{fixture_xml, golden};
+use common::{DATA, WITCH, Xml, data_with};
 
 /// Each step after setup's last checkpoint, as its invocation id or checkpoint instance.
 fn steps_after_setup(build: &Build) -> Vec<String> {
@@ -249,5 +255,119 @@ fn calculate_of_a_warcry_writes_its_cast_time_and_reports_its_skill_type() {
             .any(|d| d.kind == skill_type),
         "{:?}",
         calculation.diagnostics()
+    );
+}
+
+#[test]
+fn calculate_answers_every_l4_build_without_an_offence_error() {
+    let mut ids: Vec<String> = std::fs::read_dir(golden())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    ids.sort_unstable();
+    assert!(ids.len() > 100, "{} fixtures", ids.len());
+    for id in ids {
+        let budget = &mut RequestBudget::default();
+        let calculation = calculate(&fixture(&id), &DATA, DATA.oracle(), budget);
+        let calculation = calculation.unwrap_or_else(|err| panic!("{id}: {err}"));
+        let failed = (calculation.diagnostics().iter())
+            .find(|diagnostic| matches!(diagnostic.kind, DiagnosticKind::Failed { .. }));
+        assert_eq!(failed, None, "{id}");
+    }
+}
+
+#[test]
+fn calculate_drops_offence_and_reports_its_error_but_keeps_setup_and_perform_outputs() {
+    let data = data_with(FileName::Enums, |record| {
+        let CanonValue::Object(enums) = record else {
+            panic!("{record:?}");
+        };
+        let Some(CanonValue::Object(types)) = enums.get_mut(&CanonKey::Str("SkillType".into()))
+        else {
+            panic!("{enums:?}");
+        };
+        let moving = types.remove(&CanonKey::Str("UsableWhileMoving".into()));
+        moving.unwrap();
+    });
+    let build = fixture("port-offence-conversion-fractional-sorceress-l50");
+    let budget = &mut RequestBudget::default();
+    let calculation = calculate(&build, &data, data.oracle(), budget).unwrap();
+    let CanonValue::Object(output) = calculation.output() else {
+        panic!("{:?}", calculation.output());
+    };
+    let key = |name: &str| CanonKey::Str(name.into());
+    for kept in ["Life", "Str", "FireResist", "MovementSpeedMod"] {
+        assert!(output.contains_key(&key(kept)), "{kept}");
+    }
+    for dropped in ["ManaCost", "HitChance", "TotalDPS", "MainHand", "Speed"] {
+        assert!(!output.contains_key(&key(dropped)), "{dropped}");
+    }
+    let failed: Vec<_> = (calculation.diagnostics().iter())
+        .filter_map(|diagnostic| match &diagnostic.kind {
+            DiagnosticKind::Failed { mechanic, message } => Some((
+                diagnostic.invocation.to_string(),
+                *mechanic,
+                message.clone(),
+            )),
+            _ => None,
+        })
+        .collect();
+    let [(invocation, mechanic, message)] = &failed[..] else {
+        panic!("{failed:?}");
+    };
+    assert_eq!(
+        invocation,
+        "offence.skill_data|player|FireballPlayer|-|main|1"
+    );
+    assert_eq!(*mechanic, "offence.error");
+    assert!(message.contains("UsableWhileMoving"), "{message}");
+    let checkpoints: Vec<String> = (calculation.captures().iter())
+        .map(|capture| capture.instance.checkpoint.name().to_owned())
+        .collect();
+    assert!(
+        checkpoints.contains(&"AfterDefence".to_owned()),
+        "{checkpoints:?}"
+    );
+    assert!(
+        !checkpoints.contains(&"AfterOffence".to_owned()),
+        "{checkpoints:?}"
+    );
+}
+
+#[test]
+fn calculate_fails_when_offence_exceeds_the_budget_rather_than_reporting_it() {
+    let build = fixture("port-offence-conversion-fractional-sorceress-l50");
+    let mut perform_only = RequestBudget::default();
+    let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
+    let (resistances, base_defences) = (Resistances::new(&DATA), BaseDefences::new());
+    let speed = SpeedMods::new(&DATA);
+    let keystones = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::Start);
+    let after_buffs = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::AfterBuffs);
+    let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
+    let perform = PerformStages {
+        keystones: &keystones,
+        attributes: &attributes,
+        keystones_after_buffs: &after_buffs,
+        charges: &charges,
+        misc_buffs: &misc_buffs,
+        pools: &pools,
+        resistances: &resistances,
+        base_defences: &base_defences,
+        speed: &speed,
+    };
+    calculate_with(&build, &DATA, DATA.oracle(), perform, &mut perform_only).unwrap();
+    let limit = perform_only.used(Counter::ModEvals) + 10;
+    let mut full = RequestBudget::default();
+    calculate(&build, &DATA, DATA.oracle(), &mut full).unwrap();
+    assert!(
+        full.used(Counter::ModEvals) > limit,
+        "offence evaluates mods"
+    );
+    let budget = &mut RequestBudget::new(BudgetLimits::default().with(Counter::ModEvals, limit));
+    let result = calculate(&build, &DATA, DATA.oracle(), budget);
+    assert!(
+        matches!(&result, Err(CalcError::BudgetExceeded(exceeded)) if exceeded.counter == Counter::ModEvals),
+        "{:?}",
+        result.map(|calculation| calculation.diagnostics().to_vec())
     );
 }
