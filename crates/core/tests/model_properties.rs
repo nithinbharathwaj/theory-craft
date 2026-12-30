@@ -193,22 +193,18 @@ fn var_kind() -> impl Strategy<Value = TagKind> {
     );
     let all_modes = vec![LimitMode::Cap, LimitMode::Total, LimitMode::NegTotal];
     let multiplier = (
-        (
-            actor(),
-            actor(),
-            one_or_list(var()),
-            proptest::option::of(var()),
-        ),
+        (actor(), actor(), one_or_list(var())),
         (
             base(),
             proptest::option::of(var()),
             limit(all_modes),
             switch(),
             base(),
+            proptest::option::of(var()),
         ),
     )
         .prop_map(
-            |((actor, limit_actor, vars, scalar), (div, div_var, limit, invert, base))| {
+            |((actor, limit_actor, vars), (div, div_var, limit, invert, base, scalar))| {
                 TagKind::Multiplier(Box::new(MultiplierTag {
                     actor,
                     limit_actor,
@@ -532,6 +528,7 @@ const PAYLOAD_FIELDS: &[&str] = &[
     "thresholdVar",
     "upper",
     "equals",
+    "scalar",
     "stat",
     "statList",
     "percent",
