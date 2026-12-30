@@ -9,7 +9,9 @@
 use std::collections::BTreeMap;
 use std::mem::size_of;
 
-use tc_build::{Attribute, Build, InactiveSpecClass, LegacyId, NodeId as SavedNode, WeaponSet};
+use tc_build::{
+    Attribute, Build, InactiveSpecClass, LegacyId, NodeId as SavedNode, PassiveSpec, WeaponSet,
+};
 use tc_core::budget::Counter;
 use tc_core::calc::pob_math::lua_table::LuaTable;
 use tc_core::model::{ModName, Modifier};
@@ -188,78 +190,107 @@ pub fn resolve<'d>(
     budget: &mut RequestBudget,
 ) -> Result<Setup<'d>, CalcError> {
     let spec = &build.passive_spec;
-    let version = spec.tree_version.as_str();
-    if data.manifest().tree_version != version {
-        return Err(CalcError::InvalidBuild(InvalidBuild::TreeUnavailable {
-            version,
-        }));
-    }
-    let (class, ascendancy) = class_and_ascendancy(build, data)?;
+    let (class, ascendancy) = class_and_ascendancy(spec, data)?;
     check_inactive_specs(build, data, budget)?;
-
-    let resolver = Resolver {
-        build,
-        data,
-        class,
-        ascendancy,
-    };
-    let class_start = resolver
-        .node(class.start_node, None)
-        .ok_or(CalcError::InvalidBuild(InvalidBuild::UnknownClass {
-            class: class.id,
-        }))?;
-    let ascendancy_start = match ascendancy.start_node {
-        Some(start) => Some(
-            resolver
-                .node(start, None)
-                .ok_or(CalcError::InvalidBuild(InvalidBuild::UnknownAscendancy))?,
-        ),
-        None => None,
-    };
-    let count = spec.nodes.len();
-    budget.charge_iter(Counter::Iterations, count)?;
-    budget.reserve_bytes(count.saturating_mul(size_of::<AllocatedNode<'_>>()))?;
-    let mut saved = Vec::with_capacity(count);
-    let mut unknown = Vec::new();
-    for &SavedNode(id) in &spec.nodes {
-        let weapon_set = spec.weapon_sets.get(&SavedNode(id)).copied();
-        match resolver.node(NodeId::new(id), weapon_set) {
-            Some(node) => saved.push(node),
-            None => unknown.push(id),
-        }
-    }
-    let starts = [Some(&class_start), ascendancy_start.as_ref()];
-    let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
-    let mut variants = Variants::choose(spec, data, &nodes, budget)?;
-    for allocated in &mut saved {
-        variants.apply(allocated);
-    }
-    let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
-    let load = Load::replay(data, &nodes, &mut variants, budget)?;
-    let by_id: BTreeMap<u32, AllocatedNode<'d>> = nodes
-        .iter()
-        .map(|allocated| (allocated.node.id.get(), **allocated))
-        .collect();
-    let allocated: Box<[AllocatedNode<'d>]> = load
-        .order
-        .iter()
-        .filter_map(|id| by_id.get(id).copied())
-        .collect();
-    let skills = skills(build, data, &allocated, source, budget)?;
+    let tree = ResolvedTree::new(spec, data, (class, ascendancy), LOAD_REBUILDS, budget)?;
+    let skills = skills(build, data, &tree.allocated, source, budget)?;
     Ok(Setup {
         class,
         ascendancy,
-        class_start,
-        ascendancy_start,
-        saved: saved.into(),
-        unknown: unknown.into(),
-        allocated,
-        pruned: load.pruned.into(),
-        notables: load.notables,
-        unsupported: load.unsupported.into(),
-        variants: variants.into_chosen(),
+        class_start: tree.class_start,
+        ascendancy_start: tree.ascendancy_start,
+        saved: tree.saved.into(),
+        unknown: tree.unknown.into(),
+        allocated: tree.allocated,
+        pruned: tree.load.pruned.into(),
+        notables: tree.load.notables,
+        unsupported: tree.load.unsupported.into(),
+        variants: tree.variants.into_chosen(),
         skills,
     })
+}
+
+/// A spec's nodes resolved for its class and ascendancy, and what replaying its node table's
+/// history leaves.
+pub(super) struct ResolvedTree<'d> {
+    pub(super) class_start: AllocatedNode<'d>,
+    pub(super) ascendancy_start: Option<AllocatedNode<'d>>,
+    pub(super) saved: Vec<AllocatedNode<'d>>,
+    pub(super) unknown: Vec<u32>,
+    pub(super) allocated: Box<[AllocatedNode<'d>]>,
+    pub(super) load: Load,
+    pub(super) variants: Variants,
+}
+
+impl<'d> ResolvedTree<'d> {
+    /// Resolves `spec`'s nodes for `class` and `ascendancy`, charging `budget` for each saved
+    /// node before reading it, and replays the table with `rebuilds` passes of
+    /// `BuildAllDependsAndPaths`.
+    pub(super) fn new(
+        spec: &PassiveSpec,
+        data: &'d GameData,
+        (class, ascendancy): (&'d Class, &'d Ascendancy),
+        rebuilds: usize,
+        budget: &mut RequestBudget,
+    ) -> Result<Self, CalcError> {
+        let resolver = Resolver {
+            spec,
+            data,
+            class,
+            ascendancy,
+        };
+        let class_start = resolver
+            .node(class.start_node, None)
+            .ok_or(CalcError::InvalidBuild(InvalidBuild::UnknownClass {
+                class: class.id,
+            }))?;
+        let ascendancy_start = match ascendancy.start_node {
+            Some(start) => Some(
+                resolver
+                    .node(start, None)
+                    .ok_or(CalcError::InvalidBuild(InvalidBuild::UnknownAscendancy))?,
+            ),
+            None => None,
+        };
+        let count = spec.nodes.len();
+        budget.charge_iter(Counter::Iterations, count)?;
+        budget.reserve_bytes(count.saturating_mul(size_of::<AllocatedNode<'_>>()))?;
+        let mut saved = Vec::with_capacity(count);
+        let mut unknown = Vec::new();
+        for &SavedNode(id) in &spec.nodes {
+            let weapon_set = spec.weapon_sets.get(&SavedNode(id)).copied();
+            match resolver.node(NodeId::new(id), weapon_set) {
+                Some(node) => saved.push(node),
+                None => unknown.push(id),
+            }
+        }
+        let starts = [Some(&class_start), ascendancy_start.as_ref()];
+        let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
+        let mut variants = Variants::choose(spec, data, &nodes, budget)?;
+        for allocated in &mut saved {
+            variants.apply(allocated);
+        }
+        let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
+        let load = Load::replay(data, &nodes, &mut variants, rebuilds, budget)?;
+        let by_id: BTreeMap<u32, AllocatedNode<'d>> = nodes
+            .iter()
+            .map(|allocated| (allocated.node.id.get(), **allocated))
+            .collect();
+        let allocated = load
+            .order
+            .iter()
+            .filter_map(|id| by_id.get(id).copied())
+            .collect();
+        Ok(Self {
+            class_start,
+            ascendancy_start,
+            saved,
+            unknown,
+            allocated,
+            load,
+            variants,
+        })
+    }
 }
 
 /// The skill setup of `build`, with the tree nodes `allocated` and the weapons of each weapon
@@ -284,12 +315,17 @@ fn skills<'d>(
     )
 }
 
-/// The active spec's class and ascendancy.
-fn class_and_ascendancy<'d>(
-    build: &Build,
+/// The spec's class and ascendancy, on data of the spec's tree version.
+pub(super) fn class_and_ascendancy<'d>(
+    spec: &PassiveSpec,
     data: &'d GameData,
 ) -> Result<(&'d Class, &'d Ascendancy), CalcError> {
-    let spec = &build.passive_spec;
+    let version = spec.tree_version.as_str();
+    if data.manifest().tree_version != version {
+        return Err(CalcError::InvalidBuild(InvalidBuild::TreeUnavailable {
+            version,
+        }));
+    }
     let class = data
         .classes()
         .iter()
@@ -312,18 +348,18 @@ fn class_and_ascendancy<'d>(
 }
 
 /// What loading the spec leaves: the merge order, the pruned nodes and the notable counts.
-struct Load {
+pub(super) struct Load {
     order: Vec<u32>,
-    pruned: Vec<u32>,
+    pub(super) pruned: Vec<u32>,
     notables: Notables,
-    unsupported: Vec<&'static str>,
+    pub(super) unsupported: Vec<&'static str>,
 }
 
 impl Load {
     /// Replays the history of the spec's node table on the LuaJIT table model. `Init` allocates
     /// the default class's start node; the load stores nil for every node but the start nodes, in
     /// ascending id (`ResetNodes`), swaps the start nodes (`SelectClass`, `SelectAscendClass`) and
-    /// allocates `nodes` in order. Then [`REBUILDS`] passes of `BuildAllDependsAndPaths` each
+    /// allocates `nodes` in order. Then `rebuilds` passes of `BuildAllDependsAndPaths` each
     /// deallocate the nodes whose variant requirement is not met, count the allocated notables
     /// and prune; the spec keeps the last pass's counts, taken after every earlier prune.
     /// `initEnv` iterates a copy of the table.
@@ -331,6 +367,7 @@ impl Load {
         data: &GameData,
         nodes: &[&AllocatedNode<'_>],
         variants: &mut Variants,
+        rebuilds: usize,
         budget: &mut RequestBudget,
     ) -> Result<Self, CalcError> {
         budget.charge_iter(
@@ -377,7 +414,7 @@ impl Load {
             .collect();
         let mut pruned = Vec::new();
         let mut notables = Notables::default();
-        for _ in 0..REBUILDS {
+        for _ in 0..rebuilds {
             let order: Vec<u32> = table.keys().map(i32::unsigned_abs).collect();
             budget.charge_iter(Counter::Iterations, order.len())?;
             for id in variants.deallocate_unmet(&order, &distinct, &mut graph) {
@@ -420,7 +457,11 @@ impl Load {
 /// `Load`, and `PostLoad`'s, through `BuildClusterJewelGraphs`.
 // Behaviour reference: PassiveSpec.lua Load (line 276), ImportFromNodeList (line 492),
 // BuildClusterJewelGraphs (line 2329) @ 868135ae
-const REBUILDS: usize = 3;
+const LOAD_REBUILDS: usize = 3;
+
+/// The `BuildAllDependsAndPaths` passes an import of a node list runs: `ImportFromNodeList`'s.
+// Behaviour reference: PassiveSpec.lua ImportFromNodeList (line 508) @ 60e8e7c4
+pub(super) const IMPORT_REBUILDS: usize = 1;
 
 /// The allocated notables among `nodes` that `graph` still holds, and those that apply to Body
 /// Armour.
@@ -580,7 +621,7 @@ fn check_inactive(
 
 /// What resolving a node needs.
 struct Resolver<'b, 'd> {
-    build: &'b Build,
+    spec: &'b PassiveSpec,
     data: &'d GameData,
     class: &'d Class,
     ascendancy: &'d Ascendancy,
@@ -609,8 +650,7 @@ impl<'d> Resolver<'_, 'd> {
                 ..own
             });
         let chosen = self
-            .build
-            .passive_spec
+            .spec
             .attribute_overrides
             .get(&SavedNode(id.get()))
             .and_then(|attribute| {

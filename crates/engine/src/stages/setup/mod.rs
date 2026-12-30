@@ -6,6 +6,7 @@ mod character;
 mod config;
 mod custom_mods;
 mod gear;
+mod import_tree;
 pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
@@ -15,6 +16,7 @@ pub(in crate::stages) mod tree;
 mod variants;
 mod walk;
 
+pub use import_tree::{ImportedTree, import_tree};
 pub use resolve::{AllocatedNode, Notables, Setup, resolve};
 pub use skills::{GemInstance, Group, SkillSetup};
 
