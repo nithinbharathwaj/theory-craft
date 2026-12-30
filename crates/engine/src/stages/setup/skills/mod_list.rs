@@ -324,9 +324,18 @@ fn list_values(
     cfg: &QueryCfg,
     name: &str,
 ) -> Result<Vec<ModValue>, CalcError> {
+    store_list_values(list.ctx, list.store, cfg, name)
+}
+
+/// `List(cfg, name)` over the store `store` and its parents.
+pub(super) fn store_list_values(
+    ctx: &mut StageCtx<'_>,
+    store: StoreId,
+    cfg: &QueryCfg,
+    name: &str,
+) -> Result<Vec<ModValue>, CalcError> {
     let names = [ModName::from_pob(name)];
-    let store = list.store;
-    list.ctx.query(|world, budget| {
+    ctx.query(|world, budget| {
         let values = world.list(store, cfg, &names, budget)?;
         Ok(values
             .into_iter()

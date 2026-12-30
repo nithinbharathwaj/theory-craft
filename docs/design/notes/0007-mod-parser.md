@@ -502,6 +502,9 @@ M2-25 only, one PR at a time.
 
 ### 7.5 Unbound-key report
 
+As built, the files hold counts instead of key lists, and `--list` prints the keys; see note
+0017 §2.
+
 `cargo xtask parser-handlers [--check]` (through `tc_crosscheck::parser_coverage`) writes
 `tests/crosscheck/meta/parser_handlers/<module>.toml` (schema `parser-handlers.v1`): the group's
 sections and its bound, unbound and changed function keys, each with its digest. A function
