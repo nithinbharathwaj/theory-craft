@@ -231,13 +231,6 @@ fn setup_weapon_set_follows_the_active_item_set() {
 
 #[test]
 fn setup_resist_penalty_takes_the_saved_input() {
-    at_pin(
-        "setup_resist_penalty_takes_the_saved_input",
-        setup_resist_penalty_takes_the_saved_input_at_pin,
-    );
-}
-
-fn setup_resist_penalty_takes_the_saved_input_at_pin() {
     let config = |value: &str| {
         format!(
             r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="resistancePenalty" {value}/></ConfigSet></Config>"#
