@@ -267,26 +267,19 @@ mod tests {
         assert!(paths(None, &db).is_empty());
     }
 
-    /// Design note 0011 §5: at the pin the committed runtime mods fall back only on a tag's
-    /// `scalar` and on an item mod's `sourceSlot`, both owned by the `Modifier` representation
-    /// work. Any other kind of finding fails.
+    /// Design note 0011 §5: at the pin the committed runtime mods fall back only on an item
+    /// mod's `sourceSlot`, owned by the `Modifier` representation work. Any other kind of
+    /// finding fails.
     #[test]
     fn the_committed_runtime_mods_have_only_the_known_findings() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let recount = recount(&root).unwrap();
         assert!(recount.traces > 0 && recount.state > 0, "{recount}");
-        let known_shapes = ["Multiplier.scalar", "MultiplierThreshold.scalar"];
-        assert!(
-            recount
-                .shapes
-                .keys()
-                .all(|shape| known_shapes.contains(&shape.as_str())),
-            "{recount}"
-        );
+        assert!(recount.shapes.is_empty(), "{recount}");
         let unknown = recount.report.failures.iter().filter(|failure| {
             let source_slot = failure.path.ends_with("/sourceSlot")
                 && failure.problem == Problem::Invalid(ModProblem::UnexpectedField);
-            !source_slot && failure.problem != Problem::UnexpectedShape("scalar".into())
+            !source_slot
         });
         assert_eq!(unknown.count(), 0, "{recount}");
     }
