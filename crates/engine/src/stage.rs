@@ -12,6 +12,7 @@ use tc_moddb::{Rounding, World};
 
 use crate::StageId;
 use crate::loadout::Loadout;
+use crate::party::PartyMembers;
 use crate::skill_reservation::ReservationInputs;
 use tc_core::stats::{Hand, HandStat, Label, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
@@ -402,6 +403,10 @@ impl<'a> StageCtx<'a> {
     pub(crate) fn add_keystone(&mut self, name: &str) -> Result<(), CalcError> {
         self.budget.reserve_bytes(name.len())?;
         self.state.add_keystone(name.into(), self.budget)
+    }
+
+    pub(crate) fn set_party(&mut self, party: PartyMembers) {
+        self.state.set_party(party);
     }
 
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {

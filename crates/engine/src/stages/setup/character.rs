@@ -42,10 +42,14 @@ impl Stage for Character<'_> {
     }
 }
 
-/// Whether a party list the engine does not read yet has text: all but the enemy lists, which
-/// `setup.party` adds (design note 0036 §4).
+/// Whether a party list the engine does not read yet has text: all but the enemy lists and the
+/// member stats, which `setup.party` reads (design note 0036 §4).
 fn unmodelled_party(party: &Party) -> bool {
-    let read = [PartyList::EnemyConditions, PartyList::EnemyMods];
+    let read = [
+        PartyList::EnemyConditions,
+        PartyList::EnemyMods,
+        PartyList::MemberStats,
+    ];
     (party.imports.iter()).any(|import| !import.text.is_empty() && !read.contains(&import.list))
 }
 

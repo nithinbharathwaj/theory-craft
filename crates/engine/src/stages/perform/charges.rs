@@ -6,6 +6,7 @@ use tc_moddb::QueryCfg;
 
 use super::db::Db;
 use super::unmodelled;
+use crate::party;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
@@ -268,12 +269,23 @@ fn main_limits(ctx: &mut StageCtx<'_>, db: Db) -> Result<[Limits; 3], CalcError>
     let endurance = limits(ctx, db, &ENDURANCE, |ctx| {
         let max = match db.override_number(ctx, ENDURANCE.max.pob_name())? {
             Some(max) => max,
-            None if db.flag(ctx, endurance_is_frenzy)? => frenzy.max,
-            None => db.sum(ctx, ModKind::Base, ENDURANCE.max.pob_name())?,
+            None => match party_endurance_max(ctx)? {
+                Some(max) => max,
+                None if db.flag(ctx, endurance_is_frenzy)? => frenzy.max,
+                None => db.sum(ctx, ModKind::Base, ENDURANCE.max.pob_name())?,
+            },
         };
         Ok(lua::max(max, 0.0))
     })?;
     Ok([power, frenzy, endurance])
+}
+
+/// The party's `EnduranceChargesMax` under its `PartyMemberMaximumEnduranceChargesEqualToYours`.
+fn party_endurance_max(ctx: &mut StageCtx<'_>) -> Result<Option<f64>, CalcError> {
+    if !party::member_flag(ctx, "PartyMemberMaximumEnduranceChargesEqualToYours") {
+        return Ok(None);
+    }
+    party::member_number(ctx, ENDURANCE.max.pob_name())
 }
 
 fn limits(

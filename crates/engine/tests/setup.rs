@@ -809,17 +809,29 @@ fn setup_adds_the_party_enemy_list_to_the_enemy_after_the_config() {
 
 #[test]
 fn setup_reports_a_party_list_pob_fails_to_load_and_adds_none_of_it() {
-    let build = party(&[
-        ("EnemyConditions", "Condition:Intimidated"),
+    let lists = [
         ("EnemyMods", "-10|Skill:X|FireResist|BASE|-|-|-"),
-    ]);
+        ("PartyMemberStats", "Rate|percent=x"),
+    ];
+    for list in lists {
+        let build = party(&[("EnemyConditions", "Condition:Intimidated"), list]);
+        let envs = set_up(&build);
+        let state = envs.get(PassEnv::Main);
+        assert_eq!(unsupported(state), ["party.unreadable"], "{list:?}");
+        let held = actor_mods(state, ActorRef::Enemy, "Condition:Party:Intimidated");
+        assert_eq!(held, None, "{list:?}");
+    }
+}
+
+#[test]
+fn setup_reads_party_member_stats_without_reporting_them() {
+    let build = party(&[(
+        "PartyMemberStats",
+        "PartyMemberFortifyEqualToYours\nFortificationStacks=7",
+    )]);
     let envs = set_up(&build);
     let state = envs.get(PassEnv::Main);
-    assert_eq!(unsupported(state), ["party.unreadable"]);
-    assert_eq!(
-        actor_mods(state, ActorRef::Enemy, "Condition:Party:Intimidated"),
-        None
-    );
+    assert_eq!(unsupported(state), Vec::<&str>::new());
 }
 
 #[test]

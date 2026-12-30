@@ -12,11 +12,12 @@ use tc_data::GameData;
 
 use super::BuffMode;
 use super::mods::{Mods, lua_number};
+use crate::party::{self, MemberValue};
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{
-    ActorRef, CalcError, CfgSel, DiagnosticKind, Hand, HandStat, InvocationId, OffenceAt,
-    OutFamily, Stage, StageCtx, StageId,
+    ActorRef, CalcError, CfgSel, Hand, HandStat, InvocationId, OffenceAt, OutFamily, Stage,
+    StageCtx, StageId,
 };
 
 const ID: StageId = StageId::new("offence.crit");
@@ -281,7 +282,17 @@ impl Crit {
             };
         }
         if pass.flag(ctx, &self.names.party_main_hand)? {
-            ctx.diagnose(DiagnosticKind::Unsupported { mechanic: "party" })?;
+            let chance = match ctx.state().party().member.output("MainHand") {
+                None => Some(0.0),
+                Some(MemberValue::Table(hand)) => {
+                    Some(hand.get("CritChance").copied().unwrap_or(0.0))
+                }
+                Some(MemberValue::Number(_)) => None,
+            };
+            return match chance {
+                Some(chance) => Ok(Some(ModValue::Number(chance))),
+                None => ctx.diagnose(party::UNREADABLE).map(|()| own),
+            };
         }
         Ok(own)
     }
@@ -477,6 +488,7 @@ mod tests {
     use tc_moddb::{Precision, QueryCfg};
 
     use super::*;
+    use crate::party::PartyMembers;
     use crate::test_data::DATA;
     use crate::{
         OutStat, PassKind, SkillCalc, SkillData, SkillFlags, SkillId, State, WeaponSource,
@@ -676,14 +688,37 @@ mod tests {
         ));
     }
 
+    fn party(text: &str) -> PartyMembers {
+        let mut party = PartyMembers::default();
+        party.member.read(text).unwrap();
+        party
+    }
+
     #[test]
-    fn a_party_member_crit_link_is_reported_unsupported() {
+    fn a_party_member_crit_link_takes_the_partys_main_hand_crit_else_zero() {
         let mods = [flag("MainHandCritIsEqualToPartyMember")];
-        let (state, result) = run(&stage(RepeatMode::Final), 5.0, &mods, &HITS);
+        let with = |text: &str| crit_of(ActorRef::Player, &mods, |ctx| ctx.set_party(party(text)));
+        assert_eq!(with("MainHand.CritChance=40"), Some(40.0));
+        assert_eq!(with("MainHand.Other=1"), Some(0.0));
+        assert_eq!(with(""), Some(0.0));
+    }
+
+    #[test]
+    fn a_party_main_hand_that_is_a_number_is_reported_and_keeps_the_own_chance() {
+        let mods = [flag("MainHandCritIsEqualToPartyMember")];
+        let setup = |ctx: &mut StageCtx<'_>| ctx.set_party(party("MainHand=5"));
+        let (state, result) = run_as(
+            ActorRef::Player,
+            &stage(RepeatMode::Final),
+            7.0,
+            &mods,
+            &HITS,
+            setup,
+        );
         result.unwrap();
         let kinds: Vec<_> = state.diagnostics().iter().map(|d| &d.kind).collect();
-        assert_eq!(kinds, [&DiagnosticKind::Unsupported { mechanic: "party" }]);
-        assert_eq!(stat(&state, OutStat::CritChance), Some(5.0));
+        assert_eq!(kinds, [&party::UNREADABLE]);
+        assert_eq!(stat(&state, OutStat::CritChance), Some(7.0));
     }
 
     fn weapon(crit: f64) -> WeaponSource {

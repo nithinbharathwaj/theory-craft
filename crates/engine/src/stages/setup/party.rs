@@ -1,8 +1,9 @@
-// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1052-1053) @ 868135ae
+// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1052-1053);
+// src/Modules/CalcPerform.lua calcs.perform (lines 1429-1430) @ 868135ae
 
 use tc_build::Party;
 
-use crate::party::{EnemyList, FlagNames};
+use crate::party::{EnemyList, FlagNames, PartyMembers, UNREADABLE};
 use crate::{CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId};
 
 #[derive(Debug)]
@@ -22,14 +23,15 @@ impl Stage for PartyStage<'_> {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let bytes = self.party.imports.iter().map(|i| i.text.len());
-        ctx.charge_iter(bytes.fold(0, usize::saturating_add))?;
-        let list = match EnemyList::read(self.party, self.flags) {
-            Ok(list) => list,
-            Err(_) => {
-                let mechanic = "party.unreadable";
-                return ctx.diagnose(DiagnosticKind::Unsupported { mechanic });
-            }
+        let bytes = bytes.fold(0, usize::saturating_add);
+        ctx.charge_iter(bytes)?;
+        ctx.reserve_bytes(bytes.saturating_mul(2))?;
+        let read = EnemyList::read(self.party, self.flags)
+            .and_then(|list| Ok((list, PartyMembers::read(self.party)?)));
+        let Ok((list, members)) = read else {
+            return ctx.diagnose(UNREADABLE);
         };
+        ctx.set_party(members);
         if list.untyped {
             ctx.diagnose(DiagnosticKind::Unsupported {
                 mechanic: "party.mod_text",

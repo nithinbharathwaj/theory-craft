@@ -1,5 +1,5 @@
 // Behaviour reference: src/Classes/PartyTab.lua PartyTabClass:ParseBuffs § EnemyConditions and
-// EnemyMods (lines 719-768), PartyTabClass:Load (lines 536-541) @ 868135ae
+// EnemyMods (lines 719-760), PartyTabClass:Load (lines 536-541) @ 868135ae
 
 use tc_build::{Party, PartyList};
 use tc_core::model::{

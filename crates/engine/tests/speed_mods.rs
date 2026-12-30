@@ -155,9 +155,9 @@ fn a_flag_granted_speed_buff_in_combat_reports_charges_misc_buffs() {
 }
 
 #[test]
-fn movement_speed_equal_to_linked_players_reports_party() {
+fn movement_speed_equal_to_linked_players_without_a_party_is_the_own_speed() {
     let state = run(vec![flag("MovementSpeedEqualHighestLinkedPlayers")]);
-    assert_eq!(unsupported(&state), ["party"]);
+    assert_eq!(unsupported(&state), Vec::<&str>::new());
     assert_eq!(stats(&state, SPEEDS)[1], Some(1.0));
 }
 

@@ -1,6 +1,7 @@
 //! The enemy's resistance to a damage type, which hits and ailments meet.
 
-// Behaviour reference: Modules/CalcOffence.lua calcResistForType (lines 829-843) @ 868135ae
+// Behaviour reference: Modules/CalcOffence.lua calcResistForType (lines 829-843, the party's at
+// 835-836) @ 868135ae
 
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
 use tc_core::calc::hit_damage::{enemy_max_resist, enemy_resist};
@@ -9,6 +10,7 @@ use tc_core::model::{ModKind, ModName};
 use tc_data::GameData;
 
 use super::mods::{Mods, actor_number, lua_number};
+use crate::party;
 use crate::stages::setup::tables::Tables;
 use crate::{ActorRef, CalcError, CfgSel, StageCtx};
 
@@ -23,6 +25,7 @@ struct TypeNames {
     resist_override: [ModName; 1],
     resist_stat: Box<str>,
     equal_to_yours: [ModName; 1],
+    party_equal_to_yours: Box<str>,
 }
 
 impl TypeNames {
@@ -38,8 +41,29 @@ impl TypeNames {
             resist_override: [own],
             resist_stat: format!("{kind}Resist").into(),
             equal_to_yours: one(&format!("Enemy{kind}ResistEqualToYours")),
+            party_equal_to_yours: format!("Enemy{kind}ResistEqualToYours").into(),
         }
     }
+}
+
+/// The party's resistance when its `Enemy<Type>ResistEqualToYours` is set. PoB raises on a
+/// party without that resistance, which is reported and read as the enemy's own.
+fn party_resist(ctx: &mut StageCtx<'_>, names: &TypeNames) -> Result<Option<f64>, CalcError> {
+    if !party::member_flag(ctx, &names.party_equal_to_yours) {
+        return Ok(None);
+    }
+    let resist = party::member_number(ctx, &names.resist_stat)?;
+    if resist.is_none()
+        && ctx
+            .state()
+            .party()
+            .member
+            .output(&names.resist_stat)
+            .is_none()
+    {
+        ctx.diagnose(party::UNREADABLE)?;
+    }
+    Ok(resist)
 }
 
 /// PoB's `calcResistForType`: the game's resistance limits, the config's enemy resistances and
@@ -104,10 +128,13 @@ impl EnemyResist {
                 actor_number(ctx, ActorRef::Player, &names.resist_stat)?
                     .ok_or_else(|| not_a_number("player resist"))?
             }
-            None => {
-                let base = enemy.sum(ctx, ModKind::Base, cfg, &names.resist)?;
-                base * lua::max(enemy.modifier(ctx, cfg, &names.resist)?, 0.0)
-            }
+            None => match party_resist(ctx, names)? {
+                Some(resist) => resist,
+                None => {
+                    let base = enemy.sum(ctx, ModKind::Base, cfg, &names.resist)?;
+                    base * lua::max(enemy.modifier(ctx, cfg, &names.resist)?, 0.0)
+                }
+            },
         };
         Ok(enemy_resist(resist, max, self.floor))
     }

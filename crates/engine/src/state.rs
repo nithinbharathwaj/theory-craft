@@ -16,6 +16,7 @@ use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, St
 use crate::ids::{by_hand, by_hand_mut};
 use crate::loadout::Loadout;
 use crate::offence_call::OffenceCall;
+use crate::party::PartyMembers;
 use crate::skill_calc::SkillCalc;
 use crate::skill_reservation::ReservationInputs;
 use crate::weapon::WeaponSource;
@@ -113,6 +114,7 @@ pub struct State {
     default_skill: Option<ActiveSkill>,
     alt_quality: AltQuality,
     keystones: BudgetedVec<Box<str>>,
+    party: PartyMembers,
     diagnostics: BudgetedVec<Diagnostic>,
 }
 
@@ -130,6 +132,7 @@ impl State {
             default_skill: None,
             alt_quality: AltQuality::Without,
             keystones: BudgetedVec::new(),
+            party: PartyMembers::default(),
             diagnostics: BudgetedVec::new(),
         }
     }
@@ -664,6 +667,15 @@ impl State {
         self.skill(&skill)?;
         self.entry_mut(actor)?.main_skill = Some(skill);
         Ok(())
+    }
+
+    /// The party actor, `env.partyMembers`: empty until `setup.party` reads it.
+    pub(crate) fn party(&self) -> &PartyMembers {
+        &self.party
+    }
+
+    pub(crate) fn set_party(&mut self, party: PartyMembers) {
+        self.party = party;
     }
 
     pub(crate) fn add_keystone(

@@ -1,4 +1,5 @@
-// Behaviour reference: CalcPerform.lua doActorMisc (lines 784-1070), applyEnemyModifiers
+// Behaviour reference: CalcPerform.lua doActorMisc (lines 784-1070, the party's fortification
+// at 800), applyEnemyModifiers
 // (lines 765-782, called at 1055) @ 868135ae
 
 use tc_core::calc::pob_math::lua;
@@ -8,6 +9,7 @@ use tc_moddb::QueryCfg;
 use super::db::Db;
 use super::enemy_modifiers;
 use super::unmodelled;
+use crate::party;
 use crate::stages::setup::new_mod::{NewMod, condition, multiplier};
 use crate::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
@@ -176,8 +178,18 @@ fn minimum_rage(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
     Ok(())
 }
 
+/// `alliedFortify`: the party's `FortificationStacks` under `PartyMemberFortifyEqualToYours`,
+/// else 0.
+fn allied_fortification(ctx: &mut StageCtx<'_>) -> Result<f64, CalcError> {
+    if !party::member_flag(ctx, "PartyMemberFortifyEqualToYours") {
+        return Ok(0.0);
+    }
+    Ok(party::member_number(ctx, "FortificationStacks")?.unwrap_or(0.0))
+}
+
 fn fortification(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
-    if db.sum(ctx, ModKind::Base, "MinimumFortification")? > 0.0 {
+    let allied = allied_fortification(ctx)?;
+    if db.sum(ctx, ModKind::Base, "MinimumFortification")? > 0.0 || allied > 0.0 {
         ctx.set_condition(db.actor, VarId::from_pob("Fortified"), true)?;
     }
     let fortified =
@@ -192,6 +204,7 @@ fn fortification(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
     let min = lua::min(db.sum(ctx, ModKind::Base, "MinimumFortification")?, max);
     let stacks = match db.override_output(ctx, "FortificationStacks")? {
         Some(stacks) => stacks,
+        None if allied > 0.0 => allied,
         None if min > 0.0 => min,
         None => max,
     };
