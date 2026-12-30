@@ -18,8 +18,9 @@
 --     Main parses them to rebuild the ModCache;
 --   - gem: "Grants Skill: Level 20 <name>" for every gem, by the name the parser looks it up by;
 --   - fixture: every non-blank custom-mod line of the active L4 fixtures (staged, one per line),
---     and every line the Item class passes to modLib.parseMod while it builds each fixture item
---     from the text a saved build holds;
+--     every line the Item class passes to modLib.parseMod while it builds each fixture item
+--     from the text a saved build holds, and the inner line of each such line a radius jewel's
+--     `… also grant <line>` function parses at calc time;
 --   - forms: the hand-picked lines of lib/l1_forms.lua, each checked to reach its group's form or
 --     wrapper; the lines of its `raises` group are checked to raise and left out;
 --   - bindings: the lines of lib/l1_bindings.lua, each checked to call its group's function (a
@@ -35,7 +36,10 @@
 -- line whose uncached answer differs from its answer gets it as `uncached` (lib/l1_record.lua).
 -- A line answered with one `JewelFunc` mod also gets `jewel`: the `jewelFuncList` entry parseMod
 -- took and, when it called the entry's function, the captures it passed (crosscheck.md §9.3).
--- The run fails unless a second, unpatched ModParser gives every untied line the same answer.
+-- The run fails unless a second, unpatched ModParser gives every untied line the same answer,
+-- and unless each inner line's function, run on a node it applies to, adds exactly the mods of
+-- the inner line's record: parseMod(line) with no order, as the function calls it, must agree
+-- with modLib.parseMod (note 0035 §2).
 
 -- Read before boot: PoB's launch code replaces the global `arg`.
 local staged_path = arg[1]
@@ -289,6 +293,27 @@ local function jewel_identity(line, list)
 	return { entry = lower }
 end
 
+-- The inner lines: the line each fixture line answered by the `… also grant <line>` entry
+-- passes to parseMod, with the node type the function applies to.
+-- Behaviour reference: Modules/ModParser.lua jewelOtherFuncs "^(%w+) Passive Skills in Radius
+-- also grant (.*)$" (lines 7212-7228) @ 868135ae
+local ALSO_GRANT = "^(%w+) passive skills in radius also grant (.*)$"
+local inner = {}
+for _, line in ipairs(sorted_keys(corpus)) do
+	if corpus[line].fixture then
+		local jewel = jewel_identity(line, (parse_line(line)))
+		if jewel and jewel.entry == ALSO_GRANT then
+			local passive, mod = jewel.captures[1], jewel.captures[2]
+			local kind = passive:gsub("^%l", string.upper)
+			inner[#inner + 1] = {
+				line = line, passive = passive, mod = mod,
+				node = kind == "Small" and { type = "Normal" } or { type = kind },
+			}
+			add(mod, "fixture")
+		end
+	end
+end
+
 local summary = {
 	origins = {}, outcomes = {}, forms = {}, special = 0, order_dependent = {}, cache_differs = {},
 	mutates_tables = {}, tie_excluded = 0, raised = raised,
@@ -306,7 +331,7 @@ end
 local unpatched = LoadModule("Modules/ModParser")
 local mismatches = {}
 
-local records = {}
+local records, answered = {}, {}
 for _, line in ipairs(sorted_keys(corpus)) do
 	local origin = {}
 	for _, name in ipairs(ORIGINS) do
@@ -356,12 +381,35 @@ for _, line in ipairs(sorted_keys(corpus)) do
 		count(summary.forms, probe.form or "none")
 		summary.special = summary.special + (probe.special and 1 or 0)
 		records[#records + 1] = { id = r.id, text = r.text }
+		answered[line] = r
 	end
 end
 for _, line in ipairs(mismatches) do
 	io.stderr:write(format("gen_l1: unpatched PoB answers differently on %q\n", line))
 end
 assert(#mismatches == 0, format("gen_l1: unpatched PoB differs on %d lines", #mismatches))
+-- Each inner line's function, run on a node it applies to, against its record: the record's
+-- mods when it parses fully, else none. The function's source and parsedLine are set aside.
+for _, i in ipairs(inner) do
+	local r = answered[i.mod]
+	assert(r and not r.probe.tied, format("gen_l1: inner line %q of %q has no untied record", i.mod, i.line))
+	local out = new("ModList")
+	parser.tables.jewelFuncList[ALSO_GRANT].func(i.passive, i.mod)(i.node, out, { modSource = "Tree:0" })
+	local got = {}
+	for n, mod in ipairs(out) do
+		local copy = copyTable(mod)
+		copy.parsedLine, copy.source = nil, nil
+		if type(copy.value) == "table" and copy.value.mod then
+			copy.value.mod.source = nil
+		end
+		got[n] = copy
+	end
+	local want = not r.extra and r.list and r.list[1] and r.list or {}
+	assert(r.answer(got, nil) == r.answer(want, nil),
+		format("gen_l1: %q also grants other mods than modLib.parseMod gives %q", i.line, i.mod))
+end
+summary.inner_lines = #inner
+
 table.sort(records, function(a, b)
 	return a.id < b.id
 end)

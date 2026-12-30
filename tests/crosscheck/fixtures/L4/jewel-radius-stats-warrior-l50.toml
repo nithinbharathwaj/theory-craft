@@ -1,0 +1,27 @@
+# A rare Ruby with a very large radius in the jewel socket 15484: a bonus per Strength on the
+# allocated passives in radius, one per Strength on the unallocated ones, and a bonus from 40
+# Dexterity and Strength on any passive in radius. Control: jewel-rare-warrior-l50.
+schema = "fixture-l4.v1"
+id = "jewel-radius-stats-warrior-l50"
+description = "Level 50 Warrior with a jewel whose bonuses count the attributes in its radius"
+mechanics = ["gear.radius_jewels"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [
+  3936, 13397, 1207, 38323, 22928, 27373, 53405, 16090, 50302, 63470, 9908,
+  15484,
+] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+socket = 15484
+raw = """
+Rarity: RARE
+Gloom Eye
+Ruby
+Radius: Very Large
+1% additional Physical Damage Reduction per 10 Strength on Allocated Passives in Radius
++5% to Critical Strike Multiplier per 10 Strength on Unallocated Passives in Radius
+With 40 total Dexterity and Strength in Radius, Spectral Shield Throw Chains +4 times
+"""

@@ -12,12 +12,12 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use tc_build::{Element, Node as XmlNode};
-use tc_core::ModSource;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber, tostring};
 use tc_core::model::{
     JewelFunc, ModKind, ModName, ModValue, Modifier, Tag, TagKind, VarId, VarSet,
 };
-use tc_data::{AltQuality, GameData, JewelSocket, Node, NodeId, NodeKind};
+use tc_core::{ModSource, ParseResult};
+use tc_data::{AltQuality, GameData, Node, NodeId, NodeKind};
 use tc_item::Rarity;
 use tc_moddb::{QueryCfg, Rounding};
 
@@ -25,7 +25,7 @@ use super::gear::{Gear, TreeJewel};
 use super::new_mod::{NewMod, condition};
 use super::radius::{
     RadiusJewel, RadiusJewels, Unmodelled, Visited, effect_scale, increase_of, jewel_effects,
-    no_effect, scales_small,
+    no_effect, radius_index, scales_small,
 };
 use super::walk::{Walk, walk};
 use super::{AllocatedNode, Setup};
@@ -189,10 +189,7 @@ impl<'d> Tree<'d> {
             let Some(label) = jewel.item.jewel_radius_label.as_deref() else {
                 continue;
             };
-            if socket.socket == Some(JewelSocket::Sinister) || label.starts_with("Variable") {
-                continue;
-            }
-            let Some(mut index) = self.data.jewel_radii().by_label(label) else {
+            let Some(mut index) = radius_index(self.data, socket, label) else {
                 continue;
             };
             let non_unique = !matches!(jewel.item.rarity, Rarity::Unique | Rarity::Relic);
@@ -229,10 +226,24 @@ impl<'d> Tree<'d> {
                 time_lost: base.contains("Time-Lost") || base.contains("Timeless Jewel"),
             });
         }
-        let (radius, unbound) = RadiusJewels::new(self.data, &radius);
+        let (mut radius, unbound) = RadiusJewels::new(self.data, &radius);
         for mechanic in unbound.into_iter().take(1) {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }
+        for inner in radius.inner_lines() {
+            ctx.charge_iter(1)?;
+            match ctx.parse(self.source, inner.line())? {
+                Some(ParseResult { mods, extra }) => inner.answer(mods, extra.is_some()),
+                None => ctx.diagnose(DiagnosticKind::ModLine {
+                    origin: LineOrigin::TreeNode {
+                        node: inner.socket.get(),
+                    },
+                    line: inner.line().into(),
+                    problem: LineProblem::NotInSource,
+                })?,
+            }
+        }
+        radius.refresh_caches();
         Ok(radius)
     }
 

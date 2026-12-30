@@ -5,6 +5,7 @@
 local canon = require("lib.canon")
 local doc = require("lib.doc")
 local output_identity = require("lib.output_identity")
+local pob_value = require("lib.pob_value")
 local scenario = require("scenario")
 local sha2 = require("sha2")
 
@@ -63,11 +64,79 @@ function golden_build.json(pob, input, env)
 	})
 end
 
--- The DB and each parent in turn, up to the DB without one.
+-- The stable key of each radius jewel function PoB's parser gave while the build loaded, as the
+-- engine names it (crosscheck.md §9.3): `parser:jewelFuncList/<entry>/func` for an entry's own
+-- function, with `()` for the closure the entry's function returned from the captures of the
+-- first pattern, in parseMod's `pairs` order, that matches the line with one.
+-- Behaviour reference: Modules/ModParser.lua parseMod (the jewelFuncList loop and lookup,
+-- lines 6682-6691) @ 868135ae
+local jewel_keys = {}
+
+local function upvalue(f, name)
+	for i = 1, math.huge do
+		local n, v = debug.getupvalue(f, i)
+		assert(n, "golden_build: no upvalue " .. name)
+		if n == name then
+			return v
+		end
+	end
+end
+
+local function jewel_key(entry, called)
+	return "parser:jewelFuncList/" .. entry:gsub("~", "~0"):gsub("/", "~1") .. "/func" .. (called and "()" or "")
+end
+
+-- Runs `f` with modLib.parseMod recording the key of each JewelFunc closure it answers with.
+local function recording_jewel_funcs(f)
+	local parse = modLib.parseMod
+	local list = upvalue(upvalue(parse, "parseMod"), "jewelFuncList")
+	for entry, v in pairs(list) do
+		jewel_keys[v.func] = jewel_key(entry, false)
+	end
+	modLib.parseMod = function(line, ...)
+		local mods, extra = parse(line, ...)
+		local func = mods and #mods == 1 and mods[1].name == "JewelFunc" and mods[1].value.func
+		if func and not jewel_keys[func] then
+			local lower = line:lower()
+			for entry in pairs(list) do
+				if select(3, lower:find(entry, 1)) ~= nil then
+					jewel_keys[func] = jewel_key(entry, true)
+					break
+				end
+			end
+		end
+		return mods, extra
+	end
+	local ok, result = pcall(f)
+	modLib.parseMod = parse
+	assert(ok, result)
+	return result
+end
+
+-- A copy of `v` with each function replaced by its jewel function marker; a cycle is an error.
+local function with_markers(v, open)
+	if type(v) == "function" then
+		local key = assert(jewel_keys[v], "golden_build: a mod holds a function no jewel line gave")
+		return canon.fn(pob_value.fn_site(v), key)
+	elseif type(v) ~= "table" then
+		return v
+	end
+	open = open or {}
+	assert(not open[v], "golden_build: a mod table contains itself")
+	open[v] = true
+	local copy = {}
+	for k, child in next, v do
+		copy[k] = with_markers(child, open)
+	end
+	open[v] = nil
+	return copy
+end
+
+-- The DB and each parent in turn, up to the DB without one, each function a marker.
 local function layers(db)
 	local list = {}
 	while type(db) == "table" do
-		list[#list + 1] = { mods = db.mods }
+		list[#list + 1] = { mods = with_markers(db.mods) }
 		db = db.parent
 	end
 	return list
@@ -125,7 +194,9 @@ end
 -- `pob` recorded as the pin.
 function golden_build.files(pob, fixture)
 	local input = golden_build.input(fixture)
-	local xml = scenario.build_loaded(fixture)
+	local xml = recording_jewel_funcs(function()
+		return scenario.build_loaded(fixture)
+	end)
 	local golden = golden_build.json(pob, input, build.calcsTab.mainEnv)
 	return input, { build_xml = xml, golden = golden, mods = mods_json(input) }
 end

@@ -736,6 +736,16 @@ cases = [
   { fixture = "jewel-limit-warrior-l50", control = "jewel-rare-warrior-l50" },
 ]
 
+[[mechanic]]
+id = "gear.radius_jewels"
+description = "Jewel radius functions in the tree pass: per-stat and threshold bonuses, node effects, Time-Lost lines and their cache"
+task = "M5-20"
+cases = [
+  { fixture = "jewel-radius-stats-warrior-l50", control = "jewel-rare-warrior-l50" },
+  { fixture = "jewel-node-effects-warrior-l50", control = "jewel-rare-warrior-l50" },
+  { fixture = "jewel-time-lost-warrior-l50", control = "jewel-rare-warrior-l50" },
+]
+
 # The mapping of tests/crosscheck/meta/mechanic_discovery.toml: each entry is matched by exactly
 # one mapping. `cargo xtask mechanics check` lists the entries no mapping matches yet.
 

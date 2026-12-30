@@ -1,0 +1,28 @@
+# A Time-Lost Ruby with a medium radius in the jewel socket 15484, at the end of the path from the
+# Warrior start 47175: its small and notable "also grant" lines and its increased effect of small
+# passives reach the nodes in its radius through the cached lists of a Time-Lost jewel.
+# Control: jewel-rare-warrior-l50.
+schema = "fixture-l4.v1"
+id = "jewel-time-lost-warrior-l50"
+description = "Level 50 Warrior with a Time-Lost jewel whose radius grants its nodes more"
+mechanics = ["gear.radius_jewels"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [
+  3936, 13397, 1207, 38323, 22928, 27373, 53405, 16090, 50302, 63470, 9908,
+  15484,
+] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+socket = 15484
+raw = """
+Rarity: RARE
+Storm Shard
+Time-Lost Ruby
+Radius: Medium
+Small Passive Skills in Radius also grant 2% increased Attack Damage
+Notable Passive Skills in Radius also grant 1% increased maximum Life
+20% increased Effect of Small Passive Skills in Radius
+"""

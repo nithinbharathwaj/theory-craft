@@ -78,6 +78,20 @@ pub enum NodeKind {
 }
 
 impl NodeKind {
+    /// PoB's name of the kind, its `node.type`.
+    #[must_use]
+    pub fn pob_name(self) -> &'static str {
+        match self {
+            Self::Normal => "Normal",
+            Self::Notable => "Notable",
+            Self::Keystone => "Keystone",
+            Self::JewelSocket => "Socket",
+            Self::ClassStart => "ClassStart",
+            Self::AscendancyStart => "AscendClassStart",
+            Self::ImageOnly => "OnlyImage",
+        }
+    }
+
     /// The kind PoB names `name`, if any.
     #[must_use]
     pub fn from_pob(name: &str) -> Option<Self> {

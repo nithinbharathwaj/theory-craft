@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use tc_build::{Build, Limits, Node};
+use tc_core::model::{JewelFuncStage, ModValue};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_crosscheck::{Error, data};
 use tc_data::{GameData, OracleOrigin, UnsupportedLine};
@@ -137,6 +138,28 @@ fn item_lines(data: &GameData, source: &dyn ModSource) -> BTreeSet<String> {
     recording.seen.into_inner().unwrap()
 }
 
+/// The inner line of each of `lines` that a radius jewel's `… also grant <line>` function parses
+/// in the tree pass.
+fn inner_lines(source: &dyn ModSource, lines: &BTreeSet<String>) -> Vec<String> {
+    let mut inner = Vec::new();
+    for line in lines {
+        let answer = source.parse(line, &mut RequestBudget::default()).unwrap();
+        for modifier in answer.and_then(|answer| answer.mods).into_iter().flatten() {
+            if let ModValue::JewelFunc(func) = &modifier.value
+                && &*func.entry == ALSO_GRANT
+                && let JewelFuncStage::Called { captures } = &func.stage
+                && let Some(Some(line)) = captures.get(1)
+            {
+                inner.push(line.to_string());
+            }
+        }
+    }
+    inner
+}
+
+/// The `jewelFuncList` entry whose function parses its captured line.
+const ALSO_GRANT: &str = "^(%w+) passive skills in radius also grant (.*)$";
+
 /// The non-blank custom-mod lines of the active L4 fixtures, trimmed as PoB's `ConfigTab` trims
 /// them; none holds a colour escape, which PoB would also strip.
 fn fixture_lines() -> BTreeSet<String> {
@@ -182,6 +205,9 @@ fn mod_source_resolves_every_tree_and_fixture_line_and_the_table_holds_no_other_
         resolve(source, line, &mut seen);
     }
     seen.extend(item_lines(&data, source));
+    for line in inner_lines(source, &seen) {
+        resolve(source, &line, &mut seen);
+    }
     for (line, origin) in data.oracle().origins() {
         let walked = matches!(origin, OracleOrigin::Tree | OracleOrigin::Fixture);
         assert_eq!(seen.contains(line), walked, "{line:?} is {origin:?}");

@@ -13,7 +13,7 @@ use tc_core::model::{
     EffectType, GlobalEffectTag, JewelFunc, JewelFuncKind, JewelFuncStage, KeywordFlags, ModFlags,
     ModKind, ModName, ModValue, Modifier, OneOrList, Tag, TagKind,
 };
-use tc_data::{Captured, GameData, HandlerRef, Node, NodeId, NodeKind, RadiusIndex};
+use tc_data::{Captured, GameData, HandlerRef, JewelSocket, Node, NodeId, NodeKind, RadiusIndex};
 
 use super::new_mod::NewMod;
 
@@ -28,7 +28,7 @@ const IN_RADIUS: (&str, &str) = ("Modules/ModParser.lua:7450", "ad7a66082dcb2878
 
 /// The `jewelOtherFuncs` entries the engine implements, by the site and source digest of the
 /// entry's own function, the wrapper's upvalue `v`.
-const OTHER_FUNCS: [((&str, &str), OtherKind); 5] = [
+const OTHER_FUNCS: [((&str, &str), OtherKind); 6] = [
     (
         ("Modules/ModParser.lua:7196", "f9f14323ec692c7d"),
         OtherKind::SmallEffect,
@@ -49,6 +49,44 @@ const OTHER_FUNCS: [((&str, &str), OtherKind); 5] = [
         ("Modules/ModParser.lua:7261", "a81c521baeb7e5dd"),
         OtherKind::SmallsGrantNothing,
     ),
+    (
+        ("Modules/ModParser.lua:7212", "104934dc900fe3c6"),
+        OtherKind::AlsoGrant,
+    ),
+];
+
+/// The helpers the `… also grant` function calls, which [`capitalize_words`] and the node match
+/// follow.
+const ALSO_GRANT_HELPERS: [(&str, (&str, &str)); 2] = [
+    (
+        "capitalizeWordsInString",
+        ("Modules/ModParser.lua:7112", "49835202a15c39f5"),
+    ),
+    (
+        "firstToUpper",
+        ("Modules/ModParser.lua:13", "c9b7ce132a8e74f1"),
+    ),
+];
+
+/// The words `capitalizeWordsInString` leaves in lower case.
+const UNCAPITALIZED: [&str; 17] = [
+    "increased",
+    "with",
+    "to",
+    "when",
+    "by",
+    "if",
+    "you",
+    "haven't",
+    "been",
+    "deal",
+    "reduced",
+    "of",
+    "on",
+    "from",
+    "your",
+    "chance",
+    "inflict",
 ];
 
 /// The attribute total a threshold jewel's bonus needs.
@@ -91,6 +129,7 @@ enum OtherKind {
     NonKeystoneEffect,
     NotablesGrantNothing,
     SmallsGrantNothing,
+    AlsoGrant,
 }
 
 /// A `jewelOtherFuncs` function: the mods it adds to each node it visits.
@@ -99,6 +138,16 @@ struct Other {
     kind: OtherKind,
     /// The number PoB captured, as text and as `tonumber` reads it.
     number: Option<(Box<str>, f64)>,
+    grant: Option<Box<Grant>>,
+}
+
+/// What `… also grant <line>` grants: the node type it names, as PoB's `firstToUpper` gives it,
+/// its inner line and, once parsed, the mods the line gives each node.
+#[derive(Clone, Debug, PartialEq)]
+struct Grant {
+    node_type: String,
+    line: Box<str>,
+    mods: Vec<Modifier>,
 }
 
 /// `getPerStat(dst, modType, flags, stat, factor)`: `dst` from `stat` on the nodes it visits.
@@ -190,8 +239,19 @@ impl<'d> RadiusJewels<'d> {
                 });
             }
         }
+        let mut radius = Self {
+            entries,
+            caches: Vec::new(),
+        };
+        radius.refresh_caches();
+        (radius, unbound)
+    }
+
+    /// Fills PoB's cache of each Time-Lost jewel's `Other` functions, once their inner lines are
+    /// answered.
+    pub(super) fn refresh_caches(&mut self) {
         let mut caches: Vec<(NodeId, [Vec<Modifier>; 3])> = Vec::new();
-        for entry in entries.iter().filter(|entry| entry.time_lost) {
+        for entry in self.entries.iter().filter(|entry| entry.time_lost) {
             if caches.iter().any(|(socket, _)| *socket == entry.socket) {
                 continue;
             }
@@ -201,14 +261,31 @@ impl<'d> RadiusJewels<'d> {
                     kind,
                     is_attribute,
                 };
-                (entries.iter())
+                (self.entries.iter())
                     .filter(|other| other.socket == entry.socket)
                     .flat_map(|other| other.other_mods(&node))
                     .collect()
             });
             caches.push((entry.socket, lists));
         }
-        (Self { entries, caches }, unbound)
+        self.caches = caches;
+    }
+
+    /// The inner lines of the `… also grant` functions, each with the mods it grants to fill.
+    pub(super) fn inner_lines(&mut self) -> impl Iterator<Item = InnerLine<'_>> {
+        (self.entries.iter_mut()).filter_map(|entry| {
+            let Func::Other(Other {
+                grant: Some(grant), ..
+            }) = &mut entry.func
+            else {
+                return None;
+            };
+            Some(InnerLine {
+                socket: entry.socket,
+                source: &entry.source,
+                grant,
+            })
+        })
     }
 
     /// The first radius pass over `node`'s mods `mods`: each `Other` entry whose radius holds
@@ -279,6 +356,33 @@ impl<'d> RadiusJewels<'d> {
     }
 }
 
+/// An `… also grant` function's inner line, which the tree parses once.
+pub(super) struct InnerLine<'e> {
+    pub(super) socket: NodeId,
+    source: &'e str,
+    grant: &'e mut Grant,
+}
+
+impl InnerLine<'_> {
+    pub(super) fn line(&self) -> &str {
+        &self.grant.line
+    }
+
+    /// Sets the mods the line grants from PoB's answer `mods`, `extra`: none unless it parsed
+    /// fully into a mod or more, each with the jewel's source and the capitalized line.
+    pub(super) fn answer(self, mods: Option<Vec<Modifier>>, extra: bool) {
+        let mut mods = mods
+            .filter(|mods| !extra && !mods.is_empty())
+            .unwrap_or_default();
+        let parsed_line = capitalize_words(&self.grant.line);
+        for modifier in &mut mods {
+            modifier.parsed_line = Some(Box::new(parsed_line.as_str().into()));
+            modifier.set_source(self.source);
+        }
+        self.grant.mods = mods;
+    }
+}
+
 /// The nodes PoB's cache runs the functions of a Time-Lost jewel on, in its list order: a small,
 /// an attribute and a notable node.
 const CACHED: [(NodeKind, bool); 3] = [
@@ -332,6 +436,11 @@ impl Entry<'_> {
                         .build()
                 })
             }
+            OtherKind::AlsoGrant => {
+                return (func.grant.as_deref())
+                    .filter(|grant| grants(&grant.node_type, node))
+                    .map_or_else(Vec::new, |grant| grant.mods.clone());
+            }
             OtherKind::NotablesGrantNothing if notable => flag("PassiveSkillHasNoEffect"),
             OtherKind::SmallsGrantNothing if node.kind == NodeKind::Normal => {
                 flag("AllocatedPassiveSkillHasNoEffect")
@@ -384,6 +493,15 @@ impl Entry<'_> {
             }),
         }
     }
+}
+
+/// The radius `initEnv` gives a jewel labelled `label` in `socket`: none in a sinister socket,
+/// for a `Variable` radius, which the jewel's data sets, or for a label no radius has.
+pub(super) fn radius_index(data: &GameData, socket: &Node, label: &str) -> Option<RadiusIndex> {
+    if socket.socket == Some(JewelSocket::Sinister) || label.starts_with("Variable") {
+        return None;
+    }
+    data.jewel_radii().by_label(label)
 }
 
 /// Whether `buildModListForNode` empties a node's mods: a `PassiveSkillHasNoEffect` flag, or an
@@ -566,6 +684,31 @@ fn bind_other(data: &GameData, record: &HandlerRef, stage: &JewelFuncStage) -> O
         .iter()
         .find(|(func, _)| *func == identity)
         .map(|&(_, kind)| kind)?;
+    if kind == OtherKind::AlsoGrant {
+        let JewelFuncStage::Called { captures } = stage else {
+            return None;
+        };
+        let helpers = ALSO_GRANT_HELPERS.iter().all(|(name, identity)| {
+            let Some(CanonValue::Function { key, .. }) = upvalue(entry, name) else {
+                return false;
+            };
+            (data.jewel_function(key))
+                .is_some_and(|helper| (&*helper.site, &*helper.source_digest) == *identity)
+        });
+        let [Some(passive), Some(line), ..] = captures else {
+            return None;
+        };
+        let grant = Grant {
+            node_type: first_to_upper(passive),
+            line: line.clone(),
+            mods: Vec::new(),
+        };
+        return helpers.then(|| Other {
+            kind,
+            number: None,
+            grant: Some(Box::new(grant)),
+        });
+    }
     let takes_number = matches!(
         kind,
         OtherKind::SmallEffect | OtherKind::NotableEffect | OtherKind::NonKeystoneEffect
@@ -578,7 +721,41 @@ fn bind_other(data: &GameData, record: &HandlerRef, stage: &JewelFuncStage) -> O
         JewelFuncStage::Entry if !takes_number => None,
         JewelFuncStage::Called { .. } | JewelFuncStage::Entry => return None,
     };
-    Some(Other { kind, number })
+    Some(Other {
+        kind,
+        number,
+        grant: None,
+    })
+}
+
+/// Whether `… also grant` grants to `node`: one of the type it names, or a small node for
+/// `Small`.
+fn grants(node_type: &str, node: &Visited) -> bool {
+    let small = node.kind == NodeKind::Normal && !node.is_attribute;
+    node.kind.pob_name() == node_type || (small && node_type == "Small")
+}
+
+/// PoB's `firstToUpper`: the first character upper-cased when it is a lower-case letter.
+fn first_to_upper(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_ascii_uppercase().to_string() + chars.as_str()
+    })
+}
+
+/// PoB's `capitalizeWordsInString`: each word of `line` but [`UNCAPITALIZED`] through
+/// [`first_to_upper`], joined by single spaces.
+fn capitalize_words(line: &str) -> String {
+    let words: Vec<String> = (line.split_ascii_whitespace())
+        .map(|word| {
+            if UNCAPITALIZED.contains(&word) {
+                word.to_owned()
+            } else {
+                first_to_upper(word)
+            }
+        })
+        .collect();
+    words.join(" ")
 }
 
 /// The value of `record`'s upvalue `name`, if it captured one.
@@ -815,6 +992,111 @@ mod tests {
             first_pass(&radius, &node),
             [EFFECT_10.replace(r#""value":10"#, r#""value":16"#)]
         );
+    }
+
+    const ALSO_GRANT: &str = "^(%w+) passive skills in radius also grant (.*)$";
+
+    fn also_grant(passive: &str, line: &str) -> JewelFunc {
+        let captures = [Some(passive.into()), Some(line.into()), None, None, None];
+        func(
+            JewelFuncKind::Other,
+            ALSO_GRANT,
+            JewelFuncStage::Called { captures },
+        )
+    }
+
+    fn answered(radius: &mut RadiusJewels<'_>, mods: Option<&[Modifier]>, extra: bool) {
+        for inner in radius.inner_lines() {
+            assert_eq!(inner.socket, NodeId::new(SOCKET));
+            inner.answer(mods.map(<[_]>::to_vec), extra);
+        }
+        radius.refresh_caches();
+    }
+
+    const STR_5: &str = r#"{"flags":0,"keywordFlags":0,"name":"Str","parsedLine":"+5 to Strength","source":"Tree:15484","type":"BASE","value":5}"#;
+
+    #[test]
+    fn also_grant_gives_its_inner_line_to_the_node_type_it_names() {
+        let strength = NewMod::new("Str", ModKind::Base, 5.0).build();
+        let funcs = [
+            also_grant("small", "+5 to strength"),
+            also_grant("notable", "+5 to strength"),
+        ];
+        let (mut radius, unbound) = list(&funcs);
+        assert!(unbound.is_empty());
+        let lines: Vec<String> = radius
+            .inner_lines()
+            .map(|inner| inner.line().to_owned())
+            .collect();
+        assert_eq!(lines, ["+5 to strength"; 2]);
+        answered(&mut radius, Some(&[strength]), false);
+        let cases = [
+            (NodeKind::Normal, false, vec![STR_5]),
+            (NodeKind::Normal, true, vec![]),
+            (NodeKind::Notable, false, vec![STR_5]),
+            (NodeKind::Keystone, false, vec![]),
+        ];
+        for (kind, is_attribute, want) in cases {
+            let node = visited(16090, kind, is_attribute);
+            assert_eq!(first_pass(&radius, &node), want, "{node:?}");
+        }
+        let (mut radius, _) = list(&[also_grant("keystone", "+5 to strength")]);
+        answered(&mut radius, Some(&[base("Str", 5.0)]), false);
+        let keystone = first_pass(&radius, &visited(16090, NodeKind::Keystone, false));
+        assert_eq!(keystone, [STR_5]);
+    }
+
+    #[test]
+    fn also_grant_grants_nothing_for_an_inner_line_that_does_not_parse_fully() {
+        let strength = [base("Str", 5.0)];
+        for (mods, extra) in [
+            (Some(&strength[..]), true),
+            (Some(&[][..]), false),
+            (None, false),
+        ] {
+            let (mut radius, _) = list(&[also_grant("small", "+5 to strength")]);
+            answered(&mut radius, mods, extra);
+            assert!(first_pass(&radius, &visited(16090, NodeKind::Normal, false)).is_empty());
+        }
+        let entry = func(JewelFuncKind::Other, ALSO_GRANT, JewelFuncStage::Entry);
+        let (_, unbound) = list(&[entry]);
+        assert_eq!(unbound, ["tree.radius_function"]);
+    }
+
+    #[test]
+    fn a_time_lost_cache_holds_the_answered_inner_lines() {
+        let funcs = [also_grant("small", "+5 to strength")];
+        let (mut radius, _) = RadiusJewels::new(&DATA, &[jewel(SOCKET, &funcs, true)]);
+        answered(&mut radius, Some(&[base("Str", 5.0)]), false);
+        let node = visited(16090, NodeKind::Normal, false);
+        assert_eq!(first_pass(&radius, &node), [STR_5]);
+    }
+
+    #[test]
+    fn a_sinister_socket_or_a_variable_or_unknown_radius_gives_no_radius() {
+        let socket = |id| DATA.node(NodeId::new(id)).unwrap();
+        assert_eq!(radius_index(&DATA, socket(SOCKET), "Small"), Some(SMALL));
+        assert_eq!(radius_index(&DATA, socket(3367), "Small"), None);
+        assert_eq!(radius_index(&DATA, socket(SOCKET), "Variable"), None);
+        assert_eq!(radius_index(&DATA, socket(SOCKET), "Huge"), None);
+    }
+
+    #[test]
+    fn capitalize_words_capitalizes_each_word_but_the_listed_ones() {
+        let cases = [
+            (
+                "  2% increased  attack damage with bows ",
+                "2% increased Attack Damage with Bows",
+            ),
+            (
+                "1% of damage is taken from mana before life",
+                "1% of Damage Is Taken from Mana Before Life",
+            ),
+            ("", ""),
+        ];
+        for (line, want) in cases {
+            assert_eq!(capitalize_words(line), want, "{line}");
+        }
     }
 
     #[test]

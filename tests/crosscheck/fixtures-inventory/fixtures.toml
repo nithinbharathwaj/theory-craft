@@ -348,7 +348,22 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "jewel-node-effects-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "jewel-radius-stats-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "jewel-rare-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "jewel-time-lost-warrior-l50"
 level = "L4"
 status = "active"
 

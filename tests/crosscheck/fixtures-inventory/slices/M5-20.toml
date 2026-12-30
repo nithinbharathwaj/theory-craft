@@ -5,7 +5,8 @@ schema = "slice.v1"
 name = "M5-20"
 mode = ["oracle", "parser"]
 fixtures = [
-  "jewel-limit-warrior-l50", "jewel-rare-warrior-l50", "jewel-unallocated-warrior-l50",
+  "jewel-limit-warrior-l50", "jewel-node-effects-warrior-l50", "jewel-radius-stats-warrior-l50",
+  "jewel-rare-warrior-l50", "jewel-time-lost-warrior-l50", "jewel-unallocated-warrior-l50",
 ]
 actors = ["player"]
 keys = [
