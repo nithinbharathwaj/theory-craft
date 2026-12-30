@@ -24,7 +24,7 @@ use tc_engine::{ActorRef, DiagnosticKind, InvocationId, OutFamily, OutStat, Pass
 use tc_moddb::Precision;
 
 /// The runs blocked by what the stage cannot read, each with its problems: the minion data
-/// of a summoning skill, and the skill mod conversion of Integrated Efficiency and of spell
+/// of a summoning skill and the skill mod conversion of Integrated Efficiency and of spell
 /// damage applying to attacks.
 const BLOCKED: [&str; 13] = [
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: Unsupported offence.minion_data",
