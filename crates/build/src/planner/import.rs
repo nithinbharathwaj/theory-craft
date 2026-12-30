@@ -239,6 +239,10 @@ impl<'d> Draft<'d> {
     }
 }
 
+// `SwitchAttributeNode` after `GetAttributeIndexForNodeId`: an attribute node with an option
+// whose `dn` is the attribute. Assumes options 1 to 3 are Strength, Dexterity and Intelligence,
+// as the engine does, and that none has `unlockedBy` nodes: tc-data reads neither `dn` nor
+// `unlockedBy` (true at 868135ae and 60e8e7c4; pinned by a test on the committed tree).
 fn switches(data: &GameData, id: NodeId, attribute: Attribute) -> bool {
     let Some(node) = data.node(tc_data::NodeId::new(id.0)) else {
         return false;
@@ -254,6 +258,7 @@ fn switches(data: &GameData, id: NodeId, attribute: Attribute) -> bool {
     node.is_attribute && index < choices.len()
 }
 
+// The tree's `nodeIdByStringId`: string ids only, so other Lua types never match.
 struct StringIds<'d>(Vec<(&'d str, NodeId)>);
 
 impl<'d> StringIds<'d> {
@@ -280,6 +285,7 @@ impl<'d> StringIds<'d> {
     }
 }
 
+// `ImportTree`'s `hashList` (first occurrence), last `weaponSets` and `notes`, and the unknown ids.
 struct Passives<'f> {
     nodes: Vec<NodeId>,
     weapon_sets: BTreeMap<NodeId, WeaponSet>,
@@ -344,6 +350,8 @@ impl<'f> Passives<'f> {
     }
 }
 
+// The class and ascendancy `internalAscendNameMap` gives a string `ascendancy`, else
+// `inferClassId`'s class; `not buildTable.ascendancy` (nil or false) warns as missing.
 fn class(
     ascendancy: &Value,
     nodes: &[NodeId],
@@ -372,6 +380,8 @@ fn class(
     ))
 }
 
+// `inferClassId` on a new build (current class DexClass): the current class if a linked start
+// names it, else the first named class, skipping names with no class.
 fn infer_class(
     nodes: &[NodeId],
     data: &GameData,
@@ -430,6 +440,8 @@ fn notes(
     Ok((notes, colours))
 }
 
+// `recommendedAttribute`'s colour path: the first `<rgb(...)>` tag, if its colour is one of
+// the three.
 fn colour(note: &[u8]) -> Option<Attribute> {
     let rgb = (0..note.len()).find_map(|at| {
         let rest = note.get(at..)?.strip_prefix(b"<rgb(")?;
@@ -456,6 +468,7 @@ const fn attribute_name(attribute: Attribute) -> &'static str {
     }
 }
 
+// `recommendedAttribute`'s word path on the lower-cased note, or `nil` as `tostring` writes none.
 fn word(note: &[u8]) -> &'static str {
     ["strength", "dexterity", "intelligence"]
         .into_iter()
@@ -466,6 +479,7 @@ fn word(note: &[u8]) -> &'static str {
         .unwrap_or("nil")
 }
 
+// `stripMarkup`: `\r`, then every `<tag>{` with no `<>{}` in the tag, then every brace.
 fn strip_markup(note: &[u8], budget: &mut RequestBudget) -> Result<Vec<u8>, BuildError> {
     budget.reserve_bytes(note.len().saturating_mul(2))?;
     let lines: Vec<u8> = note.iter().copied().filter(|&byte| byte != b'\r').collect();
@@ -493,6 +507,7 @@ fn strip_markup(note: &[u8], budget: &mut RequestBudget) -> Result<Vec<u8>, Buil
     Ok(out)
 }
 
+// `ImportSkills`: one group per known active, with its known supports; unknown ids are listed.
 fn groups<'d>(
     file: &File,
     data: &'d GameData,
@@ -538,6 +553,7 @@ fn groups<'d>(
     Ok((groups, unknown))
 }
 
+// Lossy UTF-8 conversion of file text, remembering whether any byte was replaced.
 #[derive(Default)]
 struct Text {
     replaced: bool,
@@ -553,6 +569,7 @@ impl Text {
         Ok(String::from_utf8_lossy(bytes).into_owned())
     }
 
+    // Lua's `tostring`, with `table` standing in for an address.
     fn lua_tostring(
         &mut self,
         value: &Value,

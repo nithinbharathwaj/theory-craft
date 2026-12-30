@@ -193,7 +193,14 @@ pub fn resolve<'d>(
     let (class, ascendancy) = class_and_ascendancy(spec, data)?;
     check_inactive_specs(build, data, budget)?;
     let tree = ResolvedTree::new(spec, data, (class, ascendancy), LOAD_REBUILDS, budget)?;
-    let skills = skills(build, data, &tree.allocated, source, &SetupOverride::default(), budget)?;
+    let skills = skills(
+        build,
+        data,
+        &tree.allocated,
+        source,
+        &SetupOverride::default(),
+        budget,
+    )?;
     Ok(Setup {
         class,
         ascendancy,

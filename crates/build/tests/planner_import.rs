@@ -4,9 +4,9 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 #![cfg(not(target_arch = "wasm32"))]
 
-mod common;
-
 use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use tc_build::planner::{self, AscendancyWarning, Draft, PlannerImport};
@@ -16,9 +16,35 @@ use tc_build::{
 };
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetExceeded, BudgetLimits, Counter};
-use tc_data::GameData;
+use tc_core::canon::{self, CanonKey, CanonValue};
+use tc_data::{GameData, Manifest, NodeOptions};
 
-static DATA: LazyLock<GameData> = LazyLock::new(common::game_data);
+fn data_dir() -> PathBuf {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    fs::read_dir(data)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("pob-")
+        })
+        .unwrap()
+}
+
+static DATA: LazyLock<GameData> = LazyLock::new(|| {
+    let dir = data_dir();
+    let manifest = fs::read(dir.join("manifest.json")).unwrap();
+    let files: BTreeMap<String, Vec<u8>> = Manifest::parse(&manifest)
+        .unwrap()
+        .files
+        .into_iter()
+        .map(|entry| (entry.path.clone(), fs::read(dir.join(&entry.path)).unwrap()))
+        .collect();
+    GameData::load(&manifest, |path| files.get(path).map(Vec::as_slice)).unwrap()
+});
 
 fn try_draft(json: &[u8]) -> Result<Draft<'static>, BuildError> {
     let file = planner::read(json, &Limits::default(), &mut RequestBudget::default()).unwrap();
@@ -308,4 +334,62 @@ fn draft_and_finish_out_of_budget_fail_in_the_import_stage() {
         Err(BuildError::BudgetExceeded(exceeded))
             if exceeded == BudgetExceeded { counter: Counter::Memory, ..want }
     ));
+}
+
+#[test]
+fn draft_known_ascendancy_gives_its_class_over_the_inferred_one() {
+    let draft = draft(r#"{"ascendancy": "Warrior1", "passives": ["energy_shield15"]}"#);
+    assert_eq!(draft.spec().class, ClassId(6));
+    assert_eq!(
+        draft.spec().ascendancy,
+        Some(AscendancyId("Warrior1".to_owned()))
+    );
+    assert_eq!(finish(draft, &[]).warnings.ascendancy, None);
+}
+
+fn field<'a>(value: &'a CanonValue, key: &str) -> Option<&'a CanonValue> {
+    match value {
+        CanonValue::Object(fields) => fields.get(&CanonKey::Str(key.to_owned())),
+        _ => None,
+    }
+}
+
+#[test]
+fn committed_attribute_nodes_offer_strength_dexterity_intelligence_first_unlocked() {
+    for node in DATA.nodes().iter().filter(|node| node.is_attribute) {
+        assert!(matches!(&node.options, NodeOptions::Choices(choices) if choices.len() >= 3));
+    }
+    let manifest = fs::read(data_dir().join("manifest.json")).unwrap();
+    let nodes = Manifest::parse(&manifest)
+        .unwrap()
+        .files
+        .into_iter()
+        .find(|entry| entry.path.starts_with("nodes."))
+        .unwrap();
+    let mut checked = 0;
+    for line in fs::read_to_string(data_dir().join(nodes.path))
+        .unwrap()
+        .lines()
+    {
+        let record = canon::decode(line.as_bytes()).unwrap();
+        let tree = field(&record, "tree").unwrap();
+        if field(tree, "isAttribute") != Some(&CanonValue::Bool(true)) {
+            continue;
+        }
+        let Some(CanonValue::Array(options)) = field(tree, "options") else {
+            panic!("attribute node without options");
+        };
+        for (option, name) in options
+            .iter()
+            .zip(["Strength", "Dexterity", "Intelligence"])
+        {
+            assert_eq!(
+                field(option, "name"),
+                Some(&CanonValue::Str(name.to_owned()))
+            );
+            assert_eq!(field(option, "unlockedBy"), None);
+        }
+        checked += 1;
+    }
+    assert!(checked > 0);
 }
