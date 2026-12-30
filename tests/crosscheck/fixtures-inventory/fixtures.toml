@@ -363,12 +363,22 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "jewel-time-lost-leylines-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "jewel-time-lost-warrior-l50"
 level = "L4"
 status = "active"
 
 [[fixture]]
 id = "jewel-unallocated-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "jewel-weapon-set-warrior-l50"
 level = "L4"
 status = "active"
 

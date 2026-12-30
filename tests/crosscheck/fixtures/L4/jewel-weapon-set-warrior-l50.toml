@@ -1,0 +1,27 @@
+# The jewel-rare-warrior-l50 tree extended from 53405 through 17468 to 41665, with 50562 (+15 to
+# Strength) allocated for weapon set 1 next to 41665, and a jewel with a bonus per Strength on
+# the allocated passives in its medium radius. 53405, 17468 and 50562 are in the radius. PoB tags
+# the weapon set node's own mods with its weapon set, so the jewel counts the 10 Strength of
+# 53405 and 17468 only. Control: jewel-rare-warrior-l50.
+schema = "fixture-l4.v1"
+id = "jewel-weapon-set-warrior-l50"
+description = "Level 50 Warrior with a per-Strength jewel over a node allocated for one weapon set"
+mechanics = ["gear.radius_jewels"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [
+  3936, 13397, 1207, 38323, 22928, 27373, 53405, 16090, 50302, 63470, 9908,
+  15484, 17468, 22616, 14654, 21017, 55789, 41665,
+], raw = [{ id = 50562, weapon_set = 1 }] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+socket = 15484
+raw = """
+Rarity: RARE
+Gloom Eye
+Ruby
+Radius: Medium
+1% additional Physical Damage Reduction per 10 Strength on Allocated Passives in Radius
+"""

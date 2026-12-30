@@ -5937,6 +5937,12 @@ oracle	L4	jewel-rare-warrior-l50	player	/Life	PASS
 oracle	L4	jewel-rare-warrior-l50	player	/Minion	PASS
 oracle	L4	jewel-rare-warrior-l50	player	/Str	PASS
 oracle	L4	jewel-rare-warrior-l50	player	setup-mods	PASS
+oracle	L4	jewel-time-lost-leylines-sorceress-l50	player	/Armour	PASS
+oracle	L4	jewel-time-lost-leylines-sorceress-l50	player	/FireResist	PASS
+oracle	L4	jewel-time-lost-leylines-sorceress-l50	player	/Life	PASS
+oracle	L4	jewel-time-lost-leylines-sorceress-l50	player	/Minion	PASS
+oracle	L4	jewel-time-lost-leylines-sorceress-l50	player	/Str	PASS
+oracle	L4	jewel-time-lost-leylines-sorceress-l50	player	setup-mods	PASS
 oracle	L4	jewel-time-lost-warrior-l50	player	/Armour	PASS
 oracle	L4	jewel-time-lost-warrior-l50	player	/FireResist	PASS
 oracle	L4	jewel-time-lost-warrior-l50	player	/Life	PASS
@@ -5949,6 +5955,12 @@ oracle	L4	jewel-unallocated-warrior-l50	player	/Life	PASS
 oracle	L4	jewel-unallocated-warrior-l50	player	/Minion	PASS
 oracle	L4	jewel-unallocated-warrior-l50	player	/Str	PASS
 oracle	L4	jewel-unallocated-warrior-l50	player	setup-mods	PASS
+oracle	L4	jewel-weapon-set-warrior-l50	player	/Armour	PASS
+oracle	L4	jewel-weapon-set-warrior-l50	player	/FireResist	PASS
+oracle	L4	jewel-weapon-set-warrior-l50	player	/Life	PASS
+oracle	L4	jewel-weapon-set-warrior-l50	player	/Minion	PASS
+oracle	L4	jewel-weapon-set-warrior-l50	player	/Str	PASS
+oracle	L4	jewel-weapon-set-warrior-l50	player	setup-mods	PASS
 oracle	L4	life-flat-warrior-l50	player	/Armour	PASS
 oracle	L4	life-flat-warrior-l50	player	/ArmourDefense	PASS
 oracle	L4	life-flat-warrior-l50	player	/CappingES	PASS

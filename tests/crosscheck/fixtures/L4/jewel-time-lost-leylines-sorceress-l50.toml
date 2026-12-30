@@ -1,0 +1,27 @@
+# A Disciple of Varashta Sorceress with Baryanic Leylines (36891, 40% increased radius of
+# non-unique Time-Lost jewels) and a rare Time-Lost jewel with a medium radius in socket 60028,
+# at the end of the path from the Witch start 54447. The upgraded radius reaches 56547, which the
+# medium one does not, so four allocated small passives get the jewel's line, not three.
+# Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "jewel-time-lost-leylines-sorceress-l50"
+description = "Level 50 Sorceress whose ascendancy widens a rare Time-Lost jewel's radius"
+mechanics = ["gear.radius_jewels"]
+attribution = ""
+character = { class = "Sorceress", ascendancy = "Disciple of Varashta", level = 50 }
+tree = { nodes = [
+  4739, 22419, 18407, 47555, 53697, 3041, 19240, 46358, 50423, 56547, 12189, 32859, 15114, 71,
+  60028, 56783, 36891,
+] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+socket = 60028
+raw = """
+Rarity: RARE
+Storm Shard
+Time-Lost Sapphire
+Radius: Medium
+Small Passive Skills in Radius also grant 2% increased Attack Damage
+"""
