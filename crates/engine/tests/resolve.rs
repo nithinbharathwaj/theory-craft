@@ -35,6 +35,7 @@ fn resolved(build: &Build) -> Result<Setup<'static>, CalcError> {
     resolve(
         build,
         &DATA,
+        DATA.oracle(),
         &mut RequestBudget::new(BudgetLimits::default()),
     )
 }
@@ -118,7 +119,7 @@ fn resolve_against_data_of_another_tree_version_is_rejected() {
     .unwrap();
     assert_eq!(data.manifest().tree_version, "0_4");
     let build = build(&format!(r#"{WITCH} nodes="""#), "", &[]);
-    let err = resolve(&build, &data, &mut RequestBudget::default()).unwrap_err();
+    let err = resolve(&build, &data, data.oracle(), &mut RequestBudget::default()).unwrap_err();
     assert!(
         matches!(
             err,
@@ -239,7 +240,13 @@ fn resolve_weapon_sets_apply_to_the_saved_nodes_they_name() {
 fn resolve_charges_each_saved_node_before_reading_it() {
     let build = build(&format!(r#"{WITCH} nodes="722,1200,1140""#), "", &[]);
     let limits = BudgetLimits::default().with(Counter::Iterations, 2);
-    let err = resolve(&build, &DATA, &mut RequestBudget::new(limits)).unwrap_err();
+    let err = resolve(
+        &build,
+        &DATA,
+        DATA.oracle(),
+        &mut RequestBudget::new(limits),
+    )
+    .unwrap_err();
     assert!(
         matches!(&err, CalcError::BudgetExceeded(exceeded) if exceeded.counter == Counter::Iterations),
         "{err:?}"
