@@ -1,5 +1,7 @@
 //! Passive tree pathing as PoB2 does it (design note 0019): the shortest path to each node, and
 //! the edits PoB2 makes in more than one step, as lists of [`Op`]s.
+//!
+//! Nothing here changes a [`Build`]: apply the ops with [`Build::apply`].
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -37,7 +39,8 @@ struct Visit {
 // Behaviour reference: src/Classes/PassiveSpec.lua BuildNodePathsToRootNodes,
 // BuildAllDependsAndPaths § paths (lines 1526-1598, 2214-2238) @ 868135ae
 impl<'t> Paths<'t> {
-    /// The paths of `build`'s allocation, charging `budget` as stage `build.pathing`.
+    /// Searches the paths from `build`'s allocation, charging `budget` as stage `build.pathing`.
+    /// They describe that allocation only: make a new `Paths` after applying ops.
     ///
     /// # Errors
     ///
@@ -80,6 +83,8 @@ impl<'t> Paths<'t> {
             };
             paths.visit(id, root, budget)?;
         }
+        // PoB2's 0-1 BFS is a plain BFS here: every allocated node is a start and is never
+        // relaxed again, so every relaxed step weighs 1 (design note 0019 §2).
         let mut queue = roots;
         while let Some(id) = queue.pop_front() {
             for to in paths.relax(id, budget)? {
@@ -153,14 +158,14 @@ impl<'t> Paths<'t> {
     }
 
     /// The number of nodes the path to `node` allocates: 0 for an allocated node, `None` for a
-    /// node no path reaches.
+    /// node no path reaches. A distance does not imply that [`Self::alloc`] accepts the node.
     #[must_use]
     pub fn distance(&self, node: NodeId) -> Option<u32> {
         self.visits.get(&node).map(|visit| visit.distance)
     }
 
     /// The nodes the path to `node` allocates, `node` first; empty for an allocated node, `None`
-    /// for a node no path reaches.
+    /// for a node no path reaches. PoB2 may take another path as long (design note 0019 §1).
     #[must_use]
     pub fn path(&self, node: NodeId) -> Option<Vec<NodeId>> {
         let mut visit = self.visits.get(&node)?;
@@ -177,6 +182,7 @@ impl<'t> Paths<'t> {
 
     /// The ops that allocate `node` as PoB2's `AllocNode` does in normal allocation: one
     /// [`Op::Alloc`] per node of its path, the one next to the tree first.
+    /// Refuses, rather than approximates, a path from a weapon set (design note 0019 §5).
     ///
     /// # Errors
     ///
@@ -205,7 +211,7 @@ impl<'t> Paths<'t> {
 
 /// The ops that deallocate `node` as PoB2's `DeallocNode` does: [`Op::Dealloc`]s of the node and
 /// of every node that goes with it, each applicable in turn. Charges `budget` as stage
-/// `build.pathing`.
+/// `build.pathing`. The resulting allocation is PoB2's exactly (design note 0019 §4).
 ///
 /// # Errors
 ///
@@ -367,6 +373,8 @@ fn deallocs(
     let mut scratch = spec.clone();
     let mut ops = Vec::new();
     reserve_items(&mut ops, pending.len(), budget)?;
+    // Distance does not capture every dependency (unlock constraints, variant requirements,
+    // loops), so a refused node waits and the farthest one that applies goes first.
     while !pending.is_empty() {
         let mut applied = None;
         for (at, &id) in pending.iter().enumerate() {
