@@ -286,6 +286,8 @@ struct Gathered {
     own_effects: Vec<String>,
     /// Whether an extra aura was scaled by the player's effect on self.
     extra_aura_scaled: bool,
+    /// Whether the allies' curses read the enemy's curse effect on self.
+    ally_curses: bool,
     against_enemy: bool,
 }
 
@@ -716,6 +718,11 @@ fn check_scale_reads(
         &["ExtraAura"]
     };
     if unmodelled::reads_unmodelled(ctx, &[player.store], extra)? {
+        gathered.unsupported(unmodelled::MECHANIC);
+    }
+    if gathered.ally_curses
+        && unmodelled::reads_unmodelled(ctx, &[player.enemy], &["CurseEffectOnSelf"])?
+    {
         gathered.unsupported(unmodelled::MECHANIC);
     }
     Ok(())

@@ -14,6 +14,7 @@ pub(super) struct Limits {
 pub(super) struct Slots {
     pub(super) order: Vec<usize>,
     pub(super) needs_priority: bool,
+    pub(super) ally_order: bool,
 }
 
 enum Fit {
@@ -25,6 +26,7 @@ enum Fit {
 pub(super) fn fill(curses: &[Curse], limits: Limits, skipped: &[Box<str>]) -> Slots {
     let mut needs_priority = false;
     let (mut curse_slots, mut mark_slots) = (Vec::new(), Vec::new());
+    let (mut ally_curses, mut ally_marks) = (AllyFits::default(), AllyFits::default());
     for (at, curse) in curses.iter().enumerate() {
         if curse.ignores_limit || curse.socketed_limit || skipped.contains(&curse.name) {
             continue;
@@ -34,12 +36,31 @@ pub(super) fn fill(curses: &[Curse], limits: Limits, skipped: &[Box<str>]) -> Sl
         } else {
             (&mut curse_slots, limits.curses)
         };
+        if curse.ally {
+            let fits = if curse.mark {
+                &mut ally_marks
+            } else {
+                &mut ally_curses
+            };
+            match ally_fit(curses, slots, curse, limit) {
+                AllyFit::Empty => {
+                    slots.push(at);
+                    fits.slotted = true;
+                }
+                AllyFit::Taken => {}
+                AllyFit::Full => fits.left_out = true,
+            }
+            continue;
+        }
         match fit(curses, slots, curse, limit) {
             Fit::Empty => slots.push(at),
             Fit::Nowhere => {}
             Fit::ByPriority => needs_priority = true,
         }
     }
+    let ally_order = [ally_curses, ally_marks]
+        .iter()
+        .any(|fits| fits.slotted && fits.left_out);
     let mut order = curse_slots;
     order.append(&mut mark_slots);
     for (at, curse) in curses.iter().enumerate() {
@@ -60,6 +81,41 @@ pub(super) fn fill(curses: &[Curse], limits: Limits, skipped: &[Box<str>]) -> Sl
     Slots {
         order,
         needs_priority,
+        ally_order,
+    }
+}
+
+/// Whether an ally's curse of one kind took a slot, and whether one was left out for lack of
+/// slots: then which take the slots follows PoB's `pairs` order.
+#[derive(Clone, Copy, Default)]
+struct AllyFits {
+    slotted: bool,
+    left_out: bool,
+}
+
+enum AllyFit {
+    Empty,
+    Taken,
+    Full,
+}
+
+/// An ally's curse, at priority 0, takes the first empty slot unless one holds its name; it
+/// never replaces a curse, whose priority is above 0.
+fn ally_fit(curses: &[Curse], slots: &[usize], curse: &Curse, limit: f64) -> AllyFit {
+    let mut index = 1.0;
+    for &held in slots {
+        if index > limit {
+            return AllyFit::Full;
+        }
+        if same_name(curses, held, curse) {
+            return AllyFit::Taken;
+        }
+        index += 1.0;
+    }
+    if index <= limit {
+        AllyFit::Empty
+    } else {
+        AllyFit::Full
     }
 }
 
@@ -133,7 +189,45 @@ mod tests {
         Slots {
             order: order.to_vec(),
             needs_priority,
+            ally_order: false,
         }
+    }
+
+    fn ally(curse: Curse) -> Curse {
+        Curse {
+            ally: true,
+            ..curse
+        }
+    }
+
+    #[test]
+    fn fill_an_allys_curse_takes_a_free_slot_and_never_one_held_or_by_name() {
+        let limits = Limits {
+            curses: 2.0,
+            ..ONE_EACH
+        };
+        let curses = [curse("Despair"), ally(curse("Enfeeble")), ally(mark("A"))];
+        assert_eq!(fill(&curses, limits, &[]), slots(&[0, 1, 2], false));
+        let curses = [curse("Despair"), ally(curse("Despair"))];
+        assert_eq!(fill(&curses, limits, &[]), slots(&[0], false));
+        let curses = [curse("Despair"), ally(curse("Enfeeble"))];
+        assert_eq!(fill(&curses, ONE_EACH, &[]), slots(&[0], false));
+    }
+
+    #[test]
+    fn fill_allys_curses_of_one_kind_left_out_by_the_limit_follow_pobs_order() {
+        let curses = [
+            ally(curse("Despair")),
+            ally(curse("Enfeeble")),
+            ally(mark("A")),
+        ];
+        let want = Slots {
+            ally_order: true,
+            ..slots(&[0, 2], false)
+        };
+        assert_eq!(fill(&curses, ONE_EACH, &[]), want);
+        let curses = [ally(curse("Despair")), ally(mark("A")), ally(mark("B"))];
+        assert!(fill(&curses, ONE_EACH, &[]).ally_order);
     }
 
     #[test]

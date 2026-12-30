@@ -6,7 +6,7 @@
 
 mod common;
 
-use tc_build::Build;
+use tc_build::{Build, Party, PartyImport, PartyList};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
@@ -401,4 +401,58 @@ fn debuffs_aura_debuff_is_scaled_by_aura_buff_and_debuff_effect_unless_auras_onl
         );
         assert!(condition(state, ENEMY, "AffectedByTestAuraDebuff"));
     }
+}
+
+fn with_party_curses(mut build: Build, text: &str) -> Build {
+    build.party = Party {
+        imports: vec![PartyImport {
+            list: PartyList::Curses,
+            text: text.to_owned(),
+        }],
+    };
+    build
+}
+
+const ALLY_CURSE: &str = "type=GlobalEffect/effectType=Curse";
+
+#[test]
+fn curses_an_allys_curse_and_mark_take_the_free_slots_scaled_by_their_effect() {
+    let text = format!(
+        "--- Curse Limit ---\n1\nTemporal Chains\n150\nfalse\n7|Skill:X|ChaosResist|BASE|-|-|{ALLY_CURSE}\n---\nA Mark\n100\ntrue\n3|S|SelfCritMultiplier|BASE|-|-|{ALLY_CURSE}"
+    );
+    let build = with_party_curses(witch(&[FIREBALL], &[]), &text);
+    let enemy = vec![
+        number("CurseEffectOnSelf", "INC", 100.0),
+        number("CurseEffectOnSelf", "MORE", -50.0),
+    ];
+    let envs = run(&build, BuffMode::Effective, enemy);
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(values(state, ENEMY, "ChaosResist"), numbers(&[0.0, 3.0]));
+    assert_eq!(values(state, ENEMY, "SelfCritMultiplier"), numbers(&[3.0]));
+    assert!(condition(state, ENEMY, "Cursed"));
+    assert!(condition(state, ENEMY, "Marked"));
+    assert_eq!(curses_on_enemy(state), 1.0);
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+}
+
+#[test]
+fn curses_an_allys_curse_named_as_the_players_is_left_out() {
+    let text = format!("1\nDespair\n200\nfalse\n-50|S|ChaosResist|BASE|-|-|{ALLY_CURSE}");
+    let build = with_party_curses(witch(&[DESPAIR, FIREBALL], &[]), &text);
+    let envs = run(&build, BuffMode::Effective, Vec::new());
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(values(state, ENEMY, "ChaosResist"), numbers(&[0.0, -18.0]));
+    assert_eq!(unsupported(state), Vec::<&str>::new());
+}
+
+#[test]
+fn curses_allys_curses_over_the_free_slots_report_the_party_order() {
+    let text = format!(
+        "1\nA\n100\nfalse\n-5|S|ChaosResist|BASE|-|-|{ALLY_CURSE}\n---\nB\n100\nfalse\n-7|S|ChaosResist|BASE|-|-|{ALLY_CURSE}"
+    );
+    let build = with_party_curses(witch(&[FIREBALL], &[]), &text);
+    let envs = run(&build, BuffMode::Effective, Vec::new());
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(values(state, ENEMY, "ChaosResist"), numbers(&[0.0, -3.0]));
+    assert_eq!(unsupported(state), ["party.order"]);
 }

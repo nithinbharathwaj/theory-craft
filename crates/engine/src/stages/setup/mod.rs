@@ -127,6 +127,7 @@ impl<'d> SetupStages<'d> {
             party: PartyStage {
                 party: &build.party,
                 flags: FlagNames::new(data.enums()),
+                data,
             },
             custom_mods: CustomMods {
                 blocks: &build.config.custom_mods,

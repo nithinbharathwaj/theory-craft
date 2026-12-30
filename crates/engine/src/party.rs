@@ -1,5 +1,6 @@
 //! The party tab's lists, read as PoB's party tab reads them (design note 0036 §3).
 
+mod buffs;
 mod enemy;
 mod formatted;
 mod members;
@@ -9,6 +10,7 @@ use tc_build::{Party, PartyList};
 
 use crate::{CalcError, DiagnosticKind, StageCtx};
 
+pub(crate) use buffs::{BuffList, BuffType, ReadWith};
 pub(crate) use enemy::EnemyList;
 pub(crate) use formatted::FlagNames;
 pub(crate) use members::{MemberStats, MemberValue};
@@ -21,22 +23,47 @@ pub(crate) struct Unreadable;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PartyMembers {
     pub(crate) member: MemberStats,
+    pub(crate) aura: BuffList,
+    pub(crate) curse: BuffList,
+    pub(crate) warcry: BuffList,
+    pub(crate) link: BuffList,
 }
 
 impl PartyMembers {
     /// The party actor of `party`'s lists, each list in document order.
-    pub(crate) fn read(party: &Party) -> Result<Self, Unreadable> {
+    pub(crate) fn read(party: &Party, with: ReadWith<'_>) -> Result<Self, Unreadable> {
         let mut members = Self::default();
-        for text in party.texts(PartyList::MemberStats) {
-            members.member.read(text)?;
+        for import in &party.imports {
+            let (list, kind) = match import.list {
+                PartyList::MemberStats => {
+                    members.member.read(&import.text)?;
+                    continue;
+                }
+                PartyList::EnemyConditions | PartyList::EnemyMods => continue,
+                PartyList::Auras => (&mut members.aura, BuffType::Aura),
+                PartyList::Curses => (&mut members.curse, BuffType::Curse),
+                PartyList::Warcries => (&mut members.warcry, BuffType::Warcry),
+                PartyList::Links => (&mut members.link, BuffType::Link),
+            };
+            list.read(&import.text, kind, with)?;
         }
         Ok(members)
     }
+
+    /// Whether a buff list left out a mod the model cannot hold.
+    pub(crate) fn untyped(&self) -> bool {
+        [&self.aura, &self.curse, &self.warcry, &self.link]
+            .iter()
+            .any(|list| list.untyped)
+    }
 }
+
+/// The mechanic of a party list or output PoB fails on.
+pub(crate) const UNREADABLE_MECHANIC: &str = "party.unreadable";
 
 /// A party list or output PoB fails on.
 pub(crate) const UNREADABLE: DiagnosticKind = DiagnosticKind::Unsupported {
-    mechanic: "party.unreadable",
+    mechanic: UNREADABLE_MECHANIC,
 };
 
 /// `partyMembers.modDB:Flag(nil, name)`.

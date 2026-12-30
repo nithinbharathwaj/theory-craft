@@ -12,6 +12,7 @@ use tc_moddb::Rounding;
 
 use self::slots::{Limits, Slots};
 use super::{Gathered, LoopSkill, On, Player, affected_by, compact, extra_mods, scaled};
+use crate::party;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{ActorRef, CalcError, SkillBuff, StageCtx};
 
@@ -42,6 +43,7 @@ pub(super) const LIMIT_READS: [&str; 4] = [
 pub(super) struct Curse {
     pub(super) name: Box<str>,
     pub(super) mark: bool,
+    pub(super) ally: bool,
     pub(super) ignores_limit: bool,
     pub(super) socketed_limit: bool,
     pub(super) enemy_mods: Vec<Modifier>,
@@ -182,6 +184,7 @@ pub(super) fn curse(
     gathered.curses.push(Curse {
         name: buff.name.clone(),
         mark: types.mark,
+        ally: false,
         ignores_limit,
         socketed_limit,
         enemy_mods,
@@ -225,7 +228,8 @@ pub(super) fn fill_slots(
     if !player.on().list(ctx, "ExtraCurse")?.is_empty() {
         gathered.unsupported("perform.extra_curses");
     }
-    let curses = std::mem::take(&mut gathered.curses);
+    let mut curses = std::mem::take(&mut gathered.curses);
+    ally_curses(ctx, player, &mut curses, gathered)?;
     if curses.is_empty() {
         return Ok(Slotted::default());
     }
@@ -250,11 +254,50 @@ pub(super) fn fill_slots(
     let Slots {
         order,
         needs_priority,
+        ally_order,
     } = slots::fill(&curses, limits, skipped);
     if needs_priority {
         gathered.unsupported("perform.curse_priority");
     }
+    if ally_order {
+        gathered.unsupported("party.order");
+    }
     Ok(Slotted { curses, order })
+}
+
+/// The allies' curses, after the player's: each at priority 0, scaled by its effect and, unless
+/// a mark, the enemy's `More(CurseEffectOnSelf)`, rounded to nearest; in name order.
+fn ally_curses(
+    ctx: &mut StageCtx<'_>,
+    player: &Player,
+    curses: &mut Vec<Curse>,
+    gathered: &mut Gathered,
+) -> Result<(), CalcError> {
+    let count = (ctx.state().party().curse.group("Curse")).map_or(0, |group| group.named.len());
+    if count == 0 {
+        return Ok(());
+    }
+    ctx.charge_iter(count)?;
+    let more = player.enemy().more(ctx, &["CurseEffectOnSelf"])?;
+    gathered.ally_curses = true;
+    let Some(group) = ctx.state().party().curse.group("Curse") else {
+        return Ok(());
+    };
+    for (name, curse) in &group.named {
+        let Some(effect) = curse.effect.number() else {
+            gathered.unsupported(party::UNREADABLE_MECHANIC);
+            continue;
+        };
+        let mult = effect / 100.0 * if curse.mark { 1.0 } else { more };
+        curses.push(Curse {
+            name: name.as_str().into(),
+            mark: curse.mark,
+            ally: true,
+            enemy_mods: scaled(ctx, &curse.mods, mult, Rounding::Nearest)?,
+            ..Curse::default()
+        });
+    }
+    Ok(())
 }
 
 pub(super) fn apply(

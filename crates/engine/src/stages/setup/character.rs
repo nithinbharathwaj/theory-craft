@@ -49,6 +49,7 @@ fn unmodelled_party(party: &Party) -> bool {
         PartyList::EnemyConditions,
         PartyList::EnemyMods,
         PartyList::MemberStats,
+        PartyList::Curses,
     ];
     (party.imports.iter()).any(|import| !import.text.is_empty() && !read.contains(&import.list))
 }
