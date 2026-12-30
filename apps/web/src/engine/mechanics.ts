@@ -28,8 +28,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Passives that change which items you can equip or how they apply aren't calculated yet.",
     "minion.companion": "Companions aren't calculated yet.",
     "minion.item_set": "Minions that wear an item set aren't calculated yet.",
-    "minion.level":
-      "Some minion levels can't be calculated, so those minions are ignored.",
+    "minion.level": "Some minion levels can't be calculated, so those minions are ignored.",
     "minion.player_weapon": "Minions that use your weapons aren't calculated yet.",
     "minion.spectre": "Spectres aren't calculated yet.",
     "offence.conversion_order":

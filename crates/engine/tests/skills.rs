@@ -1647,7 +1647,9 @@ fn active_skill_spectre_and_companion_take_the_builds_lists_without_unknown_ids(
             build.beast_list = saved;
         }
         let (minion, _, mechanics) = minion_of(&build);
-        assert_eq!(minion.map(|m| m.id).as_deref(), Some(WHEEL), "{skill}");
+        let minion = minion.unwrap();
+        assert_eq!((&*minion.id, minion.level), (WHEEL, 2), "{skill}");
+        assert_eq!(minion.hidden_damage_fixup, 0.54 - 1.0, "{skill}");
         assert!(mechanics.contains(&mechanic), "{skill}: {mechanics:?}");
         build.spectre_list.truncate(1);
         build.beast_list.truncate(1);
