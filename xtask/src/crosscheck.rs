@@ -5,8 +5,10 @@
 
 mod geometry;
 pub(crate) mod inventory;
+pub mod l6;
 pub mod live;
 mod manifest;
+pub mod pathing;
 mod producers;
 mod regen;
 pub mod repro;
@@ -88,8 +90,16 @@ const HOST_PRODUCERS: &[HostProducer] = &[
         run: parser_sections,
     },
     HostProducer {
+        command: "parser-handlers",
+        run: parser_handlers,
+    },
+    HostProducer {
         command: "codegen",
         run: codegen,
+    },
+    HostProducer {
+        command: "mechanics discover",
+        run: mechanics_discover,
     },
 ];
 
@@ -103,9 +113,18 @@ fn headline_keys(root: &Path) -> Result<()> {
     crate::headline_keys::run(root, &[])
 }
 
+fn mechanics_discover(root: &Path) -> Result<()> {
+    crate::mechanics::run(root, &["discover"])
+}
+
 /// `cargo xtask parser-sections`: writes the sections of PoB's special-mod table.
 fn parser_sections(root: &Path) -> Result<()> {
     crate::parser_sections::run(root, &[])
+}
+
+/// `cargo xtask parser-handlers`: writes the registry coverage report.
+fn parser_handlers(root: &Path) -> Result<()> {
+    crate::parser_handlers::run(root, &[])
 }
 
 /// `cargo xtask stages scan`: writes the static stage helper.
@@ -194,6 +213,14 @@ mod tests {
             "compares the live oracle's builds with the goldens, writes nothing",
         ),
         (
+            "crosscheck l6",
+            "compares the states both engines leave after seeded ops, writes nothing",
+        ),
+        (
+            "crosscheck pathing",
+            "compares the states both engines leave after seeded tree edits, writes nothing",
+        ),
+        (
             "fixture add-build",
             "prints the approval; --write adds a contributed L5 input, which no producer makes",
         ),
@@ -215,6 +242,14 @@ mod tests {
             "compares the parser sections without writing them",
         ),
         (
+            "parser-handlers --check",
+            "compares the registry coverage report without writing it",
+        ),
+        (
+            "parser-handlers --list",
+            "prints the functions without a current handler",
+        ),
+        (
             "codegen --check",
             "compares the generated outputs code without writing it",
         ),
@@ -226,6 +261,11 @@ mod tests {
             "trace aggregate --check",
             "compares the writer map and dispatch contract without writing them",
         ),
+        (
+            "mechanics discover --check",
+            "compares the mechanic discovery manifest without writing it",
+        ),
+        ("mechanics check", "checks the mapping, writes nothing"),
         ("guard", "reads git"),
         ("gate", "writes only the CI job files its flags name"),
     ];
