@@ -31,9 +31,7 @@ fn text(path: &str) -> String {
 
 /// The data directory, relative to the repository.
 fn data_dir() -> String {
-    let lock: toml::Table = toml::from_str(&text("harness/pob.lock.toml")).unwrap();
-    let commit = lock["commit"].as_str().unwrap();
-    format!("data/pob-{}", &commit[..8])
+    tc_data::locked_data_path(&text(tc_data::POB_LOCK)).unwrap()
 }
 
 fn active_fixtures() -> Vec<String> {
