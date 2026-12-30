@@ -13,7 +13,9 @@ Thanks for helping. Start with [docs/PLAN.md](docs/PLAN.md) to find a task, and 
    toolchain and the `wasm32-unknown-unknown` target on first use.
 2. Install the check tools: `cargo install --locked cargo-deny typos-cli`.
 3. For the web app, install Node 26 or later (`engines` in `apps/web/package.json`) and pnpm, then
-   run `pnpm install` in `apps/web`.
+   run `pnpm install` in `apps/web`. To run the app (`pnpm --dir apps/web dev`), also run
+   `cargo install --locked wasm-bindgen-cli --version 0.2.130` (the `wasm-bindgen` version in
+   `Cargo.lock`).
 4. To see class art, run `pnpm --dir apps/web art` once, before `pnpm dev` or `pnpm build`
    (restart a running dev server). It downloads the art from the pinned Path of Building commit
    into the gitignored `apps/web/public/art/`. It is a manual step: `pnpm build` does not run it.
@@ -32,6 +34,80 @@ Thanks for helping. Start with [docs/PLAN.md](docs/PLAN.md) to find a task, and 
 
 Open an issue titled with the task ID (for example `M0-07: comparator`) before you start, after
 checking that none exists. Finished tasks are marked **Done** in [docs/PLAN.md](docs/PLAN.md).
+
+## Recipes
+
+[Architecture standards](docs/standards/architecture.md#recipes) has the steps to
+[add a stage](docs/standards/architecture.md#add-a-stage),
+[a mechanic family](docs/standards/architecture.md#add-a-mechanic-family),
+[a parser handler group](docs/standards/architecture.md#add-a-parser-handler-group) or
+[a UI screen](docs/standards/architecture.md#add-a-ui-screen).
+
+## Add a fixture
+
+An L4 fixture is a build that Path of Building calculates and our engine must match. Generating its
+goldens needs Docker.
+
+1. Write `tests/crosscheck/fixtures/L4/<id>.toml`. The format, and what PoB rejects, are in
+   [crosscheck §4](docs/design/crosscheck.md#4-l4-scenario-fixture-fixturesl4idtoml).
+2. Add the id to `tests/crosscheck/fixtures-inventory/fixtures.toml`, with `level = "L4"` and
+   `status = "active"`.
+3. For each mechanic the fixture names, add a case to `tests/crosscheck/meta/mechanics.toml`: the
+   fixture and a control fixture whose PoB output differs.
+4. For the gate and `tc diff` to score it, list it in a slice in
+   `tests/crosscheck/fixtures-inventory/slices/`
+   ([crosscheck §6](docs/design/crosscheck.md#6-applicability-and-slices-fixtures-inventoryslicesnametoml)).
+5. Generate its goldens, update the baseline and check:
+
+   ```sh
+   cargo xtask pob fetch
+   cargo xtask crosscheck regen --level L4
+   cargo xtask trace aggregate
+   TC_UPDATE_BASELINE=1 cargo test -p tc-cli --test l4_oracle
+   cargo test -p xtask --test fixture_slices
+   ```
+
+Commit the generated files. They are protected paths, so the PR needs a maintainer's approval
+(rule 4 below). A real build contributed as an L5 fixture needs its owner's consent; see
+[crosscheck §13](docs/design/crosscheck.md#13-l5-publication-allowlist).
+
+## Bump the PoB pin
+
+`harness/pob.lock.toml` pins the PoB commit and test image that results must match. Pin only a PoB2
+release commit (`Release x.y.z` on `master`), never a `dev` commit. A bump is its own PR;
+[ADR-0003 §7](docs/adr/0003-crosscheck-differential-suite.md) says what it may change.
+
+1. Set `commit` in `harness/pob.lock.toml`, and `tree_version` or `image` if upstream changed them.
+2. Regenerate the data and goldens (needs Docker):
+
+   ```sh
+   cargo xtask pob fetch
+   cargo xtask harness run dump_data && cargo xtask harness run dump_parser \
+     && cargo xtask harness run gen_l1 L4
+   cargo xtask data regen
+   cargo xtask crosscheck regen --level L4
+   ```
+
+3. Regenerate the other pin-derived files. `harness/producers.toml` lists every generator and its
+   outputs.
+4. Update the L4 baseline (`TC_UPDATE_BASELINE=1 cargo test -p tc-cli --test l4_oracle`) and any
+   test that hard-codes the old pin.
+5. Publish a new asset package and update `apps/web/assets.lock.json`
+   ([asset-package.md](docs/design/ui/asset-package.md)). The class art has its own pin,
+   `apps/web/art.lock.json`.
+
+## Quick checks while you work
+
+Run these on what you touched. CI runs the full set on the PR.
+
+```sh
+cargo fmt
+cargo clippy -p <crate> --all-targets -- -D warnings
+cargo test -p <crate>
+pnpm --dir apps/web typecheck
+pnpm --dir apps/web lint
+pnpm --dir apps/web test <file>
+```
 
 ## Verify before you open a PR
 
