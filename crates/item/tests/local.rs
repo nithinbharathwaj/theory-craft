@@ -396,8 +396,11 @@ fn slot_tags_keep_a_mod_to_its_slot() {
             ),
         ],
     );
+    assert!(item.keeps_to_a_slot());
     let physical = item.weapon.unwrap().damage[0];
     assert_eq!((physical.min, physical.max), (Some(11.0), Some(18.0)));
+    let untagged = parse("Wooden Club", "a", vec![("a", inc("PhysicalDamage", 50.0))]);
+    assert!(!untagged.keeps_to_a_slot());
     let hat = parse(
         "Iron Hat",
         "a\nb\nc",
@@ -511,4 +514,34 @@ fn a_data_mod_sets_the_stat_its_pob_key_names() {
         let data = set("Iron Hat", "ArmourData", key).armour.unwrap();
         assert_eq!((stat(&data), data.extra.len()), (Some(7.0), 0), "{key}");
     }
+}
+
+#[test]
+fn a_weapon_sums_its_untagged_flagless_accuracy_and_a_tagged_one_leaves_it_unknown() {
+    let accuracy = |value| modifier("Accuracy", ModKind::Base, value, ModFlags::empty());
+    let mut attack = accuracy(7.0);
+    attack.flags = ModFlags::ATTACK;
+    let lines = "+40 to Accuracy Rating\n+12 to Accuracy Rating\n+7 to Accuracy Rating";
+    let item = parse(
+        "Wooden Club",
+        lines,
+        vec![
+            ("+40 to Accuracy Rating", accuracy(40.0)),
+            ("+12 to Accuracy Rating", accuracy(12.0)),
+            ("+7 to Accuracy Rating", attack),
+        ],
+    );
+    assert_eq!(item.weapon.unwrap().base_accuracy, Some(52.0));
+    let mut tagged = accuracy(40.0);
+    tagged.tags = Box::new([Tag {
+        kind: TagKind::Global,
+        global_limit: None,
+        unscalable: false,
+    }]);
+    let item = parse(
+        "Wooden Club",
+        "+40 to Accuracy Rating",
+        vec![("+40 to Accuracy Rating", tagged)],
+    );
+    assert_eq!(item.weapon.unwrap().base_accuracy, None);
 }

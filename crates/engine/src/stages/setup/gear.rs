@@ -17,6 +17,7 @@ use tc_moddb::QueryCfg;
 use super::Setup;
 use super::new_mod::NewMod;
 use super::tree::{active_item_set, attr, key, lua_number};
+use crate::loadout::{Loadout, LoadoutItem};
 use crate::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, LineOrigin, LineProblem, OutFamily, Stage,
     StageCtx, StageId,
@@ -154,6 +155,7 @@ impl Stage for Gear<'_> {
         match self.phase {
             Phase::Items => {
                 let equipped = self.equip(ctx, items, data, Report::Diagnose)?;
+                ctx.set_loadout(actor, loadout(&equipped))?;
                 self.add_items(ctx, actor, data, &equipped)
             }
             Phase::Bonuses => {
@@ -182,7 +184,35 @@ struct Equipped<'d> {
     mods: Option<SlotMods>,
 }
 
+/// An item in a hand slot of the active weapon set, PoB's `itemList["Weapon 1"]` or
+/// `itemList["Weapon 2"]`.
+#[derive(Debug)]
+pub(super) struct Held<'d> {
+    pub(super) item: Item,
+    pub(super) base: &'d ItemBase,
+}
+
 impl<'d> Gear<'d> {
+    /// The items in the main hand and the off hand slots, whatever the gear's phase.
+    pub(super) fn hands(&self, ctx: &mut StageCtx<'_>) -> Result<[Option<Held<'d>>; 2], CalcError> {
+        let (Some(items), Some(data)) = (self.items, &self.data) else {
+            return Ok([None, None]);
+        };
+        let mut hands = [None, None];
+        for equipped in self.equip(ctx, items, data, Report::Quiet)? {
+            let hand = match equipped.slot.base_name {
+                "Weapon 1" => &mut hands[0],
+                "Weapon 2" => &mut hands[1],
+                _ => continue,
+            };
+            *hand = Some(Held {
+                item: equipped.item,
+                base: equipped.base,
+            });
+        }
+        Ok(hands)
+    }
+
     fn equip(
         &self,
         ctx: &mut StageCtx<'_>,
@@ -334,6 +364,16 @@ impl<'d> Gear<'d> {
         }
         set_counts(ctx, actor, data, equipped)
     }
+}
+
+fn loadout(equipped: &[Equipped<'_>]) -> Loadout {
+    let items = equipped.iter().map(|equipped| LoadoutItem {
+        slot: equipped.slot.base_name,
+        kind: equipped.base.kind.clone(),
+        weapon: equipped.base.weapon.is_some(),
+        accuracy: (equipped.item.weapon.as_ref()).and_then(|weapon| weapon.base_accuracy),
+    });
+    Loadout::new(items.collect())
 }
 
 fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static str> {

@@ -2,15 +2,20 @@
 //! leave of them (design note 0004 §6).
 
 // Behaviour reference: CalcDefence.lua calcs.doActorLifeManaSpirit (lines 74-125),
-// calcs.doActorLifeManaSpiritReservation (lines 177-345) without skills @ 0ed218c5
+// calcs.doActorLifeManaSpiritReservation (lines 177-345) @ 0ed218c5; skills' reservation
+// (lines 196-335), CalcPerform.lua calcs.perform § the enemy's doActorMisc after the player's
+// pools (line 3611) @ 868135ae
 
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::pool::{PoolMods, Reservation, positive_or};
-use tc_core::model::{ModKind, ModName, VarId};
+use tc_core::calc::reservation::{PerPool, Pool as PoolId};
+use tc_core::model::{ActorLink, ModKind, ModName, VarId};
 use tc_data::GameData;
+use tc_moddb::StoreId;
 
-use super::DEFAULT_MAIN_SKILL;
 use super::db::Db;
+use super::enemy_modifiers;
+use super::reservation::{self, Reserving, Types};
 use super::unmodelled::{self, Reads};
 use crate::explain::{Term, TermNames};
 use crate::stages::setup::tables::Tables;
@@ -48,9 +53,10 @@ impl Stage for Pools<'_> {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
-        report_skill_reservation(ctx, db)?;
-        unmodelled::report_reads(ctx, db, &READS)?;
-        report_feedback(ctx, db)?;
+        let skills = reservation::reserving(ctx, db, Types::new(self.tables)?)?;
+        report_reads(ctx, db, &skills)?;
+        report_feedback(ctx, db, &skills)?;
+        reservation::report_cfg_reads(ctx, db, &skills)?;
         report_conversion(ctx, db)?;
         let threshold = self.tables.constant("misc", "LowPoolThreshold")?;
         let low_life = db.sum(ctx, ModKind::Base, "LowLifePercentage")?;
@@ -66,21 +72,20 @@ impl Stage for Pools<'_> {
             100.0 * positive_or(full_life, 1.0),
         )?;
         let maxima = maxima(ctx, db)?;
-        let extra_life_reserved = db.sum(ctx, ModKind::Base, "ExtraLifeReserved")?;
-        for (pool, maximum) in POOLS.iter().zip(maxima) {
-            let uncancellable = db.sum(ctx, ModKind::Base, pool.extra_reserved)?;
-            let reservation = Reservation {
-                flat: 0.0,
-                percent: if pool.reserves_extra_percent {
-                    extra_life_reserved
-                } else {
-                    0.0
-                },
-                uncancellable,
-            };
-            reserve(ctx, db, pool, maximum, reservation, threshold)?;
+        let mut reservations = PerPool::<Reservation>::default();
+        reservations.life.percent = db.sum(ctx, ModKind::Base, "ExtraLifeReserved")?;
+        for (pool, id) in POOLS.iter().zip(PoolId::ALL) {
+            reservations.get_mut(id).uncancellable =
+                db.sum(ctx, ModKind::Base, pool.extra_reserved)?;
         }
-        Ok(())
+        reservation::add(ctx, &skills, &mut reservations)?;
+        for ((pool, maximum), id) in POOLS.iter().zip(maxima).zip(PoolId::ALL) {
+            reserve(ctx, db, pool, maximum, *reservations.get(id), threshold)?;
+        }
+        match ctx.state().resolve(db.actor, ActorLink::Enemy) {
+            Some(enemy) => enemy_modifiers::apply_again(ctx, enemy),
+            None => Ok(()),
+        }
     }
 }
 
@@ -128,7 +133,6 @@ struct Pool {
     /// `Extra<pool>Reserved`: the uncancellable percentage, and also the percentage reserved for
     /// life (PoB counts it as reserved for life only).
     extra_reserved: &'static str,
-    reserves_extra_percent: bool,
     low_percentage: &'static str,
     low: &'static str,
     aura: &'static str,
@@ -161,7 +165,6 @@ const POOLS: [Pool; 3] = [
         maximum: OutStat::Life,
         has_override: OutStat::LifeHasOverride,
         extra_reserved: "ExtraLifeReserved",
-        reserves_extra_percent: true,
         low_percentage: "LowLifePercentage",
         low: "LowLife",
         aura: "GrantReservedLifeAsAura",
@@ -184,7 +187,6 @@ const POOLS: [Pool; 3] = [
         maximum: OutStat::Mana,
         has_override: OutStat::ManaHasOverride,
         extra_reserved: "ExtraManaReserved",
-        reserves_extra_percent: false,
         low_percentage: "LowManaPercentage",
         low: "LowMana",
         aura: "GrantReservedManaAsAura",
@@ -207,7 +209,6 @@ const POOLS: [Pool; 3] = [
         maximum: OutStat::Spirit,
         has_override: OutStat::SpiritHasOverride,
         extra_reserved: "ExtraSpiritReserved",
-        reserves_extra_percent: false,
         low_percentage: "LowSpiritPercentage",
         low: "LowSpirit",
         aura: "GrantReservedSpiritAsAura",
@@ -302,33 +303,40 @@ fn reserve(
     Ok(())
 }
 
-/// Reports `defence.skill_reservation` unsupported when the actor has a skill other than PoB's
-/// default unarmed attack, which reserves nothing: what any other skill reserves comes from its
-/// skill data, which skill setup models.
-fn report_skill_reservation(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
-    ctx.charge_iter(ctx.state().skills().len())?;
-    let reserving = ctx
-        .state()
-        .skills()
-        .iter()
-        .any(|skill| skill.actor() == db.actor && skill.id().as_str() != DEFAULT_MAIN_SKILL);
-    if reserving {
-        let mechanic = "defence.skill_reservation";
-        ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
-    }
-    Ok(())
-}
-
 /// The conditions the stage itself sets.
 const OWN_CONDITIONS: [&str; 4] = ["FullLife", "LowLife", "LowMana", "LowSpirit"];
+
+/// Reports `perform.charges_misc_buffs` once when a mod of the actor the stage reads, or a mod
+/// of a reserving skill's mod list or of the actor that its reservation reads, reads a variable
+/// the steps before the defences set ([`unmodelled`]).
+fn report_reads(ctx: &mut StageCtx<'_>, db: Db, skills: &[Reserving]) -> Result<(), CalcError> {
+    let mut unmodelled = unmodelled::store_reads_unmodelled(ctx, db.store(), &READS)?;
+    for store in reservation_stores(db, skills) {
+        if unmodelled {
+            break;
+        }
+        unmodelled = unmodelled::store_reads_unmodelled(ctx, store, &reservation::READS)?;
+    }
+    unmodelled::report_if(ctx, unmodelled)
+}
+
+/// The actor's ModDb and each reserving skill's mod list, when any skill reserves: the stores
+/// whose mods the skills' reservation reads.
+fn reservation_stores(db: Db, skills: &[Reserving]) -> impl Iterator<Item = StoreId> {
+    let actor = (!skills.is_empty()).then_some(db.store());
+    actor
+        .into_iter()
+        .chain(skills.iter().map(|skill| skill.store))
+}
 
 /// Reports `defence.pool_feedback` unsupported when a mod the stage reads has a tag that reads a
 /// condition the stage sets, or an output that no step before the stage writes: anything but the
 /// attributes', the empty charm slots, the unmodelled steps' (reported apart) and the maximum of a
-/// pool before the mod's own (a Mana mod reading `Life`). PoB evaluates the
+/// pool before the mod's own (a Mana mod reading `Life`; every pool's for what a skill's
+/// reservation reads, which comes after the maxima). PoB evaluates the
 /// pools four times, interleaved with `calcs.defence`, so such a read sees an earlier call's or a
 /// later stage's value, which one evaluation does not reproduce.
-fn report_feedback(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
+fn report_feedback(ctx: &mut StageCtx<'_>, db: Db, skills: &[Reserving]) -> Result<(), CalcError> {
     let condition = |name: &str| OWN_CONDITIONS.contains(&name);
     let multiplier = |_: &str| false;
     let allowed = |earlier: usize| {
@@ -364,7 +372,20 @@ fn report_feedback(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
             output,
         }
     };
-    if unmodelled::any_read(ctx, db, &READS, reads)? {
+    let mut feedback = unmodelled::any_read(ctx, db.store(), &READS, reads)?;
+    let after_maxima = allowed(POOLS.len());
+    let reads_after_maxima = |_| Reads {
+        condition: &condition,
+        multiplier: &multiplier,
+        output: &after_maxima,
+    };
+    for store in reservation_stores(db, skills) {
+        if feedback {
+            break;
+        }
+        feedback = unmodelled::any_read(ctx, store, &reservation::READS, reads_after_maxima)?;
+    }
+    if feedback {
         let mechanic = "defence.pool_feedback";
         ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
     }

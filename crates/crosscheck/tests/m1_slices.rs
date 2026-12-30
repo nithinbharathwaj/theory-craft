@@ -75,12 +75,14 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 4]) 
     let perform = PerformStages {
         keystones: &keystones,
         attributes: attributes.as_ref(),
+        buffs: &Stub("perform.buffs"),
         keystones_after_buffs: &after_buffs,
         charges: &charges,
         misc_buffs: &misc_buffs,
         pools: pools.as_ref(),
         resistances: resistances.as_ref(),
         base_defences: base_defences.as_ref(),
+        speed: &Stub("defence.speed"),
     };
     calculate_with(&build, &DATA, mod_source(&DATA), perform, budget).unwrap()
 }

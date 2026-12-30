@@ -1172,8 +1172,8 @@ its slice, created by M5-27.
 | ID | Title | Deps (impl / gate) | Size |
 |---|---|---|---|
 | M5-01 | Mechanic discovery manifest and checker: `xtask mechanics discover` extracts a pin-specific manifest (ConfigOptions variables, SkillTypes, mod names produced at L1, `Flag`/`Condition`/`Multiplier` names read in `Calc*.lua`, output writers, parser sections) into `meta/mechanic_discovery.toml`; the checker requires every entry to be mapped to supported, reviewed deferral or justified non-mechanic, and verifies positive/control pairs differ in PoB | M0-13, M2-05 / — | M |
-| M5-02 | Buffs and auras stages, with typed `GlobalEffect` and `IgnoreCond` tag payloads | M3-16 / M5-27 | M |
-| M5-03 | Curses and debuffs stages | M5-02 / M5-27 | M |
+| M5-02 | Buffs and auras stages, with typed `GlobalEffect` and `IgnoreCond` tag payloads · **In review** (stack `m5-02a`–`m5-02d`; design note 0022; slice acceptance waits on M5-27) | M3-16 / M5-27 | M |
+| M5-03 | Curses and debuffs stages · **In review** (stack `m5-03a`–`m5-03b`; design note 0026; slice acceptance waits on M5-27) | M5-02 / M5-27 | M |
 | M5-04 | Charges and misc stages | M1-18 / M5-27 | M |
 | M5-05 | Reservation stage (full) | M3-07 / M5-27 | M |
 | M5-06 | Block, deflect, mitigation, damage-taken conversion stages | M2-31 / M5-27 | M |

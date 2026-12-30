@@ -2,10 +2,12 @@
 //! slots `calcs.perform` sets before it, then the conditions, attributes, attribute bonuses and
 //! buff radii PoB's `doActorAttribsConditions` gives one actor (design note 0004).
 
-// Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 264-530),
+// Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 264-530; conditions
+// 473-628 @ 868135ae),
 // calculateAttributes (lines 233-262), calcBuffRadius (lines 203-232) @ 0ed218c5
 
 mod conditions;
+mod loadout;
 
 use std::f64::consts::PI;
 
@@ -77,6 +79,7 @@ const ATTRIBUTE_EVALUATIONS: usize = 2;
 /// The attribute stage of one calculation, reading PoB's `data.misc` from the game data.
 #[derive(Debug)]
 pub struct Attributes<'d> {
+    data: &'d GameData,
     tables: Tables<'d>,
 }
 
@@ -85,6 +88,7 @@ impl<'d> Attributes<'d> {
     #[must_use]
     pub fn new(data: &'d GameData) -> Self {
         Self {
+            data,
             tables: Tables::new(data),
         }
     }
@@ -102,10 +106,11 @@ impl Stage for Attributes<'_> {
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
         warcry::warcry_power(ctx, db)?;
-        enemy_modifiers::apply(ctx, db)?;
+        enemy_modifiers::apply(ctx, db.actor)?;
         charms::empty_charms(ctx, db)?;
         unmodelled::report_reads(ctx, db, &READS)?;
-        let undecided = conditions::before_attributes(ctx, db)?;
+        let main = invocation.skill.as_ref();
+        let undecided = conditions::before_attributes(ctx, db, self.data, main)?;
         let mut attributes = Values::default();
         for _ in 0..ATTRIBUTE_EVALUATIONS {
             attributes = evaluate(ctx, db)?;

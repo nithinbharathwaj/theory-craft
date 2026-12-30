@@ -14,8 +14,10 @@ use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
 use crate::ids::{by_hand, by_hand_mut};
+use crate::loadout::Loadout;
 use crate::offence_call::OffenceCall;
 use crate::skill_calc::SkillCalc;
+use crate::skill_reservation::ReservationInputs;
 use crate::weapon::WeaponSource;
 use crate::{ActiveSkill, ActorRef, CalcError, Diagnostic, Hand, SkillId, SkillRef, StatStore};
 
@@ -28,7 +30,10 @@ struct Actor {
     stats: StatStore,
     weapons: [Option<WeaponSource>; 2],
     weapon_ranges: [Option<f64>; 2],
+    loadout: Loadout,
+    applied_enemy_modifiers: Vec<Modifier>,
     offence: Option<Box<OffenceCall>>,
+    main_skill: Option<SkillRef>,
 }
 
 /// One active skill.
@@ -103,6 +108,7 @@ pub struct State {
     actors: BudgetedVec<Actor>,
     skills: BudgetedVec<SkillState>,
     skill_calcs: BudgetedVec<Option<Box<SkillCalc>>>,
+    reservations: BudgetedVec<Option<Box<ReservationInputs>>>,
     effects: BudgetedVec<EffectState>,
     default_skill: Option<ActiveSkill>,
     alt_quality: AltQuality,
@@ -119,6 +125,7 @@ impl State {
             actors: BudgetedVec::new(),
             skills: BudgetedVec::new(),
             skill_calcs: BudgetedVec::new(),
+            reservations: BudgetedVec::new(),
             effects: BudgetedVec::new(),
             default_skill: None,
             alt_quality: AltQuality::Without,
@@ -180,7 +187,10 @@ impl State {
             stats,
             weapons: [None, None],
             weapon_ranges: [None, None],
+            loadout: Loadout::default(),
+            applied_enemy_modifiers: Vec::new(),
             offence: None,
+            main_skill: None,
         };
         self.actors.push(entry, budget)?;
         Ok(chain)
@@ -253,8 +263,10 @@ impl State {
             mod_list,
         };
         self.skill_calcs.reserve(1, budget)?;
+        self.reservations.reserve(1, budget)?;
         self.skills.push(state, budget)?;
         self.skill_calcs.push(None, budget)?;
+        self.reservations.push(None, budget)?;
         Ok(skill)
     }
 
@@ -313,6 +325,15 @@ impl State {
         Ok(self.entry(actor)?.offence.as_deref())
     }
 
+    /// `actor`'s main skill, PoB's `actor.mainSkill`, once setup has chosen it.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn main_skill(&self, actor: ActorRef) -> Result<Option<&SkillRef>, CalcError> {
+        Ok(self.entry(actor)?.main_skill.as_ref())
+    }
+
     /// Every skill of the state, in the order they were added.
     #[must_use]
     pub fn skills(&self) -> &[SkillState] {
@@ -326,6 +347,16 @@ impl State {
     /// [`CalcError::UnknownSkill`] when `skill` comes from another state.
     pub fn skill_mods(&self, skill: &SkillRef) -> Result<&[Modifier], CalcError> {
         request(self.world.list_mods(self.skill(skill)?.mod_list))
+    }
+
+    /// The reservation inputs setup recorded for `skill`, if it recorded any.
+    pub(crate) fn reservation_inputs(
+        &self,
+        skill: &SkillRef,
+    ) -> Result<Option<&ReservationInputs>, CalcError> {
+        self.skill(skill)?;
+        let slot = self.reservations.as_slice().get(skill.index);
+        Ok(slot.and_then(Option::as_deref))
     }
 
     /// The player's active effects as skill setup records them, in PoB's `activeSkillList`
@@ -494,6 +525,42 @@ impl State {
         Ok(())
     }
 
+    pub(crate) fn loadout(&self, actor: ActorRef) -> Result<&Loadout, CalcError> {
+        Ok(&self.entry(actor)?.loadout)
+    }
+
+    pub(crate) fn set_loadout(
+        &mut self,
+        actor: ActorRef,
+        loadout: Loadout,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let entry = self.entry_mut(actor)?;
+        budget.reserve_bytes(loadout.heap_bytes())?;
+        entry.loadout = loadout;
+        Ok(())
+    }
+
+    pub(crate) fn applied_enemy_modifiers(
+        &self,
+        actor: ActorRef,
+    ) -> Result<&[Modifier], CalcError> {
+        Ok(&self.entry(actor)?.applied_enemy_modifiers)
+    }
+
+    pub(crate) fn set_applied_enemy_modifiers(
+        &mut self,
+        actor: ActorRef,
+        applied: Vec<Modifier>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let entry = self.entry_mut(actor)?;
+        let bytes = applied.iter().map(Modifier::heap_bytes).sum::<usize>();
+        budget.reserve_bytes(bytes.saturating_add(std::mem::size_of_val(applied.as_slice())))?;
+        entry.applied_enemy_modifiers = applied;
+        Ok(())
+    }
+
     pub(crate) fn set_weapon_range(
         &mut self,
         actor: ActorRef,
@@ -589,12 +656,36 @@ impl State {
         self.alt_quality = alt_quality;
     }
 
+    pub(crate) fn set_main_skill(
+        &mut self,
+        actor: ActorRef,
+        skill: SkillRef,
+    ) -> Result<(), CalcError> {
+        self.skill(&skill)?;
+        self.entry_mut(actor)?.main_skill = Some(skill);
+        Ok(())
+    }
+
     pub(crate) fn add_keystone(
         &mut self,
         name: Box<str>,
         budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
         Ok(self.keystones.push(name, budget)?)
+    }
+
+    pub(crate) fn set_reservation_inputs(
+        &mut self,
+        skill: &SkillRef,
+        inputs: ReservationInputs,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        self.skill(skill)?;
+        let bytes = size_of::<ReservationInputs>().saturating_add(inputs.heap_bytes());
+        budget.reserve_bytes(bytes)?;
+        let slot = self.reservations.iter_mut().nth(skill.index);
+        *slot.ok_or(CalcError::UnknownSkill)? = Some(Box::new(inputs));
+        Ok(())
     }
 
     pub(crate) fn report(

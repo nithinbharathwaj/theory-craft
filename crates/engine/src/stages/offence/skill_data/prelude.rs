@@ -6,25 +6,21 @@
 use tc_core::budget::{Counter, RequestBudget};
 use tc_core::calc::pob_math::lua;
 use tc_core::model::{LuaTable, ModKind, ModName, ModValue, Modifier, TableKey, VarId};
+use tc_data::Colour;
+use tc_moddb::{KindFilter, QueryCfg};
 
 use super::{CONVERSION, Run, SKILL_TYPE, mod_names, unsupported};
 use crate::stages::perform::unmodelled::Reads;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{ActorRef, CalcError, CfgSel, OutStat, StageCtx};
 
-/// A disabled skill: PoB writes only `CombinedDPS`, which the engine does not model yet.
-const DISABLED: &str = "offence.disabled_skill";
-
 /// The flags whose mod conversions and stat bonuses the stage does not calculate, read with a
 /// `nil` cfg, in PoB's order.
-const CONVERSION_FLAGS: [&str; 30] = [
+const CONVERSION_FLAGS: [&str; 27] = [
     "TransfigurationOfBody",
     "TransfigurationOfMind",
     "TransfigurationOfSoul",
     "Battlemage",
-    "SkillDamageIncreasedPerRedSupport",
-    "SkillSpeedIncreasedPerGreenSupport",
-    "SkillCritChanceIncreasedPerBlueSupport",
     "MinionDamageAppliesToPlayer",
     "CompanionDamageAppliesToPlayer",
     "MinionAttackSpeedAppliesToPlayer",
@@ -92,7 +88,7 @@ pub(super) fn run(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<bool, CalcErr
     };
     run.set_flag(ctx, flag, true)?;
     if run.skill_flag(ctx, "disable")? {
-        unsupported(ctx, DISABLED)?;
+        run.set(ctx, OutStat::CombinedDPS, 0.0)?;
         return Ok(false);
     }
     let armour_break = run
@@ -247,6 +243,7 @@ fn weapon_bonuses(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError
         let actor = super::Mods::actor(ctx, run.actor())?;
         found |= actor.flag(ctx, CfgSel::Nil, &mod_names(&["GainMainHandDmgFromParent"]))?;
     }
+    found |= !integrated_efficiency(run, ctx)?;
     for name in CONVERSION_FLAGS.into_iter().chain([
         "LightRadiusAppliesToAreaOfEffect",
         "LightRadiusAppliesToDamage",
@@ -260,6 +257,55 @@ fn weapon_bonuses(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError
         unsupported(ctx, CONVERSION)?;
     }
     Ok(())
+}
+
+fn integrated_efficiency(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<bool, CalcError> {
+    const PER_COLOUR: [(&str, Colour, &[&str]); 3] = [
+        (
+            "SkillDamageIncreasedPerRedSupport",
+            Colour::Red,
+            &["Damage"],
+        ),
+        (
+            "SkillSpeedIncreasedPerGreenSupport",
+            Colour::Green,
+            &["Speed", "WarcrySpeed", "TotemPlacementSpeed"],
+        ),
+        (
+            "SkillCritChanceIncreasedPerBlueSupport",
+            Colour::Blue,
+            &["CritChance"],
+        ),
+    ];
+    let actor = ctx.state().mod_db(run.actor())?;
+    for (flag, colour, stats) in PER_COLOUR {
+        if !run.flag_nil(ctx, flag)? {
+            continue;
+        }
+        let names = mod_names(&[flag]);
+        let cfg = QueryCfg::default();
+        let first = ctx.query(|world, budget| {
+            let rows =
+                world.tabulate(actor, KindFilter::Only(ModKind::Flag), &cfg, &names, budget)?;
+            Ok(rows
+                .first()
+                .map(|row| (row.modifier.value.clone(), row.modifier.source.clone())))
+        })?;
+        let Some((ModValue::Number(value), source)) = first else {
+            return Ok(false);
+        };
+        let supports = &ctx.skill_calc(&run.at.skill)?.supports;
+        let count: f64 = (supports.iter())
+            .filter(|support| support.colour == Some(colour))
+            .map(|_| 1.0)
+            .sum();
+        for stat in stats {
+            let mut modifier = NewMod::new(stat, ModKind::Inc, count * value).build();
+            modifier.source = source.clone();
+            run.add(ctx, modifier)?;
+        }
+    }
+    Ok(true)
 }
 
 /// Sequential projectiles of a barrageable skill: a DPS multiplier per repeat, or per

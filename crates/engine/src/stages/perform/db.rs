@@ -26,6 +26,11 @@ impl Db {
         })
     }
 
+    /// The actor's main ModDb.
+    pub(super) fn store(self) -> StoreId {
+        self.store
+    }
+
     pub(super) fn enemy(self, ctx: &StageCtx<'_>) -> Result<Option<Self>, CalcError> {
         let Some(actor) = ctx.state().resolve(self.actor, ActorLink::Enemy) else {
             return Ok(None);
@@ -181,6 +186,17 @@ impl Db {
         let names = [ModName::from_pob(name)];
         let cfg = QueryCfg::default();
         ctx.query(|world, budget| world.flag(self.store, &cfg, &names, budget))
+    }
+
+    /// `modDB:Flag(cfg, name)`.
+    pub(super) fn flag_cfg(
+        self,
+        ctx: &mut StageCtx<'_>,
+        cfg: &QueryCfg,
+        name: &str,
+    ) -> Result<bool, CalcError> {
+        let names = [ModName::from_pob(name)];
+        ctx.query(|world, budget| world.flag(self.store, cfg, &names, budget))
     }
 
     /// `modDB:HasMod(kind, nil, name)`.

@@ -323,6 +323,18 @@ fn is_critical_strike(tag: &Tag) -> bool {
 }
 
 impl Item {
+    /// Whether a mod of a line the item adds keeps to one slot by an `InSlot` or `SlotNumber`
+    /// tag, so its slots' local stats may differ.
+    #[must_use]
+    pub fn keeps_to_a_slot(&self) -> bool {
+        self.lines
+            .iter()
+            .filter(|line| line.copies > 0)
+            .flat_map(|line| &line.mods)
+            .flat_map(|modifier| modifier.tags.iter())
+            .any(|tag| matches!(slot_tag(tag), Some(("InSlot" | "SlotNumber", _))))
+    }
+
     /// The mods the item adds in slot `slot`, with `source` as their source, as PoB's
     /// `GetActiveModListForSlotNum` gives them without bonded mods: one list per slot for a
     /// weapon, wand, sceptre, staff or ring, which `slot` picks, and one list for any other

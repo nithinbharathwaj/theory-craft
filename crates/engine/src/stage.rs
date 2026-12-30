@@ -5,12 +5,14 @@ mod skill;
 pub use skill::OffenceAt;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
-use tc_core::model::{Modifier, VarId};
+use tc_core::model::{Modifier, OutputName, VarId};
 use tc_core::{ModSource, ParseResult};
 use tc_data::AltQuality;
 use tc_moddb::{Rounding, World};
 
 use crate::StageId;
+use crate::loadout::Loadout;
+use crate::skill_reservation::ReservationInputs;
 use tc_core::stats::{Hand, HandStat, Label, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{
@@ -196,6 +198,22 @@ impl<'a> StageCtx<'a> {
         let store = self.state.skill(skill)?.mod_list();
         let removed = self.state.world_mut().remove_mods(store, keep);
         self.in_stage(removed)
+    }
+
+    /// `modifier` scaled by `scale` as PoB's `ScaleAddMod` scales it with `rounding`, without
+    /// adding it.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::ModDb`] when a scaled value table holds no number at its scaled key.
+    pub(crate) fn scaled(
+        &self,
+        modifier: Modifier,
+        scale: f64,
+        rounding: Rounding,
+    ) -> Result<Modifier, CalcError> {
+        let precision = self.state.world().precision();
+        self.in_stage(tc_moddb::scaled(modifier, scale, rounding, precision))
     }
 
     /// Sets condition `var` of `actor`.
@@ -390,6 +408,15 @@ impl<'a> StageCtx<'a> {
         self.state.set_alt_quality(alt_quality);
     }
 
+    pub(crate) fn set_reservation_inputs(
+        &mut self,
+        skill: &SkillRef,
+        inputs: ReservationInputs,
+    ) -> Result<(), CalcError> {
+        self.state
+            .set_reservation_inputs(skill, inputs, self.budget)
+    }
+
     /// Gives the player PoB's default main skill.
     ///
     /// # Errors
@@ -397,6 +424,45 @@ impl<'a> StageCtx<'a> {
     /// [`CalcError::BudgetExceeded`].
     pub fn set_default_skill(&mut self, skill: ActiveSkill) -> Result<(), CalcError> {
         self.state.set_default_skill(skill, self.budget)
+    }
+
+    pub(crate) fn set_loadout(
+        &mut self,
+        actor: ActorRef,
+        loadout: Loadout,
+    ) -> Result<(), CalcError> {
+        self.state.set_loadout(actor, loadout, self.budget)
+    }
+
+    pub(crate) fn set_applied_enemy_modifiers(
+        &mut self,
+        actor: ActorRef,
+        applied: Vec<Modifier>,
+    ) -> Result<(), CalcError> {
+        self.state
+            .set_applied_enemy_modifiers(actor, applied, self.budget)
+    }
+
+    pub(crate) fn set_output(
+        &mut self,
+        actor: ActorRef,
+        name: OutputName,
+        value: f64,
+    ) -> Result<(), CalcError> {
+        let id = self.state.actor_id(actor)?;
+        let set = self
+            .state
+            .world_mut()
+            .set_stat(id, name, value, self.budget);
+        self.in_stage(set)
+    }
+
+    pub(crate) fn set_main_skill(
+        &mut self,
+        actor: ActorRef,
+        skill: SkillRef,
+    ) -> Result<(), CalcError> {
+        self.state.set_main_skill(actor, skill)
     }
 
     /// Reports a problem for this invocation; the calculation goes on.

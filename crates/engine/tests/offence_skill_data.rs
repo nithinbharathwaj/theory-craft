@@ -24,21 +24,14 @@ use tc_engine::{ActorRef, DiagnosticKind, InvocationId, OutFamily, OutStat, Pass
 use tc_moddb::Precision;
 
 /// The runs blocked by what the stage cannot read, each with its problems: the minion data
-/// of a summoning skill and the skill mod conversion of Integrated Efficiency and of spell
-/// damage applying to attacks.
-const BLOCKED: [&str; 13] = [
+/// of a summoning skill, and the skill mod conversion of spell damage applying to attacks.
+const BLOCKED: [&str; 7] = [
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: Unsupported offence.minion_data",
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: /ActiveMinionLimit: Missing",
     "pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: Unsupported offence.minion_data",
     "pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: /ActiveMinionLimit: Missing",
     "pass-minion-fulldps-witch-l50 RaiseZombiePlayer skill: Unsupported offence.minion_data",
     "pass-minion-fulldps-witch-l50 RaiseZombiePlayer skill: /ActiveMinionLimit: Missing",
-    "port-attacks-integrated-efficiency-crit-chance-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion",
-    "port-attacks-integrated-efficiency-crit-chance-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion",
-    "port-attacks-integrated-efficiency-damage-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion",
-    "port-attacks-integrated-efficiency-damage-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion",
-    "port-attacks-integrated-efficiency-speed-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion",
-    "port-attacks-integrated-efficiency-speed-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion",
     "port-attacks-spell-damage-to-attacks-witch-l50 MeleeUnarmedPlayer main: Unsupported offence.skill_mod_conversion",
 ];
 
@@ -233,6 +226,7 @@ fn pairs(bytes: &[u8], doc: &Value) -> Vec<(InstanceKey, InstanceKey)> {
             entry: "offence.entry".parse().unwrap(),
             exit: vec!["offence.costs".parse().unwrap()],
             pass: pass.parse().unwrap(),
+            hand: None,
         };
         all.extend(instance_pairs(bytes, &points, &actor.parse::<Name>().unwrap()).unwrap());
     }
