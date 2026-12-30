@@ -5,7 +5,7 @@ import { ENGINE_DATA_FAILED, describeImportFailure } from "../features/import/im
 import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import { type WorkerHandle, createEngineClient } from "./client.ts";
-import { WITCH } from "../test/fakeEngine.ts";
+import { CONFIG_SECTIONS, WITCH } from "../test/fakeEngine.ts";
 import type {
   Breakdown,
   BuildText,
@@ -67,6 +67,7 @@ function harness(behaviours: readonly Calculate[], loadBehaviours: readonly Load
       },
       calculate: (build: BuildText) => worker.calculate(build),
       classes: () => Promise.resolve({ ok: true, value: [WITCH] }),
+      configOptions: () => Promise.resolve({ ok: true, value: CONFIG_SECTIONS }),
       explain: () => Promise.resolve({ ok: true, value: BREAKDOWN }),
     };
     expose(impl, port1);
@@ -135,6 +136,13 @@ describe("createEngineClient", () => {
 
     await expect(client.classes()).resolves.toEqual([WITCH]);
     expect(workers.map((w) => w.loads)).toEqual([1]);
+  });
+
+  it("configOptions returns the parsed option sections", async () => {
+    const { spawn } = harness([answers({ ok: true, value: RESULT })]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.configOptions()).resolves.toEqual(CONFIG_SECTIONS);
   });
 
   it("explain returns the parsed breakdown", async () => {
