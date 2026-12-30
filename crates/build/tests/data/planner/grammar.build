@@ -1,0 +1,13 @@
+﻿// a line comment
+{
+  /* a block comment */ "name": "First" ﻿,
+  "passives": [
+    "a" "b",
+    {"id": "c", "level_interval": {2: 50}}
+    {"id": "d", "level_interval": {"2": 50}},
+    {"id": "e", "level_interval": [1, 10]},
+  ],
+  "unused": {"x" 1 2},
+  "name": "Grammar",
+}
+trailing data is ignored {

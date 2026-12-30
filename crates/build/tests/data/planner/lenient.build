@@ -1,0 +1,21 @@
+{
+  "name": 5,
+  "ascendancy": 3,
+  "passives": [
+    "bare",
+    { "id": "object", "weapon_set": "2", "additional_text": "note" },
+    7,
+    true,
+    ["nested"],
+    { "weapon_set": 1 },
+    { "id": 5, "additional_text": 12, "support_skills": ["ignored"] },
+    { "id": "first", "id": "last" },
+    null,
+    "after_null"
+  ],
+  "skills": [
+    { "id": "active", "weapon_set": 2, "support_skills": ["one", { "id": "two" }, {}, null, "three"] },
+    { "id": "object_supports", "support_skills": { "1": "x" } },
+    { "id": "string_supports", "support_skills": "x" }
+  ]
+}

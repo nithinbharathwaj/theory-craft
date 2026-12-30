@@ -1,10 +1,9 @@
 //! GGG BuildPlanner `.build` files (design note 0037).
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the decoder's reader lands in the next change")
-)]
 mod json;
+mod read;
+
+pub use read::{File, Passive, Skill, Value, WeaponSetChoice, read};
 
 /// Why a BuildPlanner file was rejected. Carries no input text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

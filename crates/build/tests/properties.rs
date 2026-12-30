@@ -134,3 +134,23 @@ proptest! {
         let _ = parse(xml.as_bytes(), &Limits::default());
     }
 }
+
+proptest! {
+    #![proptest_config(config())]
+
+    #[test]
+    fn planner_read_never_panics_on_bytes(bytes in vec(any::<u8>(), 0..512)) {
+        let _ = tc_build::planner::read(&bytes, &Limits::default(), &mut RequestBudget::default());
+    }
+
+    #[test]
+    fn planner_read_never_panics_on_json(
+        json in "\\{[\\[\\]{}:,\" 0-9a-z_.\\-eE/*\\\\u]{0,256}\\}"
+    ) {
+        let _ = tc_build::planner::read(
+            json.as_bytes(),
+            &Limits::default(),
+            &mut RequestBudget::default(),
+        );
+    }
+}
