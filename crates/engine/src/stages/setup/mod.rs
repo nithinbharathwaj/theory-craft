@@ -10,6 +10,7 @@ pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
 mod setups;
+mod skill_uuid;
 mod skills;
 pub(in crate::stages) mod tables;
 pub(in crate::stages) mod tree;
@@ -18,6 +19,7 @@ mod walk;
 
 pub use resolve::{AllocatedNode, Notables, Setup, resolve, resolve_with};
 pub use setups::{SetupKey, Setups};
+pub use skill_uuid::SkillUuid;
 pub use skills::{GemInstance, Group, SetupOverride, SkillSetup};
 
 use tc_build::Build;
