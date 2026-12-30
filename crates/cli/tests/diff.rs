@@ -131,13 +131,6 @@ fn tc_diff_divergence_only_at_a_checkpoint_still_diverges_at_pin() {
 
 #[test]
 fn tc_diff_build_the_engine_rejects_scores_every_record_as_error_and_diverges() {
-    at_pin(
-        "tc_diff_build_the_engine_rejects_scores_every_record_as_error_and_diverges",
-        tc_diff_build_the_engine_rejects_scores_every_record_as_error_and_diverges_at_pin,
-    );
-}
-
-fn tc_diff_build_the_engine_rejects_scores_every_record_as_error_and_diverges_at_pin() {
     let report = diff_in(
         |root| {
             fs::write(
