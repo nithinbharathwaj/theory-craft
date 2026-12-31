@@ -22,7 +22,9 @@ const BASES: &str = r#"[
 {"id":"Ring1","name":"Iron Ring","req":{},"type":"Ring"},
 {"id":"Sceptre1","name":"Rattling Sceptre","req":{},"type":"Sceptre","quality":20,"spirit":100},
 {"id":"Belt1","name":"Rawhide Belt","req":{},"type":"Belt","charmLimit":1},
-{"id":"Flask1","name":"Life Flask","req":{},"type":"Flask","flask":{"buff":[]}}
+{"id":"Flask1","name":"Life Flask","req":{},"type":"Flask","flask":{"buff":[]}},
+{"id":"Shield1","name":"Golden Shield","req":{},"type":"Shield","tags":{"shield":true},"armour":{"Armour":10,"BlockChance":25}},
+{"id":"Buckler1","name":"Rawhide Buckler","req":{},"type":"Buckler","subType":"Evasion","tags":{"buckler":true,"shield":true},"armour":{"BlockChance":20,"Evasion":10}}
 ]"#;
 
 /// Answers each line with the mods of its table entry, encoded in canon.
@@ -139,6 +141,16 @@ fn a_weapon_ties_untagged_accuracy_to_its_hand_and_names_each_slot() {
             assert_eq!(item.slot_mods(data, slot, "x").unwrap(), None, "{slot:?}");
         }
     });
+}
+
+#[test]
+fn a_shield_of_the_old_or_a_new_shield_type_adds_its_mods_in_the_off_hand() {
+    for base in ["Golden Shield", "Rawhide Buckler"] {
+        let text = format!("Rarity: Rare\nName\n{base}\nImplicits: 0\n+20 to maximum Life");
+        let mods = encoded(&slot_mods(&text, &[("+20 to maximum Life", LIFE)], None));
+        let life = r#"{"flags":0,"keywordFlags":0,"name":"Life","source":"Item:7:Test","sourceSlot":"Weapon 2","type":"BASE","value":20}"#;
+        assert_eq!(mods.first().map(String::as_str), Some(life), "{base}");
+    }
 }
 
 #[test]

@@ -3,6 +3,7 @@
 // Behaviour reference: CalcTools.lua buildSkillInstanceStats (lines 161-231),
 // CalcActiveSkill.lua mergeSkillInstanceMods (lines 116-140) @ 868135ae
 
+use tc_core::canon::CanonKey;
 use tc_core::model::Modifier;
 
 use crate::error::RecordProblem;
@@ -24,6 +25,8 @@ pub struct StatSet {
     pub damage_incremental_effectiveness: Option<f64>,
     /// The skill flags the stat set sets, ascending, such as `spell`.
     pub base_flags: Box<[Box<str>]>,
+    /// The skill flags the stat set sets to `false`, ascending, such as `hit`.
+    pub false_base_flags: Box<[Box<str>]>,
     /// Mods the stat set always adds.
     pub base_mods: Box<[Modifier]>,
     /// The stats whose values its levels give, in order.
@@ -62,8 +65,25 @@ impl StatValue {
     }
 }
 
+type Names = Box<[Box<str>]>;
+
+/// The names of the `baseFlags` table set to `true` and those set to `false`, each ascending.
+fn flag_table(at: &At<'_>) -> Result<(Names, Names), Problem> {
+    let (mut set, mut unset) = (Vec::new(), Vec::new());
+    if let Some(flags) = at.opt_field("baseFlags")? {
+        for (key, member) in flags.entries()? {
+            let CanonKey::Str(name) = key else {
+                return member.fail(RecordProblem::WrongType);
+            };
+            let names = if member.bool()? { &mut set } else { &mut unset };
+            names.push(name.as_str().into());
+        }
+    }
+    Ok((set.into(), unset.into()))
+}
+
 /// The fields of a stat set this crate reads.
-const READ: [&str; 12] = [
+const READ: [&str; 13] = [
     "label",
     "baseEffectiveness",
     "incrementalEffectiveness",
@@ -76,23 +96,26 @@ const READ: [&str; 12] = [
     "levels",
     "statMap",
     "statDescriptionScope",
+    "infoMessage",
 ];
 
 impl StatSet {
-    /// Reads a stat set; a field it does not know is an error. `statDescriptionScope`, for
-    /// display only, is not read.
+    /// Reads a stat set; a field it does not know is an error. `statDescriptionScope` and
+    /// `infoMessage`, for display only, are not read.
     pub(crate) fn read(at: &At<'_>) -> Result<Self, Problem> {
         let number = |name| at.opt_field(name)?.map(|n| n.number()).transpose();
         let names = |name| {
             at.opt_field(name)?
                 .map_or(Ok(Box::default()), |list| list.list(At::text))
         };
+        let (base_flags, false_base_flags) = flag_table(at)?;
         let set = Self {
             label: at.field("label")?.text()?,
             base_effectiveness: number("baseEffectiveness")?,
             incremental_effectiveness: number("incrementalEffectiveness")?,
             damage_incremental_effectiveness: number("damageIncrementalEffectiveness")?,
-            base_flags: super::name_set(at, "baseFlags")?,
+            base_flags,
+            false_base_flags,
             base_mods: at
                 .opt_field("baseMods")?
                 .map_or(Ok(Box::default()), |mods| mods.list(At::modifier))?,
