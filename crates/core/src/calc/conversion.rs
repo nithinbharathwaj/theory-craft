@@ -8,9 +8,9 @@
 //! pass's own mods, so it is a separate input.
 
 // Behaviour reference: Modules/CalcOffence.lua processDamageConversion (lines 74-107),
-// calcConvertedDamage (lines 145-160), calcGainedDamage (lines 162-180), calcs.offence
-// § conversion table (lines 2583-2664), § gain table (lines 4272-4295), § base hit damage
-// (lines 4330-4340) @ 868135ae
+// calcConvertedDamage (lines 156-171), calcGainedDamage (lines 173-190), calcs.offence
+// § conversion table (lines 2664-2758) @ 60e8e7c4b; § gain table (lines 4272-4295), § base hit
+// damage (lines 4330-4340) @ 868135ae
 
 use super::damage::{DamageType, DamageTypeMap};
 use super::pob_math::{helpers, lua};
@@ -106,7 +106,6 @@ pub struct ConversionMatrix {
 struct Row {
     shares: DamageTypeMap<f64>,
     mult: f64,
-    order_dependent: bool,
 }
 
 /// A global conversion PoB applies to one source's row in the "simultaneous" step: of the
@@ -120,11 +119,6 @@ struct Entry {
 
 impl ConversionMatrix {
     /// The table PoB builds from `sums`.
-    ///
-    /// PoB applies a source's global conversions in `pairs` order, which changes between
-    /// processes; the matrix applies them in every order and, when the rounded shares differ,
-    /// keeps PoB's list order and reports the source in
-    /// [`order_dependent`](Self::order_dependent).
     #[must_use]
     pub fn new(sums: &ConversionSums) -> Self {
         Self {
@@ -142,14 +136,6 @@ impl ConversionMatrix {
     #[must_use]
     pub fn share(&self, from: DamageType, to: DamageType) -> f64 {
         self.rows[from].shares[to]
-    }
-
-    /// The sources whose shares depend on the order PoB applies their global conversions in.
-    pub fn order_dependent(&self) -> impl Iterator<Item = DamageType> + '_ {
-        self.rows
-            .iter()
-            .filter(|(_, row)| row.order_dependent)
-            .map(|(source, _)| source)
     }
 
     /// The base damage converted into `to` from every type, `bases` being each type's base
@@ -366,42 +352,30 @@ fn row(source: DamageType, sums: &ConversionSums) -> Row {
             }
         }
     }
-    let mut order: Vec<DamageType> = entries
-        .iter()
-        .filter_map(|(kind, entry)| entry.map(|_| kind))
-        .collect();
-    let (shares, total) = rounded(skill, &entries, &order);
-    let mut order_dependent = false;
-    each_order(&mut order, 0, &mut |order| {
-        let (other, _) = rounded(skill, &entries, order);
-        order_dependent = other
-            .iter()
-            .any(|(kind, share)| share.to_bits() != shares[kind].to_bits());
-        order_dependent
-    });
+    let (shares, total) = rounded(skill, &entries);
     Row {
         shares,
         mult: kept(total),
-        order_dependent,
     }
 }
 
-/// The skill shares with `entries` applied in `order`, each rounded to a whole percent, and the
-/// total of the whole percents.
+/// The skill shares with `entries` applied, each rounded to a whole percent, and the total of the
+/// whole percents.
 fn rounded(
     skill: DamageTypeMap<f64>,
     entries: &DamageTypeMap<Option<Entry>>,
-    order: &[DamageType],
 ) -> (DamageTypeMap<f64>, f64) {
     let mut shares = skill;
-    for &kind in order {
-        let Some(Entry { base, adds }) = entries[kind] else {
-            continue;
-        };
-        if let Some(base) = base {
+    for (kind, entry) in entries.iter() {
+        if let Some(Entry {
+            base: Some(base), ..
+        }) = *entry
+        {
             shares[kind] = base;
         }
-        shares = shares.map(|to, &share| share + adds[to]);
+    }
+    for entry in entries.iter().filter_map(|(_, entry)| entry.as_ref()) {
+        shares = shares.map(|to, &share| share + entry.adds[to]);
     }
     let mut total = 0.0;
     let shares = shares.map(|_, &share| {
@@ -410,27 +384,6 @@ fn rounded(
         percent / 100.0
     });
     (shares, total)
-}
-
-/// Calls `visit` with each order of `items` whose first `fixed` items stay put, until it
-/// returns true; returns whether it did.
-fn each_order(
-    items: &mut [DamageType],
-    fixed: usize,
-    visit: &mut dyn FnMut(&[DamageType]) -> bool,
-) -> bool {
-    if fixed >= items.len() {
-        return visit(items);
-    }
-    for next in fixed..items.len() {
-        items.swap(fixed, next);
-        let found = each_order(items, fixed + 1, visit);
-        items.swap(fixed, next);
-        if found {
-            return true;
-        }
-    }
-    false
 }
 
 #[cfg(test)]
@@ -462,7 +415,6 @@ mod tests {
             bits(matrix.summed(&bases(7.0, 3.0), &GainTable::default(), Physical)),
             bits(7.0)
         );
-        assert_eq!(matrix.order_dependent().count(), 0);
     }
 
     #[test]
@@ -550,7 +502,6 @@ mod tests {
             bits(0.5),
             "Fire's own row converts too"
         );
-        assert_eq!(matrix.order_dependent().count(), 0);
     }
 
     #[test]
@@ -566,18 +517,29 @@ mod tests {
     }
 
     #[test]
-    fn a_global_conversion_into_a_converted_destination_depends_on_order() {
-        // The unconverted Physical adds 25% to Fire; Fire's own entry sets Fire to 25%. In list
-        // order the addition comes first and is overwritten; the other order keeps it (50%).
+    fn skill_and_global_conversion_to_the_same_type_add_up() {
+        let mut sums = ConversionSums::default();
+        sums.skill[Physical][Fire] = 20.0;
+        for from in DamageType::ALL {
+            for to in DamageType::ALL {
+                sums.global[from][to] = if to == Fire { 75.0 } else { 0.0 };
+            }
+        }
+        let matrix = ConversionMatrix::new(&sums);
+        assert_eq!(bits(matrix.share(Physical, Fire)), bits(0.8));
+        assert_eq!(bits(matrix.mult(Physical)), bits(1.0 - 0.8));
+    }
+
+    #[test]
+    fn every_remaining_share_is_set_before_any_conversion_adds_to_it() {
         let mut sums = ConversionSums::default();
         sums.skill[Physical][Fire] = 50.0;
         sums.global[Physical][Fire] = 50.0;
         sums.global[Fire][Cold] = 50.0;
         let matrix = ConversionMatrix::new(&sums);
-        assert_eq!(matrix.order_dependent().collect::<Vec<_>>(), [Physical]);
-        assert_eq!(bits(matrix.share(Physical, Fire)), bits(0.25));
+        assert_eq!(bits(matrix.share(Physical, Fire)), bits(0.5));
         assert_eq!(bits(matrix.share(Physical, Cold)), bits(0.25));
-        assert_eq!(bits(matrix.mult(Physical)), bits(0.5));
+        assert_eq!(bits(matrix.mult(Physical)), bits(1.0 - 0.75));
     }
 
     #[test]
@@ -776,21 +738,5 @@ mod tests {
         let matrix = ConversionMatrix::new(&sums);
         assert_eq!(bits(matrix.mult(Physical)), bits(0.199_999_999_999_999_96));
         assert_eq!(bits(matrix.share(Physical, Cold)), bits(0.4));
-    }
-
-    #[test]
-    fn each_order_visits_every_permutation_once() {
-        let mut items = [Physical, Cold, Fire];
-        let mut seen = Vec::new();
-        let found = each_order(&mut items, 0, &mut |order| {
-            seen.push(order.to_vec());
-            false
-        });
-        assert!(!found);
-        assert_eq!(seen.len(), 6);
-        seen.sort();
-        seen.dedup();
-        assert_eq!(seen.len(), 6);
-        assert_eq!(items, [Physical, Cold, Fire], "the items are restored");
     }
 }
