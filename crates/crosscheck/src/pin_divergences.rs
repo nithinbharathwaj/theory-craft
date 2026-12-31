@@ -224,7 +224,7 @@ impl PinDivergences {
 
     /// Whether the body of `fn <test>() {` in `source` holds at most one assertion macro (a name
     /// holding `assert`, or `panic`, `unreachable`, `todo` or `unimplemented`, called with `!`),
-    /// and none inside a loop, outside strings and comments.
+    /// none in a loop or a closure, outside strings and comments. Called functions are not read.
     #[must_use]
     pub fn asserts_once(source: &str, test: &str) -> bool {
         let tokens = tokens(source);
@@ -238,33 +238,12 @@ impl PinDivergences {
         let Some(start) = tokens.windows(5).position(|window| window == signature) else {
             return false;
         };
-        let mut blocks: Vec<bool> = Vec::new();
-        let (mut looping, mut assertions) = (false, 0);
-        for (at, token) in tokens.iter().enumerate().skip(start + 4) {
-            let next = tokens.get(at + 1);
-            match *token {
-                Token::Punct('{') => {
-                    blocks.push(looping || blocks.last() == Some(&true));
-                    looping = false;
-                }
-                Token::Punct('}') => {
-                    blocks.pop();
-                    if blocks.is_empty() {
-                        return assertions <= 1;
-                    }
-                    looping = false;
-                }
-                Token::Punct(';') => looping = false,
-                Token::Word("for" | "while" | "loop" | "for_each" | "try_for_each") => {
-                    looping = true
-                }
-                Token::Word(word) if next == Some(&Token::Punct('!')) && asserts(word) => {
-                    if looping || blocks.last() == Some(&true) {
-                        return false;
-                    }
-                    assertions += 1;
-                }
-                _ => {}
+        let mut scan = Scan::default();
+        for at in start + 4..tokens.len() {
+            let token = |at: Option<usize>| at.and_then(|at| tokens.get(at));
+            let (before, next) = (token(at.checked_sub(1)), token(Some(at + 1)));
+            if let Some(verdict) = token(Some(at)).and_then(|now| scan.step(before, now, next)) {
+                return verdict;
             }
         }
         false
@@ -342,6 +321,107 @@ pub fn digest<L: AsRef<str>>(lines: &[L]) -> String {
 enum Token<'s> {
     Word(&'s str),
     Punct(char),
+}
+
+/// The state of [`PinDivergences::asserts_once`] in a function body.
+#[derive(Default)]
+struct Scan {
+    /// Each open `{`: whether its body may run more than once (a loop or a closure body).
+    blocks: Vec<bool>,
+    /// The open `(` and `[`.
+    depth: usize,
+    /// The `depth` of a `for`, `while` or `loop` whose body has not opened yet.
+    pending_loop: Option<usize>,
+    /// Inside the parameters of a closure.
+    in_params: bool,
+    /// The closure just closed its parameters with a `{` next: its body block repeats.
+    closure_block: bool,
+    /// Each open closure body without braces, as the `depth` and the number of `blocks` at it.
+    closures: Vec<(usize, usize)>,
+    assertions: usize,
+}
+
+impl Scan {
+    /// Takes `now`, between `before` and `next`; the verdict once the body closes or repeats an
+    /// assertion.
+    fn step(
+        &mut self,
+        before: Option<&Token<'_>>,
+        now: &Token<'_>,
+        next: Option<&Token<'_>>,
+    ) -> Option<bool> {
+        if self.in_params {
+            if *now == Token::Punct('|') {
+                self.in_params = false;
+                if next == Some(&Token::Punct('{')) {
+                    self.closure_block = true;
+                } else {
+                    self.closures.push((self.depth, self.blocks.len()));
+                }
+            }
+            return None;
+        }
+        match *now {
+            Token::Punct('(' | '[') => self.depth += 1,
+            Token::Punct(')' | ']') => {
+                self.depth = self.depth.saturating_sub(1);
+                self.close_closures();
+            }
+            Token::Punct(',' | ';') => {
+                let here = (self.depth, self.blocks.len());
+                while self.closures.last() == Some(&here) {
+                    self.closures.pop();
+                }
+            }
+            Token::Punct('{') => {
+                let looped = self.pending_loop == Some(self.depth);
+                if looped {
+                    self.pending_loop = None;
+                }
+                let repeats = looped || std::mem::take(&mut self.closure_block) || self.repeats();
+                self.blocks.push(repeats);
+            }
+            Token::Punct('}') => {
+                self.blocks.pop();
+                self.close_closures();
+                if self.blocks.is_empty() {
+                    return Some(self.assertions <= 1);
+                }
+            }
+            Token::Punct('|') if opens_closure(before) => self.in_params = true,
+            Token::Word("for" | "while" | "loop") => self.pending_loop = Some(self.depth),
+            Token::Word(word) if next == Some(&Token::Punct('!')) && asserts(word) => {
+                if self.repeats() || self.pending_loop.is_some() {
+                    return Some(false);
+                }
+                self.assertions += 1;
+            }
+            _ => {}
+        }
+        None
+    }
+
+    fn repeats(&self) -> bool {
+        self.blocks.last() == Some(&true) || !self.closures.is_empty()
+    }
+
+    fn close_closures(&mut self) {
+        while let Some(&(depth, blocks)) = self.closures.last() {
+            if depth <= self.depth && blocks <= self.blocks.len() {
+                break;
+            }
+            self.closures.pop();
+        }
+    }
+}
+
+/// Whether a `|` after `before` starts a closure's parameters rather than an `or`.
+fn opens_closure(before: Option<&Token<'_>>) -> bool {
+    matches!(
+        before,
+        None | Some(Token::Punct('(' | '[' | '{' | ',' | ';' | '=' | '!' | ':'))
+            | Some(Token::Word("move" | "return"))
+    )
 }
 
 fn asserts(word: &str) -> bool {
@@ -955,6 +1035,9 @@ mod tests {
         ));
         let blocks = "fn t() { let x = { g() }; if x { h() } insta::assert_snapshot!(x); }";
         assert!(PinDivergences::asserts_once(blocks, "t"));
+        let around =
+            "fn t() { let v: Vec<_> = xs.iter().map(|x| x | 1).collect(); assert!(a || b); }";
+        assert!(PinDivergences::asserts_once(around, "t"));
     }
 
     #[test]
@@ -965,6 +1048,11 @@ mod tests {
             "fn t() { for x in xs { assert!(x); } }",
             "fn t() { while go() { if x { debug_assert!(x); } } }",
             "fn t() { xs.iter().for_each(|x| assert!(x)); }",
+            "fn t() { for x in [0; 3] { assert!(x) } }",
+            "fn t() { for x in xs.iter().filter(|x| { p(x) }) { assert!(x) } }",
+            "fn t() { xs.iter().map(|x| assert!(x)).count(); }",
+            "fn t() { let check = |x| assert_eq!(x, 1); check(a); }",
+            "fn t() { let check = move || { assert!(a) }; check(); }",
             "fn t() { loop { unreachable!() } }",
             "fn u() {}",
         ] {
