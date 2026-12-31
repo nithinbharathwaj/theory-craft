@@ -5,8 +5,6 @@
 // Behaviour reference: src/Modules/CalcSetup.lua wipeEnv (lines 463-488), calcs.initEnv
 // (lines 2764-2793) @ 60e8e7c4b
 
-use std::mem::size_of;
-
 use tc_core::model::{ModName, ModValue, TableKey, VarId};
 
 use super::Setups;
@@ -53,21 +51,25 @@ impl Stage for Wipe {
 
     fn run(&self, ctx: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
         let hollow_palm = VarId::from_pob(HOLLOW_PALM);
-        let player = ctx.state().mod_db(ActorRef::Player)?;
-        let conditions = ctx.state().world().conditions(player);
-        let kept = conditions
-            .map_err(|source| CalcError::ModDb {
-                stage: None,
-                source,
-            })?
-            .any(|(var, set)| *var == hollow_palm && set);
+        let player = ActorRef::Player;
+        for actor in [player, ActorRef::Enemy] {
+            if ctx.state().cache_db(actor)?.is_none() {
+                return Err(CalcError::NoCache { actor });
+            }
+        }
+        let own = ctx.state().mod_db(player)?;
+        let held = ctx.state().world().own_condition(own, &hollow_palm);
+        let kept = held.map_err(|source| CalcError::ModDb {
+            stage: None,
+            source,
+        })? == Some(true);
         for actor in [ActorRef::Player, ActorRef::Enemy, ActorRef::Minion] {
             if ctx.state().mod_db(actor).is_ok() {
                 ctx.wipe_mod_db(actor)?;
             }
         }
         if kept {
-            ctx.set_condition(ActorRef::Player, hollow_palm, true)?;
+            ctx.set_condition(player, hollow_palm, true)?;
         }
         Ok(())
     }
@@ -120,15 +122,10 @@ impl Stage for SkillDataStage<'_> {
 fn rederive(ctx: &mut StageCtx<'_>, actor: ActorRef, skill: &SkillRef) -> Result<bool, CalcError> {
     let names = [ModName::from_pob("SkillData")];
     let cfg = CfgSel::Skill(skill);
-    let read = |world: &tc_moddb::World, store, cfg: &_, budget: &mut _| {
-        let values = world.list(store, cfg, &names, budget)?;
-        let owned = values.into_iter().map(std::borrow::Cow::into_owned);
-        Ok(owned.collect::<Vec<ModValue>>())
-    };
     let mod_db = ctx.state().mod_db(actor)?;
-    let mut values = ctx.query_store(mod_db, cfg, read)?;
-    values.extend(ctx.query_skill(skill, cfg, read)?);
-    ctx.reserve_bytes(values.len().saturating_mul(size_of::<ModValue>()))?;
+    let mut values = ctx.list_owned(mod_db, cfg, &names)?;
+    let list = ctx.state().skill(skill)?.mod_list();
+    values.extend(ctx.list_owned(list, cfg, &names)?);
     let old = ctx.take_skill_data(skill)?;
     ctx.charge_iter(values.len())?;
     let mut unreadable = false;
@@ -180,10 +177,10 @@ mod tests {
     use tc_core::model::{ModKind, Modifier};
     use tc_moddb::{QueryCfg, StoreId};
 
-    use super::super::{SetupStages, Setups, new_full_dps_state, resolve};
+    use super::super::{SetupStages, Setups, new_state, resolve};
     use super::*;
     use crate::test_data::DATA;
-    use crate::{Envs, PassEnv, PassKind, Schedule, Scope, SkillCalc, SkillData, State};
+    use crate::{EnvSetup, Envs, PassEnv, PassKind, Schedule, Scope, SkillCalc, SkillData, State};
 
     type Contents = (
         Vec<(String, Vec<String>)>,
@@ -278,9 +275,22 @@ mod tests {
     }
 
     fn sorceress() -> Build {
+        sorceress_with("")
+    }
+
+    /// The two-skill sorceress fixture's build, with `custom` as its custom mod text.
+    fn sorceress_with(custom: &str) -> Build {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4");
-        let xml = fs::read(dir.join("pass-fulldps-two-skills-sorceress-l50/build.xml")).unwrap();
-        Build::from_xml(&xml, &Limits::default(), &mut RequestBudget::default()).unwrap()
+        let path = dir.join("pass-fulldps-two-skills-sorceress-l50/build.xml");
+        let block = r#"<CustomModifierBlock enabled="true" title="Default">"#;
+        let xml = fs::read_to_string(path).unwrap();
+        let xml = xml.replacen(block, &format!("{block}{custom}"), 1);
+        Build::from_xml(
+            xml.as_bytes(),
+            &Limits::default(),
+            &mut RequestBudget::default(),
+        )
+        .unwrap()
     }
 
     /// The envs after setup of `build` in the Full DPS env, then the steps `then` appends.
@@ -299,7 +309,7 @@ mod tests {
         schedule.end_pass(budget).unwrap();
         let main = State::new(tc_moddb::Precision::new(2).unwrap());
         let mut envs = Envs::new(main);
-        envs.set_full_dps(new_full_dps_state(&DATA, budget).unwrap());
+        envs.set_full_dps(new_state(&DATA, EnvSetup::FULL_DPS, budget).unwrap());
         schedule.run(&mut envs, budget).unwrap();
         envs
     }
@@ -445,5 +455,61 @@ mod tests {
         let conditions = &contents(state, own).1;
         assert!(conditions.contains(&(hollow_palm.pob_name(), true)));
         assert!(!conditions.iter().any(|&(name, _)| name == "RoundVar"));
+    }
+
+    #[test]
+    fn each_cache_stage_writes_only_the_cache_and_an_own_stage_only_the_mod_db() {
+        let build = sorceress_with("+20 to maximum Life\n");
+        let budget = &mut RequestBudget::default();
+        let resolved = resolve(&build, &DATA, DATA.oracle(), budget).unwrap();
+        let setups = Setups::new(resolved, budget).unwrap();
+        let setup = SetupStages::new(&build, &DATA, &setups, DATA.oracle());
+        let (player, enemy) = (ActorRef::Player, ActorRef::Enemy);
+        let (cached, own) = (crate::DbLayer::Cache, crate::DbLayer::Own);
+        let cases: [(&dyn Stage, ActorRef, crate::DbLayer); 10] = [
+            (&setup.class_attributes, player, cached),
+            (&setup.base_mods, player, cached),
+            (&setup.level, player, cached),
+            (&setup.character, player, cached),
+            (&setup.base_mods, enemy, cached),
+            (&setup.enemy, enemy, cached),
+            (&setup.config, player, cached),
+            (&setup.config, enemy, cached),
+            (&setup.custom_mods, player, cached),
+            (&setup.tree, player, own),
+        ];
+        let empty: Contents = (vec![], vec![], vec![]);
+        for (stage, actor, layer) in cases {
+            let mut schedule = Schedule::new();
+            (schedule.begin_pass(PassKind::FullDps, PassEnv::FullDps, budget)).unwrap();
+            schedule.invoke(stage, Scope::actor(actor), budget).unwrap();
+            schedule.end_pass(budget).unwrap();
+            let mut envs = Envs::new(State::new(tc_moddb::Precision::new(2).unwrap()));
+            envs.set_full_dps(new_state(&DATA, EnvSetup::FULL_DPS, budget).unwrap());
+            schedule.run(&mut envs, budget).unwrap();
+            let state = envs.get(PassEnv::FullDps).unwrap();
+            let mod_db = contents(state, state.mod_db(actor).unwrap());
+            let cache = contents(state, state.cache_db(actor).unwrap().unwrap());
+            let (written, untouched) = if layer == cached {
+                (cache, mod_db)
+            } else {
+                (mod_db, cache)
+            };
+            let id = (stage.id(), actor);
+            assert_ne!(written, empty, "{id:?} wrote nothing to its layer");
+            assert_eq!(untouched, empty, "{id:?} wrote the other layer");
+        }
+        let mut no_cache = Envs::new(new_state(&DATA, EnvSetup::MAIN, budget).unwrap());
+        let mut schedule = Schedule::new();
+        (schedule.begin_pass(PassKind::Main, PassEnv::Main, budget)).unwrap();
+        setup.push_rebuild(&mut schedule, budget).unwrap();
+        schedule.end_pass(budget).unwrap();
+        let wiped = schedule.run(&mut no_cache, budget);
+        assert!(matches!(
+            wiped,
+            Err(CalcError::NoCache {
+                actor: ActorRef::Player
+            })
+        ));
     }
 }

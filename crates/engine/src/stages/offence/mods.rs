@@ -136,13 +136,7 @@ impl Mods {
         cfg: CfgSel<'_>,
         names: &[ModName],
     ) -> Result<Vec<ModValue>, CalcError> {
-        ctx.query_store(self.store, cfg, |world, store, cfg, budget| {
-            let values = world.list(store, cfg, names, budget)?;
-            Ok(values
-                .into_iter()
-                .map(std::borrow::Cow::into_owned)
-                .collect())
-        })
+        ctx.list_owned(self.store, cfg, names)
     }
 }
 

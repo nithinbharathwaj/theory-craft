@@ -263,6 +263,15 @@ impl World {
         Ok(conditions.iter().map(|(var, value)| (var, *value)))
     }
 
+    /// The condition `var` stored in `store` itself, if it holds one. Read-only.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`].
+    pub fn own_condition(&self, store: StoreId, var: &VarId) -> Result<Option<bool>, Error> {
+        Ok(self.store(store)?.conditions.get(var).copied())
+    }
+
     /// The multipliers stored in `store` itself, in no particular order. Read-only.
     ///
     /// # Errors
@@ -763,6 +772,8 @@ mod tests {
 
         assert_eq!(world.buckets(child).unwrap().count(), 0);
         assert_eq!(world.conditions(child).unwrap().count(), 0);
+        assert_eq!(world.own_condition(child, &var), Ok(None));
+        assert_eq!(world.own_condition(parent, &var), Ok(Some(true)));
         assert_eq!(world.multipliers(child).unwrap().count(), 0);
         assert_eq!(world.parent_of(child), Ok(Some(parent)));
         assert_eq!(world.buckets(parent).unwrap().count(), 1);

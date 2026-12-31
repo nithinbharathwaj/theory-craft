@@ -424,6 +424,15 @@ impl State {
         })
     }
 
+    /// `actor`'s cache, the nearest parent of its ModDb, if it has one.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`] when `actor` is not in the state.
+    pub fn cache_db(&self, actor: ActorRef) -> Result<Option<StoreId>, CalcError> {
+        Ok(self.entry(actor)?.cache)
+    }
+
     /// The results of `actor`.
     ///
     /// # Errors

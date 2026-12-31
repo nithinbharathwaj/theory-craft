@@ -108,6 +108,12 @@ pub enum CalcError {
         /// The key.
         key: SetupKey,
     },
+    /// A rebuild ran on a state whose actor has no cache under its ModDb.
+    #[error("actor {} has no cache to rebuild on", actor.name())]
+    NoCache {
+        /// The actor without one.
+        actor: ActorRef,
+    },
     /// The skill id cannot be an instance key field.
     #[error("skill id is not a valid instance key field")]
     InvalidSkillId,

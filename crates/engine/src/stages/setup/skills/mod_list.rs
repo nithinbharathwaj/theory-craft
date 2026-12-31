@@ -16,7 +16,7 @@ use super::gem_property::Grade;
 use super::gems::level_of;
 use super::instance_mods::{ModSink, Sets, SkillInstance, merge};
 use crate::stages::setup::new_mod::NewMod;
-use crate::{CalcError, SkillBuff, SkillRef, StageCtx};
+use crate::{CalcError, CfgSel, SkillBuff, SkillRef, StageCtx};
 
 /// A skill's mod list in the state, as a [`ModSink`].
 pub(super) struct SkillModList<'c, 'a> {
@@ -335,13 +335,7 @@ pub(super) fn store_list_values(
     name: &str,
 ) -> Result<Vec<ModValue>, CalcError> {
     let names = [ModName::from_pob(name)];
-    ctx.query(|world, budget| {
-        let values = world.list(store, cfg, &names, budget)?;
-        Ok(values
-            .into_iter()
-            .map(std::borrow::Cow::into_owned)
-            .collect())
-    })
+    ctx.list_owned(store, CfgSel::Given(cfg), &names)
 }
 
 /// Whether the list or its parents hold a `LIST` mod `name` that `cfg` matches.

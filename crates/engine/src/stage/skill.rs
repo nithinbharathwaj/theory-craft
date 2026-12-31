@@ -2,8 +2,11 @@
 //! state and mod list, the actor's weapons, the offence call and each pass's output
 //! (docs/design/notes/0010-offence-framework.md §7.4, §7.5).
 
+use std::borrow::Cow;
+use std::mem::size_of;
 use tc_core::calc::conversion::ConversionMatrix;
-use tc_core::model::{ModValue, Modifier, VarId};
+
+use tc_core::model::{ModName, ModValue, Modifier, VarId};
 use tc_core::stats::{Hand, HandStat, OutStat};
 use tc_moddb::{QueryCfg, StoreId, World};
 
@@ -158,6 +161,32 @@ impl StageCtx<'_> {
         let cfg = select(state, cfg, &nil)?;
         let result = metered(self.budget, |meter| query(state.world(), store, cfg, meter))?;
         self.in_stage(result)
+    }
+
+    /// `store:List(cfg, names…)` over `store` and its parents, in PoB's order, each value
+    /// copied out once its memory is reserved.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`]; the errors of [`query_store`](Self::query_store).
+    pub(crate) fn list_owned(
+        &mut self,
+        store: StoreId,
+        cfg: CfgSel<'_>,
+        names: &[ModName],
+    ) -> Result<Vec<ModValue>, CalcError> {
+        let nil = QueryCfg::default();
+        let state: &State = self.state;
+        let cfg = select(state, cfg, &nil)?;
+        let listed = metered(self.budget, |meter| {
+            state.world().list(store, cfg, names, meter)
+        })?;
+        let listed = self.in_stage(listed)?;
+        let bytes = (listed.iter())
+            .map(|value| size_of::<ModValue>().saturating_add(value.heap_bytes()))
+            .fold(0, usize::saturating_add);
+        self.budget.reserve_bytes(bytes)?;
+        Ok(listed.into_iter().map(Cow::into_owned).collect())
     }
 
     /// Runs ModDb queries on `skill`'s mod list, as [`query_store`](Self::query_store) does.
