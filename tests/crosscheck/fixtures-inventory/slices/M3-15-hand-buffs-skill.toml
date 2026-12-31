@@ -43,3 +43,4 @@ absent_keys = ["/MainHand", "/OffHand", "/Minion"]
 entry = "offence.hand_buffs"
 exit = ["offence.crit"]
 pass = "main"
+hand = "skill"

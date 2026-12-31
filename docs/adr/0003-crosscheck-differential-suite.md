@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-12-09 (revised after two external review rounds; §4 tolerance note added by M0-15;
-  §7 pin-bump rule amended 2026-12-13)
+  §7 pin-bump rule amended 2026-12-13 and 2026-12-31)
 - Exact formats, protocols and the CI flow: [`docs/design/crosscheck.md`](../design/crosscheck.md)
 
 ## Context
@@ -153,6 +153,14 @@ not change the answer; trace completeness is checked separately, per slice.
   once the job exists; pin-coupled tests that read the lock and data instead of literals would
   make it possible again. Engine changes that are additive at the old pin land first, in their own
   PRs; the rest match PoB only at the new pin, so they ride with the bump.
+- **Pin-bump amendment (2026-12-31, listed mismatches).** A pin bump may merge with `ci` green
+  while the mismatches the new pin causes are listed in `meta/pin_divergences.toml`. Prefer a keyed
+  `[[check]]`, with an exact id per item, to a `tests` entry: a listed test checks nothing after its
+  first panic, so `asserts_once` keeps each listed test to one assertion outside loops and
+  closures, and table tests such as `gear.off_hand` and `modparser.shared_helpers` key their
+  failing cases. The L4 check keeps `<assertion>: <status>` counts, because equality with
+  `baseline/oracle/L4.tsv` is checked record by record. Each catch-up PR removes the entries it
+  fixes; a stale entry fails its check.
 
 ### 8. Trust model
 
