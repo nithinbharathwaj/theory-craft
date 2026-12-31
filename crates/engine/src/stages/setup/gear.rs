@@ -2,6 +2,9 @@
 // IsItemValidForSlot, src/Classes/ItemSlotControl.lua Populate, src/Modules/CalcSetup.lua
 // itemHasResistModifier, calcs.initEnv (lines 1160-1162, 1237-1361, 1406-1460, 1462-1782, 1823,
 // 1873-1891) @ 868135ae
+// Behaviour reference: src/Modules/ItemTools.lua getCharacterMeleeSkillClass (lines 14-33),
+// src/Classes/ItemsTab.lua IsItemValidForSlot (line 2900) @ 60e8e7c4, for the shield and
+// quarterstaff types that replace `Shield` and `Staff`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -624,11 +627,7 @@ pub(super) fn read_weapons<'d>(
             let Some(base) = item_data.bases.by_id(&item.base) else {
                 continue;
             };
-            if base.has_tag("buckler") {
-                *class = "Buckler";
-            } else if base.weapon.is_some() {
-                *class = base.sub_type.as_deref().unwrap_or(&base.kind);
-            }
+            *class = melee_class(base);
             let bow_wand =
                 &*base.kind == "Wand" && main_hand.is_some_and(|main| &*main.kind == "Bow");
             main_hand = main_hand.or(Some(base));
@@ -636,6 +635,21 @@ pub(super) fn read_weapons<'d>(
         }
     }
     Ok(weapons)
+}
+
+/// `getCharacterMeleeSkillClass` of an item on `base`: its shield or quarterstaff class, else
+/// `Buckler` for a buckler, a weapon's `subType` or `type`, else `Unarmed`.
+fn melee_class(base: &ItemBase) -> &str {
+    match &*base.kind {
+        "Buckler" => "Buckler",
+        "Targe" => "Targe",
+        "Crest Shield" => "CrestShield",
+        "Tower Shield" => "TowerShield",
+        "Quarterstaff" => "Warstaff",
+        _ if base.has_tag("buckler") => "Buckler",
+        kind if base.weapon.is_some() => base.sub_type.as_deref().unwrap_or(kind),
+        _ => "Unarmed",
+    }
 }
 
 /// Reads `element`'s item, if it parses, without reporting.
@@ -769,7 +783,8 @@ fn fits_off_hand(item: &Item, base: &ItemBase, main_hand: Option<&ItemBase>) -> 
         Some("Staff") => kind == "Focus",
         main_kind => {
             let open = main_hand.is_none_or(|main| main.has_tag("onehand") || heavy(main));
-            open && (matches!(kind, "Shield" | "Focus" | "Sceptre")
+            open && (base.is_shield()
+                || matches!(kind, "Focus" | "Sceptre")
                 || (base.has_tag("one_hand_weapon")
                     && !matches!(main_kind, Some("Wand" | "Sceptre"))
                     && kind != "Spear")
@@ -781,6 +796,44 @@ fn fits_off_hand(item: &Item, base: &ItemBase, main_hand: Option<&ItemBase>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn melee_class_of_old_and_new_shield_and_staff_bases_is_pobs_class() {
+        const WEAPON: &str = r#","weapon":{"AttackRateBase":1.4,"CritChanceBase":10,"PhysicalMax":10,"PhysicalMin":6,"Range":13}"#;
+        let cases = [
+            (
+                "Shield",
+                Some("Evasion"),
+                r#","tags":{"buckler":true}"#,
+                "Buckler",
+            ),
+            (
+                "Shield",
+                Some("Armour"),
+                r#","tags":{"shield":true}"#,
+                "Unarmed",
+            ),
+            ("Staff", Some("Warstaff"), WEAPON, "Warstaff"),
+            ("Staff", None, "", "Unarmed"),
+            ("Buckler", Some("Evasion"), "", "Buckler"),
+            ("Targe", Some("Armour/Evasion"), "", "Targe"),
+            (
+                "Crest Shield",
+                Some("Armour/Energy Shield"),
+                "",
+                "CrestShield",
+            ),
+            ("Tower Shield", Some("Armour"), "", "TowerShield"),
+            ("Quarterstaff", None, WEAPON, "Warstaff"),
+            ("One Hand Mace", None, WEAPON, "One Hand Mace"),
+        ];
+        for (kind, sub_type, rest, want) in cases {
+            let sub_type = sub_type.map_or(String::new(), |sub| format!(r#","subType":"{sub}""#));
+            let text = format!(r#"{{"id":"B","name":"B","type":"{kind}"{sub_type}{rest}}}"#);
+            let base: ItemBase = serde_json::from_str(&text).unwrap();
+            assert_eq!(melee_class(&base), want, "{text}");
+        }
+    }
 
     #[test]
     fn type_key_joins_words_and_drops_a_handed_prefix() {
