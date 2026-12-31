@@ -2,7 +2,8 @@
 //! of its selected lines in its first slot.
 //!
 //! Behaviour reference: Classes/Item.lua calcLocal, ItemClass:BuildModList,
-//! ItemClass:BuildModListForSlotNum § weapon and armour @ 868135ae
+//! ItemClass:BuildModListForSlotNum § weapon and armour @ 868135ae;
+//! ItemClass:GetArmourDataValue @ 60e8e7c4
 
 use std::collections::BTreeMap;
 
@@ -83,23 +84,23 @@ pub struct ArmourData {
     pub ward_base: Option<f64>,
     /// Ward with local mods and quality.
     pub ward: Option<f64>,
-    /// Evasion per character level.
+    /// The local `EvasionPerLevel` BASE sum, raw: no increases or quality.
     pub evasion_per_level: Option<f64>,
-    /// Energy shield per character level.
+    /// The local `EnergyShieldPerLevel` BASE sum, raw: no increases or quality.
     pub energy_shield_per_level: Option<f64>,
-    /// Ward per character level.
+    /// The local `WardPerLevel` BASE sum, raw: no increases or quality.
     pub ward_per_level: Option<f64>,
-    /// Flat evasion.
+    /// The base's evasion plus local added evasion, hybrid adds included, before scaling.
     pub evasion_flat: Option<f64>,
-    /// Evasion scale.
+    /// The factor from local increases and quality that evasion is multiplied by.
     pub evasion_scale: Option<f64>,
-    /// Flat energy shield.
+    /// The base's energy shield plus local adds, hybrid adds included, before scaling.
     pub energy_shield_flat: Option<f64>,
-    /// Energy shield scale.
+    /// The factor from local increases and quality that energy shield is multiplied by.
     pub energy_shield_scale: Option<f64>,
-    /// Flat ward.
+    /// The base's ward plus local added ward, before scaling.
     pub ward_flat: Option<f64>,
-    /// Ward scale.
+    /// The factor from local increases and quality that ward is multiplied by.
     pub ward_scale: Option<f64>,
     /// The block chance, for bases that block.
     pub block_chance: Option<f64>,
@@ -107,7 +108,7 @@ pub struct ArmourData {
     pub extra: BTreeMap<Box<str>, ModValue>,
 }
 
-/// A defence an armour gives.
+/// Which of an armour's defences [`ArmourData::defence`] reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Defence {
     /// Armour.
@@ -203,8 +204,8 @@ impl<'a> SlotMods<'a> {
         self.local(name, ModKind::Inc, ModFlags::empty())
     }
 
-    /// The `{key, value}` payloads of the untagged `LIST` mods named `name`, in order, later
-    /// keys overriding earlier ones; a payload without a value clears its key.
+    /// The `{key, value}` payloads of the untagged `LIST` mods named `name`, in line order, rune
+    /// copies last, so a later key overrides an earlier one; no value clears the key.
     fn list(&self, name: &str) -> Vec<(Box<str>, Option<ModValue>)> {
         let name = ModName::from_pob(name);
         self.0
@@ -439,8 +440,9 @@ impl WeaponData {
 }
 
 impl ArmourData {
-    /// The `defence` this armour gives a character of `level`, or `None` when its per-level
-    /// part has no flat value or scale to add to.
+    /// PoB's `GetArmourDataValue` at character `level`: with a non-zero per-level part,
+    /// `round((flat + floor(per_level * level)) * scale)`, else the stored value (0 if cleared).
+    /// `None` when there is such a part but its flat or scale is cleared; armour never has one.
     #[must_use]
     pub fn defence(&self, defence: Defence, level: f64) -> Option<f64> {
         let (value, per_level, flat, scale) = match defence {
@@ -466,6 +468,7 @@ impl ArmourData {
         };
         match per_level {
             Some(per_level) if per_level != 0.0 => {
+                // Floor the per-level part before the scale, not the scaled product.
                 Some(round((flat? + lua::floor(per_level * level)) * scale?))
             }
             _ => Some(value.unwrap_or(0.0)),
