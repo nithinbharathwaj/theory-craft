@@ -144,9 +144,20 @@ fn calculate_with_our_parser_reproduces_the_oracle_result() {
     let ours = fields(&calculation_json(&parsed));
     let oracle = fields(&json(BuildInput::Xml(&xml)));
     let paths: BTreeSet<&String> = ours.keys().chain(oracle.keys()).collect();
-    let differing = (paths.into_iter()).filter(|path| ours.get(*path) != oracle.get(*path));
-    let known = PinDivergences::from_toml(&text(pin_divergences::PATH)).unwrap();
-    if let Err(drift) = known.check("wasm.parser_parity").unwrap().verify(differing) {
+    let shown = |value: Option<&Value>| value.map_or("absent".to_owned(), Value::to_string);
+    let differing = (paths.into_iter())
+        .filter(|path| ours.get(*path) != oracle.get(*path))
+        .map(|path| {
+            let (golden, ours) = (shown(oracle.get(path)), shown(ours.get(path)));
+            format!("{path} golden={golden} ours={ours}")
+        });
+    let known = PinDivergences::from_toml(&text(pin_divergences::PATH), |path| Ok(text(path)));
+    if let Err(drift) = known
+        .unwrap()
+        .check("wasm.parser_parity")
+        .unwrap()
+        .verify(differing)
+    {
         panic!("{drift}");
     }
 }

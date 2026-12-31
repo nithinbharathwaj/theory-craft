@@ -110,8 +110,8 @@ fn every_sample_equals_the_payload_the_api_writes_now() {
             stale.push(name);
         }
     }
-    let known = PinDivergences::from_toml(&text(pin_divergences::PATH)).unwrap();
-    if let Err(drift) = known.check("wasm.samples").unwrap().verify(&stale) {
+    let known = PinDivergences::from_toml(&text(pin_divergences::PATH), |path| Ok(text(path)));
+    if let Err(drift) = known.unwrap().check("wasm.samples").unwrap().verify(&stale) {
         panic!("{drift}regenerate stale samples with TC_BLESS_SAMPLES=1 and review the diff");
     }
 }
