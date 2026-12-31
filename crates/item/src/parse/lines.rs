@@ -64,7 +64,7 @@ impl<'k, 'c> Reader<'k, 'c> {
         let parsed = self.parse_mods(text, scalars, budget)?;
         let section = self.section_of(&flags, &parsed.text);
         if !flags.contains(&LineFlag::Disabled) && self.includes(&selection) {
-            self.augment_overrides.read(&parsed.text);
+            self.augment_overrides.read(&parsed.text, self.base);
         }
         if !flags.contains(&LineFlag::Rune) && !flags.contains(&LineFlag::Disabled) {
             self.change_affix_limit(&parsed.text);

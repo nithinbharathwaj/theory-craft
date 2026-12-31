@@ -16,7 +16,7 @@ use tc_engine::{ActorRef, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv
 
 use common::{DATA, WITCH, Xml};
 
-/// Answers `+<n> to maximum Life`, `+<n>% to <element> Resistance`, `+<n>% to all Elemental
+/// Answers `+<n> to maximum Life`, `+<n> to Spirit`, `+<n>% to <element> Resistance`, `+<n>% to all Elemental
 /// Resistances`, `Allocates <name>` and the amulet bonus line.
 struct Lines;
 
@@ -40,6 +40,12 @@ impl ModSource for Lines {
             .filter(number)
         {
             base("Life", n)
+        } else if let Some(n) = line
+            .strip_prefix('+')
+            .and_then(|rest| rest.strip_suffix(" to Spirit"))
+            .filter(number)
+        {
+            base("Spirit", n)
         } else if let Some((n, "all Elemental Resistances")) = resist {
             base("ElementalResist", n)
         } else if let Some((n, element)) =
@@ -149,7 +155,7 @@ fn life(source: &str, slot: &str, value: u32) -> String {
 }
 
 #[test]
-fn items_add_charm_slots_before_their_mods_and_set_rarity_conditions_per_slot() {
+fn items_add_charm_slots_and_set_rarity_conditions_per_slot() {
     let ring = rare("Blood Loop", "Ruby Ring", "+10 to maximum Life");
     let belt = rare("Grip Clasp", "Rawhide Belt", "+20 to maximum Life");
     let build = build(
@@ -187,6 +193,47 @@ fn items_add_charm_slots_before_their_mods_and_set_rarity_conditions_per_slot() 
     }
     assert_eq!(state.diagnostics().len(), 1);
     assert_eq!(unsupported(state), ["skills.item_granted"]);
+}
+
+#[test]
+fn items_add_their_charm_slots_and_spirit_after_their_mods_item_by_item() {
+    let club = rare("Grave Song", "Wooden Club", "+30 to Spirit");
+    let sceptre = rare("Soul Torc", "Rattling Sceptre", "");
+    let build = build(
+        &[(1, &club), (2, &sceptre)],
+        &[("Weapon 1", 1), ("Weapon 2", 2)],
+        "",
+        "",
+    );
+    let envs = set_up(&build);
+    assert_eq!(
+        item_mods(envs.get(PassEnv::Main), "Spirit"),
+        [
+            r#"{"flags":0,"keywordFlags":0,"name":"Spirit","source":"Item:1:Grave Song, Wooden Club","sourceSlot":"Weapon 1","type":"BASE","value":30}"#,
+            r#"{"flags":0,"keywordFlags":0,"name":"Spirit","source":"Item:2:Soul Torc, Rattling Sceptre","type":"BASE","value":100}"#,
+        ]
+    );
+}
+
+#[test]
+fn equipped_items_count_once_per_mod_tag_of_their_active_implicit_and_explicit_lines() {
+    let ring = concat!(
+        "Rarity: RARE\nBlood Loop\nRuby Ring\n{enchant}{tags:cold}+10% to Cold Resistance\n",
+        "Implicits: 0\n{tags:life}+5 to maximum Life\n{tags:life,fire}+10% to Fire Resistance",
+    );
+    let belt = rare(
+        "Grip Clasp",
+        "Rawhide Belt",
+        "{tags:life}+20 to maximum Life",
+    );
+    let items = [(1, ring), (2, belt.as_str())];
+    let envs = set_up(&build(&items, &[("Ring 1", 1), ("Belt", 2)], "", ""));
+    let state = envs.get(PassEnv::Main);
+    let got = ["life", "fire", "cold"].map(|tag| {
+        let var = VarId::from_pob(&format!("AffinityItem{tag}"));
+        state.multiplier(ActorRef::Player, &var).unwrap()
+    });
+    assert_eq!(got, [2.0, 1.0, 0.0]);
 }
 
 #[test]
@@ -413,7 +460,7 @@ fn equipped_items_set_the_counts_and_conditions_pob_sets() {
     }
 }
 
-/// `IsItemValidForSlot`'s off-hand branches at load (ItemsTab.lua:2712-2738).
+/// `IsItemValidForSlot`'s off-hand branches at load (ItemsTab.lua:2877-2904 @ 60e8e7c4).
 #[test]
 fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
     let rare_off = |base: &str| rare("O", base, "+10 to maximum Life");
@@ -431,12 +478,9 @@ fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
             false,
         ),
         (Some("Changeling Talisman"), rare_off("Twig Focus"), false),
-        (Some("Wrapped Quarterstaff"), rare_off("Twig Focus"), true),
-        (
-            Some("Wrapped Quarterstaff"),
-            rare_off("Golden Shield"),
-            false,
-        ),
+        (Some("Ashen Staff"), rare_off("Twig Focus"), true),
+        (Some("Ashen Staff"), rare_off("Golden Shield"), false),
+        (Some("Wrapped Quarterstaff"), rare_off("Twig Focus"), false),
         (Some("Splitting Greataxe"), rare_off("Golden Shield"), true),
         (
             Some("Corroded Longsword"),
