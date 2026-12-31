@@ -22,6 +22,7 @@ use tc_core::model::{ActorLink, ModKind, ModName, ModValue, SkillTypeId, VarId};
 use tc_data::GameData;
 use tc_moddb::QueryCfg;
 
+pub(super) use combine::combine_stats;
 pub use combine::{CombineSpeed, RepeatMode};
 
 use super::BuffMode;
@@ -331,7 +332,7 @@ impl HitChanceSpeed<'_> {
     }
 }
 
-fn skill_type(tables: Tables<'_>, name: &'static str) -> Result<SkillTypeId, CalcError> {
+pub(super) fn skill_type(tables: Tables<'_>, name: &'static str) -> Result<SkillTypeId, CalcError> {
     let value = tables.constant("SkillType", name)?;
     SkillTypeId::from_pob(value).ok_or(CalcError::MissingData {
         table: "SkillType",
@@ -339,7 +340,11 @@ fn skill_type(tables: Tables<'_>, name: &'static str) -> Result<SkillTypeId, Cal
     })
 }
 
-fn has_type(ctx: &StageCtx<'_>, skill: &SkillRef, id: SkillTypeId) -> Result<bool, CalcError> {
+pub(super) fn has_type(
+    ctx: &StageCtx<'_>,
+    skill: &SkillRef,
+    id: SkillTypeId,
+) -> Result<bool, CalcError> {
     Ok(ctx.skill_calc(skill)?.cfg().skill.types.contains(&id))
 }
 
@@ -356,7 +361,7 @@ struct BaseSpeed {
     clippy::struct_excessive_bools,
     reason = "one field per PoB skill flag or data switch the stages read"
 )]
-struct SkillInputs {
+pub(super) struct SkillInputs {
     attack: bool,
     fake_hit: bool,
     warcry: bool,
@@ -388,7 +393,7 @@ struct SkillInputs {
 }
 
 impl SkillInputs {
-    fn read(ctx: &StageCtx<'_>, skill: &SkillRef) -> Result<Self, CalcError> {
+    pub(super) fn read(ctx: &StageCtx<'_>, skill: &SkillRef) -> Result<Self, CalcError> {
         let calc = ctx.skill_calc(skill)?;
         let flag = |name| calc.flags.contains(name);
         let truthy = |key| calc.data.truthy(key);
@@ -425,7 +430,7 @@ impl SkillInputs {
         })
     }
 
-    fn wielding(self) -> Wielding {
+    pub(super) fn wielding(self) -> Wielding {
         match (self.both_weapons, self.combines_hits) {
             (false, _) => Wielding::Single,
             (true, false) => Wielding::Dual,
