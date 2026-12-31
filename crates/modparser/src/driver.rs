@@ -440,9 +440,8 @@ mod tests {
                 changed.map(|d| format!("changed {d}")),
                 stale.map(|d| format!("stale {d}")),
             ];
-            if let Err(drift) = known.verify(bindings.into_iter().flatten()) {
-                panic!("{drift}{report:?}");
-            }
+            let mut diverging: Vec<String> = bindings.into_iter().flatten().collect();
+            let mut wrong = Vec::new();
             let (mut answered, mut cache_rounded) = (0, 0);
             for line in oracle_lines(&files) {
                 let got = parse_line(&rules, &line, &mut RequestBudget::default()).unwrap();
@@ -450,11 +449,17 @@ mod tests {
                     continue;
                 };
                 let want = data.oracle().lookup(&line).unwrap();
-                if !same_answer(want, &got) {
-                    assert!(agrees(want, &got), "{line}: {got:?}");
+                if same_answer(want, &got) {
+                } else if agrees(want, &got) {
                     cache_rounded += 1;
+                } else {
+                    diverging.push(format!("wrong: {line}"));
+                    wrong.push(format!("{line}: {got:?}"));
                 }
                 answered += 1;
+            }
+            if let Err(drift) = known.verify(diverging) {
+                panic!("{drift}{wrong:#?}{report:?}");
             }
             let counts = [("answered", answered), ("cache_rounded", cache_rounded)];
             if let Err(drift) = known.verify_counts(&counts) {
