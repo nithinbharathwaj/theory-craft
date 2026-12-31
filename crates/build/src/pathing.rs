@@ -41,8 +41,8 @@ struct Visit {
 // BuildAllDependsAndPaths § detached quest reward nodes, alternateClassStartNodes (lines 224-253,
 // 2258-2263, 2280-2284) @ 60e8e7c4
 impl<'t> Paths<'t> {
-    /// Searches the paths from `build`'s allocation, charging `budget` as stage `build.pathing`.
-    /// They describe that allocation only: make a new `Paths` after applying ops.
+    /// Searches the paths from `build`'s allocation and the class starts it grants, charging
+    /// `budget` as stage `build.pathing`. Make a new `Paths` after applying ops.
     ///
     /// # Errors
     ///
@@ -188,14 +188,14 @@ impl<'t> Paths<'t> {
         self.modes.get(&id).copied().unwrap_or(0)
     }
 
-    /// The number of nodes the path to `node` allocates: 0 for an allocated node, `None` for a
-    /// node no path reaches. A distance does not imply that [`Self::alloc`] accepts the node.
+    /// The number of nodes the path to `node` allocates: 0 for an allocated node or granted class
+    /// start, `None` if no path reaches it. [`Self::alloc`] may still refuse the node.
     #[must_use]
     pub fn distance(&self, node: NodeId) -> Option<u32> {
         self.visits.get(&node).map(|visit| visit.distance)
     }
 
-    /// The nodes the path to `node` allocates, `node` first; empty for an allocated node, `None`
+    /// The nodes the path to `node` allocates, `node` first; empty at distance 0, `None`
     /// for a node no path reaches. PoB2 may take another path as long (design note 0019 §1).
     #[must_use]
     pub fn path(&self, node: NodeId) -> Option<Vec<NodeId>> {
@@ -336,8 +336,9 @@ fn staged<T>(
     out
 }
 
-/// Refuses an allocation whose nodes change PoB2's roots: an `AllocateFromNodeRadius` node, or a
-/// variant chosen with `AlternateClassStart`.
+/// Refuses an allocation with an `AllocateFromNodeRadius` node or a chosen variant with
+/// `AlternateClassStart`. A node's own `AlternateClassStart` is modelled: see
+/// [`Tree::alternate_starts`].
 fn modelled(
     tree: &Tree,
     modes: &BTreeMap<NodeId, u8>,

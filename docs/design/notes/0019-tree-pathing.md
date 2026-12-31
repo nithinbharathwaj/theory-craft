@@ -30,7 +30,8 @@ like `Build::apply`. It produces `tc_build::ops` lists, so every edit, pathing o
 through one validated path (`Build::apply`).
 
 - `Paths::new(build, tree, budget)`: the BFS of §1 over the allocated set, with roots in ascending
-  id and links ascending by id (the data's order, as resolve's prune, note 0003 §4). Every
+  id and links ascending by id (the data's order, as resolve's prune, note 0003 §4). The class
+  starts that allocated nodes grant (§5) are roots too, searched after the rest. Every
   allocated node is a root, so only unallocated nodes are relaxed, all with weight 1: the 0-1 BFS
   is a plain BFS, every relaxation of a node happens before it is dequeued, and a link to the
   node it was reached from gives the same path as PoB's copy. `path(node)` is the path, target
@@ -54,7 +55,7 @@ inferred choices included); pathing does not infer choices.
   multiple-choice options (the tree's `isMultipleChoiceOption`, which `tc-data` gains), whose
   allocation deallocates a sibling: ascendancy, variant, requirement, unlock-constrained, free and
   socket nodes included. `Alloc` follows the BFS step rule (§1) from an allocated node outside
-  weapon sets; a node whose constraint or requirement is unmet is `OpFault::Locked`. `Alloc` of a
+  weapon sets or a granted class start (§5); a node whose constraint or requirement is unmet is `OpFault::Locked`. `Alloc` of a
   variant node without a valid override adds its first option. `Dealloc` clears the node's
   variant overrides and is refused (`HasDependents`) while an allocated node's requirement names
   it.
@@ -76,8 +77,10 @@ different path when it is as long and PoB applies our op list to the same state.
 - `OpFault::WeaponSetBranch`: the target's nearest root is in a weapon set, so PoB would also move
   that branch out of its set; weapon-set allocation modes (`allocMode` 1 and 2) are M4-10's.
 - `OpFault::Unmodelled`: an allocated node with `AllocateFromNodeRadius` (Entwined Realities,
-  `intuitiveLeapLikesAffecting`) or a chosen variant with `AlternateClassStart` (Path Seeker),
-  which change the roots (note 0006 §1, note 0003 §4).
+  `intuitiveLeapLikesAffecting`) or a chosen variant with `AlternateClassStart` (Path Seeker;
+  note 0006 §1, note 0003 §4). A node's own `AlternateClassStart` is modelled: the class start it
+  names is an extra root for paths, allocation and connectivity (`BuildAllDependsAndPaths`
+  § `alternateClassStartNodes`, `:1664-1684` @ 60e8e7c4).
 - The attribute PoB's UI last chose (`attributeIndex`): path attribute nodes take Strength.
 - PoB keeps the attribute override of a node the prune removes without it being in `depends`;
   `Op::Dealloc` clears it. Only nodes past an unlock-constrained node can be in that position.

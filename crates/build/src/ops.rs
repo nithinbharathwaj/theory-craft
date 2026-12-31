@@ -77,7 +77,7 @@ pub enum OpFault {
     /// The node is already allocated.
     #[error("the node is already allocated")]
     AlreadyAllocated,
-    /// No allocated node outside weapon sets is linked to the node.
+    /// No allocated node outside weapon sets, or granted class start, is linked to the node.
     #[error("the node is not next to the allocated tree")]
     NotAdjacent,
     /// The node is not allocated.
@@ -112,8 +112,8 @@ pub enum OpFault {
     /// Weapon-set allocation is not modelled yet (design note 0019 §5).
     #[error("the node's path starts in a weapon set")]
     WeaponSetBranch,
-    /// An allocated node or chosen variant changes PoB2's path roots, which pathing does not model
-    /// (design note 0019 §5).
+    /// An allocated `AllocateFromNodeRadius` node, or a chosen variant with
+    /// `AlternateClassStart`, changes pathing in a way that is not modelled (design note 0019 §5).
     #[error("an allocated node changes pathing in a way that is not modelled")]
     Unmodelled,
     /// The node can only be allocated to a weapon set, and ops allocate outside weapon sets.
@@ -241,6 +241,8 @@ impl Tree {
             .collect()
     }
 
+    /// The class starts in the tree that the allocated nodes of `modes` grant with their own
+    /// `AlternateClassStart`: extra roots for paths and connectivity.
     // Behaviour reference: src/Classes/PassiveSpec.lua BuildAllDependsAndPaths
     // § alternateClassStartNodes (lines 1664-1684) @ 60e8e7c4
     pub(crate) fn alternate_starts(
@@ -599,10 +601,9 @@ fn mode(set: Option<&WeaponSet>) -> u8 {
     }
 }
 
-/// The allocated nodes, of `modes`, that are connected as PoB2 finds them: the nodes free to
-/// allocate, and those with a path to a start through allocated nodes outside weapon sets or in
-/// the node's own set, never leaving an ascendancy for the main tree. Nodes the tree does not have
-/// are left out.
+/// The nodes of `modes` PoB2 finds connected: free ones, and those reaching an allocated or
+/// granted class start through nodes outside weapon sets or in their own set, never leaving an
+/// ascendancy for the main tree. Nodes the tree does not have are left out.
 pub(crate) fn connected(
     tree: &Tree,
     modes: &BTreeMap<NodeId, u8>,
