@@ -89,7 +89,7 @@ fn setup_mods(
     data: &GameData,
     budget: &mut RequestBudget,
 ) -> Result<CanonValue, CalcError> {
-    let resolved = resolve(build, data, budget)?;
+    let resolved = resolve(build, data, mod_source(data), budget)?;
     let env = CalcEnv::new(build, data, &resolved)?;
     let stages = SetupStages::new(build, data, &resolved, &env, mod_source(data));
     let schedule = stages.schedule(budget)?;
