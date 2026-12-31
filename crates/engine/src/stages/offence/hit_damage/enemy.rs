@@ -28,7 +28,7 @@ struct Resisted {
     elemental_taken: bool,
 }
 
-impl HitDamage {
+impl HitDamage<'_> {
     /// The enemy's multiplier on a hit of `kind` whose average before mitigation is `average`.
     pub(super) fn enemy_multiplier(
         &self,
