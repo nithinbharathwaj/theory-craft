@@ -268,7 +268,7 @@ fn weapon_bonuses(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError
 
 /// The light radius increases that also apply to the skill: each `LightRadius` INC mod adds an
 /// `AreaOfEffect` INC mod at the skill's percentage, floored, and an ignite `AilmentMagnitude`
-/// INC mod at its full value, both with its source, flags and tags.
+/// INC mod at its raw value, as PoB copies `mod.value`; both keep its source, flags and tags.
 fn light_radius(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
     let area = run.sum(ctx, &["LightRadiusAppliesToAreaOfEffect"])?;
     let ignite = run.flag(ctx, "LightRadiusAppliesToIgniteMagnitude")?;
