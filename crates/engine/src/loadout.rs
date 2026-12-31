@@ -12,15 +12,20 @@ use crate::weapon::HitRange;
 pub(crate) struct Held {
     pub(crate) kind: Box<str>,
     pub(crate) weapon: Option<WeaponTraits>,
+    /// What `addWeaponBaseStats` writes for this hand; `None` for an item that is no weapon, or
+    /// when the engine cannot compute the values.
     pub(crate) base_stats: Option<WeaponBaseStats>,
 }
 
+/// A hand's weapon damage ranges and base Accuracy, behind the `…OnWeapon 1` and `2` outputs.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct WeaponBaseStats {
     pub(crate) damage: DamageTypeMap<HitRange>,
     pub(crate) accuracy: f64,
 }
 
+/// The sum of the `Accuracy` BASE mods in `mods` that an empty cfg matches; `None` when one of
+/// them is tagged or not a number.
 pub(crate) fn base_accuracy(mods: &[Modifier]) -> Option<f64> {
     let name = ModName::from_pob("Accuracy");
     let keywords = !KeywordFlags::MATCH_ALL;

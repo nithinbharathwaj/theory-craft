@@ -463,6 +463,9 @@ skill_id = "FireballPlayer"
     fixture lists every node it allocates, each next to an earlier one or to the start. After
     allocation, the allocated set must be exactly the listed nodes plus the class and ascendancy
     start nodes.
+- `items[].weapon_set`, optional (1, 2 or 3), is the weapon set shown while PoB equips the item,
+  so a weapon goes into that set's slots. The set shown before is restored afterwards. Without the
+  field, PoB equips the item with that set shown.
 - `tree.raw`, optional, lists nodes the saved XML holds without pathing, as a hand-edited or
   imported node list does: `{ id = <node>, weapon_set = 0 | 1 | 2 }`, `weapon_set` defaulting
   to 0. `scenario.lua` marks them allocated, in order, after the build is complete and just

@@ -85,7 +85,10 @@
         "required": ["raw"],
         "properties": {
           "raw": { "type": "string", "minLength": 1 },
-          "weapon_set": { "enum": [1, 2, 3] }
+          "weapon_set": {
+            "description": "The weapon set shown while PoB equips the item (§4).",
+            "enum": [1, 2, 3]
+          }
         }
       }
     },

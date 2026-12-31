@@ -357,7 +357,8 @@ impl Item {
         Ok(Some(self.for_slot(base, base_list, slot, source)))
     }
 
-    /// The item's mods before they are split by slot, with `source` as their source.
+    /// The mods of the item's lines and runes before the split by slot, sourced `source`, less
+    /// the locals the item applies to itself.
     ///
     /// # Errors
     ///
@@ -366,7 +367,8 @@ impl Item {
         self.base_list(data, source)
     }
 
-    /// The weapon's stats in slot `slot`; none for an item that is no weapon.
+    /// The weapon stats PoB computes for slot number `slot`; [`Item::weapon`] holds the first
+    /// slot's. `None` for an item that is no weapon.
     ///
     /// # Errors
     ///

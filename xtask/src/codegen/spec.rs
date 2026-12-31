@@ -454,8 +454,8 @@ fn expand(template: &str, dimensions: &BTreeMap<String, Vec<String>>) -> Result<
         .collect())
 }
 
-/// A PoB table key the generator accepts: ASCII letters, digits, `_` and `:`, starting with a
-/// letter. Such a key is the same string in a typed path and in Rust source.
+/// A PoB table key the generator accepts: words of ASCII letters, digits, `_` and `:`, joined by
+/// single spaces, starting with a letter. A typed path keeps the spaces; the Rust name drops them.
 fn key(pob: &str) -> Result<String> {
     ensure!(
         pob.starts_with(|c: char| c.is_ascii_alphabetic())
