@@ -27,7 +27,13 @@ fn differing_from_golden(report: &str) -> Vec<String> {
             serde_json::Value::Bool(golden) => golden.to_string() != *ours,
             golden => match tagged(golden) {
                 Some(golden) => bits(&golden) != bits(ours),
-                None => true,
+                // Another canonical value, such as the `{"$t": "empty"}` of an empty table.
+                None => {
+                    serde_json::from_str::<serde_json::Value>(ours)
+                        .ok()
+                        .as_ref()
+                        != Some(golden)
+                }
             },
         })
         .map(|(key, ours)| format!("{key} golden={} ours={ours}", output[key]))
