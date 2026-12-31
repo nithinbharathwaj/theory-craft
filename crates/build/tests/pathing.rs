@@ -528,3 +528,60 @@ fn paths_from_the_witch_start_path_of_the_sorceress_grants_win_over_its_weapon_s
         );
     }
 }
+
+/// `mods`, with no answer for the line `silent`.
+struct Silent<'m>(&'m dyn ModSource, &'static str);
+
+impl ModSource for Silent<'_> {
+    fn parse(
+        &self,
+        line: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        if line == self.1 {
+            Ok(None)
+        } else {
+            self.0.parse(line, budget)
+        }
+    }
+}
+
+/// `tree-life-witch-l90` holding a Gold Amulet with the line `line`, read through the oracle
+/// with no answer for that line, which must be among the item's unanswered lines.
+fn witch_with_unanswered(data: &GameData, line: &'static str) -> Build {
+    let text = format!("Rarity: MAGIC\nGold Amulet\n{line}");
+    let mods = Silent(data.oracle(), line);
+    let item = tc_item::parse(
+        &text,
+        &tc_item::ItemData::new(data),
+        &mods,
+        &tc_item::Limits::default(),
+        &mut RequestBudget::default(),
+    )
+    .unwrap();
+    assert!(item.unanswered.iter().any(|l| &**l == line), "{line}");
+    read(witch_with_item(&text), data, &mods)
+}
+
+#[test]
+fn an_unanswered_item_line_unrelated_to_the_roots_leaves_paths_modelled() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let build = witch_with_unanswered(&data, "+5 to Strength");
+    let paths = Paths::new(&build, &tree, &mut RequestBudget::default()).unwrap();
+    let ops = paths.alloc(NodeId(4)).unwrap();
+    assert!(
+        applied(&build, &ops, &tree)
+            .passive_spec
+            .nodes
+            .contains(&NodeId(4))
+    );
+}
+
+#[test]
+fn an_unanswered_allocates_item_line_refuses_tree_edits() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let build = witch_with_unanswered(&data, "Allocates Lust for Power");
+    assert_all_unmodelled(&build, &tree, "unanswered allocates");
+}

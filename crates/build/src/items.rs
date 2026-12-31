@@ -84,7 +84,8 @@ impl Build {
                 Err(ItemError::Parse(error)) => return Err(BuildError::ModSource(error)),
                 Err(_) => return Ok(ItemRoots::Changed),
             };
-            if !item.unanswered.is_empty() {
+            budget.charge_iter(Counter::Iterations, item.unanswered.len())?;
+            if item.unanswered.iter().any(|line| may_change_roots(line)) {
                 return Ok(ItemRoots::Changed);
             }
             budget.charge_iter(Counter::Iterations, item.lines.len())?;
@@ -141,6 +142,28 @@ fn changes_roots(
             )
         }
         _ => false,
+    })
+}
+
+/// Words of every ModParser.lua form that gives a mod [`changes_roots`] detects. A line the mod
+/// source has no answer for may give one only if it holds one of them; the list is generous.
+// Behaviour reference: src/Modules/ModParser.lua "can allocate passive(s| skills) from the (%a+)'s
+// starting point", "passives in radius( of ([%a%s']+))? can be allocated without being connected
+// to your tree", "allocates (%d+) sinister jewel sockets?", "allocates (.+)" (lines 2944-2945,
+// 5804-5808, 6168-6169) @ 60e8e7c4
+const ROOT_WORDS: [&str; 6] = [
+    "allocat",
+    "starting point",
+    "class",
+    "jewel socket",
+    "in radius",
+    "without being connected",
+];
+
+/// Whether `line`, case-insensitively, holds a word of [`ROOT_WORDS`].
+fn may_change_roots(line: &str) -> bool {
+    ROOT_WORDS.iter().any(|word| {
+        (line.as_bytes().windows(word.len())).any(|part| part.eq_ignore_ascii_case(word.as_bytes()))
     })
 }
 
