@@ -371,7 +371,7 @@ fn setup_config_options_skips_inputs_only_offence_reads_and_reports_applied_ones
         (r#"<Input name="PvpScaling" boolean="true"/>"#, &[]),
         (r#"<Input name="resistancePenalty" number="0"/>"#, &[]),
         (r#"<Input name="repeatMode" string="FINAL"/>"#, reported),
-        (r#"<Input name="enemyFireResist" number="40"/>"#, reported),
+        (r#"<Input name="enemyFireResist" number="40"/>"#, &[]),
         (r#"<Input name="enemyLevel" number="70"/>"#, &[]),
     ];
     for (input, want) in cases {
