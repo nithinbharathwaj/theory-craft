@@ -155,6 +155,7 @@ expression: stdout(&out)
 /EnergyShieldRecoveryCap = 0
 /EvadeChance = 0
 /Evasion = 7
+/ExtraPoints = 0
 /FireAegis = 0
 /FireAegisDisplay = 0
 /FireAfterReductionTakenHitMulti = 1
@@ -195,6 +196,8 @@ expression: stdout(&out)
 /FrenzyChargesMin = 0
 /FrostShieldDamageMitigation = 0
 /FrostShieldLife = 0
+/FullDPS = 0
+/FullDotDPS = 0
 /FullLifePercentage = 100
 /Gear:Armour = 0
 /Gear:EnergyShield = 0
@@ -281,6 +284,7 @@ expression: stdout(&out)
 /NumberOfDamagingHits = 0.014189545506261614
 /NumberOfMitigatedDamagingHits = 0.014189545506261614
 /OnlySharedMindOverMatter = false
+/PassivePointsToWeaponSetPoints = 0
 /PhysicalAegis = 0
 /PhysicalAfterReductionTakenHitMulti = 1
 /PhysicalAttackTakenHitMult = 1
@@ -331,7 +335,13 @@ expression: stdout(&out)
 /ShowBlockEffect = true
 /SiphoningCharges = 0
 /SiphoningChargesMax = 0
+/SkillDPS = {"$t":"empty"}
 /SoulLinkMitigation = 0
+/Spec:ArmourInc = 0
+/Spec:EnergyShieldInc = 0
+/Spec:EvasionInc = 0
+/Spec:LifeInc = 5
+/Spec:ManaInc = 0
 /SpectreAllyDamageMitigation = 0
 /SpellBlockChance = 0
 /SpellBlockChanceMax = 50
@@ -390,6 +400,7 @@ expression: stdout(&out)
 /WarcryPower = 20
 /Ward = 0
 /WardOnBlock = 0
+/WeaponSetPassivePoints = 0
 /ehpSectionAnySpecificTypes = false
 /enemySkillTime = 0.69999999999999996
 /noSplitEvade = true
