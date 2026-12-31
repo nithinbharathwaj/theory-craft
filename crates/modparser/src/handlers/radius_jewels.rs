@@ -187,7 +187,7 @@ mod tests {
         })
     }
 
-    #[test]
+    tc_crosscheck::at_pin!(jewel_in_radius_closure_holds_the_captures_pob_passed);
     fn jewel_in_radius_closure_holds_the_captures_pob_passed() {
         assert_eq!(
             parse(
@@ -207,6 +207,10 @@ mod tests {
                 "Modules/ModParser.lua:7456",
             )
         );
+    }
+
+    tc_crosscheck::at_pin!(jewel_in_radius_effect_closure_holds_the_captures_pob_passed);
+    fn jewel_in_radius_effect_closure_holds_the_captures_pob_passed() {
         assert_eq!(
             parse(
                 &RULES,
@@ -221,7 +225,7 @@ mod tests {
         );
     }
 
-    #[test]
+    tc_crosscheck::at_pin!(jewel_other_entry_by_key_is_its_uncalled_wrapper);
     fn jewel_other_entry_by_key_is_its_uncalled_wrapper() {
         assert_eq!(
             parse(&RULES, "Notable Passive Skills in Radius grant nothing"),
@@ -234,7 +238,7 @@ mod tests {
         );
     }
 
-    #[test]
+    tc_crosscheck::at_pin!(jewel_self_entry_by_key_is_its_per_stat_closure);
     fn jewel_self_entry_by_key_is_its_per_stat_closure() {
         assert_eq!(
             parse(
@@ -250,7 +254,7 @@ mod tests {
         );
     }
 
-    #[test]
+    tc_crosscheck::at_pin!(jewel_self_unallocated_entry_by_key_is_its_function);
     fn jewel_self_unallocated_entry_by_key_is_its_function() {
         assert_eq!(
             parse(
@@ -266,8 +270,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn jewel_threshold_closure_by_key_or_call_holds_the_captures_pob_passed() {
+    tc_crosscheck::at_pin!(jewel_threshold_entry_by_key_is_its_uncalled_closure);
+    fn jewel_threshold_entry_by_key_is_its_uncalled_closure() {
         assert_eq!(
             parse(
                 &RULES,
@@ -282,6 +286,10 @@ mod tests {
                 "Modules/ModParser.lua:7358",
             )
         );
+    }
+
+    tc_crosscheck::at_pin!(jewel_threshold_closure_by_call_holds_the_captures_pob_passed);
+    fn jewel_threshold_closure_by_call_holds_the_captures_pob_passed() {
         assert_eq!(
             parse(
                 &RULES,

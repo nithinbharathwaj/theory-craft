@@ -117,6 +117,26 @@ numbers = [
   "PhysicalResist",
 ]
 
+# Behaviour reference: CalcDefence.lua calcs.defence § Armour defence types for conditionals
+# (lines 803-856) @ 868135ae
+[[family]]
+name = "ArmourItems"
+scope = "actor"
+numbers = [
+  "WardOnAllArmourItems", "EnergyShieldOnAllArmourItems", "ArmourOnAllArmourItems",
+  "EvasionOnAllArmourItems",
+]
+
+# Behaviour reference: CalcDefence.lua calcs.defence § Block (lines 1003-1078) @ 868135ae
+[[family]]
+name = "Block"
+scope = "actor"
+numbers = [
+  "BlockChanceMax", "BlockChanceOverCap", "SpellBlockChanceOverCap", "ShieldBlockChance",
+  "BlockChance", "ProjectileBlockChance", "SpellBlockChanceMax", "SpellBlockChance",
+  "SpellProjectileBlockChance",
+]
+
 # Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
 # @ 0ed218c5
 [[family]]
@@ -165,7 +185,7 @@ numbers = [
   "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
-  "CritBifurcates",
+  "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
@@ -216,7 +236,7 @@ numbers = [
   "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
-  "CritBifurcates",
+  "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
@@ -281,6 +301,35 @@ flags = ["enemyHasSpellBlock", "PreciseTechnique"]
 name = "OffenceHitDamage"
 scope = "actor"
 numbers = ["ReservationDpsMultiplier"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § the warcry and exert defaults, Ruthless,
+# Ancestral Boost cooldowns and empowered and boosted attack uptime (lines 3581-3961) @ 868135ae
+[[family]]
+name = "OffenceHandBuffs"
+scope = "actor"
+numbers = [
+  "OffensiveWarcryEffect", "MaxOffensiveWarcryEffect", "TheoreticalOffensiveWarcryEffect",
+  "TheoreticalMaxOffensiveWarcryEffect", "RallyingHitEffect", "AilmentWarcryEffect",
+  "GlobalWarcryUptimeRatio", "FistOfWarCooldown", "AncestralCallCooldown",
+  "ExertedAttackUptimeRatio", "ExertedAttackAvgDmg", "ExertedAttackHitEffect",
+  "ExertedAttackMaxHitEffect", "BoostedAttackUptimeRatio",
+]
+flags = ["ExertedAttackUptimeRatioCalculated"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § double and triple damage, the DPS
+# multiplier and culling (lines 4199-4268) @ 868135ae
+[[family]]
+name = "OffenceDamageEffects"
+scope = "actor"
+numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § average damage and DPS, burst damage
+# (lines 4800-4817) @ 868135ae
+[[family]]
+name = "OffenceDps"
+scope = "actor"
+numbers = ["AverageBurstDamage"]
+flags = ["ShowBurst"]
 
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a

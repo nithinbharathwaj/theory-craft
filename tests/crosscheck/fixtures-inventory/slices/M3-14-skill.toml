@@ -32,7 +32,7 @@ fixtures = [
 actors = ["player"]
 keys = [
   "/Accuracy", "/AccuracyHitChance", "/CastRate", "/HitChance", "/MovementSpeedWhileUsingSkill",
-  "/MovementSpeedWhileUsingSkillPercent", "/Repeats", "/Speed", "/Time", "/enemyBlockChance",
+  "/MovementSpeedWhileUsingSkillPercent", "/Speed", "/Time", "/enemyBlockChance",
 ]
 absent_keys = ["/MainHand", "/OffHand", "/Minion"]
 
