@@ -121,7 +121,8 @@ impl<'d> SetupStages<'d> {
             },
             config: Config {
                 tab: setup.config(),
-                defaults: data.config_defaults(),
+                snapshot: data.config_defaults(),
+                tables,
             },
             custom_mods: CustomMods {
                 blocks: &build.config.custom_mods,
