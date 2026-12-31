@@ -5,7 +5,7 @@
   "required": ["request_id", "op"],
   "properties": {
     "request_id": { "type": "integer", "minimum": 0, "maximum": 9007199254740992 },
-    "op": { "enum": ["hello", "parse", "node", "item", "build", "scenario"] }
+    "op": { "enum": ["hello", "parse", "node", "item", "build", "edit", "scenario"] }
   },
   "oneOf": [
     {
@@ -44,6 +44,33 @@
             "type": "object",
             "required": ["op"],
             "properties": { "op": { "type": "string", "minLength": 1 } }
+          }
+        }
+      }
+    },
+    {
+      "additionalProperties": false,
+      "required": ["xml", "ops", "edit"],
+      "properties": {
+        "request_id": true,
+        "op": { "const": "edit" },
+        "xml": { "type": "string" },
+        "ops": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["op"],
+            "properties": { "op": { "type": "string", "minLength": 1 } }
+          }
+        },
+        "edit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "node_id"],
+          "properties": {
+            "op": { "enum": ["alloc", "dealloc", "set_variant"] },
+            "node_id": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+            "effect_id": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
           }
         }
       }

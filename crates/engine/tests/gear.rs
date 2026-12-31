@@ -98,7 +98,7 @@ fn build_in(
 
 fn set_up(build: &Build) -> Envs {
     let mut budget = RequestBudget::default();
-    let setup = resolve(build, &DATA, &mut budget).unwrap();
+    let setup = resolve(build, &DATA, &Lines, &mut budget).unwrap();
     let env = CalcEnv::new(build, &DATA, &setup).unwrap();
     let stages = SetupStages::new(build, &DATA, &setup, &env, &Lines);
     let schedule = stages.schedule(&mut budget).unwrap();
