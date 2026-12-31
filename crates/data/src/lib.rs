@@ -33,6 +33,7 @@ mod minion;
 mod node;
 mod oracle;
 mod parser;
+mod pin;
 mod read;
 mod scalability;
 mod skill;
@@ -63,13 +64,14 @@ pub use node::{
 };
 pub use oracle::{OracleModSource, OracleOrigin, UnsupportedLine};
 pub use parser::{
-    Captured, Conqueror, Entry, Enums, FlagType, Form, Fragment, HandlerRef, JewelFunc, Lookup,
-    Misc, NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Upvalue,
+    Affinity, Captured, Conqueror, Entry, Enums, FlagType, Form, Fragment, HandlerRef, JewelFunc,
+    Lookup, Misc, NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Upvalue,
 };
+pub use pin::{POB_LOCK, data_dir_name, locked_data_path};
 pub use scalability::{ModScalability, Scalability};
 pub use skill::{
     AltQuality, Colour, EmbeddedFunction, Gem, Instance, InstanceError, Interpolation, Levels,
     Skill, SkillLevel, StatSet, StatSetLevel, StatValue, SupportContext,
 };
 pub use stat_map::{MapPart, Scale, StatMap, StatMapping};
-pub use weapon::{UnarmedWeapon, WeaponType};
+pub use weapon::{DefaultAttacks, UnarmedWeapon, WeaponType};
