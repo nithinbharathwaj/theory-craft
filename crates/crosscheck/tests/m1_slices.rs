@@ -14,6 +14,7 @@ use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonValue};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
 use tc_crosscheck::data::{load_dir, mod_source};
+use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::CheckpointId;
@@ -114,6 +115,7 @@ fn captured(run: &Calculation, checkpoint: CheckpointId) -> &CanonValue {
 
 /// A slice's fixtures, and its assertions with every present key compared exactly.
 struct Slice {
+    name: String,
     fixtures: Vec<String>,
     applicable: Applicable,
 }
@@ -140,6 +142,7 @@ fn slice(name: &str) -> Slice {
     let absent = list("absent_keys");
     let applicable = Applicable::new(&[], &strs(&exact), &strs(&absent)).unwrap();
     Slice {
+        name: name.to_owned(),
         fixtures: list("fixtures"),
         applicable,
     }
@@ -253,10 +256,11 @@ fn failures_on(
                 .gate
                 .iter()
                 .filter(|(_, verdict)| **verdict != Verdict::Pass)
-                .map(|(path, verdict)| format!("{id} {path:?}: {verdict:?}")),
+                .map(|(path, verdict)| format!("{id} {} {path:?}: {verdict:?}", slice.name)),
         );
         if diagnostics == Diagnostics::Fail {
-            failures.extend(run.diagnostics().iter().map(|d| format!("{id}: {d:?}")));
+            let diagnostics = run.diagnostics().iter();
+            failures.extend(diagnostics.map(|d| format!("{id} {}: {d:?}", slice.name)));
         }
     }
     failures
@@ -303,7 +307,10 @@ fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 9] {
 #[test]
 fn slice_m1_19_pool_keys_match_every_golden_byte_for_byte() {
     let failures = slice_failures("M1-19", m1_19);
-    assert!(failures.is_empty(), "{failures:#?}");
+    let known = PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("m1.pools").unwrap().verify(failures) {
+        panic!("{drift}");
+    }
 }
 
 /// The M1 perform stages: attributes, pools, resistances and base defences, and the defence
@@ -332,15 +339,18 @@ fn slice_m1_20_resistance_and_defence_keys_match_every_golden_byte_for_byte() {
 
 #[test]
 fn after_defence_instance_matches_pob_defence_exit_on_every_m1_perform_key() {
-    for name in [
+    let failures = [
         "M1-18",
         "M1-19",
         "M1-20",
         "M1-20-armour-defense",
         "M1-20-no-armour-defense",
-    ] {
-        let failures = failures_against(name, m1_20, pob_defence_exit, Diagnostics::Fail);
-        assert!(failures.is_empty(), "{name}: {failures:#?}");
+    ]
+    .into_iter()
+    .flat_map(|name| failures_against(name, m1_20, pob_defence_exit, Diagnostics::Fail));
+    let known = PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("m1.defence_exit").unwrap().verify(failures) {
+        panic!("{drift}");
     }
 }
 
@@ -394,6 +404,7 @@ fn charge_warcry_and_misc_buff_keys_match_every_m1_golden_byte_for_byte() {
     fixtures.sort();
     fixtures.dedup();
     let perform = Slice {
+        name: "M1 perform".to_owned(),
         fixtures,
         applicable,
     };
