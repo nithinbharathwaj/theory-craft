@@ -206,7 +206,12 @@ fn write_warnings(
             out.text(id)?;
             out.raw("}")?;
         }
-        Some(_) => out.raw("{\"kind\":\"missing\"}")?,
+        Some(AscendancyWarning::Missing) => out.raw("{\"kind\":\"missing\"}")?,
+        Some(_) => {
+            return Err(BuildError::Unsupported {
+                feature: "ascendancy warning",
+            });
+        }
     }
     out.raw(",\"disconnected\":")?;
     out.list(warnings.disconnected.iter(), |out, &id| {

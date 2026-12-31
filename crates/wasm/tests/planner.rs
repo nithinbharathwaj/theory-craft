@@ -89,21 +89,27 @@ fn import_planner_duelist_plan_allocates_the_connected_passives_with_their_choic
 }
 
 #[test]
-fn import_planner_unknown_ascendancy_is_reported_with_the_file_text() {
-    let imported = import_planner(
-        &DATA,
-        br#"{"ascendancy": "Duelist9", "passives": ["projectiles18"]}"#,
-        &mut RequestBudget::default(),
-    )
-    .unwrap();
-    assert_eq!(
-        imported.import.warnings.ascendancy,
-        Some(AscendancyWarning::Unknown {
-            id: "Duelist9".to_owned()
-        })
-    );
-    let json = planner_import_json(&imported, &DATA, &mut RequestBudget::default()).unwrap();
-    assert!(json.contains(r#""ascendancy":{"kind":"unknown","id":"Duelist9"}"#));
+fn import_planner_ascendancy_warning_is_written_with_its_kind() {
+    let rows: [(&[u8], AscendancyWarning, &str); 2] = [
+        (
+            br#"{"ascendancy": "Duelist9", "passives": ["projectiles18"]}"#,
+            AscendancyWarning::Unknown {
+                id: "Duelist9".to_owned(),
+            },
+            r#""ascendancy":{"kind":"unknown","id":"Duelist9"}"#,
+        ),
+        (
+            br#"{"passives": ["projectiles18"]}"#,
+            AscendancyWarning::Missing,
+            r#""ascendancy":{"kind":"missing"}"#,
+        ),
+    ];
+    for (bytes, warning, written) in rows {
+        let imported = import_planner(&DATA, bytes, &mut RequestBudget::default()).unwrap();
+        assert_eq!(imported.import.warnings.ascendancy, Some(warning));
+        let json = planner_import_json(&imported, &DATA, &mut RequestBudget::default()).unwrap();
+        assert!(json.contains(written), "{json}");
+    }
 }
 
 #[test]
