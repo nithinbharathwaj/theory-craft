@@ -89,10 +89,35 @@ pub struct ArmourData {
     pub energy_shield_per_level: Option<f64>,
     /// Ward per character level.
     pub ward_per_level: Option<f64>,
+    /// Flat evasion.
+    pub evasion_flat: Option<f64>,
+    /// Evasion scale.
+    pub evasion_scale: Option<f64>,
+    /// Flat energy shield.
+    pub energy_shield_flat: Option<f64>,
+    /// Energy shield scale.
+    pub energy_shield_scale: Option<f64>,
+    /// Flat ward.
+    pub ward_flat: Option<f64>,
+    /// Ward scale.
+    pub ward_scale: Option<f64>,
     /// The block chance, for bases that block.
     pub block_chance: Option<f64>,
     /// Values `ArmourData` mods set for keys other than the defences above, by key.
     pub extra: BTreeMap<Box<str>, ModValue>,
+}
+
+/// A defence an armour gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Defence {
+    /// Armour.
+    Armour,
+    /// Evasion.
+    Evasion,
+    /// Energy shield.
+    EnergyShield,
+    /// Ward.
+    Ward,
 }
 
 /// The mods of an item's first slot.
@@ -180,22 +205,22 @@ impl<'a> SlotMods<'a> {
 
     /// The `{key, value}` payloads of the untagged `LIST` mods named `name`, in order, later
     /// keys overriding earlier ones; a payload without a value clears its key.
-    fn list(&self, name: &str) -> BTreeMap<Box<str>, Option<ModValue>> {
+    fn list(&self, name: &str) -> Vec<(Box<str>, Option<ModValue>)> {
         let name = ModName::from_pob(name);
-        let mut out = BTreeMap::new();
-        for m in self
-            .0
+        self.0
             .iter()
             .filter(|m| m.name == name && m.tags.is_empty())
-        {
-            if let ModValue::Table(table) = &m.value
-                && let Some(ModValue::Str(key)) = table.get(&TableKey::Str("key".into()))
-            {
-                let value = table.get(&TableKey::Str("value".into()));
-                out.insert(key.clone(), value.cloned());
-            }
-        }
-        out
+            .filter_map(|m| match &m.value {
+                ModValue::Table(table) => match table.get(&TableKey::Str("key".into())) {
+                    Some(ModValue::Str(key)) => Some((
+                        key.clone(),
+                        table.get(&TableKey::Str("value".into())).cloned(),
+                    )),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -307,32 +332,40 @@ fn armour(slot: &SlotMods<'_>, base: &ArmourBase, quality: f64) -> ArmourData {
     let evasion_inc = slot.inc("Evasion") + armour_evasion_inc + evasion_es_inc + defences;
     let es_inc = slot.inc("EnergyShield") + armour_es_inc + evasion_es_inc + defences;
     let ward_inc = slot.inc("Ward") + defences;
-    let scaled = |value: f64, inc: f64| value * (1.0 + inc / 100.0) * quality;
     let of = |value: Option<f64>| value.unwrap_or(0.0);
+    let scale = |inc: f64| (1.0 + inc / 100.0) * quality;
+    let (evasion_flat, es_flat, ward_flat) = (
+        slot.base("Evasion") + of(base.evasion) + armour_evasion + evasion_es,
+        slot.base("EnergyShield") + of(base.energy_shield) + evasion_es + armour_es,
+        slot.base("Ward") + of(base.ward),
+    );
+    let (evasion_scale, es_scale, ward_scale) =
+        (scale(evasion_inc), scale(es_inc), scale(ward_inc));
     let block_chance = base.block_chance.map(|block| {
         lua::floor((block + slot.base("BlockChance")) * (1.0 + slot.inc("BlockChance") / 100.0))
     });
     ArmourData {
         armour_base: Some(of(base.armour)),
-        armour: Some(round(scaled(
-            slot.base("Armour") + of(base.armour) + armour_evasion + armour_es,
-            armour_inc,
-        ))),
+        armour: Some(round(
+            (slot.base("Armour") + of(base.armour) + armour_evasion + armour_es)
+                * (1.0 + armour_inc / 100.0)
+                * quality,
+        )),
         evasion_base: Some(of(base.evasion)),
-        evasion: Some(round(scaled(
-            slot.base("Evasion") + of(base.evasion) + armour_evasion + evasion_es,
-            evasion_inc,
-        ))),
+        evasion: Some(round(evasion_flat * evasion_scale)),
         energy_shield_base: Some(of(base.energy_shield)),
-        energy_shield: Some(round(scaled(
-            slot.base("EnergyShield") + of(base.energy_shield) + evasion_es + armour_es,
-            es_inc,
-        ))),
+        energy_shield: Some(round(es_flat * es_scale)),
         ward_base: Some(of(base.ward)),
-        ward: Some(round(scaled(slot.base("Ward") + of(base.ward), ward_inc))),
-        evasion_per_level: Some(scaled(slot.base("EvasionPerLevel"), evasion_inc)),
-        energy_shield_per_level: Some(scaled(slot.base("EnergyShieldPerLevel"), es_inc)),
-        ward_per_level: Some(scaled(slot.base("WardPerLevel"), ward_inc)),
+        ward: Some(round(ward_flat * ward_scale)),
+        evasion_per_level: Some(slot.base("EvasionPerLevel")),
+        energy_shield_per_level: Some(slot.base("EnergyShieldPerLevel")),
+        ward_per_level: Some(slot.base("WardPerLevel")),
+        evasion_flat: Some(evasion_flat),
+        evasion_scale: Some(evasion_scale),
+        energy_shield_flat: Some(es_flat),
+        energy_shield_scale: Some(es_scale),
+        ward_flat: Some(ward_flat),
+        ward_scale: Some(ward_scale),
         block_chance,
         extra: BTreeMap::new(),
     }
@@ -406,6 +439,45 @@ impl WeaponData {
 }
 
 impl ArmourData {
+    /// The `defence` this armour gives a character of `level`, or `None` when its per-level
+    /// part has no flat value or scale to add to.
+    #[must_use]
+    pub fn defence(&self, defence: Defence, level: f64) -> Option<f64> {
+        let (value, per_level, flat, scale) = match defence {
+            Defence::Armour => return Some(self.armour.unwrap_or(0.0)),
+            Defence::Evasion => (
+                self.evasion,
+                self.evasion_per_level,
+                self.evasion_flat,
+                self.evasion_scale,
+            ),
+            Defence::EnergyShield => (
+                self.energy_shield,
+                self.energy_shield_per_level,
+                self.energy_shield_flat,
+                self.energy_shield_scale,
+            ),
+            Defence::Ward => (
+                self.ward,
+                self.ward_per_level,
+                self.ward_flat,
+                self.ward_scale,
+            ),
+        };
+        match per_level {
+            Some(per_level) if per_level != 0.0 => {
+                Some(round((flat? + lua::floor(per_level * level)) * scale?))
+            }
+            _ => Some(value.unwrap_or(0.0)),
+        }
+    }
+
+    /// Sets `key` to `value` as an `ArmourData` mod does, and clears the key's per-level part.
+    fn apply(&mut self, key: &str, value: Option<ModValue>) {
+        self.set(key, value);
+        self.set(&format!("{key}PerLevel"), None);
+    }
+
     /// Sets `key` to `value`, as an `ArmourData` mod does: a defence takes it, any other key is
     /// kept by name, and no value clears just that key.
     fn set(&mut self, key: &str, value: Option<ModValue>) {
@@ -421,6 +493,12 @@ impl ArmourData {
             "EvasionPerLevel" => &mut self.evasion_per_level,
             "EnergyShieldPerLevel" => &mut self.energy_shield_per_level,
             "WardPerLevel" => &mut self.ward_per_level,
+            "EvasionFlat" => &mut self.evasion_flat,
+            "EvasionScale" => &mut self.evasion_scale,
+            "EnergyShieldFlat" => &mut self.energy_shield_flat,
+            "EnergyShieldScale" => &mut self.energy_shield_scale,
+            "WardFlat" => &mut self.ward_flat,
+            "WardScale" => &mut self.ward_scale,
             "BlockChance" => &mut self.block_chance,
             _ => return set_extra(&mut self.extra, key, value),
         };
@@ -501,10 +579,10 @@ pub(crate) fn local_data(
         let mut data = armour(&slot, armour_base, quality);
         let mut values = slot.list("ArmourData");
         if NO_ENERGY_SHIELD.contains(&name) {
-            values.insert("EnergyShield".into(), Some(ModValue::Number(0.0)));
+            values.push(("EnergyShield".into(), Some(ModValue::Number(0.0))));
         }
         for (key, value) in values {
-            data.set(&key, value);
+            data.apply(&key, value);
         }
         data
     });
