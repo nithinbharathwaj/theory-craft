@@ -137,13 +137,16 @@ impl PinDivergences {
         Self::from_toml(&read(PATH)?, read)
     }
 
-    /// Parses the file's text.
+    /// Parses the file's text. `read` returns the text of a repository-relative path; it is
+    /// called only for the slice files an `items = { slices }` entry names.
     ///
     /// # Errors
     ///
     /// [`Error::Schema`] when `text` is not of the file's shape; [`Error::Invalid`] for a check
     /// listed twice, an id listed twice in one list, an empty name, owner, id, reason or
-    /// `catch_up` tag, a zero `count`, a check entry with a `fails_with`, or a test without one or with a `count`.
+    /// `catch_up` tag, a zero `count`, a check entry with a `fails_with`, a test without one or with
+    /// a `count` or `items`, or `items`, `slices` or `except` that the header of [`PATH`] rejects.
+    /// Errors of `read` pass through.
     pub fn from_toml(
         text: &str,
         read: impl Fn(&str) -> Result<String, Error>,
@@ -204,8 +207,8 @@ impl PinDivergences {
         source.contains(&format!("check(\"{name}\")"))
     }
 
-    /// Whether the test source `source` runs `fn <test>()` through the list: the function has
-    /// no `#[test]` of its own, and `source` invokes `tc_crosscheck::at_pin!(<test>);`.
+    /// Whether `source` runs `<test>` through the list: it has a line `fn <test>() {` not directly
+    /// under `#[test]`, and invokes `tc_crosscheck::at_pin!(<test>);`.
     #[must_use]
     pub fn runs(source: &str, test: &str) -> bool {
         let lines: Vec<&str> = source.lines().map(str::trim).collect();
@@ -224,9 +227,8 @@ impl PinDivergences {
         self.tests.keys().map(String::as_str)
     }
 
-    /// Runs the test `id`, `<repository path>::<test function>`. Unless it is listed, as it is:
-    /// its panic is the test's. When listed, its first panic's message must be the entry's
-    /// `fails_with`, whole.
+    /// Runs `test` as `id`, `<repository path>::<test function>`. An unlisted test runs as is.
+    /// A listed one must panic with exactly its `fails_with`; nothing after that panic is checked.
     ///
     /// # Errors
     ///
@@ -275,7 +277,7 @@ impl PinDivergences {
 }
 
 /// An id for a set of lines too long to list: `<n> sha256=<the first 16 hex digits of the sha256
-/// of the lines, each ended by a newline>`.
+/// of the lines in the given order, each ended by a newline>`.
 #[must_use]
 pub fn digest<L: AsRef<str>>(lines: &[L]) -> String {
     let mut hasher = Sha256::new();
@@ -288,8 +290,8 @@ pub fn digest<L: AsRef<str>>(lines: &[L]) -> String {
     format!("{} sha256={hex}", lines.len())
 }
 
-/// Defines the test `<test>::at_pin`, which runs `fn <test>()` through the committed list as
-/// [`PinDivergences::run`] does, with the id `<file!()>::<test>`.
+/// Defines the test `<test>::at_pin`, which runs `fn <test>()` (no `#[test]` of its own) through
+/// the committed list as [`PinDivergences::run`] does, with the id `<file!()>::<test>`.
 #[macro_export]
 macro_rules! at_pin {
     ($test:ident) => {
