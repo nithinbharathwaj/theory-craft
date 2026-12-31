@@ -57,7 +57,7 @@ const CONDITIONS: [Rule; 12] = [
 ];
 
 /// The multipliers those steps set, on the actor or its enemy.
-const MULTIPLIERS: [Rule; 25] = [
+const MULTIPLIERS: [Rule; 26] = [
     Rule::Exact("BannerValour"),
     Rule::Exact("ActiveBrand"),
     Rule::Exact("BrandsAttachedToEnemy"),
@@ -67,6 +67,7 @@ const MULTIPLIERS: [Rule; 25] = [
     Rule::Exact("SummonedMinion"),
     Rule::Exact("MinionPresenceCount"),
     Rule::Exact("PersistentMinionTypes"),
+    Rule::Exact("PersistentUndeadMinionTypes"),
     Rule::Exact("AmmoTypes"),
     Rule::Exact("GrenadeTypes"),
     Rule::Exact("Cruelty"),

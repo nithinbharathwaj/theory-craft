@@ -355,6 +355,12 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
+            "multiplier counting persistent undead minion types",
+            "Life",
+            r##""#1":{"type":"Multiplier","var":"PersistentUndeadMinionTypes"},"##,
+            true,
+        ),
+        (
             "condition in a variable list",
             "Life",
             r##""#1":{"type":"Condition","varList":["Combat","AffectedByArcaneSurge"]},"##,

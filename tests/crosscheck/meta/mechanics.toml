@@ -723,3 +723,9 @@ mechanic = "resist.penalty"
 entries = ["skill_type:AND", "skill_type:OR", "skill_type:NOT"]
 status = "non_mechanic"
 reason = "Operators of the postfix skill type expressions that calcLib.doesTypeExpressionMatch evaluates (CalcTools.lua:81), not skill types"
+
+[[mapping]]
+entries = ["multiplier:PersistentUndeadMinionTypes"]
+status = "deferred"
+issue = "M5-15"
+reason = "The count of distinct persistent undead minion skills (CalcPerform.lua:1625-1637) needs the minion actor; until then a pool or defence mod reading it reports perform.charges_misc_buffs unsupported"
