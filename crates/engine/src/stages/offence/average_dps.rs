@@ -16,8 +16,8 @@ pub use combine::CombineDps;
 use super::mods::Mods;
 use super::speed::names;
 use crate::{
-    CalcError, CfgSel, DiagnosticKind, HandStat, InvocationId, OffenceAt, OffenceCall, OutFamily,
-    OutStat, Stage, StageCtx, StageId,
+    CalcError, CfgSel, DiagnosticKind, HandStat, InputValue, InvocationId, OffenceAt, OffenceCall,
+    OutFamily, OutStat, Stage, StageCtx, StageId,
 };
 
 const ID: StageId = StageId::new("offence.average_dps");
@@ -50,6 +50,18 @@ pub enum PvpScaling {
     Off,
     /// Set to any other value.
     On,
+}
+
+impl PvpScaling {
+    /// The scaling of the config input: on when Lua takes it as true.
+    #[must_use]
+    pub fn from_input(input: Option<InputValue<'_>>) -> Self {
+        if input.is_some_and(InputValue::is_truthy) {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
 }
 
 #[derive(Debug)]
