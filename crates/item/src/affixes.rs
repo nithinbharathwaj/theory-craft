@@ -40,6 +40,8 @@ pub(crate) struct Resolved<'a> {
     pub candidate: Candidate<'a>,
     /// Where the line's rolls sit.
     pub range: AffixRange,
+    /// Where each of the line's rolls sits, in order.
+    pub rolls: Vec<f64>,
     /// The stat order of the affix's first line.
     pub order: Option<f64>,
     /// The ids of the candidates that fit the line as well as the one taken, that one first,
@@ -67,15 +69,9 @@ impl<'a> AffixCatalog<'a> {
         Self { sets }
     }
 
-    /// The set a base rolls from: its type and sub-type's, else its type's, else `Item`.
+    /// The set a base rolls from: its type's, else `Item`.
     fn of(&self, base: &ItemBase) -> Option<&AffixSet<'a>> {
-        let typed = base
-            .sub_type
-            .as_deref()
-            .and_then(|sub| self.sets.get(format!("{}{sub}", base.kind).as_str()));
-        typed
-            .or_else(|| self.sets.get(&*base.kind))
-            .or_else(|| self.sets.get("Item"))
+        self.sets.get(&*base.kind).or_else(|| self.sets.get("Item"))
     }
 
     /// The prefixes and suffixes of `base` named `affix`, for the item named `item_name`: those
@@ -185,8 +181,9 @@ pub(crate) fn resolve<'a>(line: &str, candidates: &[Candidate<'a>]) -> Option<Re
         Vec::new()
     };
     let rolls = modline::roll_spans(line);
+    let positions: Vec<f64> = rolls.iter().map(modline::RollSpan::position).collect();
     let range = if rolls.len() > 1 {
-        AffixRange::PerRoll(rolls.iter().map(modline::RollSpan::position).collect())
+        AffixRange::PerRoll(positions.clone())
     } else {
         let best = rolls
             .iter()
@@ -201,6 +198,7 @@ pub(crate) fn resolve<'a>(line: &str, candidates: &[Candidate<'a>]) -> Option<Re
         text: modline::roll_values(line),
         candidate,
         range,
+        rolls: positions,
         order: candidate.item_mod.stat_order.first().copied(),
         tied,
     })

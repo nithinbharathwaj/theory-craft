@@ -226,24 +226,34 @@ fn soul_cores_also_count_as_the_named_type_but_runes_do_not() {
 #[test]
 fn a_base_takes_the_lines_of_its_specific_type() {
     for (base, line) in [
-        ("Tower Plank", "tower shield line"),
-        ("Leather Buckler", "buckler line"),
-        ("Studded Targe", "targe line"),
-        ("Omen Crest", "crest shield line"),
-        ("Long Quarterstaff", "quarterstaff line"),
-        ("Bone Wand", "caster line"),
-        ("Oak Tower Shield", "tower shield line"),
-        ("Oak Buckler", "buckler line"),
-        ("Oak Targe", "targe line"),
-        ("Oak Crest Shield", "crest shield line"),
-        ("Oak Quarterstaff", "quarterstaff line"),
+        ("Tower Plank", None),
+        ("Leather Buckler", None),
+        ("Studded Targe", None),
+        ("Omen Crest", None),
+        ("Long Quarterstaff", None),
+        ("Bone Wand", Some("caster line")),
+        ("Oak Tower Shield", Some("tower shield line")),
+        ("Oak Buckler", Some("buckler line")),
+        ("Oak Targe", Some("targe line")),
+        ("Oak Crest Shield", Some("crest shield line")),
+        ("Oak Quarterstaff", Some("quarterstaff line")),
     ] {
         let item = parse(&format!(
             "Rarity: Normal\n{base}\nSockets: S\nRune: Probe Rune\nImplicits: 0"
         ))
         .unwrap();
-        assert_eq!(texts(&item), [line], "{base}");
+        assert_eq!(texts(&item), Vec::from_iter(line), "{base}");
     }
+}
+
+#[test]
+fn a_soul_core_type_the_item_already_has_adds_its_lines_once() {
+    let line = "This item gains bonuses from Socketed Soul Cores as though it was also Armour";
+    let item = parse(&format!(
+        "Rarity: Normal\nPlate Vest\nSockets: S\nRune: Core of Sight\nImplicits: 0\n{line}"
+    ))
+    .unwrap();
+    assert_eq!(texts(&item), ["+5 to Intelligence", line]);
 }
 
 #[test]
@@ -338,7 +348,7 @@ fn a_bonded_line_reports_a_tie_only_among_runes_found_that_differ_in_kind() {
         let sockets = vec!["S"; runes.len()].join(" ");
         let named: String = runes.iter().map(|rune| format!("Rune: {rune}\n")).collect();
         parse(&format!(
-            "Rarity: Normal\nLeather Buckler\nSockets: {sockets}\n{named}Implicits: 0"
+            "Rarity: Normal\nOak Buckler\nSockets: {sockets}\n{named}Implicits: 0"
         ))
         .unwrap()
         .diagnostics

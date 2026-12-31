@@ -220,16 +220,13 @@ fn roll_at(line: &str, start: usize) -> Option<Roll<'_>> {
     let s = line.get(start..)?;
     let value_len = number_len(s)?;
     let inner = s.get(value_len..)?.strip_prefix('(')?;
-    let min_len = number_len(inner)?;
-    let after_min = inner.get(min_len..)?.strip_prefix('-')?;
-    let max_len = number_len(after_min)?;
-    after_min.get(max_len..)?.strip_prefix(')')?;
+    let (min, max) = range_parts(inner)?;
     Some(Roll {
         start,
-        end: start + value_len + 1 + min_len + 1 + max_len + 1,
+        end: start + value_len + 1 + min.len() + 1 + max.len() + 1,
         value: s.get(..value_len)?,
-        min: inner.get(..min_len)?,
-        max: after_min.get(..max_len)?,
+        min,
+        max,
     })
 }
 
@@ -330,6 +327,23 @@ pub(crate) fn roll_spans(line: &str) -> Vec<RollSpan> {
         .collect()
 }
 
+pub(crate) fn has_roll(line: &str) -> bool {
+    line.match_indices('(').any(|(at, _)| {
+        let after_digit = line
+            .get(..at)
+            .is_some_and(|head| head.ends_with(|c: char| c.is_ascii_digit()));
+        after_digit && line.get(at + 1..).and_then(range_parts).is_some()
+    })
+}
+
+fn range_parts(inner: &str) -> Option<(&str, &str)> {
+    let min_len = number_len(inner)?;
+    let after_min = inner.get(min_len..)?.strip_prefix('-')?;
+    let max_len = number_len(after_min)?;
+    after_min.get(max_len..)?.strip_prefix(')')?;
+    Some((inner.get(..min_len)?, after_min.get(..max_len)?))
+}
+
 /// `line` with each `value(min-max)` roll as its value.
 pub(crate) fn roll_values(line: &str) -> String {
     values_only(line, &rolls(line))
@@ -408,6 +422,16 @@ pub(crate) fn drop_enum_ranges(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn has_roll_needs_a_digit_right_before_a_numeric_range() {
+        assert!(has_roll("+12(10-15) to Strength"));
+        assert!(has_roll("-5(-10--1.5)% x"));
+        assert!(!has_roll("+(10-15) to Strength"));
+        assert!(!has_roll("12 (10-15)"));
+        assert!(!has_roll("12(10-x)"));
+        assert!(!has_roll("12(10)"));
+    }
 
     #[test]
     fn enum_ranges_go_with_their_spaces_and_unclosed_parentheses_stay() {

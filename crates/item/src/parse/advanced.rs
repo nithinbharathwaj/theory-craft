@@ -5,7 +5,6 @@
 //! @ 868135ae
 
 use crate::model::LineFlag;
-use crate::text::is_space;
 
 /// What an affix header adds to each line after it, up to the next header or separator.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -46,14 +45,27 @@ pub(super) fn header(line: &str, finds_affixes: bool) -> Header<'_> {
     }
     if let Some(tags) = tags.filter(|t| !t.is_empty()) {
         header.prefix.push_str("{tags:");
-        header.prefix.extend(
-            tags.chars()
-                .filter(|&c| !is_space(c))
-                .map(|c| c.to_ascii_lowercase()),
-        );
+        push_joined_words(&mut header.prefix, &tags.to_ascii_lowercase());
         header.prefix.push('}');
     }
     header
+}
+
+fn push_joined_words(out: &mut String, tags: &str) {
+    let mut chars = tags.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if !c.is_ascii_alphabetic() || chars.peek() != Some(&' ') {
+            continue;
+        }
+        let mut ahead = chars.clone();
+        ahead.next();
+        if let Some(next) = ahead.next().filter(char::is_ascii_alphabetic) {
+            out.push('_');
+            out.push(next);
+            chars = ahead;
+        }
+    }
 }
 
 /// The header's full mod name and mod tags, as the first of PoB's three patterns that matches
@@ -105,7 +117,17 @@ mod tests {
             "{ Desecrated Suffix Modifier \"of the Lich\" (Tier: 1) - Elemental, Fire  - 15% Increased }",
             true,
         );
-        assert_eq!(got.0, "{desecrated}{suffix}{tags:elemental,fire}");
+        assert_eq!(got.0, "{desecrated}{suffix}{tags:elemental, fire}");
+    }
+
+    #[test]
+    fn header_joins_the_words_of_a_tag_with_an_underscore() {
+        let got = read("{ Corrupted Enhancement - Energy Shield, Life }", false);
+        assert_eq!(got.0, "{tags:energy_shield, life}");
+        assert_eq!(
+            read("{ Prefix Modifier - a b c }", false).0,
+            "{prefix}{tags:a_b c}"
+        );
     }
 
     #[test]

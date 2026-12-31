@@ -140,6 +140,8 @@ impl LineFlag {
         }
     }
 
+    pub(crate) const AFFIX: [Self; 3] = [Self::Fractured, Self::Desecrated, Self::Crafted];
+
     /// The flag item text writes as `name`; `bonded` is never written, so it is not one.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
@@ -250,8 +252,8 @@ pub struct Affix {
     pub mod_id: Box<str>,
     /// Where its rolls sit; an empty slot has none.
     pub range: Option<AffixRange>,
-    /// Whether the affix is fractured.
-    pub fractured: bool,
+    /// The affix's flags: `fractured`, `desecrated` and `crafted`, as its line gives them.
+    pub flags: BTreeSet<LineFlag>,
 }
 
 /// The variant choices an item offers and the ones selected.
@@ -314,7 +316,7 @@ impl Catalyst {
         match self {
             Self::Flesh => &["life"],
             Self::Neural => &["mana"],
-            Self::Carapace => &["defences", "armour", "evasion", "energyshield"],
+            Self::Carapace => &["defences", "armour", "evasion", "energy_shield"],
             Self::UulNetol => &["physical"],
             Self::Xoph => &["fire"],
             Self::Tul => &["cold"],

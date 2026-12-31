@@ -7,6 +7,9 @@ use std::collections::BTreeMap;
 
 use tc_data::ItemBase;
 
+const RENAMED_ALIAS: &str = "Blessed Claymore";
+const RENAMED_TARGET: &str = "Vampiric Longsword";
+
 /// The item bases, grouped by name.
 #[derive(Clone, Debug, Default)]
 pub struct BaseCatalog<'a> {
@@ -46,6 +49,9 @@ impl<'a> BaseCatalog<'a> {
             })
             .collect();
         by_name.extend(renamed);
+        if let Some(list) = by_name.get(RENAMED_TARGET).cloned() {
+            by_name.insert(RENAMED_ALIAS, list);
+        }
         Self { by_name, by_id }
     }
 
@@ -147,6 +153,19 @@ mod tests {
             .collect();
         assert_eq!(ids, ["z", "a", "b", "c"]);
         assert_eq!((catalog.len(), catalog.is_empty()), (1, false));
+    }
+
+    #[test]
+    fn named_blessed_claymore_gives_the_vampiric_longsword_bases() {
+        let bases = [base("v", "Vampiric Longsword", false, None)];
+        let catalog = BaseCatalog::new(&bases);
+        let ids = |name| {
+            catalog
+                .named(name)
+                .map(|list| list.iter().map(|b| &*b.id).collect::<Vec<_>>())
+        };
+        assert_eq!(ids("Blessed Claymore"), Some(vec!["v"]));
+        assert_eq!(BaseCatalog::new(&[]).named("Blessed Claymore"), None);
     }
 
     #[test]

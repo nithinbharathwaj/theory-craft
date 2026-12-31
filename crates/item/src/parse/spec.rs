@@ -1,10 +1,12 @@
 //! `Name: value` lines: the item's level, quality, sockets, runes, affixes and the specs left
 //! aside.
 
+use std::collections::BTreeSet;
+
 use super::grammar::selection_number;
 use super::lines::DEFAULT_RANGE;
 use super::{ALTERNATES, IGNORED_SPECS, MORE_IGNORED_SPECS, Reader, SpecOutcome, Stage};
-use crate::model::{Affix, AffixRange, Catalyst};
+use crate::model::{Affix, AffixRange, Catalyst, LineFlag};
 use crate::modline;
 use crate::text::{is_space, spec_number};
 
@@ -165,10 +167,7 @@ fn radius_label(value: &str) -> Option<String> {
 
 /// A `Prefix:` or `Suffix:` value: `{fractured}`, then `{range:…}`, then the mod id.
 fn affix(value: &str) -> Affix {
-    let (fractured, value) = match value.strip_prefix("{fractured}") {
-        Some(rest) => (true, rest),
-        None => (false, value),
-    };
+    let (flags, value) = affix_flags(value);
     let ranged = value.find("{range:").and_then(|at| {
         let rest = value.get(at + 7..)?;
         let close = rest.find('}')?;
@@ -193,6 +192,19 @@ fn affix(value: &str) -> Affix {
     Affix {
         mod_id: mod_id.into(),
         range,
-        fractured,
+        flags,
     }
+}
+
+fn affix_flags(mut value: &str) -> (BTreeSet<LineFlag>, &str) {
+    let mut flags = BTreeSet::new();
+    while let Some((name, rest)) = value
+        .strip_prefix('{')
+        .and_then(|inner| inner.split_once('}'))
+        && let Some(flag) = LineFlag::AFFIX.into_iter().find(|flag| flag.name() == name)
+    {
+        flags.insert(flag);
+        value = rest;
+    }
+    (flags, value)
 }
