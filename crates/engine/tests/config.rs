@@ -151,3 +151,28 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
     }
 }
+
+#[test]
+fn config_defaults_add_the_life_percentage_flame_scale_and_dark_whisper_mods_as_pob_does() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/crosscheck/golden/L4/empty-witch-l1/mods.json"
+    );
+    let golden: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let envs = set_up("");
+    let state = envs.get(PassEnv::Main);
+    for name in [
+        "Multiplier:CurrentLifePercentage",
+        "Multiplier:SacrificialFlame",
+        "Multiplier:LeviathanScale",
+        "CurseEffect",
+    ] {
+        let ours: serde_json::Value =
+            serde_json::from_str(&mods(state, ActorRef::Player, name).unwrap()).unwrap();
+        assert_eq!(
+            ours, golden["actors"]["player"]["layers"][0]["mods"][name],
+            "{name}"
+        );
+    }
+}
