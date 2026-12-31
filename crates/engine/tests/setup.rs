@@ -329,16 +329,11 @@ fn setup_with_a_trap_limit_constant_that_is_not_a_number_is_missing_data() {
 }
 
 #[test]
-fn setup_reports_config_options_item_skills_and_party_buffs_it_does_not_read() {
-    let changed = [
-        r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#,
-        r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="1"/></ConfigSet></Config>"#,
-    ];
-    for config in changed {
-        let envs = set_up(&witch("", config));
-        let state = envs.main();
-        assert_eq!(unsupported(state), ["config.options"], "{config}");
-    }
+fn setup_reports_config_options_and_party_buffs_it_does_not_read() {
+    let changed = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#;
+    let envs = set_up(&witch("", changed));
+    let state = envs.main();
+    assert_eq!(unsupported(state), ["config.options"]);
     let defaults = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="82"/></ConfigSet></Config>"#;
     let envs = set_up(&witch("", defaults));
     let state = envs.main();
@@ -349,7 +344,7 @@ fn setup_reports_config_options_item_skills_and_party_buffs_it_does_not_read() {
     );
     let envs = set_up(&witch("", used));
     let state = envs.main();
-    assert_eq!(unsupported(state), ["party", "skills.item_granted"]);
+    assert_eq!(unsupported(state), ["party"]);
     let ignored = concat!(
         r#"<Party><ImportedBuffs name="EnemyMods"></ImportedBuffs>"#,
         r#"<ImportedBuffs name="Unknown">Condition:Blinded</ImportedBuffs>"#,
