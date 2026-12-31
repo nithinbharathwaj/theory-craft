@@ -2,13 +2,27 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use tc_core::ModSource;
 use tc_data::{FileEntry, GameData, Manifest};
 use tc_modparser::Rules;
 
 use crate::Error;
+
+/// The committed data directory of the repository at `repo`: the one its PoB pin
+/// (`harness/pob.lock.toml`) names.
+///
+/// # Errors
+///
+/// [`Error::Io`] when the pin cannot be read; [`Error::Invalid`] when it names no commit.
+pub fn committed_dir(repo: &Path) -> Result<PathBuf, Error> {
+    let lock = fs::read_to_string(repo.join(tc_data::POB_LOCK))
+        .map_err(|source| Error::io(format!("read {}", tc_data::POB_LOCK), source))?;
+    let path =
+        tc_data::locked_data_path(&lock).ok_or_else(|| Error::invalid("pob lock commit", &lock))?;
+    Ok(repo.join(path))
+}
 
 /// Loads the data directory `dir`, such as the repository's `data/pob-0ed218c5/`: its
 /// `manifest.json` and every file the manifest lists, through [`GameData::load`]. The manifest
