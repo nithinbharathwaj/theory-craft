@@ -21,7 +21,7 @@ use super::gem_property::Grade;
 use super::gems::{MinionChoice, valid_level};
 use super::minion::{self, Minions, Summoner};
 use super::mod_list::{self, Active, GemSource, Instancing, SkillModList, Taken};
-use super::supports::has_type;
+use super::supports::{SummonerTypes, has_type};
 use crate::stages::setup::tables::{GAME, Tables};
 use crate::{
     ActiveSkill, ActorRef, CalcError, DisableReason, MinionSpec, SkillBuff, SkillFlags, SkillId,
@@ -63,10 +63,11 @@ pub(super) struct Effect<'s> {
 }
 
 /// What a minion skill takes from the skill that summoned its minion, PoB's `summonSkill`: that
-/// skill's name, the mods of the minion's data and the minion's level, its actor level.
+/// skill's name and types, the mods of the minion's data and the minion's level, its actor level.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Summon<'s> {
     pub(super) name: &'s str,
+    pub(super) types: SummonerTypes<'s>,
     pub(super) skill_mods: &'s [Modifier],
     pub(super) actor_level: f64,
 }
@@ -195,7 +196,7 @@ impl<'d> Builder<'d> {
         let stat_set = stat_set_at.and_then(|at| skill.stat_sets.get(at));
         let support_skills: Vec<&Skill> = supports.iter().map(|taken| taken.skill).collect();
         let summon = effect.summon;
-        let created = create(skill, stat_set, &support_skills, summon.is_some());
+        let created = create(skill, stat_set, &support_skills, summon.map(|s| s.types));
         let (types, mut flags) = (created.types, created.flags);
         let mut disabled = None;
         if (has_type(&types, REQUIRES_SHIELD) || flags.contains("shieldAttack")) && summon.is_none()

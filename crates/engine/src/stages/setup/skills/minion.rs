@@ -85,12 +85,15 @@ pub(super) fn create(
     })?;
     let mut spec = spec(minion, level, listed != Listed::Skill, tables)?;
     let corrupted = VarId::from_pob("GemCorrupted");
+    (list.ctx).charge_iter(cfg.skill.types.len() + skill.minion_skill_types.len())?;
     spec.summoner = SummoningSkill {
         name: skill.name.clone(),
         cfg: cfg.skill.clone(),
         gem_corrupted: cfg
             .skill_conditions()
             .any(|(var, held)| held && *var == corrupted),
+        skill_types: cfg.skill.types.iter().copied().collect(),
+        minion_skill_types: skill.minion_skill_types.clone(),
     };
     if let Some(choice) = summoner.choice {
         spec.main_skill = choice.main_skill;

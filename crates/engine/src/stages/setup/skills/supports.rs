@@ -6,7 +6,8 @@
 // src/Modules/CalcActiveSkill.lua calcs.createActiveSkill (lines 184-234);
 // src/Modules/CalcTools.lua doesTypeExpressionMatch and canGrantedEffectSupportActiveSkill
 // (lines 80-133) @ 868135ae. No skill in the data has `plusVersionOf` or `supportGemsOnly`, and
-// every `modSource` names a skill, so those tests are left out. Every type expression in the
+// every `modSource` names a skill, so those tests are left out. No skill has an empty
+// `minionSkillTypes`, so a summoner without them is one whose list is empty. Every type expression in the
 // data is well formed, so the stack Lua shares between calls never reaches an earlier value.
 
 use tc_core::model::SkillTypeId;
@@ -173,13 +174,26 @@ pub(super) struct Taken {
     pub(super) takes: Vec<bool>,
 }
 
-/// `createActiveSkill`'s two passes over `supports` for the active skill `active`: the types
-/// the supports it can take add, until none is added, then each support it takes.
-pub(super) fn taken(active: &Skill, supports: &[&Skill]) -> Taken {
+/// The types of the skill that summoned a minion skill's minion: PoB's `summonSkill.skillTypes`
+/// and `summonSkill.minionSkillTypes`.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct SummonerTypes<'s> {
+    pub(super) skill: &'s [SkillTypeId],
+    pub(super) minion: &'s [SkillTypeId],
+}
+
+/// `createActiveSkill`'s two passes over `supports` for the active skill `active`, a minion
+/// skill when `summoner` holds its summoner's types: the types the supports it can take add,
+/// until none is added, then each support it takes.
+pub(super) fn taken(
+    active: &Skill,
+    supports: &[&Skill],
+    summoner: Option<SummonerTypes<'_>>,
+) -> Taken {
     let mut types = active.skill_types.to_vec();
     let mut rejected: Vec<Option<&Skill>> = Vec::new();
     for &support in supports {
-        if can_support(support, active, &types) {
+        if can_support(support, active, &types, summoner) {
             add_types(&mut types, support);
         } else {
             rejected.push(Some(support));
@@ -192,7 +206,7 @@ pub(super) fn taken(active: &Skill, supports: &[&Skill]) -> Taken {
             let Some(support) = *entry else {
                 break;
             };
-            if can_support(support, active, &types) {
+            if can_support(support, active, &types, summoner) {
                 *entry = None;
                 added = true;
                 add_types(&mut types, support);
@@ -204,7 +218,7 @@ pub(super) fn taken(active: &Skill, supports: &[&Skill]) -> Taken {
     }
     let takes = supports
         .iter()
-        .map(|support| can_support(support, active, &types))
+        .map(|support| can_support(support, active, &types, summoner))
         .collect();
     Taken { types, takes }
 }
@@ -217,15 +231,29 @@ fn add_types(types: &mut Vec<SkillTypeId>, support: &Skill) {
     }
 }
 
-/// `canGrantedEffectSupportActiveSkill` for a player's skill with the types `types`.
-fn can_support(support: &Skill, active: &Skill, types: &[SkillTypeId]) -> bool {
+/// `canGrantedEffectSupportActiveSkill` for a skill with the types `types`. A minion skill's
+/// supports are checked against its summoner's types, and take no trigger.
+fn can_support(
+    support: &Skill,
+    active: &Skill,
+    types: &[SkillTypeId],
+    summoner: Option<SummonerTypes<'_>>,
+) -> bool {
     if active.cannot_be_supported || (support.from_item && support.support && active.from_item) {
         return false;
     }
-    let minion = (!support.ignore_minion_types).then_some(&*active.minion_skill_types);
+    let (types, minion) = match summoner {
+        Some(summoner) if !summoner.minion.is_empty() => (summoner.skill, summoner.minion),
+        Some(summoner) => (summoner.skill, &*active.minion_skill_types),
+        None => (types, &*active.minion_skill_types),
+    };
+    let minion = (!support.ignore_minion_types).then_some(minion);
     if !support.exclude_skill_types.is_empty()
         && type_expression(&support.exclude_skill_types, types, None)
     {
+        return false;
+    }
+    if support.is_trigger && summoner.is_some() {
         return false;
     }
     support.require_skill_types.is_empty()
@@ -294,7 +322,7 @@ pub(super) fn filter_contexts(
         .collect();
     let mut contexts: Vec<(usize, bool, bool)> = Vec::new();
     for effect in effects.iter().skip(first) {
-        let taken = taken(&effect.skill, &skills);
+        let taken = taken(&effect.skill, &skills, None);
         if taken.takes.contains(&true) {
             unsupported.add("skills.support_effects");
         }
@@ -455,7 +483,7 @@ mod tests {
         let skill = active(&[1.0], &[]);
         let needs_two = support("NeedsTwo", &[], &[2.0], &[], &[4.0]);
         let adds_two = support("AddsTwo", &[], &[1.0], &[], &[2.0]);
-        let taken_late = taken(&skill, &[&needs_two, &adds_two]);
+        let taken_late = taken(&skill, &[&needs_two, &adds_two], None);
         assert_eq!(taken_late.takes, [true, true]);
         assert!(has_type(&taken_late.types, 4.0));
         // All three are rejected before AddsTwo adds type 2. The next pass takes Late and
@@ -464,7 +492,7 @@ mod tests {
         let late = support("Late", &[], &[2.0], &[], &[]);
         let needs_three = support("NeedsThree", &[], &[3.0], &[], &[5.0]);
         let adds_three = support("AddsThree", &[], &[2.0], &[], &[3.0]);
-        let hole = taken(&skill, &[&late, &needs_three, &adds_three, &adds_two]);
+        let hole = taken(&skill, &[&late, &needs_three, &adds_three, &adds_two], None);
         assert_eq!(hole.takes, [true, true, true, true]);
         assert!(has_type(&hole.types, 3.0) && !has_type(&hole.types, 5.0));
     }
@@ -474,13 +502,44 @@ mod tests {
         let excluded = support("Excluded", &[], &[], &[1.0], &[]);
         let minion = support("Minion", &[], &[9.0], &[], &[]);
         let skill = active(&[1.0], &[9.0]);
-        assert_eq!(taken(&skill, &[&excluded, &minion]).takes, [false, true]);
+        assert_eq!(
+            taken(&skill, &[&excluded, &minion], None).takes,
+            [false, true]
+        );
         let mut ignoring = minion.clone();
         ignoring.ignore_minion_types = true;
-        assert_eq!(taken(&skill, &[&ignoring]).takes, [false]);
+        assert_eq!(taken(&skill, &[&ignoring], None).takes, [false]);
         let mut unsupportable = skill;
         unsupportable.cannot_be_supported = true;
-        assert_eq!(taken(&unsupportable, &[&minion]).takes, [false]);
+        assert_eq!(taken(&unsupportable, &[&minion], None).takes, [false]);
+    }
+
+    #[test]
+    fn taken_checks_a_minion_skill_against_its_summoners_types_and_takes_no_trigger() {
+        let summoner = active(&[2.0], &[9.0]);
+        let types = SummonerTypes {
+            skill: &summoner.skill_types,
+            minion: &summoner.minion_skill_types,
+        };
+        let skill = active(&[1.0], &[8.0]);
+        let by_summoner = support("BySummoner", &[], &[2.0], &[1.0], &[4.0]);
+        let by_minion = support("ByMinion", &[], &[9.0], &[], &[]);
+        let by_own = support("ByOwn", &[], &[1.0], &[], &[]);
+        let needs_added = support("NeedsAdded", &[], &[4.0], &[], &[]);
+        let mut trigger = by_minion.clone();
+        trigger.is_trigger = true;
+        let supports = [&by_summoner, &by_minion, &by_own, &needs_added, &trigger];
+        let minion = taken(&skill, &supports, Some(types));
+        assert_eq!(minion.takes, [true, true, false, false, false]);
+        assert!(has_type(&minion.types, 4.0));
+        let player = taken(&skill, &supports, None);
+        assert_eq!(player.takes, [false, false, true, false, false]);
+        let no_minion_types = SummonerTypes {
+            minion: &[],
+            ..types
+        };
+        let own = support("OwnMinion", &[], &[8.0], &[], &[]);
+        assert_eq!(taken(&skill, &[&own], Some(no_minion_types)).takes, [true]);
     }
 
     #[test]

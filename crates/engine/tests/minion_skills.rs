@@ -186,11 +186,19 @@ fn minion_skills_take_the_summoners_supports_and_their_extra_minion_skills() {
     let ids = minion_skill_ids(state);
     assert_eq!(ids, ["MinionMeleeStep", "MinionInstability"]);
     let main = main_skill(state);
-    assert_eq!(*main.supports, [1], "Instability supports no minion attack");
-    let count = mod_value(state, main, "Multiplier:SupportCount");
-    assert_eq!(count, Some(ModValue::Number(1.0)));
+    assert_eq!(*main.supports, [0, 1], "both support the summoner's types");
+    let mods = state.skill_mods(&main.mod_list).unwrap();
+    let counts = (mods.iter())
+        .filter(|m| m.name.to_pob() == "Multiplier:SupportCount")
+        .map(|m| &m.value);
+    assert_eq!(counts.collect::<Vec<_>>(), [&ModValue::Number(1.0); 2]);
     let gain = mod_value(state, main, "DamageGainAsFire");
     assert_eq!(gain, Some(ModValue::Number(25.0)));
+    let extra = mod_value(state, main, "ExtraMinionSkill");
+    assert!(
+        extra.is_some(),
+        "Instability's stats are on the minion skill"
+    );
 }
 
 /// The `SkillData` value `key` of `skill`'s mod list.

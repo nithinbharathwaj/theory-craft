@@ -1,7 +1,7 @@
 //! A skill's minion as setup creates it, PoB's `activeSkill.minion` (design note 0028 §3).
 
 use tc_build::MinionStatSets;
-use tc_core::model::Modifier;
+use tc_core::model::{Modifier, SkillTypeId};
 use tc_moddb::SkillCfg;
 
 use crate::WeaponSource;
@@ -36,6 +36,8 @@ pub(crate) struct SummoningSkill {
     pub(crate) name: Box<str>,
     pub(crate) cfg: SkillCfg,
     pub(crate) gem_corrupted: bool,
+    pub(crate) skill_types: Box<[SkillTypeId]>,
+    pub(crate) minion_skill_types: Box<[SkillTypeId]>,
 }
 
 impl SummoningSkill {
@@ -51,7 +53,8 @@ impl SummoningSkill {
             let flags = gem.base_flags.as_ref().map_or(0, |flags| flags.len());
             gem.name.len() + (gem.tags.len() + flags) * 32
         });
-        let sets = self.cfg.types.len() + self.cfg.base_flags.len();
+        let types = self.skill_types.len() + self.minion_skill_types.len();
+        let sets = self.cfg.types.len() + self.cfg.base_flags.len() + types;
         self.name.len() + names + gem + sets * 32
     }
 }

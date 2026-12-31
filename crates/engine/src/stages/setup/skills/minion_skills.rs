@@ -14,6 +14,7 @@ use super::Unsupported;
 use super::build::{Builder, Effect, Summon};
 use super::gem_property::Grade;
 use super::mod_list::{Taken, store_list_values};
+use super::supports::SummonerTypes;
 use crate::{ActiveSkill, ActorRef, CalcError, DiagnosticKind, MinionSpec, StageCtx, SupportState};
 
 /// The skill PoB gives a minion whose data and mods give it none.
@@ -52,6 +53,10 @@ pub(in crate::stages) fn create_minion_skills(
         .collect();
     let summon = Summon {
         name: &spec.summoner.name,
+        types: SummonerTypes {
+            skill: &spec.summoner.skill_types,
+            minion: &spec.summoner.minion_skill_types,
+        },
         skill_mods: &spec.skill_mods,
         actor_level: f64::from(spec.level),
     };
