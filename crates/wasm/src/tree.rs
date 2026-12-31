@@ -14,8 +14,8 @@ pub const TREE_VERSION: u32 = 2;
 ///
 /// A node is `{"id","x","y","angle","group","kind","name","ascendancy","icon","nodeOverlay",
 /// "activeEffectImage","unlockConstraint","classesStart"}`, ascending by id. `kind` is `normal`,
-/// `attribute`, `notable`, `keystone`, `jewelSocket`, `onlyImage`, `ascendancyStart` or
-/// `classStart`. `ascendancy`, `icon`, `activeEffectImage` and `nodeOverlay`
+/// `attribute`, `notable`, `keystone`, `jewelSocket`, `onlyImage`, `ascendancyStart`,
+/// `classStart` or `questReward`. `ascendancy`, `icon`, `activeEffectImage` and `nodeOverlay`
 /// (`{"alloc","path","unalloc"}`) are `null` when the tree gives none; an empty `icon` or
 /// `activeEffectImage` in the tree is `null` too, so a text that is present is never empty. A group is `{"id","x","y"}`, ascending by id, and edges are as
 /// [`tree_geometry_json`](crate::tree_geometry_json) writes them.

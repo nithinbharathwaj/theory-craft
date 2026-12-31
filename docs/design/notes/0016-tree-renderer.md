@@ -138,7 +138,11 @@ at the engine boundary into `TreeModel`.
 - An empty icon or effect-image name in the tree is written as `null`, so a name that is present is
   never empty.
 - `kind` is a closed set, with no "other": `normal`, `attribute`, `notable`, `keystone`,
-  `jewelSocket`, `onlyImage`, `ascendancyStart`, `classStart`. The boundary rejects any other value.
+  `jewelSocket`, `onlyImage`, `ascendancyStart`, `classStart`, `questReward`. The boundary rejects
+  any other value.
+- `questReward` is a main-tree node with `isQuestReward`, whatever its PoB type: PoB sizes it apart
+  (72-unit icon, 80-unit frame; `PassiveTree.lua:857-862` at 60e8e7c4b). Adding the kind made the
+  payload version 2.
 
 ## 9. Testing
 
