@@ -1563,8 +1563,8 @@ fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
     }
 }
 
-fn corrupted_cry_level(gems: &str) -> (Vec<(f64, String)>, f64) {
-    let build = witch(&format!("<Skill>{gems}</Skill>"), "1", "");
+fn corrupted_cry_level(gems: &str, lines: &str) -> (Vec<(f64, String)>, f64) {
+    let build = witch_with_lines(&format!("<Skill>{gems}</Skill>"), lines, "");
     let envs = run_setup(&build);
     let state = envs.get(PassEnv::Main);
     let effects = state.effects();
@@ -1596,34 +1596,55 @@ fn skill_mod_list_granted_skill_of_a_support_gem_inherits_the_supported_skills_l
     let support = r#"<Gem gemId="Metadata/Items/Gems/SupportGemCorruptingCry" variantId="CorruptingCrySupport" level="1" quality="0" enableGlobal1="true" enableGlobal2="true"/>"#;
     let fireball = r#"<Gem skillId="FireballPlayer" level="20" quality="0"/>"#;
     let inherited = |level: f64| (vec![(level, "Inherited Max Level".to_owned())], level);
-    for (name, gems, want) in [
+    for (name, gems, lines, want) in [
         (
             "the supported skill's level",
             format!("{}{support}", cry("20", "0")),
+            "",
             inherited(20.0),
         ),
         (
             "a support listed before the skill it supports",
             format!("{support}{}", cry("20", "0")),
+            "",
             inherited(20.0),
         ),
         (
             "the supported skill's level without its corruption",
             format!("{}{support}", cry("20", "1")),
+            "",
             inherited(20.0),
         ),
         (
             "the supported skill's validated level without its corruption",
             format!("{}{support}", cry("40", "1")),
+            "",
             inherited(39.0),
         ),
         (
             "the support gem's level when it supports no skill",
             format!("{fireball}{support}"),
+            "",
             (vec![(1.0, "Max Level".to_owned())], 1.0),
         ),
+        (
+            "the level of the skill that takes this support, not of one that takes another",
+            format!(
+                r#"<Gem skillId="FireballPlayer" level="5" quality="0"/><Gem skillId="SupportControlledDestructionPlayer" level="1" quality="0"/>{}{}"#,
+                cry("15", "0"),
+                support.replace(r#"quality="0""#, r#"quality="3""#)
+            ),
+            "",
+            inherited(15.0),
+        ),
+        (
+            "the supported skill's level after gem property level mods",
+            format!("{}{support}", cry("15", "0")),
+            "+1 to Level of all Fire Skills",
+            inherited(16.0),
+        ),
     ] {
-        assert_eq!(corrupted_cry_level(&gems), want, "{name}");
+        assert_eq!(corrupted_cry_level(&gems, lines), want, "{name}");
     }
 }
 
