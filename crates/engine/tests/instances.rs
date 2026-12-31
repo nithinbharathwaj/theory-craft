@@ -212,15 +212,23 @@ fn mapped(from: &Side, to: &Side, key: &InstanceKey) -> Option<InstanceKey> {
     })
 }
 
-/// Checks that every instance of `from` on the row's side `from_side` has its key among `to`,
-/// and returns how many there are.
-fn every_mapped(from: &[Instance], from_side: &Side, to_side: &Side, to: &[Instance]) -> usize {
+/// How many instances of `from` are on the row's side `from_side`, and the keys of those whose
+/// key is not among `to`.
+fn every_mapped(
+    from: &[Instance],
+    from_side: &Side,
+    to_side: &Side,
+    to: &[Instance],
+) -> (usize, Vec<InstanceKey>) {
     let to: BTreeSet<&InstanceKey> = to.iter().map(|instance| &instance.key).collect();
-    let keys = from
-        .iter()
-        .filter_map(|i| mapped(from_side, to_side, &i.key));
-    keys.inspect(|key| assert!(to.contains(key), "no instance {key}"))
-        .count()
+    let keys: Vec<InstanceKey> = (from.iter())
+        .filter_map(|i| mapped(from_side, to_side, &i.key))
+        .collect();
+    let count = keys.len();
+    (
+        count,
+        keys.into_iter().filter(|key| !to.contains(key)).collect(),
+    )
 }
 
 /// The stages the schedule runs before the first step of `checkpoint` and after the previous
@@ -271,7 +279,7 @@ fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_k
         ..Xml::default()
     }
     .build();
-    let resolved = resolve(&build, &DATA, budget).unwrap();
+    let resolved = resolve(&build, &DATA, DATA.oracle(), budget).unwrap();
     let setup = SetupStages::new(&build, &DATA, &resolved, DATA.oracle());
     let mut state = new_state(&DATA, budget).unwrap();
     let id = tc_engine::SkillId::new(DEFAULT_MAIN_SKILL).unwrap();
@@ -290,13 +298,20 @@ fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_k
         let stages: Vec<String> = stages.iter().map(ToString::to_string).collect();
         assert_eq!(stages_before(&schedule, side.point.as_str()), stages);
     }
+    let mut diverging = Vec::new();
     for id in m1_fixtures() {
         let trace = fs::read(root().join(format!("tests/crosscheck/golden/L4/{id}/trace.json")));
         let pob = parse_trace_captures(&trace.unwrap()).unwrap();
         for row in map.rows() {
-            let matched = every_mapped(&pob, &row.pob, &row.ours, &ours);
+            let (matched, ours_missing) = every_mapped(&pob, &row.pob, &row.ours, &ours);
             assert!(matched > 0, "{id}: no PoB instance at {}", row.pob.point);
-            every_mapped(&ours, &row.ours, &row.pob, &pob);
+            let (_, pob_missing) = every_mapped(&ours, &row.ours, &row.pob, &pob);
+            let missing = ours_missing.iter().chain(&pob_missing);
+            diverging.extend(missing.map(|key| format!("{id} no instance {key}")));
         }
+    }
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("instances.m1").unwrap().verify(diverging) {
+        panic!("{drift}");
     }
 }

@@ -8,7 +8,7 @@ use tc_core::model::Modifier;
 use crate::error::{Counted, Error, RecordProblem};
 use crate::game_data::{in_record, records, single_record};
 use crate::manifest::{FileName, Manifest};
-use crate::parser::fragment::only_fields;
+use crate::parser::fragment::{only_fields, split};
 use crate::parser::{FlagType, Form, Fragment, NameEntry, PatternList};
 use crate::read::{At, Problem};
 
@@ -123,6 +123,15 @@ pub struct Conqueror {
 /// A table from name to name, such as `gemIdLookup`.
 pub type Lookup = BTreeMap<Box<str>, Box<str>>;
 
+/// One of PoB's `data.affinities`: the affinity's mod tag and its bonus lines, in order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Affinity {
+    /// Its `tag`, such as `energy_shield`.
+    pub tag: Box<str>,
+    /// Its lines: bonus `i` needs `i` equipped items with a mod of the tag.
+    pub lines: Box<[Box<str>]>,
+}
+
 /// PoB's `ModFlag`, `KeywordFlag` and `SkillType` globals: table name to constant name to value.
 pub type Enums = BTreeMap<Box<str>, BTreeMap<Box<str>, u64>>;
 
@@ -176,11 +185,20 @@ pub struct ParserTables {
     pub triggered_gem_id_lookup: Lookup,
     /// The local `conquerorList`, by lowercase name.
     pub conquerors: BTreeMap<Box<str>, Conqueror>,
+    /// The local `itemSkillByName`: an item-granted skill's name to its skill id, for names
+    /// exactly one such skill has.
+    pub item_skill_by_name: Lookup,
     /// `data.gemForBaseName`, at the `<skill name> support` names the parser reads: name to gem
     /// id.
     pub gem_for_base_name: Lookup,
     /// `data.nonDamagingAilmentTypeList`.
     pub non_damaging_ailment_types: Box<[Box<str>]>,
+    /// `data.gemForSkill`: skill id to the id of the gem that grants it.
+    pub gem_for_skill: Lookup,
+    /// `data.affinities`, by lowercase name.
+    pub affinities: BTreeMap<Box<str>, Affinity>,
+    /// The `label` of each of `data.jewelRadius`, in PoB's order.
+    pub jewel_radius_labels: Box<[Box<str>]>,
     /// The parser's records of the functions file, by key: the functions of its tables, the
     /// closures they capture (`<owner key>/upvalue:<name>`) and the helpers they share
     /// (`local:<name>`). Every function upvalue of a record names another record here.
@@ -317,14 +335,22 @@ impl ParserTables {
         Ok(list)
     }
 
-    /// Reads `locals.json`: exactly the three module locals the functions read.
+    /// Reads `locals.json`: exactly the module locals the functions read.
     fn read_locals(&mut self, at: &At<'_>) -> Result<(), Problem> {
         only_fields(
             at,
-            &["conquerorList", "gemIdLookup", "triggeredGemIdLookup"],
+            &[
+                "conquerorList",
+                "gemIdLookup",
+                "itemSkillByName",
+                "triggeredGemIdLookup",
+            ],
         )?;
         self.gem_id_lookup = lookup(&at.field("gemIdLookup")?)?;
         self.triggered_gem_id_lookup = lookup(&at.field("triggeredGemIdLookup")?)?;
+        if let Some(names) = at.opt_field("itemSkillByName")? {
+            self.item_skill_by_name = unique_names(&names)?;
+        }
         for (key, conqueror) in at.field("conquerorList")?.entries()? {
             let CanonKey::Str(name) = key else {
                 return conqueror.fail(RecordProblem::UnexpectedField);
@@ -339,15 +365,33 @@ impl ParserTables {
         Ok(())
     }
 
-    /// Reads `globals.json`: exactly the two `data` fields the functions read that the data
-    /// dump does not hold.
+    /// Reads `globals.json`: exactly the `data` fields the functions read that the data dump
+    /// does not hold.
     fn read_globals(&mut self, at: &At<'_>) -> Result<(), Problem> {
         only_fields(at, &["data", "reads"])?;
         let data = at.field("data")?;
-        only_fields(&data, &["gemForBaseName", "nonDamagingAilmentTypeList"])?;
+        only_fields(
+            &data,
+            &[
+                "affinities",
+                "gemForBaseName",
+                "gemForSkill",
+                "jewelRadius",
+                "nonDamagingAilmentTypeList",
+            ],
+        )?;
         self.gem_for_base_name = lookup(&data.field("gemForBaseName")?)?;
         self.non_damaging_ailment_types =
             data.field("nonDamagingAilmentTypeList")?.list(At::text)?;
+        if let Some(gems) = data.opt_field("gemForSkill")? {
+            self.gem_for_skill = lookup(&gems)?;
+        }
+        if let Some(affinities) = data.opt_field("affinities")? {
+            self.affinities = named(&affinities, affinity)?;
+        }
+        if let Some(radii) = data.opt_field("jewelRadius")? {
+            self.jewel_radius_labels = radii.list(|radius| radius.field("label")?.text())?;
+        }
         Ok(())
     }
 }
@@ -367,6 +411,31 @@ fn special(
 /// A table of strings by string key.
 fn lookup(at: &At<'_>) -> Result<Lookup, Problem> {
     named(at, At::text)
+}
+
+/// A table of strings by string key in which `false` marks a key several values claim; those
+/// keys are left out.
+fn unique_names(at: &At<'_>) -> Result<Lookup, Problem> {
+    let names = named(at, |value| match value.value() {
+        CanonValue::Bool(false) => Ok(None),
+        _ => value.text().map(Some),
+    })?;
+    Ok(names
+        .into_iter()
+        .filter_map(|(name, id)| Some((name, id?)))
+        .collect())
+}
+
+/// An entry of `data.affinities`: its lines `1..n` and its `tag`.
+fn affinity(at: &At<'_>) -> Result<Affinity, Problem> {
+    let (items, fields) = split(at)?;
+    if let Some((_, extra)) = fields.iter().find(|(name, _)| *name != "tag") {
+        return extra.fail(RecordProblem::UnexpectedField);
+    }
+    Ok(Affinity {
+        tag: at.field("tag")?.text()?,
+        lines: items.iter().map(At::text).collect::<Result<_, _>>()?,
+    })
 }
 
 /// The `ModFlag`, `KeywordFlag` and `SkillType` tables, each of integer values by name.
@@ -643,23 +712,66 @@ mod tests {
         }
     }
 
+    const LOCALS: &str = r#"{"conquerorList":{"amanamu":{"id":1,"type":"abyss"}},"gemIdLookup":{"arc":"ArcPlayer"},"triggeredGemIdLookup":{"$t":"empty"}}"#;
+    const GLOBALS: &str = r#"{"data":{"gemForBaseName":{"arc support":"G"},"nonDamagingAilmentTypeList":["Chill"]},"reads":{"skills":"data_dump"}}"#;
+
+    fn read(text: &str, globals: bool) -> Result<ParserTables, String> {
+        let value = canon::decode(text.as_bytes()).unwrap();
+        let mut tables = ParserTables::default();
+        let at = At::root(&value);
+        let result = if globals {
+            tables.read_globals(&at)
+        } else {
+            tables.read_locals(&at)
+        };
+        result
+            .map(|()| tables)
+            .map_err(|Problem { path, problem }| format!("{path} {problem}"))
+    }
+
+    #[test]
+    fn locals_and_globals_read_the_optional_fields_when_present() {
+        assert!(read(LOCALS, false).unwrap().item_skill_by_name.is_empty());
+        let locals = LOCALS.replace(
+            r#""triggeredGemIdLookup""#,
+            r#""itemSkillByName":{"Arc":"ArcPlayer","Twin":false},"triggeredGemIdLookup""#,
+        );
+        assert_eq!(
+            read(&locals, false).unwrap().item_skill_by_name,
+            Lookup::from([("Arc".into(), "ArcPlayer".into())])
+        );
+        let tables = read(GLOBALS, true).unwrap();
+        assert!(tables.gem_for_skill.is_empty() && tables.affinities.is_empty());
+        let globals = GLOBALS.replace(
+            r#""nonDamagingAilmentTypeList""#,
+            r##""affinities":{"aegis affinity":{"#1":"+1 to Armour","#2":"","tag":"defences"}},"gemForSkill":{"ArcPlayer":"G"},"jewelRadius":[{"inner":0,"label":"Small"}],"nonDamagingAilmentTypeList""##,
+        );
+        let tables = read(&globals, true).unwrap();
+        let aegis = Affinity {
+            tag: "defences".into(),
+            lines: ["+1 to Armour".into(), "".into()].into(),
+        };
+        assert_eq!(
+            tables.affinities,
+            BTreeMap::from([("aegis affinity".into(), aegis)])
+        );
+        assert_eq!(
+            tables.gem_for_skill,
+            Lookup::from([("ArcPlayer".into(), "G".into())])
+        );
+        assert_eq!(*tables.jewel_radius_labels, [Box::from("Small")]);
+        assert_eq!(
+            read(
+                &globals.replace(r#""tag":"defences""#, r#""tag":"defences","x":1"#),
+                true
+            )
+            .unwrap_err(),
+            "/data/affinities/aegis affinity/x unexpected field"
+        );
+    }
+
     #[test]
     fn locals_and_globals_read_exactly_the_fields_the_functions_read() {
-        const LOCALS: &str = r#"{"conquerorList":{"amanamu":{"id":1,"type":"abyss"}},"gemIdLookup":{"arc":"ArcPlayer"},"triggeredGemIdLookup":{"$t":"empty"}}"#;
-        const GLOBALS: &str = r#"{"data":{"gemForBaseName":{"arc support":"G"},"nonDamagingAilmentTypeList":["Chill"]},"reads":{"skills":"data_dump"}}"#;
-        let read = |text: &str, globals: bool| {
-            let value = canon::decode(text.as_bytes()).unwrap();
-            let mut tables = ParserTables::default();
-            let at = At::root(&value);
-            let result = if globals {
-                tables.read_globals(&at)
-            } else {
-                tables.read_locals(&at)
-            };
-            result
-                .map(|()| tables)
-                .map_err(|Problem { path, problem }| format!("{path} {problem}"))
-        };
         let tables = read(LOCALS, false).unwrap();
         assert_eq!(
             tables.gem_id_lookup,
@@ -699,9 +811,9 @@ mod tests {
                 "/data/nonDamagingAilmentTypeList/#1 wrong value type",
             ),
             (
-                GLOBALS.replace("gemForBaseName", "gemForSkill"),
+                GLOBALS.replace("gemForBaseName", "costs"),
                 true,
-                "/data/gemForSkill unexpected field",
+                "/data/costs unexpected field",
             ),
         ];
         for (text, globals, want) in fails {

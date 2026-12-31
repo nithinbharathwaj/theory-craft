@@ -1,5 +1,5 @@
-# One main pass: PoB grants the bow and quiver no default attack at the
-# pin, so no skill pass follows.
+# The main pass, then a skill pass for the default attack PoB grants the bow and quiver at
+# the pin.
 schema = "instances.v1"
 fixture = "port-attacks-drillneck-pierce-ranger-l50"
 keys = [
@@ -25,4 +25,24 @@ keys = [
   "offence.exit|player|LightningArrowPlayer|-|main|1",
   "perform.exit|player|LightningArrowPlayer|-|main|1",
   "perform.exit|enemy|LightningArrowPlayer|-|main|1",
+  "defence.entry|player|MeleeBowPlayer|-|skill|1",
+  "defence.exit|player|MeleeBowPlayer|-|skill|1",
+  "triggers.entry|player|MeleeBowPlayer|-|skill|1",
+  "triggers.exit|player|MeleeBowPlayer|-|skill|1",
+  "offence.entry|player|MeleeBowPlayer|-|skill|1",
+  "offence.costs|player|MeleeBowPlayer|-|skill|1",
+  "offence.pass_list|player|MeleeBowPlayer|-|skill|1",
+  "offence.hit_chance_speed|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.combine_speed|player|MeleeBowPlayer|-|skill|1",
+  "offence.hand_buffs|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.crit|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.damage_effects|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.hit_damage|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.leech|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.average_dps|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.combine_dps|player|MeleeBowPlayer|-|skill|1",
+  "offence.combine_leech|player|MeleeBowPlayer|-|skill|1",
+  "offence.exit|player|MeleeBowPlayer|-|skill|1",
+  "perform.exit|player|MeleeBowPlayer|-|skill|1",
+  "perform.exit|enemy|MeleeBowPlayer|-|skill|1",
 ]

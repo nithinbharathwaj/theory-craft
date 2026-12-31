@@ -32,6 +32,9 @@ fn checkout() -> tempfile::TempDir {
         fs::create_dir_all(root.path().join(dir)).unwrap();
         for entry in fs::read_dir(repo().join(dir)).unwrap() {
             let from = entry.unwrap().path();
+            if !from.is_file() {
+                continue;
+            }
             fs::copy(&from, root.path().join(dir).join(from.file_name().unwrap())).unwrap();
         }
     }
@@ -56,11 +59,16 @@ fn diff_in(change: impl FnOnce(&Path), code: i32) -> String {
     stdout(&out).to_owned() + &stderr(&out).replace(root, "<checkout>")
 }
 
-#[test]
+tc_crosscheck::at_pin!(tc_diff_matching_fixture_reports_no_divergence_and_succeeds);
 fn tc_diff_matching_fixture_reports_no_divergence_and_succeeds() {
     let out = tc(&repo(), &["diff", FIXTURE]);
-    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    insta::assert_snapshot!("diff_empty_warrior_l1", stdout(&out));
+    let report = "fixture empty-warrior-l1: 109 records pass, 0 do not\nfirst divergence: none\n";
+    assert_eq!(
+        (out.status.code(), stdout(&out)),
+        (Some(0), report),
+        "{}",
+        stderr(&out)
+    );
 }
 
 #[test]
@@ -68,13 +76,13 @@ fn tc_diff_diverging_fixture_names_candidate_stages_values_and_pob_writers() {
     let report = diff_in(
         |root| {
             let golden = format!("{GOLDEN}/golden.json");
-            edit(root, &golden, r#""/Life":82"#, r#""/Life":81"#);
-            edit(root, &golden, r#""/Mana":50"#, r#""/Mana":49"#);
+            edit(root, &golden, r#""/Life":58"#, r#""/Life":57"#);
+            edit(root, &golden, r#""/Mana":48"#, r#""/Mana":47"#);
             edit(
                 root,
                 &format!("{GOLDEN}/trace.json"),
-                r#""/Life":82"#,
-                r#""/Life":81"#,
+                r#""/Life":58"#,
+                r#""/Life":57"#,
             );
         },
         3,
@@ -89,8 +97,8 @@ fn tc_diff_divergence_only_at_a_checkpoint_still_diverges() {
             edit(
                 root,
                 &format!("{GOLDEN}/trace.json"),
-                r#""/Life":82"#,
-                r#""/Life":81"#,
+                r#""/Life":58"#,
+                r#""/Life":57"#,
             )
         },
         3,
