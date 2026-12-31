@@ -1,8 +1,8 @@
 //! The "Silks of Veneration" to "Druid -- Oracle" sections of `specialModList`
 //! (design note 0007 §7.4, M2-15).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 3399, 3403, 3450, 3453, 3456,
-// 3463, 3466, 3472, 3473, 3477) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 3499, 3503, 3554, 3557, 3560,
+// 3567, 3570, 3576, 3577, 3581) @ 60e8e7c4
 
 use super::Binding;
 use super::combinators::Field::{Arg, List, Num, SkillType, Str};
@@ -36,7 +36,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^base maximum nightguard is (%d+)$",
-        "79b8944b4827e062",
+        "c42e6feefc344b98",
         &Mods([flag("PlayerHasNightguard"), stat("Nightguard").base(num())]),
     ),
     Binding::special(
@@ -69,8 +69,8 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^%+(%d+) to limit for elemental skills$",
-        "570a7fcfa4ad636c",
-        &Mods([stat("AdditionalCooldownUses").base(num()).tag(table(&[
+        "eafbc75f08c60e80",
+        &Mods([stat("SkillLimit").base(num()).tag(table(&[
             ("type", Str("SkillType")),
             (
                 "skillTypeList",

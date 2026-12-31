@@ -1,11 +1,11 @@
 //! The functions of `preFlagList` and `modTagList` (design note 0007 §7.4, M2-10).
 
 // Behaviour reference: Modules/ModParser.lua preFlagList and modTagList, the functions at
-// lines 1366 to 2190 bound below @ 868135ae
+// lines 1408 to 2240 bound below @ 60e8e7c4
 
 use super::Binding;
 use super::combinators::Field::{
-    Arg, Bool, List, Num, Over, SkillType, Str, Strs, Times, ToNumber, Upper,
+    Arg, Bool, ConditionVar, List, Num, Over, SkillType, Str, Strs, Times, ToNumber, Upper,
 };
 use super::combinators::Source::{Cap, First};
 use super::combinators::{OnEnemy, Tags};
@@ -37,9 +37,9 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::pre_flag(
         "^enemies you (%a+) have ",
-        "8e89566ebed1e3c8",
+        "d4fd84ec034cfb93",
         &OnEnemy {
-            tags: Tags::One(&[("type", Str("Condition")), ("var", Upper("", First, ""))]),
+            tags: Tags::One(&[("type", Str("Condition")), ("var", ConditionVar(First))]),
             mod_suffix: None,
         },
     ),

@@ -1,8 +1,9 @@
 // Behaviour reference: Modules/ModParser.lua parseMod, "Combine flags and tags" and "Generate
-// modifier list" to its final return (lines 6994-7110) @ 868135ae
+// modifier list" to its final return (lines 7175-7291) @ 60e8e7c4
 
 use std::borrow::Cow;
 
+use tc_core::canon::CanonValue;
 use tc_core::model::{
     ActorLink, HiddenTags, KeywordFlags, LuaTable, ModFlags, ModKind, ModName, ModValue, Modifier,
     OneOrList, TableKey, Tag, TagKind,
@@ -13,6 +14,7 @@ use tc_data::{Fragment, Misc, ParserTables, TagSpec};
 use crate::handlers::skill_type_tag;
 use crate::line::LineBuf;
 use crate::pipeline::{Scanned, Stop, mod_bytes};
+use crate::tag::tag;
 
 /// What a form's value logic hands assembly: PoB's `modName`, `modType`, `modValue`,
 /// `modSuffix` and `modExtraTags` after the form's branch.
@@ -185,7 +187,12 @@ fn wrap(misc: &Misc, mods: Vec<Modifier>, tables: &ParserTables) -> Result<Vec<M
     let truthy = |flag: Option<bool>| flag == Some(true);
     if truthy(misc.add_to_aura) {
         let tags = if truthy(misc.only_add_to_banners) {
-            vec![skill_type_tag("Banner", tables).map_err(|_| Stop::Unanswered)?]
+            let planted = [
+                ("type", CanonValue::Str("Condition".into())),
+                ("var", CanonValue::Str("BannerPlanted".into())),
+            ];
+            let banner = skill_type_tag("Banner", tables).map_err(|_| Stop::Unanswered)?;
+            vec![tag(planted)?, banner]
         } else {
             Vec::new()
         };
@@ -449,11 +456,12 @@ mod tests {
         assert_eq!(parse(&banner_rules, line), None);
         let skill_types = [("Banner".into(), 89)].into_iter().collect();
         (banner_rules.tables.enums).insert("SkillType".into(), skill_types);
-        let banner = r#"{"skillType":89,"type":"SkillType"}"#;
-        let banner = Tag::try_from(&canon::decode(banner.as_bytes()).unwrap()).unwrap();
+        let lua = |tag: &str| Tag::try_from(&canon::decode(tag.as_bytes()).unwrap()).unwrap();
+        let planted = lua(r#"{"type":"Condition","var":"BannerPlanted"}"#);
+        let banner = lua(r#"{"skillType":89,"type":"SkillType"}"#);
         assert_eq!(
             parse(&banner_rules, line),
-            wrapped("ExtraAuraEffect", effect(&[tag("A")]), &[banner])
+            wrapped("ExtraAuraEffect", effect(&[tag("A")]), &[planted, banner])
         );
         let new_aura = Misc {
             new_aura: Some(true),

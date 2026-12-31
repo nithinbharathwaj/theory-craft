@@ -1,8 +1,8 @@
 //! `modTagList` functions that return a tag table literal: `{ tag = { … } }` or
 //! `{ tagList = { { … }, … } }`, its fields read from the arguments.
 
-// Behaviour reference: Modules/ModParser.lua firstToUpper (line 13) and the modTagList functions
-// of that form @ 868135ae
+// Behaviour reference: Modules/ModParser.lua firstToUpper (line 13), getConditionVar (line 54)
+// and the modTagList functions of that form @ 60e8e7c4
 
 use std::collections::BTreeMap;
 
@@ -48,6 +48,8 @@ pub(crate) enum Field {
     ToNumber(Source),
     /// `prefix .. firstToUpper(x) .. suffix`.
     Upper(&'static str, Source, &'static str),
+    /// `getConditionVar(x)`.
+    ConditionVar(Source),
     /// `SkillType.name`; a name the table lacks leaves the field out.
     SkillType(&'static str),
     /// `SkillType[firstToUpper(x)]`; a name the table lacks leaves the field out.
@@ -110,6 +112,18 @@ impl Field {
                     first.make_ascii_uppercase();
                 }
                 CanonValue::Str(format!("{prefix}{text}{suffix}"))
+            }
+            Self::ConditionVar(source) => {
+                let var = match source.arg(args) {
+                    Arg::Text(b"curse") => "Cursed",
+                    Arg::Text(b"mark") => "Marked",
+                    Arg::Text(b"electrocute") => "Electrocuted",
+                    Arg::Text(b"shock") => "Shocked",
+                    Arg::Text(_) | Arg::Number(_) | Arg::Nil => {
+                        return Self::Upper("", source, "").value(args, tables);
+                    }
+                };
+                CanonValue::Str(var.into())
             }
             Self::SkillType(name) => return skill_type(name, tables),
             Self::SkillTypeUpper(source) => {
@@ -337,8 +351,8 @@ mod tests {
     use tc_data::ParserTables;
 
     use super::Field::{
-        Arg as Param, Bool, Camel, Combine, Concat, Div, List, Num, Over, Quotient, SkillType,
-        SkillTypeUpper, Str, Strs, Times, ToNumber, Upper,
+        Arg as Param, Bool, Camel, Combine, Concat, ConditionVar, Div, List, Num, Over, Quotient,
+        SkillType, SkillTypeUpper, Str, Strs, Times, ToNumber, Upper,
     };
     use super::Source::{Cap, First};
     use super::*;
@@ -600,6 +614,27 @@ mod tests {
         assert_eq!(upper(Arg::Text(b"")).unwrap(), text("RemovableCharge"));
         assert!(matches!(upper(Arg::Number(1.0)), Err(HandlerError::Lua)));
         assert!(matches!(upper(Arg::Nil), Err(HandlerError::Lua)));
+    }
+
+    #[test]
+    fn condition_var_names_the_four_mapped_verbs_and_upper_cases_any_other() {
+        let var = |first| value(ConditionVar(First), first);
+        let cases = [
+            ("curse", "Cursed"),
+            ("mark", "Marked"),
+            ("electrocute", "Electrocuted"),
+            ("shock", "Shocked"),
+            ("ignite", "Ignite"),
+            ("Curse", "Curse"),
+        ];
+        for (verb, want) in cases {
+            assert_eq!(
+                var(Arg::Text(verb.as_bytes())).unwrap(),
+                text(want),
+                "{verb}"
+            );
+        }
+        assert!(matches!(var(Arg::Nil), Err(HandlerError::Lua)));
     }
 
     fn apply(tags: &Tags, args: &Args<'_>) -> Result<Option<Fragment>, HandlerError> {
