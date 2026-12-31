@@ -27,9 +27,15 @@ fn records(file: FileName) -> String {
     String::from_utf8(read(&format!("{}/{path}", data_dir()))).unwrap()
 }
 
-/// The renderer's kind of a node record, from PoB's `type` and the tree's `isAttribute`.
+/// The renderer's kind of a node record, from PoB's `type`, the tree's `isAttribute`, and its
+/// `isQuestReward` outside an ascendancy.
 fn kind(record: &Value) -> &'static str {
     let attribute = record["tree"]["isAttribute"] == json!(true);
+    let quest_reward = record["tree"]["isQuestReward"] == json!(true)
+        && record["tree"]["ascendancyName"].is_null();
+    if quest_reward {
+        return "questReward";
+    }
     match record["type"].as_str().unwrap() {
         "Normal" if attribute => "attribute",
         "Normal" => "normal",
@@ -117,11 +123,18 @@ fn tree_json_writes_no_empty_text_in_any_field_that_may_be_null() {
 fn tree_json_gives_every_group_its_scaled_centre_by_id() {
     let tree: Value = serde_json::from_str(&records(FileName::Tree)).unwrap();
     let scale = tree["scaleImage"].as_f64().unwrap();
-    let pob = tree["groups"].as_array().unwrap();
+    let pob: BTreeMap<u64, &Value> = match &tree["groups"] {
+        Value::Array(groups) => (1..).zip(groups).collect(),
+        Value::Object(groups) => groups
+            .iter()
+            .map(|(key, group)| (key.trim_start_matches('#').parse().unwrap(), group))
+            .collect(),
+        other => panic!("groups {other}"),
+    };
     let exported = exported();
     let groups = exported["groups"].as_array().unwrap();
     assert_eq!(groups.len(), pob.len());
-    for ((id, want), group) in (1..).zip(pob).zip(groups) {
+    for ((&id, want), group) in pob.iter().zip(groups) {
         assert_eq!(group["id"], json!(id));
         for axis in ["x", "y"] {
             let scaled = want[axis].as_f64().unwrap() * scale;

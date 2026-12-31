@@ -8,7 +8,7 @@ import {
   type TreeNode,
 } from "../features/tree/render/model.ts";
 
-export const TREE_PAYLOAD_VERSION = 1;
+export const TREE_PAYLOAD_VERSION = 2;
 
 const id = z.number().int().nonnegative();
 const text = z.string().min(1);
@@ -28,6 +28,7 @@ const RawNodeSchema = z.object({
     "onlyImage",
     "ascendancyStart",
     "classStart",
+    "questReward",
   ]),
   name: z.string(),
   ascendancy: text.nullable(),
@@ -76,6 +77,7 @@ function kindOf(raw: RawNode): NodeKind {
     case "jewelSocket":
     case "ascendancyStart":
     case "classStart":
+    case "questReward":
       return raw.kind;
   }
 }

@@ -33,7 +33,7 @@ const CLASSES = {
     },
   },
 };
-const RAW_TREE = { version: 1, nodes: [], groups: [], edges: [] };
+const RAW_TREE = { version: 2, nodes: [], groups: [], edges: [] };
 const RAW_CALCULATION = {
   output: { Life: 65, Str: 7, ChaosInoculation: false, Unlisted: 3, EmptyTable: { $t: "empty" } },
   diagnostics: [

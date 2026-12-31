@@ -55,6 +55,15 @@ describe("nodeBox", () => {
     });
   });
 
+  it("spans a quest reward's frame, which PoB draws wider than its icon", () => {
+    expect(nodeBox(node(1, 0, 0, "questReward"))).toEqual({
+      minX: -40,
+      minY: -40,
+      maxX: 40,
+      maxY: 40,
+    });
+  });
+
   it("grows to the effect art when the node carries it", () => {
     const box = nodeBox({ ...node(1, 0, 0, "notable"), hasEffectArt: true });
 

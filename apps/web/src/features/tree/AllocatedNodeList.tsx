@@ -13,6 +13,7 @@ const KIND_LABELS: Readonly<Record<NodeKind, string>> = {
   small: "Passive",
   ascendancySmall: "Ascendancy passive",
   jewelSocket: "Jewel socket",
+  questReward: "Quest reward",
   centreArt: "Group art",
 };
 

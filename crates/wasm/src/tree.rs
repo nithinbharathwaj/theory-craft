@@ -8,7 +8,7 @@ use crate::json::{Object, text};
 
 /// The version of the [`tree_json`] payload. Fields are only ever added; a change that removes
 /// or redefines one raises it.
-pub const TREE_VERSION: u32 = 1;
+pub const TREE_VERSION: u32 = 2;
 
 /// The tree of `data` as `{"version","nodes":[…],"groups":[…],"edges":[…]}`.
 ///
@@ -55,7 +55,14 @@ fn node_json(position: &NodePosition, node: &Node) -> String {
         .raw("y", &number(position.point.y))
         .raw("angle", &number(position.angle))
         .int("group", position.group)
-        .text("kind", kind(node.kind, node.is_attribute))
+        .text(
+            "kind",
+            kind(
+                node.kind,
+                node.is_attribute,
+                node.is_quest_reward && node.ascendancy.is_none(),
+            ),
+        )
         .text("name", &node.name)
         .raw("ascendancy", &nullable(node.ascendancy.as_deref()))
         .raw("icon", &nullable(node.art.icon.as_deref()))
@@ -80,10 +87,13 @@ fn group_json(group: &Group) -> String {
         .finish()
 }
 
+// Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:GetNodeTargetSize § isQuestReward
+// (lines 857-862) @ 60e8e7c4b
 /// The renderer's kind of a node of PoB type `kind`, with an attribute node apart from the other
-/// small passives.
-fn kind(kind: NodeKind, is_attribute: bool) -> &'static str {
+/// small passives, and a quest reward of the main tree apart from every other kind.
+fn kind(kind: NodeKind, is_attribute: bool, is_quest_reward: bool) -> &'static str {
     match kind {
+        _ if is_quest_reward => "questReward",
         NodeKind::Normal if is_attribute => "attribute",
         NodeKind::Normal => "normal",
         NodeKind::Notable => "notable",
@@ -124,9 +134,10 @@ mod tests {
         ];
         let mut names: Vec<&str> = types
             .iter()
-            .map(|name| kind(NodeKind::from_pob(name).unwrap(), false))
+            .map(|name| kind(NodeKind::from_pob(name).unwrap(), false, false))
             .collect();
-        names.push(kind(NodeKind::Normal, true));
+        names.push(kind(NodeKind::Normal, true, false));
+        names.push(kind(NodeKind::Normal, true, true));
         assert_eq!(
             names,
             [
@@ -137,7 +148,8 @@ mod tests {
                 "classStart",
                 "ascendancyStart",
                 "onlyImage",
-                "attribute"
+                "attribute",
+                "questReward"
             ]
         );
     }

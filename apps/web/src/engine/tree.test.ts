@@ -20,7 +20,7 @@ const rawNode = (id: number, fields: Record<string, unknown> = {}) => ({
 });
 
 const raw = (fields: Record<string, unknown> = {}) => ({
-  version: 1,
+  version: 2,
   nodes: [rawNode(1)],
   groups: [],
   edges: [],
@@ -101,6 +101,7 @@ describe("TreeSchema", () => {
       false,
     ],
     ["a class start", { kind: "classStart" }, "classStart", false],
+    ["a quest reward", { kind: "questReward" }, "questReward", false],
     [
       "group centre art",
       { kind: "onlyImage", activeEffectImage: "Art/fx.png" },
@@ -130,7 +131,7 @@ describe("TreeSchema", () => {
   });
 
   it.each([
-    ["another payload version", raw({ version: 2 })],
+    ["another payload version", raw({ version: 1 })],
     ["no nodes", raw({ nodes: [] })],
     ["a kind outside the contract", raw({ nodes: [rawNode(1, { kind: "mastery" })] })],
     ["a coordinate that is not finite", raw({ nodes: [rawNode(1, { x: null })] })],

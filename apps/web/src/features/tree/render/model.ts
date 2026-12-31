@@ -20,6 +20,7 @@ export type NodeKind =
   | "ascendancyNotable"
   | "ascendancyStart"
   | "classStart"
+  | "questReward"
   | "centreArt";
 
 export interface NodeOverlay {
@@ -80,6 +81,7 @@ export const NODE_EXTENT: Readonly<Record<NodeKind, number>> = {
   ascendancyNotable: 66,
   ascendancyStart: 25,
   classStart: 268,
+  questReward: 80,
   centreArt: 380,
 };
 

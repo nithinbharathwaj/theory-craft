@@ -86,6 +86,8 @@ export function drawNodeGlyph(kind: NodeKind, allocated: boolean): Graphics {
         .circle(0, 0, 20)
         .fill(allocated ? COLOR["tree.nodeFillAllocated"] : COLOR["tree.nodeFill"])
         .stroke({ width: STROKE, color: colours.stroke });
+    case "questReward":
+      return ringed(g, 36, r, colours);
     case "ascendancyStart":
       return g.regularPoly(0, 0, r, 4).fill(COLOR["tree.ascendancyRing"]);
     case "classStart":

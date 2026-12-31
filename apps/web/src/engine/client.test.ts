@@ -41,7 +41,7 @@ interface FakeWorker {
 const loadsInfo: Load = () => Promise.resolve({ ok: true, value: INFO });
 
 const RAW_TREE = {
-  version: 1,
+  version: 2,
   nodes: [
     {
       id: 54447,
@@ -175,7 +175,7 @@ describe("createEngineClient", () => {
   });
 
   it("tree rejects a payload outside the contract as an invalid response", async () => {
-    const reply = { ok: true, value: { ...RAW_TREE, version: 2 } };
+    const reply = { ok: true, value: { ...RAW_TREE, version: 1 } };
     const { spawn } = harness([answers({ ok: true, value: RESULT })], [loadsInfo], reply);
     client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
 

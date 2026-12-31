@@ -135,6 +135,8 @@ pub struct Node {
     pub multiple_choice_option: bool,
     /// Whether PoB draws no connector to or from the node, the tree's `isHideConnection`.
     pub hides_connections: bool,
+    /// Whether the node is a quest reward, the tree's `isQuestReward`.
+    pub is_quest_reward: bool,
     /// The nodes whose deallocation deallocates this one, the tree's `unlockConstraint.nodes`,
     /// in the tree's order.
     pub unlock_constraint: Box<[NodeId]>,
@@ -263,6 +265,7 @@ impl Node {
             free_allocate: flag("isFreeAllocate")?,
             multiple_choice_option: flag("isMultipleChoiceOption")?,
             hides_connections: flag("isHideConnection")?,
+            is_quest_reward: flag("isQuestReward")?,
             unlock_constraint: match tree.opt_field("unlockConstraint")? {
                 Some(constraint) => constraint.field("nodes")?.list(|id| id.u32().map(NodeId))?,
                 None => Box::default(),
@@ -518,18 +521,20 @@ mod tests {
             free_allocate: false,
             multiple_choice_option: false,
             hides_connections: false,
+            is_quest_reward: false,
             unlock_constraint: Box::default(),
             variant_requirement: None,
             art: NodeArt::default(),
             starting_classes: Box::default(),
         };
         assert_eq!(node, want);
-        let tree = r#"{"isFreeAllocate":true,"isHideConnection":true,"isMultipleChoiceOption":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
+        let tree = r#"{"isFreeAllocate":true,"isHideConnection":true,"isMultipleChoiceOption":true,"isQuestReward":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
         let text = record("").replace(r#"{"name":"Iron Reflexes"}"#, tree);
         let node = read(&text).unwrap();
         assert!(node.free_allocate);
         assert!(node.multiple_choice_option);
         assert!(node.hides_connections);
+        assert!(node.is_quest_reward);
         assert_eq!(*node.unlock_constraint, [NodeId::new(9), NodeId::new(4)]);
     }
 
