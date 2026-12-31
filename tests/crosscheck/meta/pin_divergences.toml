@@ -38,8 +38,12 @@
 #   `tc_crosscheck::at_pin!(<fn>);`. `reason` and `catch_up` are as above. `count` other than 1
 #   and `items` are rejected. `fails_with` (required, only here) must equal the whole message of
 #   the test's first panic. The test fails once it passes (stale) or panics with another message.
-#   Everything after that first panic goes unchecked, so list only narrow single-assertion tests;
-#   otherwise key the differences in a [[check]].
+#   Everything after that first panic goes unchecked, so the body of `fn <fn>` holds at most one
+#   assertion macro (a name with `assert`, or `panic!`, `unreachable!`, `todo!`, `unimplemented!`)
+#   and none in a loop or a closure (`PinDivergences::asserts_once`). The functions it calls and
+#   its `unwrap`s, `expect`s and `?`s stay unchecked: keep what is checked after the failing one
+#   out of the test. Key differences a test gathers in a [[check]] instead, as the table tests of
+#   `gear.off_hand` and `modparser.shared_helpers` do.
 #
 # Digest ids
 #   A set of lines too long to list is keyed as `<n> sha256=<hex>`
@@ -78,17 +82,18 @@ diverging = [
   { id = 'port-attacks-spell-damage-to-attacks-witch-l50 offence.entry|player|MeleeUnarmedPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of spell damage applying to attacks" },
 ]
 
-# Each offence call, as `<fixture> <call>`, whose loop A or combine A outputs differ from PoB's,
+# Each offence call whose outputs differ from PoB's after loop A or combine A, as
+# `<fixture> <call>: <each output as "loop A <path>" or "combine A at <point> <path>", by ", ">`,
 # or `<fixture> <call>: <error>` when its state does not decode.
 [[check]]
 name = "offence.speed"
 owner = "crates/engine/tests/offence_speed.rs"
 diverging = [
-  { id = "port-attacks-integrated-efficiency-speed-mercenary-l50 player|FallingThunderPlayer|skill|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
-  { id = "port-attacks-integrated-efficiency-speed-mercenary-l50 player|MeleeQuarterstaffPlayer|main|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
-  { id = "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|fulldps|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
-  { id = "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|main|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
-  { id = "port-skills-flicker-strike-power-charges-monk-l50 player|FlickerStrikePlayer|main|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-attacks-integrated-efficiency-speed-mercenary-l50 player|FallingThunderPlayer|skill|1: loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-attacks-integrated-efficiency-speed-mercenary-l50 player|MeleeQuarterstaffPlayer|main|1: loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|fulldps|1: loop A /ChannelSpeed, loop A /ChannelTime, loop A /HitSpeed, loop A /HitTime, combine A at offence.hand_buffs /ChannelSpeed, combine A at offence.hand_buffs /ChannelTime, combine A at offence.hand_buffs /HitSpeed, combine A at offence.hand_buffs /HitTime", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|main|1: loop A /ChannelSpeed, loop A /ChannelTime, loop A /HitSpeed, loop A /HitTime, combine A at offence.hand_buffs /ChannelSpeed, combine A at offence.hand_buffs /ChannelTime, combine A at offence.hand_buffs /HitSpeed, combine A at offence.hand_buffs /HitTime", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-skills-flicker-strike-power-charges-monk-l50 player|FlickerStrikePlayer|main|1: loop A /MainHand/AverageBurstHits, loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, combine A at offence.hand_buffs /MainHand/AverageBurstHits, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
 ]
 
 # Of the committed oracle lines, those the parser answers, and those it answers only as ModCache
@@ -110,7 +115,8 @@ owner = "crates/cli/tests/l4_oracle.rs"
 name = "wasm.m1_slices"
 owner = "crates/wasm/tests/m1_slices.rs"
 
-# The committed API samples that are no longer the payload the API writes.
+# The committed API samples that are no longer the payload the API writes, and each output stat
+# of a result sample that is not its golden's, as `<sample> output/<stat> golden=<PoB's> ours=<ours>`.
 [[check]]
 name = "wasm.samples"
 owner = "crates/wasm/tests/samples.rs"
@@ -121,8 +127,8 @@ owner = "crates/wasm/tests/samples.rs"
 name = "wasm.parser_parity"
 owner = "crates/wasm/tests/calculate.rs"
 
-# Each `setup-mods` difference of the M1-17, M1-31 and M2-30 fixtures, as
-# `<fixture> <actor> <layer> <mod name>`.
+# Each `setup-mods` difference of the M1-17, M1-31 and M2-30 fixtures and tree-charms-shaman-l90,
+# as `<fixture> <actor> <layer> <mod name>`.
 [[check]]
 name = "setup.mods"
 owner = "crates/crosscheck/tests/setup_mods.rs"
@@ -137,6 +143,18 @@ owner = "crates/crosscheck/tests/m1_slices.rs"
 [[check]]
 name = "m1.defence_exit"
 owner = "crates/crosscheck/tests/m1_slices.rs"
+
+# Each off-hand case whose item is equipped otherwise than PoB equips it, as
+# `<main hand base> + <off-hand rarity> <base>: equipped=<ours>`.
+[[check]]
+name = "gear.off_hand"
+owner = "crates/engine/tests/gear.rs"
+
+# Each shared parser helper whose changed source changes not exactly the bindings reaching it, as
+# `<helper>: changed <n>, grants changed <bool>, stale <n>`.
+[[check]]
+name = "modparser.shared_helpers"
+owner = "crates/modparser/src/driver.rs"
 
 # Each golden whose main skill is not ours, as `<fixture> golden=<skill> ours=<skill>`.
 [[check]]
