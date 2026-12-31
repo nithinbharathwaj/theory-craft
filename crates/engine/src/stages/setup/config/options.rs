@@ -142,14 +142,18 @@ pub(super) static RULES: &[Rule] = &[
             is("Huge", &[enemy_radius(11.0)]),
         ],
     ),
-    choices(
-        "repeatMode",
-        &[
+    // CalcOffence.lua also reads configInput.repeatMode directly (lines 1288-1365, 3314, 3978);
+    // until offence reads the build's mode, only the default is covered.
+    Rule {
+        var: "repeatMode",
+        values: Values::Only(&[Choice::Text("AVERAGE")]),
+        always: &[],
+        groups: &[
             is("AVERAGE", &repeat("Condition:averageRepeat")),
             is("FINAL", &repeat("Condition:alwaysFinalRepeat")),
             is("FINAL_DPS", &repeat("Condition:alwaysFinalRepeat")),
         ],
-    ),
+    },
     always(
         "companionInPresence",
         &[player_flag("Condition:CompanionInPresence").tags(&[T::Cond("HaveCompanion")])],
