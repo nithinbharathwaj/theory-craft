@@ -84,7 +84,10 @@ fn committed_files_measured_at_a_pob_commit_are_measured_at_the_lock() {
     let lock = lock_commit();
     let behind = (stamped.iter())
         .filter(|(_, commit)| *commit != lock)
-        .map(|(path, commit)| format!("{path} {commit}"));
+        .map(|(path, commit)| {
+            let path = path.strip_prefix("tests/crosscheck/").unwrap_or(path);
+            format!("{path} {commit}")
+        });
     let known = PinDivergences::load(&root()).unwrap();
     if let Err(drift) = known.check("pin.stamps").unwrap().verify(behind) {
         panic!("{drift}");
