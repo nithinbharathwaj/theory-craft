@@ -197,3 +197,43 @@ fn alloc_next_to_path_of_the_sorceress_saves_an_imported_choice_as_a_node() {
         );
     }
 }
+
+fn sorceress_path_in_weapon_set_one(choice: &str) -> Build {
+    let dir = repo().join("tests/crosscheck/golden/L4/empty-ranger-pathfinder-l1");
+    let xml = fs::read_to_string(dir.join("build.xml"))
+        .unwrap()
+        .replace(
+            r#"nodes="1583,50459""#,
+            &format!(r#"nodes="1583,50459,12183,16433{choice}""#),
+        )
+        .replace("<Sockets/>", r#"<WeaponSet1 nodes="12795"/><Sockets/>"#);
+    Build::from_xml(
+        xml.as_bytes(),
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn alloc_next_to_the_witch_start_is_accepted_while_path_of_the_sorceress_is_in_a_weapon_set() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let build = sorceress_path_in_weapon_set_one(",12795");
+    for node in [4739, 44871] {
+        let grown = apply(&build, &Op::Alloc(NodeId(node)), &tree).unwrap();
+        let mut expected = build.passive_spec.nodes.clone();
+        expected.push(NodeId(node));
+        assert_eq!(grown.passive_spec.nodes, expected, "{node}");
+        assert!(
+            !grown.passive_spec.weapon_sets.contains_key(&NodeId(node)),
+            "{node}"
+        );
+    }
+    let unchosen = sorceress_path_in_weapon_set_one("");
+    let refused = apply(&unchosen, &Op::Alloc(NodeId(4739)), &tree);
+    assert!(
+        matches!(refused, Err(BuildError::InvalidOp(OpFault::NotAdjacent))),
+        "{refused:?}"
+    );
+}
