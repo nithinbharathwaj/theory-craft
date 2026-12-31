@@ -126,8 +126,9 @@ through the ten kept keys; skill flags and the base list survive whole. A round 
 - **Rebuild** (`SetupStages::push_rebuild`, pushed after a round, §5): `setup.wipe` clears the
   child stores, conditions and multipliers of player, enemy and minion, keeping `HollowPalm`;
   the setup stages that write the child run again in their order, with `setup.skill_data` (§2.3)
-  **in the slot of `setup.skills`**; then the `initEnv.exit` checkpoint for player and enemy, which the
-  pass-validation instance files expect only after a rebuild.
+  **in the slot of `setup.skills`**; then the `RebuiltModDb` checkpoint
+  for player and enemy (PoB's capture point is `initEnv.exit`), which the pass-validation instance
+  files expect only after a rebuild.
 - **Per-perform start** (`perform.start`, the first perform step, `CalcPerform.lua:1429-1444`):
   clears the merged keystones (`env.keystonesAdded = { }`), gives each player skill's mod list a
   fresh child of its base list, and drops the player's and the enemy's results and offence calls.
@@ -146,7 +147,7 @@ fulldps pass on the Full DPS env (Calculator):
   for each Full DPS skill S, in activeSkillList order:
     main skill := S
     if S runs a round: perform (skip_ehp), offence; harvest
-      if a later skill has includeInFullDPS: rebuild, initEnv.exit
+      if a later skill has includeInFullDPS: rebuild, RebuiltModDb
 end
 skill passes for the cost checks (Main), decided one at a time (§7)
 main pass again:
@@ -298,6 +299,7 @@ resource table orders nothing we write.
 | Mechanic | When | Until |
 |---|---|---|
 | `fulldps.living_lightning` | a Living Lightning skill in the plan | `m5-18b` (note 0029) |
+| `skills.skill_data_entry` | `setup.skill_data` skips a `SkillData` mod whose value is not a `{ key, value }` table with a string key and a number, boolean, string or absent value | no task yet |
 
 Each joins `MECHANIC_MESSAGES`. A diagnostic of a round or a `skill` pass is reported in the main
 state with its own invocation id (pass `fulldps` or `skill`), so the gate's no-`Unsupported` rule
@@ -309,6 +311,7 @@ Rows for the `fulldps` and `skill` instances of `offence.exit`, `defence.exit`, 
 and `initEnv.exit` join `checkpoint_map.toml` in the branch that first produces them (`m5-32e`
 for `initEnv.exit`, `m5-32f` for `fulldps`, `m5-32h` for `skill`). The maintainer approves these
 inventory changes. The `AfterDefence` map row now starts with `perform.start`.
+The `initEnv.exit` rows map to our post-rebuild checkpoint, `RebuiltModDb`.
 
 ## 10. Tests
 
