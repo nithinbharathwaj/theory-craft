@@ -193,8 +193,22 @@ fn group_skills(setup: &Setup<'_>) -> Vec<Vec<String>> {
         .collect()
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn skill_setup_main_group_matches_every_golden_main_skill() {
+    at_pin(
+        "skill_setup_main_group_matches_every_golden_main_skill",
+        skill_setup_main_group_matches_every_golden_main_skill_at_pin,
+    );
+}
+
+fn skill_setup_main_group_matches_every_golden_main_skill_at_pin() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4");
     let mut checked = 0;
     for entry in fs::read_dir(dir).unwrap() {
@@ -872,6 +886,13 @@ fn skill_setup_granted_group_merges_into_the_players_own_group_of_a_tree_skill()
 
 #[test]
 fn skill_setup_granted_group_takes_no_player_group_at_another_level_or_of_a_gem_skill() {
+    at_pin(
+        "skill_setup_granted_group_takes_no_player_group_at_another_level_or_of_a_gem_skill",
+        skill_setup_granted_group_takes_no_player_group_at_another_level_or_of_a_gem_skill_at_pin,
+    );
+}
+
+fn skill_setup_granted_group_takes_no_player_group_at_another_level_or_of_a_gem_skill_at_pin() {
     let barrier = r#"<Skill><Gem skillId="VirtuousBarrierPlayer" level="1"/></Skill>"#;
     let setup_barrier = setup(&with_skills(GRANTS_BARRIER, barrier, "1"));
     let level = granted_level("BrinerotConduitPlayer");

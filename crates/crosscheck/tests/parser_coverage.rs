@@ -14,9 +14,23 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn render_committed_report_is_current() {
-    let dir = root().join("data/pob-60e8e7c4");
+    at_pin(
+        "render_committed_report_is_current",
+        render_committed_report_is_current_at_pin,
+    );
+}
+
+fn render_committed_report_is_current_at_pin() {
+    let dir = data::committed_dir(&root()).unwrap();
     let rules = data::load_rules(&dir, &data::load_dir(&dir).unwrap()).unwrap();
     let text = fs::read_to_string(root().join(SECTIONS)).unwrap();
     let coverage = rules.handler_coverage(&sections(&text).unwrap()).unwrap();

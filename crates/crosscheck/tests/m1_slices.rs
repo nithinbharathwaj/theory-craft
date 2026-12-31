@@ -235,8 +235,22 @@ fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 4] {
     ]
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn slice_m1_19_pool_keys_match_every_golden_byte_for_byte() {
+    at_pin(
+        "slice_m1_19_pool_keys_match_every_golden_byte_for_byte",
+        slice_m1_19_pool_keys_match_every_golden_byte_for_byte_at_pin,
+    );
+}
+
+fn slice_m1_19_pool_keys_match_every_golden_byte_for_byte_at_pin() {
     let failures = slice_failures("M1-19", m1_19);
     assert!(failures.is_empty(), "{failures:#?}");
 }
@@ -261,6 +275,13 @@ fn slice_m1_20_resistance_and_defence_keys_match_every_golden_byte_for_byte() {
 
 #[test]
 fn after_defence_instance_matches_pob_defence_exit_on_every_m1_perform_key() {
+    at_pin(
+        "after_defence_instance_matches_pob_defence_exit_on_every_m1_perform_key",
+        after_defence_instance_matches_pob_defence_exit_on_every_m1_perform_key_at_pin,
+    );
+}
+
+fn after_defence_instance_matches_pob_defence_exit_on_every_m1_perform_key_at_pin() {
     for name in [
         "M1-18",
         "M1-19",

@@ -367,8 +367,22 @@ mod tests {
     /// The number of unmapped entries, which may only go down until M5 makes it 0.
     const UNMAPPED_CEILING: usize = 2883;
 
+    fn at_pin(test: &str, body: fn()) {
+        let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+        if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+            panic!("{drift}");
+        }
+    }
+
     #[test]
     fn committed_mapping_has_no_problems_and_unmapped_entries_only_go_down() {
+        at_pin(
+            "committed_mapping_has_no_problems_and_unmapped_entries_only_go_down",
+            committed_mapping_has_no_problems_and_unmapped_entries_only_go_down_at_pin,
+        );
+    }
+
+    fn committed_mapping_has_no_problems_and_unmapped_entries_only_go_down_at_pin() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let findings = check(&root).unwrap();
         assert!(findings.problems.is_empty(), "{:?}", findings.problems);

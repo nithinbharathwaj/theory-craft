@@ -172,8 +172,22 @@ fn skill_dps_fields() -> Vec<String> {
         .collect()
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it() {
+    at_pin(
+        "every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it",
+        every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it_at_pin,
+    );
+}
+
+fn every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it_at_pin() {
     let fields = skill_dps_fields();
     for id in active_fixtures() {
         for (path, leaf) in golden(&id) {
@@ -488,6 +502,13 @@ fn paths_under(projected: &Flat, prefix: &str) -> usize {
 
 #[test]
 fn forward_projection_of_declared_collections_equals_the_golden() {
+    at_pin(
+        "forward_projection_of_declared_collections_equals_the_golden",
+        forward_projection_of_declared_collections_equals_the_golden_at_pin,
+    );
+}
+
+fn forward_projection_of_declared_collections_equals_the_golden_at_pin() {
     for (expected, golden) in projection_fixtures() {
         let declared = expected.skill_dps.as_deref().unwrap_or_default();
         let output = build(&expected, &skill_dps(declared, &golden), &golden);

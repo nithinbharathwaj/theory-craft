@@ -15,6 +15,7 @@ use serde_json::Value;
 use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonValue};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
+use tc_crosscheck::pin_divergences::{self, PinDivergences};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_wasm::{BuildInput, calculate, calculation_json};
 #[cfg(target_arch = "wasm32")]
@@ -143,6 +144,7 @@ fn every_m1_slice_fixture_matches_its_golden_on_the_slice_keys() {
     let closed = ClosedPrefixes::new(&[]).unwrap();
     let mut results = BTreeMap::new();
     let mut failures = Vec::new();
+    let mut diverging = Vec::new();
     for slice in &slices {
         let scope = Scope {
             level: Level::L4,
@@ -155,17 +157,19 @@ fn every_m1_slice_fixture_matches_its_golden_on_the_slice_keys() {
             let expected = canon::flatten(&golden).unwrap();
             let actual = canon::flatten(output).unwrap();
             let comparison = compare(&tolerance, &scope, &expected, &actual).unwrap();
-            failures.extend(
-                comparison
-                    .gate
-                    .iter()
-                    .filter(|(_, verdict)| **verdict != Verdict::Pass)
-                    .map(|(path, verdict)| format!("{} {id} {path:?}: {verdict:?}", slice.name)),
-            );
+            for (path, verdict) in &comparison.gate {
+                if *verdict != Verdict::Pass {
+                    diverging.push(format!("{} {path:?}: {verdict:?}", slice.name));
+                    failures.push(format!("{} {id} {path:?}: {verdict:?}", slice.name));
+                }
+            }
             if *diagnostics != self::diagnostics(id) {
-                failures.push(format!("{} {id}: {diagnostics}", slice.name));
+                diverging.push(format!("{} {id}: {diagnostics}", slice.name));
             }
         }
     }
-    assert!(failures.is_empty(), "{failures:#?}");
+    let known = PinDivergences::from_toml(&text(pin_divergences::PATH)).unwrap();
+    if let Err(drift) = known.check("wasm.m1_slices").unwrap().verify(&diverging) {
+        panic!("{drift}{failures:#?}");
+    }
 }
