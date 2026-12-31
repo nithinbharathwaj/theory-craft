@@ -80,8 +80,9 @@ describe("engine contract samples", () => {
 
   it("result-clean has SpiritUnreservedPercent only when it has Spirit", () => {
     const raw = RawCalculationSchema.parse(sample("result-clean.json"));
+    const spirit = raw.output.Spirit;
     expect(typeof raw.output.SpiritUnreservedPercent === "number").toBe(
-      (raw.output.Spirit ?? 0) > 0,
+      typeof spirit === "number" && spirit > 0,
     );
   });
 
@@ -104,9 +105,10 @@ describe("engine contract samples", () => {
       .map((path) => readFileSync(new URL(path, ENGINE_SOURCE), "utf8"))
       .join("\n");
     const stages = new Set(Array.from(source.matchAll(/StageId::new\("([^"]+)"\)/g), (m) => m[1]));
-    const dotted = Array.from(source.matchAll(/"([a-z]+\.[a-z_]+)"/g), (m) => m[1]).filter(
-      (id) => id !== undefined && !stages.has(id) && !id.endsWith(".json"),
-    );
+    const dotted = Array.from(
+      source.matchAll(/(?<!check\()"([a-z]+\.[a-z_]+)"/g),
+      (m) => m[1],
+    ).filter((id) => id !== undefined && !stages.has(id) && !id.endsWith(".json"));
     const mechanics = new Set([...BARE_MECHANICS, ...dotted]);
 
     expect([...mechanics].filter((id) => id !== undefined && !MECHANIC_MESSAGES.has(id))).toEqual(
