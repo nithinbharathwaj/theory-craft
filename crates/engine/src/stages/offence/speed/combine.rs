@@ -4,7 +4,7 @@
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § other misc DPS multipliers and
 // combine hit chance and attack speed (lines 3313-3492) @ 868135ae
 
-use tc_core::calc::hands::{Combine, PerHand};
+use tc_core::calc::hands::{Combine, PerHand, Wielding};
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::speed::{HitLimit, hit_speed, hit_time, time_of};
 use tc_core::model::{ModKind, VarId};
@@ -123,6 +123,27 @@ impl Stage for CombineSpeed<'_> {
     }
 }
 
+/// PoB's `combineStat` for each of `combined` in order: `actor`'s stat from its hand tables,
+/// unless both are missing with one hand attacking.
+pub(in crate::stages::offence) fn combine_stats(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    wielding: Wielding,
+    combined: &[(HandStat, OutStat, Combine)],
+) -> Result<(), CalcError> {
+    for &(hand_stat, stat, mode) in combined {
+        let stats = ctx.state().stats(actor)?;
+        let hands = PerHand {
+            main_hand: stats.hand(Hand::MainHand, hand_stat),
+            off_hand: stats.hand(Hand::OffHand, hand_stat),
+        };
+        if let Some(value) = mode.apply(hands, wielding) {
+            ctx.set_stat(actor, stat, value)?;
+        }
+    }
+    Ok(())
+}
+
 fn add_buff_on_self(ctx: &mut StageCtx<'_>, actor: ActorRef, value: f64) -> Result<(), CalcError> {
     let var = VarId::from_pob("BuffOnSelf");
     let current = {
@@ -149,17 +170,7 @@ impl CombineSpeed<'_> {
         skill: SkillInputs,
     ) -> Result<(), CalcError> {
         let actor = at.actor;
-        let wielding = skill.wielding();
-        for (hand_stat, stat, mode) in COMBINED {
-            let stats = ctx.state().stats(actor)?;
-            let hands = PerHand {
-                main_hand: stats.hand(Hand::MainHand, hand_stat),
-                off_hand: stats.hand(Hand::OffHand, hand_stat),
-            };
-            if let Some(value) = mode.apply(hands, wielding) {
-                ctx.set_stat(actor, stat, value)?;
-            }
-        }
+        combine_stats(ctx, actor, skill.wielding(), &COMBINED)?;
         let speed = ctx.state().stats(actor)?.get(OutStat::Speed);
         let time = time_of(speed.ok_or_else(|| self.missing("Speed"))?);
         ctx.set_stat(actor, OutStat::Time, time)?;
