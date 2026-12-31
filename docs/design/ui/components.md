@@ -95,8 +95,8 @@ never `onClick` on a `div`.
 ### Code area (build code / XML paste)
 
 A textarea in `code` type, 160px minimum height, resizable vertically, `surface.sunken`. It accepts
-paste, typing, or a dropped `.xml` / `.txt` file; a dropped `.build` file starts the planner import
-instead of filling the area ([screens/planner-import.md](screens/planner-import.md)). While a file is dragged over it, the area shows a
+paste, typing, or a dropped `.xml` / `.txt` file; a planner file (a `.build` or `.json` file, or a
+`.xml` / `.txt` file that sniffs as planner JSON) starts the planner import instead of filling the area ([screens/planner-import.md](screens/planner-import.md)). While a file is dragged over it, the area shows a
 dashed `border.accent` and the text "Drop to import". The character count sits bottom-right in `caption`.
 States are the same as Input. Its error message names the problem (see [screens/import.md](screens/import.md)).
 

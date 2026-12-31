@@ -28,21 +28,25 @@ marked **Later**.
 
 | Where | What the player does | What happens |
 |---|---|---|
-| Import screen, **Open file…** | Picks a `.build` file | The planner flow starts at once (see Flow). The code area isn't filled: the file isn't text to edit. |
-| Import screen, drag and drop | Drops a `.build` file anywhere on the Import panel (currently only on the code area) | Same as Open file. |
-| Import screen, paste | Pastes planner JSON (first significant character `{`) into the code area | The caption shows "Planner file (.build) detected", and **Import build** runs the planner flow with the text's UTF-8 bytes. |
-| Start page, drag and drop | Drops a `.build` file anywhere on the page | The page drop overlay (see Layout) shows while dragging. On drop, the app goes to `/import` with the file and starts the flow. A `.xml` or `.txt` file goes to `/import` with its text filled in, as a paste on Start does. |
+| Import screen, **Open file…** | Picks a `.build` or `.json` file, or a `.xml` / `.txt` file that sniffs as planner JSON | The planner flow starts at once (see Flow). The code area isn't filled: the file isn't text to edit. |
+| Import screen, drag and drop | Drops such a file anywhere on the Import panel (currently only on the code area) | Same as Open file. |
+| Import screen, paste | Pastes text that sniffs as planner JSON (rule 2 below) into the code area | The caption shows the planner caption ([import.md](import.md#import-flow)), and **Import build** runs the planner flow with the text's UTF-8 bytes. |
+| Start page, drag and drop | Drops a `.build`, `.json`, `.xml` or `.txt` file anywhere on the page | The page drop overlay (see Layout) shows while dragging. On drop, the app goes to `/import` with the file. A planner file starts the flow at once; an XML or code file has its text filled in, as a paste on Start does. Routing is the rule below. |
 | Start page, Import card | Follows the card | `/import`, as today. The card copy now mentions planner files (see Copy). |
 | Command palette | Runs **Import planner file…** (group Commands, context ".build") | The OS file picker opens straight from the palette's Enter or click, so the picker still has the user activation. The input lives in `PaletteButton`, not in the palette, which unmounts. Picking a file goes to `/import` with it and starts the flow. Cancelling does nothing, and focus goes back where it was before the palette opened. |
 | Keyboard `Ctrl O` / `⌘ O` on Import | Opens the picker | As Open file (the existing shortcut). |
 
 **How a file is routed** (one function, `fileKind(file, firstBytes)`, in `features/import`):
 
-1. A name ending in `.build` or `.json` is a planner file.
-2. Otherwise, the first byte that isn't a BOM or whitespace decides: `{` means planner, `<` means
-   XML, and anything else is read as text into the code area (a code).
-3. Any other extension dropped on Start or Import is refused with the "wrong file type" error.
-   Today such a drop is ignored, and nothing at all happens.
+1. A name ending in `.build` or `.json` (any case) is a planner file.
+2. A name ending in `.xml` or `.txt` is sniffed: the first byte that isn't a BOM, whitespace, or
+   part of a `//` or `/* */` comment decides. `{` or `[` means planner (dkjson reads both roots,
+   note 0037 §2.1), `<` means XML, and anything else is a code. XML and code text is read into
+   the code area.
+3. Any other extension is refused with the "wrong type" error. Today such a drop is ignored, and
+   nothing at all happens.
+
+**Paste uses the same sniff** (rule 2) on the pasted text, in `detectFormat`.
 
 The picker's `accept` becomes `.build,.json,.xml,.txt,application/json,text/plain,application/xml`.
 iOS maps extensions to file types, and `.build` has none. If the iOS check finds that `.build`
@@ -78,8 +82,8 @@ pick / drop / paste  →  size check  →  read bytes  →  engine.importPlanner
    while it runs: "Reading file" → "Matching passives and gems". The steps are checked together
    when the call returns, as in the Import flow, because there are no progress events.
 4. **Review.** The app navigates to `/import/planner` with `{ fileName, result }` in router
-   state. The state is JSON and survives a reload. If the route is reached without valid state,
-   it redirects to `/import` without a message.
+   history state. The state is JSON and survives a reload of the tab. A deep link or a new tab
+   has no state, so the route redirects to `/import` without a message.
 5. **Open build.** TS writes the build XML with `lib/planner/plannerXml.ts`, using the result and
    the chosen name and level. `importBuild({ format: "xml", text })` then calculates and saves it.
 6. **Success.** The app navigates to `/b/:id`. A success toast says "Imported {name}". The review
@@ -102,8 +106,8 @@ bars. Status colour appears only on icons, and every icon comes with a word.
 
 ### Import screen changes (wide and narrow)
 
-- Lead: "Paste a Path of Building code or XML, or open a planner file. Builds stay in this browser."
-- The code area caption shows "Planner file (.build) detected" when the pasted text starts with `{`.
+- The lead and the planner caption are in [import.md](import.md#copy) (Copy and Import flow);
+  they are not restated here. The caption shows when pasted text sniffs as planner JSON.
 - While the planner call runs, the step list under the buttons reads "Reading file", "Matching
   passives and gems". The rest follows [import.md](import.md): the button is busy, the box is
   read-only, and the list is `aria-busy`.
@@ -117,7 +121,7 @@ bars. Status colour appears only on icons, and every icon comes with a word.
 ┌──────────────────────────────────────────────────────────────┐
 │ ┌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐ │
 │ ╎                      [file-up 24]                         ╎ │  dashed border.accent 2px
-│ ╎            Drop a .build, .xml or .txt file              ╎ │  title-small, text.primary
+│ ╎            Drop a .build, .json, .xml or .txt file       ╎ │  title-small, text.primary
 │ ╎         It opens on the Import screen. Nothing is uploaded.╎ │  dense, text.secondary
 │ └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘ │
 └──────────────────────────────────────────────────────────────┘
@@ -140,7 +144,7 @@ bars. Status colour appears only on icons, and every icon comes with a word.
               ┌────────────────────────────────────────────────────┐
               │ (med 64)  Lightning Monk                           │ title-panel
               │           Monk · Invoker                           │ text.secondary
-              │           Most of the file was matched. 3 things   │ body, verdict
+              │           Most of the file was matched. 2 things   │ body, verdict
               │           to check.                                │
               │ ── Needs a look ───────────────────────── label ── │
               │ ▸ ⚠ 2 passives aren't connected              Show  │ disclosure rows,
@@ -196,7 +200,7 @@ bars. Status colour appears only on icons, and every icon comes with a word.
 │ (med 40) Lightning Monk       │
 │          Monk · Invoker       │
 │ ⚠ Most of the file was        │
-│   matched. 3 things to check. │
+│   matched. 2 things to check. │
 │ Needs a look                  │
 │ ▸ ⚠ 2 passives aren't         │ rows wrap; min 44px
 │     connected to the class…   │
@@ -272,13 +276,14 @@ details**). The code area stays as it was, and nothing is navigated.
 | File too large | `file.size > MAX_PLANNER_BYTES` (no read), or `PlannerFault::TooLarge` | Copy: too large |
 | Empty file | `file.size === 0` | Copy: empty |
 | Can't read file | `arrayBuffer()` rejects (the file moved or permission was revoked) | Copy: unreadable |
-| Wrong file type | A dropped file with another extension | Copy: wrong type |
+| Wrong file type | A dropped or picked file with another extension (routing rule 3) | Copy: wrong type |
 | Malformed JSON | `PlannerFault::NotJson` | Copy: not JSON |
 | Not a build | `PlannerFault::NotABuild` (the root is a string, number, boolean or null) | Copy: not a build |
 | A string too long | `PlannerFault::TextTooLarge { max }` | Copy: text too large |
-| Too complex | `TooDeep`, `TooManyEntries`, `BudgetExceeded`, `OutOfMemory` | Copy: too complex |
+| Too complex | `TooDeep`, `TooManyEntries`, `BuildError::BudgetExceeded`, `OutOfMemory`, and `CalcError::BudgetExceeded` from `import_tree` | Copy: too complex |
 | Weapon set refused | `PlannerFault::WeaponSet` | Copy: weapon set |
 | Tree or data problem | `UnsupportedTreeVersion` (from the data, not the file), `CalcError::InvalidBuild` from `import_tree` | Copy: couldn't match |
+| Any other fault | A `PlannerFault`, `BuildError` or `CalcError` kind not listed here (`PlannerFault` is `#[non_exhaustive]`; the zod schema keeps an `Other` fallback) | Copy: couldn't match |
 | Worker failure | timeout, crash, invalid response | The existing `describeImportFailure` worker copy |
 | Unsupported version | Not applicable | Planner format version 1 has no version field, so nothing can be refused for its version. Unknown keys are ignored, as in PoB. If GGG adds a version field, refusing newer versions is **Later**. |
 
@@ -298,7 +303,7 @@ details**). The code area stays as it was, and nothing is navigated.
 | **Opening** | Open build busy, fields read-only, steps "Writing build" → "Calculating". |
 | **Validation error** | The New build messages, shown on Open build ("Enter a whole number from 1 to 100.", "Use 80 characters or fewer."). Focus goes to the first invalid field. |
 | **Open failed** | An error banner at the top of the Panel, focused, with the `describeImportFailure` calc copy and the actions **Try again** and **Copy error details**. Name and level are kept. |
-| **No state** (reload lost it, or a deep link) | Redirect to `/import`, without a message. |
+| **No state** (deep link or new tab) | Redirect to `/import`, without a message. |
 | **Library unavailable** | SessionOnlyBanner above the Panel. Open build still works. |
 | **Class art missing** | Monogram medallion. No message. |
 | **Engine restarted** | If the worker restarted between the steps, the result is plain JSON and still valid. Open build simply runs the calculation again. |
@@ -306,19 +311,19 @@ details**). The code area stays as it was, and nothing is navigated.
 | AI surfaces | None on this screen. |
 
 The verdict is worded by the most severe row present: nothing matched, then any warning row, then
-info rows only (which still read "Everything in the file was matched." with an info caption under
-it). "{n} things to check" counts warning rows, not ids.
+info rows only. Info rows only still read "Everything in the file was matched.", with the
+caption "See 1 item under Needs a look." / "See {n} items under Needs a look." under it.
+"{n} things to check" counts warning rows, not ids or info rows: the warnings mockup has two
+warning rows and one info row, so it reads "2 things to check".
 
 ## Copy
 
 ### Entry points
 
-- Import lead: "Paste a Path of Building code or XML, or open a planner file. Builds stay in this
-  browser."
-- Code area caption: "Planner file (.build) detected".
+- Import lead and code area caption: see [import.md](import.md#copy).
 - Start Import card body: "Paste a Path of Building code or XML, or open a saved file or a game
   planner (.build) file. Builds stay in this browser."
-- Start drop overlay: title "Drop a .build, .xml or .txt file", body "It opens on the Import
+- Start drop overlay: title "Drop a .build, .json, .xml or .txt file", body "It opens on the Import
   screen. Nothing is uploaded."
 - Palette command: "Import planner file…", context ".build".
 - Steps: "Reading file", "Matching passives and gems"; on review: "Writing build", "Calculating".
@@ -333,13 +338,13 @@ Tests use small limits, and a 4-byte limit must not read "0 MB".
 | Too large | "This file is too large to import (over {limit})." |
 | Empty | "This file is empty. Choose a .build file from the game's BuildPlanner folder." |
 | Unreadable | "The file couldn't be read. Choose it again." |
-| Wrong type | "theory-craft opens .build, .xml and .txt files." |
+| Wrong type | "theory-craft opens .build, .json, .xml and .txt files." |
 | Not JSON | "This file isn't valid JSON, so it can't be read as a planner file. Export it again from the planner you used." |
 | Not a build | "This file is JSON, but it doesn't hold a build. Choose a .build file from the game's BuildPlanner folder." |
 | Text too large | "A name, note or id in this file is longer than {limit}, so it can't be imported." |
 | Too complex | "This planner file is too large or complex to import." |
 | Weapon set | "A passive in this file uses a weapon set other than 0 to 3, which theory-craft doesn't support. Change it in the planner you used, then export the file again." |
-| Couldn't match | "The file was read, but it couldn't be matched to the passive tree. Reload the page and try again, or report the problem." |
+| Couldn't match (also any other fault) | "The file was read, but it couldn't be matched to the passive tree. Reload the page and try again, or report the problem." |
 
 No error message repeats input text: the engine's errors carry none (note 0037 §7), and the file
 name isn't put in the banner either.

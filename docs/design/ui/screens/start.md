@@ -104,7 +104,7 @@ ChoiceCard, ClassMedallion, Button, Banner, Kbd, BuildCard (M4-08); see
   shown. It does not import on its own; Import is still one press. Anything else is ignored.
 - Opening an example runs the Import flow with that code and lands in the build view.
 - **Drop to import:** dragging a file over the page shows the File drop overlay; dropping a
-  `.build`, `.xml` or `.txt` file opens `/import` with it (see
+  `.build`, `.json`, `.xml` or `.txt` file opens `/import` with it (see
   [planner-import.md](planner-import.md#entry-points)).
 
 ## States
