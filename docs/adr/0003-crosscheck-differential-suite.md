@@ -156,7 +156,9 @@ not change the answer; trace completeness is checked separately, per slice.
 - **Pin-bump amendment (2026-12-31, listed mismatches).** A pin bump may merge with `ci` green
   while the mismatches the new pin causes are listed in `meta/pin_divergences.toml`. Prefer a keyed
   `[[check]]`, with an exact id per item, to a `tests` entry: a listed test checks nothing after its
-  first panic. The L4 check keeps `<assertion>: <status>` counts, because equality with
+  first panic, so `asserts_once` keeps each listed test to one assertion outside loops and
+  closures, and table tests such as `gear.off_hand` and `modparser.shared_helpers` key their
+  failing cases. The L4 check keeps `<assertion>: <status>` counts, because equality with
   `baseline/oracle/L4.tsv` is checked record by record. Each catch-up PR removes the entries it
   fixes; a stale entry fails its check.
 
