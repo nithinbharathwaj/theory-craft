@@ -664,6 +664,16 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "port-defence-pain-attunement-not-hit-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-defence-pain-attunement-not-low-life-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "port-defence-pain-attunement-warrior-l50"
 level = "L4"
 status = "active"
