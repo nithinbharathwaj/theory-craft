@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use tc_core::budget::RequestBudget;
-use tc_core::model::{Modifier, TagKind};
+use tc_core::model::{Modifier, OutputName, TagKind};
 use tc_moddb::{Precision, QueryCfg};
 
 use super::*;
