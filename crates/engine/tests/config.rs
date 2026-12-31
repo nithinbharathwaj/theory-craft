@@ -124,6 +124,7 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="enemyLevel" number="50.5"/>"##,
         r##"<Input name="enemySpeed" number="900"/>"##,
         r##"<Input name="noSuchOption" boolean="false"/>"##,
+        r##"<Input name="repeatMode" string="FINAL"/>"##,
     ];
     for input in reported {
         let envs = set_up(input);
@@ -140,6 +141,7 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="enemyDistance" number="0"/><Placeholder name="enemyDistance" number="30"/>"##,
         r##"<Input name="enemyIsBoss" string="Pinnacle"/><Input name="enemyLevel" number="82"/>"##,
         r##"<Input name="resistancePenalty" number="-30"/>"##,
+        r##"<Input name="ruthlessSupportMode" string="MAX"/>"##,
         r##"<Placeholder name="enemyLevel" number="1"/>"##,
     ];
     for input in read {
