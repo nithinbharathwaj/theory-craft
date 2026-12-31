@@ -147,6 +147,7 @@ fn data<'k, 'c>(catalog: &BaseCatalog<'c>) -> &'k ItemData<'c> {
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
         runes: crate::RuneCatalog::default(),
+        displays: &[],
     }))
 }
 

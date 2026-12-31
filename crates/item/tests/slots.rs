@@ -57,6 +57,7 @@ fn with_data<T>(run: impl FnOnce(&ItemData<'_>) -> T) -> T {
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
         runes: RuneCatalog::new(&[]),
+        displays: &[],
     };
     run(&data)
 }

@@ -1,5 +1,8 @@
 //! The socket groups of the skills that allocated tree nodes and equipped weapons grant.
 
+// Behaviour reference: src/Modules/ItemTools.lua applyDisplaySkill, itemLib.getDefaultSkills
+// (lines 67-118), src/Modules/CalcSetup.lua calcs.initEnv (lines 1988-2011, 2051-2054)
+// @ 60e8e7c4
 // Behaviour reference: src/Modules/CalcSetup.lua buildModListForNode § grantedSkills
 // (lines 318-331), defaultAttackSlots and getCharacterMeleeSkillClass (lines 702-717),
 // calcs.initEnv (lines 1889-2006, 2145-2166), getGrantedSkillLevel
@@ -14,7 +17,7 @@ use tc_build::{RemovedKey, SocketGroup};
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 use tc_core::model::{ModName, ModValue, TableKey};
-use tc_data::{GameData, Gem, NodeKind, Skill};
+use tc_data::{GameData, Gem, NodeKind, Skill, SkillDisplay};
 
 use super::gems::{GemInstance, gem_for_skill, valid_level};
 use super::{
@@ -22,7 +25,7 @@ use super::{
     lua_eq, position,
 };
 use crate::CalcError;
-use crate::stages::setup::gear::{DEFAULT_ATTACK_SLOTS, slot_weapon_set};
+use crate::stages::setup::gear::{DEFAULT_ATTACK_SLOTS, Wielded, slot_weapon_set};
 
 /// What the granted groups read besides the groups.
 pub(super) struct Context<'w> {
@@ -32,8 +35,8 @@ pub(super) struct Context<'w> {
     pub(super) main: f64,
     /// The active item set's weapon set.
     pub(super) active: f64,
-    /// The main-hand and off-hand class of each weapon set's items.
-    pub(super) weapons: &'w [[&'w str; 2]; 3],
+    /// The main-hand and off-hand item of each weapon set.
+    pub(super) weapons: &'w [[Wielded<'w>; 2]; 3],
 }
 
 /// The source of the groups of default attacks.
@@ -332,9 +335,9 @@ fn grants<'d>(allocated: &[AllocatedNode<'_>], unsupported: &mut Unsupported) ->
 }
 
 /// The default attacks of weapon sets 1 to `GetWeaponSetCount`, in order: for each, the gems
-/// `characterMeleeSkills` lists for its main-hand and off-hand class, each that resolves. The
-/// count is 3 when the active item set uses the third set, else 2; a third set that
-/// `AdditionalWeaponSet` adds is diagnosed by the stage.
+/// [`default_skills`] gives its main hand, in the main-hand slot, then its off hand, in the
+/// off-hand slot, each that resolves. The count is 3 when the active item set uses the third
+/// set, else 2; a third set that `AdditionalWeaponSet` adds is diagnosed by the stage.
 fn default_attacks<'d>(records: &SkillRecords<'d>, cx: &Context<'_>) -> Vec<Grant<'d>> {
     let data = records.data();
     let count = weapon_set_count(cx.active);
@@ -343,42 +346,102 @@ fn default_attacks<'d>(records: &SkillRecords<'d>, cx: &Context<'_>) -> Vec<Gran
         .zip(DEFAULT_ATTACK_SLOTS)
         .zip(cx.weapons);
     let mut grants = Vec::new();
-    for ((weapon_set, [slot, _]), [main_hand, off_hand]) in sets {
+    for ((weapon_set, slots), &held) in sets {
         if weapon_set > count {
             break;
         }
-        let Some(attacks) = data.default_attacks(main_hand, off_hand) else {
-            continue;
-        };
-        let gems = attacks.gems.iter().flatten().filter_map(|id| data.gem(id));
-        grants.extend(gems.map(|gem| Grant {
-            skill_id: gem.granted_effect.clone(),
-            no_supports: false,
-            source: DEFAULT_ATTACK_SOURCE.into(),
-            origin: Origin::DefaultAttack {
-                gem,
-                slot,
-                weapon_set,
-            },
-        }));
+        for (slot, gems) in slots.into_iter().zip(default_skills(data, held)) {
+            let gems = gems.into_iter().flatten().filter_map(|id| data.gem(id));
+            grants.extend(gems.map(|gem| Grant {
+                skill_id: gem.granted_effect.clone(),
+                no_supports: false,
+                source: DEFAULT_ATTACK_SOURCE.into(),
+                origin: Origin::DefaultAttack {
+                    gem,
+                    slot,
+                    weapon_set,
+                },
+            }));
+        }
     }
     grants
+}
+
+/// The class `characterMeleeSkills` lists the skills of any class under.
+const ANY_CLASS: &str = "Any";
+
+/// `getDefaultSkills` of a weapon set's main-hand and off-hand items: the gem ids of each
+/// hand's default attacks, `None` where the data has no gem. The main hand takes the skills of
+/// its class with the off hand's, else with any class; the off hand those of its class with
+/// any. The skills the items' implicit lines show then add to or take from them, and a
+/// shield's replaces the off hand's.
+fn default_skills<'d>(
+    data: &'d GameData,
+    [main, off]: [Wielded<'d>; 2],
+) -> [Vec<Option<&'d str>>; 2] {
+    let skills = |main: &str, off: &str| {
+        data.default_attacks(main, off).map(|attacks| {
+            attacks
+                .gems
+                .iter()
+                .map(Option::as_deref)
+                .collect::<Vec<_>>()
+        })
+    };
+    let mut main_skills = skills(main.class, off.class)
+        .or_else(|| skills(main.class, ANY_CLASS))
+        .unwrap_or_default();
+    let mut off_skills = skills(ANY_CLASS, off.class).unwrap_or_default();
+    if let Some((display, disabled)) = main.display
+        && !display.off_hand_only
+    {
+        show(&mut main_skills, display, disabled);
+    }
+    if off.shield {
+        match off.display {
+            None | Some((_, true)) => off_skills.clear(),
+            Some((display, false)) => {
+                let gem = display.gem.as_deref();
+                if off_skills.first() != Some(&gem) {
+                    off_skills = vec![gem];
+                }
+            }
+        }
+    } else if let Some((display, disabled)) = off.display {
+        let gem = display.gem.as_deref();
+        if display.off_hand_only && display.from_weapon_pair && main_skills.contains(&gem) {
+            show(&mut main_skills, display, disabled);
+        } else {
+            show(&mut off_skills, display, disabled);
+        }
+    }
+    [main_skills, off_skills]
+}
+
+/// `applyDisplaySkill`: a disabled display's gem leaves `skills`, and an enabled one that no
+/// weapon pair grants joins them.
+fn show<'d>(skills: &mut Vec<Option<&'d str>>, display: &'d SkillDisplay, disabled: bool) {
+    let Some(gem) = display.gem.as_deref() else {
+        return;
+    };
+    if disabled {
+        if let Some(index) = skills.iter().position(|&id| id == Some(gem)) {
+            skills.remove(index);
+        }
+    } else if !display.from_weapon_pair {
+        skills.push(Some(gem));
+    }
 }
 
 /// Whether the third weapon set's weapons grant a default attack that only
 /// `AdditionalWeaponSet` would add, the active item set using another set.
 pub(super) fn third_set_attack(data: &GameData, cx: &Context<'_>) -> bool {
-    let [main_hand, off_hand] = cx.weapons[2];
     !lua_eq(cx.active, 3.0)
-        && data
-            .default_attacks(main_hand, off_hand)
-            .is_some_and(|attacks| {
-                attacks
-                    .gems
-                    .iter()
-                    .flatten()
-                    .any(|id| data.gem(id).is_some())
-            })
+        && default_skills(data, cx.weapons[2])
+            .iter()
+            .flatten()
+            .flatten()
+            .any(|&id| data.gem(id).is_some())
 }
 
 /// `GetWeaponSetCount` without `AdditionalWeaponSet`: 3 when the active item set uses the
@@ -406,7 +469,7 @@ fn granted_level(skill: &Skill, max: u32, character: f64) -> f64 {
 /// The group a grant updates, the last with its first skill, source and slot, and a legacy
 /// group for it: the first group the player made for the same skill, not yet matched. For a
 /// node, the legacy group's skill is one only the tree grants, at the granted level; for a
-/// default attack, one only items grant, in every weapon set or in the attack's set when
+/// default attack, one that resolves, in every weapon set or in the attack's set when
 /// `active` is the active item set's weapon set.
 fn find(
     entries: &[Entry<'_>],
@@ -440,7 +503,7 @@ fn find(
                 Origin::DefaultAttack { weapon_set, .. } => {
                     let in_set = in_all_sets(candidate, active)
                         || lua_eq(candidate.weapon_set(active), weapon_set);
-                    in_set && own.is_some_and(|own| own.from_item)
+                    in_set && own.is_some()
                 }
             };
             if takes_over {
