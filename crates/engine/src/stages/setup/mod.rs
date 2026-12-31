@@ -132,7 +132,6 @@ impl<'d> SetupStages<'d> {
         source: &'d dyn ModSource,
     ) -> Self {
         let tables = Tables::new(data);
-        let defaults = data.config_defaults();
         Self {
             class_attributes: ClassAttributes { setups },
             base_mods: BaseMods { tables },
@@ -145,13 +144,10 @@ impl<'d> SetupStages<'d> {
                 data,
                 tables,
             },
-            enemy: Enemy {
-                level: defaults.enemy_level,
-                tables,
-            },
+            enemy: Enemy { setups, tables },
             config: Config {
-                saved: &build.config,
-                defaults,
+                setups,
+                defaults: data.config_defaults(),
             },
             custom_mods: CustomMods {
                 blocks: &build.config.custom_mods,
