@@ -6,7 +6,7 @@ use tc_data::GameData;
 use crate::CalcError;
 
 /// PoB's `data.characterConstants`.
-pub(super) const CHARACTER: &str = "characterConstants";
+pub(in crate::stages) const CHARACTER: &str = "characterConstants";
 /// PoB's `data.gameConstants`.
 pub(super) const GAME: &str = "gameConstants";
 
@@ -59,7 +59,7 @@ impl<'d> Tables<'d> {
     /// # Errors
     ///
     /// [`CalcError::MissingData`] when there is no such table, or `key` holds no number.
-    pub(super) fn optional_constant(
+    pub(in crate::stages) fn optional_constant(
         self,
         table: &'static str,
         key: &'static str,
