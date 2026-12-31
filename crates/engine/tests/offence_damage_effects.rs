@@ -11,12 +11,12 @@ use std::collections::BTreeMap;
 use tc_engine::offence::damage_effects::DamageEffects;
 
 use common::DATA;
-use common::pass_slice::{self, Outcome, buff_mode};
+use common::pass_slice::{self, Outcome, calc_env};
 
 #[test]
 fn damage_effects_match_every_injected_slice_instance() {
     let cases = pass_slice::run("M3-15-damage-effects-", |env| {
-        DamageEffects::new(&DATA, buff_mode(env)).unwrap()
+        DamageEffects::new(&DATA, calc_env(env).buffs).unwrap()
     });
     let mut passed: BTreeMap<&str, usize> = BTreeMap::new();
     let mut failures = Vec::new();
