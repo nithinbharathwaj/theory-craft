@@ -22,8 +22,8 @@ use tc_crosscheck::records::{Actor, Assertion, ItemId, RecordKey, Status};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
-    Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MiscBuffs, PerformStages, Pools,
-    Resistances, SpeedMods,
+    ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
+    PerformStages, Pools, Resistances, SpeedMods,
 };
 use tc_engine::{Stage, calculate_with, instances_json};
 
@@ -299,40 +299,69 @@ fn tolerance(workspace: &Workspace) -> Result<Tolerance, CliError> {
     Tolerance::from_toml(&workspace.read_text(path)?).map_err(|err| CliError::corpus(path, err))
 }
 
-/// The perform stages, in schedule order.
-fn perform_stages(
-    data: &GameData,
-) -> (
-    Attributes<'_>,
-    Charges,
-    MiscBuffs,
-    Pools<'_>,
-    Resistances<'_>,
-    BaseDefences,
-    SpeedMods<'_>,
-) {
-    (
-        Attributes::new(data),
-        Charges::new(),
-        MiscBuffs::new(),
-        Pools::new(data),
-        Resistances::new(data),
-        BaseDefences::new(),
-        SpeedMods::new(data),
-    )
+/// The M1 perform stages, in schedule order.
+fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
+    PerformStageSet {
+        keystones: Keystones::new(data, mod_source(data), KeystoneMerge::Start),
+        attributes: Attributes::new(data),
+        keystones_after_buffs: Keystones::new(data, mod_source(data), KeystoneMerge::AfterBuffs),
+        charges: Charges::new(),
+        misc_buffs: MiscBuffs::new(),
+        pools: Pools::new(data),
+        armour_items: ArmourItems,
+        resistances: Resistances::new(data),
+        block: Block::new(data),
+        base_defences: BaseDefences::new(),
+        speed: SpeedMods::new(data),
+    }
+}
+
+/// The M1 perform stages of one calculation, which [`PerformStages`] borrows.
+struct PerformStageSet<'d> {
+    keystones: Keystones<'d>,
+    attributes: Attributes<'d>,
+    keystones_after_buffs: Keystones<'d>,
+    charges: Charges,
+    misc_buffs: MiscBuffs,
+    pools: Pools<'d>,
+    armour_items: ArmourItems,
+    resistances: Resistances<'d>,
+    block: Block<'d>,
+    base_defences: BaseDefences,
+    speed: SpeedMods<'d>,
+}
+
+impl PerformStageSet<'_> {
+    fn slots(&self) -> PerformStages<'_> {
+        PerformStages {
+            keystones: &self.keystones,
+            attributes: &self.attributes,
+            keystones_after_buffs: &self.keystones_after_buffs,
+            charges: &self.charges,
+            misc_buffs: &self.misc_buffs,
+            pools: &self.pools,
+            armour_items: &self.armour_items,
+            resistances: &self.resistances,
+            block: &self.block,
+            base_defences: &self.base_defences,
+            speed: &self.speed,
+        }
+    }
 }
 
 fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
-    let (attributes, charges, misc_buffs, pools, resistances, base_defences, speed) =
-        perform_stages(data);
-    let stages: [&dyn Stage; 7] = [
-        &attributes,
-        &charges,
-        &misc_buffs,
-        &pools,
-        &resistances,
-        &base_defences,
-        &speed,
+    let set = perform_stages(data);
+    let perform = set.slots();
+    let stages: [&dyn Stage; 9] = [
+        perform.attributes,
+        perform.charges,
+        perform.misc_buffs,
+        perform.pools,
+        perform.armour_items,
+        perform.resistances,
+        perform.block,
+        perform.base_defences,
+        perform.speed,
     ];
     stages
         .iter()
@@ -355,21 +384,8 @@ fn our_instances(
         &workspace.path(&format!("{dir}/build.xml")),
         crate::l4::BUILD_CAP,
     )?;
-    let (attributes, charges, misc_buffs, pools, resistances, base_defences, speed) =
-        perform_stages(data);
-    let keystones = Keystones::new(data, mod_source(data), KeystoneMerge::Start);
-    let after_buffs = Keystones::new(data, mod_source(data), KeystoneMerge::AfterBuffs);
-    let perform = PerformStages {
-        keystones: &keystones,
-        attributes: &attributes,
-        keystones_after_buffs: &after_buffs,
-        charges: &charges,
-        misc_buffs: &misc_buffs,
-        pools: &pools,
-        resistances: &resistances,
-        base_defences: &base_defences,
-        speed: &speed,
-    };
+    let set = perform_stages(data);
+    let perform = set.slots();
     let budget = &mut RequestBudget::default();
     let build = BuildInput::Xml(xml).build(budget)?;
     let calculation =

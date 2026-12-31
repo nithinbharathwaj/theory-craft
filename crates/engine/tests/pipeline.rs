@@ -12,8 +12,8 @@ use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_data::FileName;
 use tc_engine::perform::{
-    Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MiscBuffs, PerformStages, Pools,
-    Resistances, SpeedMods,
+    ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
+    PerformStages, Pools, Resistances, SpeedMods,
 };
 use tc_engine::setup::resolve;
 use tc_engine::{CalcEnv, CalcError, DiagnosticKind, Pipeline, Step, calculate, calculate_with};
@@ -330,7 +330,8 @@ fn calculate_fails_when_offence_exceeds_the_budget_rather_than_reporting_it() {
     let build = fixture("port-offence-conversion-fractional-sorceress-l50");
     let mut perform_only = RequestBudget::default();
     let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
-    let (resistances, base_defences) = (Resistances::new(&DATA), BaseDefences::new());
+    let (resistances, block) = (Resistances::new(&DATA), Block::new(&DATA));
+    let base_defences = BaseDefences::new();
     let speed = SpeedMods::new(&DATA);
     let keystones = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::Start);
     let after_buffs = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::AfterBuffs);
@@ -342,7 +343,9 @@ fn calculate_fails_when_offence_exceeds_the_budget_rather_than_reporting_it() {
         charges: &charges,
         misc_buffs: &misc_buffs,
         pools: &pools,
+        armour_items: &ArmourItems,
         resistances: &resistances,
+        block: &block,
         base_defences: &base_defences,
         speed: &speed,
     };

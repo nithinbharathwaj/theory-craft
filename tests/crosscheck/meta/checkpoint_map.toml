@@ -14,7 +14,9 @@ stages = [
   "perform.charges",
   "perform.misc_buffs",
   "defence.pools",
+  "defence.armour_items",
   "defence.resists",
+  "defence.block",
   "defence.base_defences",
   "defence.speed",
 ]
