@@ -143,6 +143,8 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="enemyIsBoss" string="Pinnacle"/><Input name="enemyLevel" number="82"/>"##,
         r##"<Input name="resistancePenalty" number="-30"/>"##,
         r##"<Input name="ruthlessSupportMode" string="MAX"/>"##,
+        r##"<Input name="EEIgnoreHitDamage" boolean="true"/>"##,
+        r##"<Input name="ChanceToIgnoreEnemyPhysicalDamageReductionMode" string="MAX"/>"##,
         r##"<Input name="repeatMode" string="AVERAGE"/>"##,
         r##"<Placeholder name="enemyLevel" number="1"/>"##,
     ];
