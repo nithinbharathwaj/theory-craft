@@ -146,3 +146,54 @@ fn alloc_of_a_master_at_arms_weapon_mastery_is_refused_outside_weapon_sets() {
         );
     }
 }
+
+fn path_seeker(saved: Choice) -> Build {
+    let dir = repo().join("tests/crosscheck/golden/L4/empty-ranger-pathfinder-l1");
+    let (nodes, overrides) = match saved {
+        Choice::Node => ("1583,50459,12183,16433,12795", ""),
+        Choice::Override => (
+            "1583,50459,12183,16433",
+            r#"<VariantOverride nodeId="16433" effectId="12795"/>"#,
+        ),
+    };
+    let xml = fs::read_to_string(dir.join("build.xml"))
+        .unwrap()
+        .replace(r#"nodes="1583,50459""#, &format!(r#"nodes="{nodes}""#))
+        .replace(
+            "<AttributeOverride",
+            &format!("{overrides}<AttributeOverride"),
+        );
+    Build::from_xml(
+        xml.as_bytes(),
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )
+    .unwrap()
+}
+
+#[derive(Clone, Copy)]
+enum Choice {
+    Node,
+    Override,
+}
+
+#[test]
+fn alloc_next_to_path_of_the_sorceress_saves_an_imported_choice_as_a_node() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let imported = path_seeker(Choice::Override);
+    assert_eq!(imported.passive_spec.variant_overrides.len(), 1);
+    let grown = apply(&imported, &Op::Alloc(NodeId(4739)), &tree).unwrap();
+    let nodes = [1583, 50459, 12183, 16433, 12795, 4739].map(NodeId);
+    assert_eq!(grown.passive_spec.nodes, nodes);
+    assert!(grown.passive_spec.variant_overrides.is_empty());
+    let explicit = apply(&path_seeker(Choice::Node), &Op::Alloc(NodeId(4739)), &tree).unwrap();
+    assert_eq!(grown, explicit);
+    for build in [&imported, &grown] {
+        let refused = apply(build, &Op::Dealloc(NodeId(16433)), &tree);
+        assert!(
+            matches!(refused, Err(BuildError::InvalidOp(OpFault::HasDependents))),
+            "{refused:?}"
+        );
+    }
+}

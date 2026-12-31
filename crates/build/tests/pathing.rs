@@ -204,3 +204,51 @@ fn alloc_of_each_detached_quest_reward_node_is_the_node_alone() {
         }
     }
 }
+
+fn path_seeker(nodes: &str, overrides: &str) -> Build {
+    let dir = repo().join("tests/crosscheck/golden/L4/empty-ranger-pathfinder-l1");
+    let xml = fs::read_to_string(dir.join("build.xml"))
+        .unwrap()
+        .replace(r#"nodes="1583,50459""#, &format!(r#"nodes="{nodes}""#))
+        .replace(
+            "<AttributeOverride",
+            &format!("{overrides}<AttributeOverride"),
+        );
+    Build::from_xml(
+        xml.as_bytes(),
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn paths_step_from_an_imported_path_of_the_sorceress() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let imported = path_seeker(
+        "1583,50459,12183,16433",
+        r#"<VariantOverride nodeId="16433" effectId="12795"/>"#,
+    );
+    let explicit = path_seeker("1583,50459,12183,16433,12795", "");
+    let mut grown = Vec::new();
+    for build in [&imported, &explicit] {
+        let budget = &mut RequestBudget::default();
+        let paths = Paths::new(build, &tree, budget).unwrap();
+        for node in [4739, 44871] {
+            assert_eq!(paths.distance(NodeId(node)), Some(1), "{node}");
+        }
+        let ops = paths.alloc(NodeId(4739)).unwrap();
+        assert_eq!(ops, [Op::Alloc(NodeId(4739))]);
+        let refused = dealloc(build, &tree, NodeId(16433), budget);
+        assert!(
+            matches!(refused, Err(BuildError::InvalidOp(OpFault::NotAllocatable))),
+            "{refused:?}"
+        );
+        grown.push(applied(build, &ops, &tree));
+    }
+    let nodes = [1583, 50459, 12183, 16433, 12795, 4739].map(NodeId);
+    assert_eq!(grown[0].passive_spec.nodes, nodes);
+    assert!(grown[0].passive_spec.variant_overrides.is_empty());
+    assert_eq!(grown[0], grown[1]);
+}

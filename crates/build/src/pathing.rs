@@ -38,7 +38,8 @@ struct Visit {
 
 // Behaviour reference: src/Classes/PassiveSpec.lua BuildNodePathsToRootNodes,
 // BuildAllDependsAndPaths § paths (lines 1526-1598, 2214-2238) @ 868135ae; Load § importChoice,
-// BuildAllDependsAndPaths § detached quest reward nodes (lines 224-253, 2258-2263) @ 60e8e7c4
+// BuildAllDependsAndPaths § detached quest reward nodes, alternateClassStartNodes (lines 224-253,
+// 2258-2263, 2280-2284) @ 60e8e7c4
 impl<'t> Paths<'t> {
     /// Searches the paths from `build`'s allocation, charging `budget` as stage `build.pathing`.
     /// They describe that allocation only: make a new `Paths` after applying ops.
@@ -97,13 +98,31 @@ impl<'t> Paths<'t> {
         }
         // PoB2's 0-1 BFS is a plain BFS here: every allocated node is a start and is never
         // relaxed again, so every relaxed step weighs 1 (design note 0019 §2).
-        let mut queue = roots;
+        paths.spread(roots, budget)?;
+        let starts = tree.alternate_starts(&paths.modes, budget)?;
+        for &id in &starts {
+            let root = Visit {
+                distance: 0,
+                root: id,
+                previous: None,
+            };
+            paths.visit(id, root, budget)?;
+        }
+        paths.spread(starts.into_iter().collect(), budget)?;
+        Ok(paths)
+    }
+
+    fn spread(
+        &mut self,
+        mut queue: VecDeque<NodeId>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), BuildError> {
         while let Some(id) = queue.pop_front() {
-            for to in paths.relax(id, budget)? {
+            for to in self.relax(id, budget)? {
                 queue.push_back(to);
             }
         }
-        Ok(paths)
+        Ok(())
     }
 
     /// Relaxes the links of `id`, returning the nodes it reached anew.
@@ -329,7 +348,7 @@ fn modelled(
             node.radius_leap
                 || choices
                     .get(id)
-                    .is_some_and(|e| node.alternate_start.contains(e))
+                    .is_some_and(|e| node.alternate_start_variants.contains(e))
         })
     });
     if unmodelled {
@@ -448,7 +467,8 @@ mod tests {
     /// Main tree: start 1; 2 and 3 linked to it, both to 4; 5 past 4; 6 past 5, unlocked by 2; 7
     /// a fixed node past 3; 8 past 6. Ascendancy `A`: start 10, 11 past it, 12 past 11, 9 a main
     /// node past 11 only. Variant node 20 by 1, with variants 100 and 200; 21 past it needs 200,
-    /// 22 past 21.
+    /// 22 past 21. Multiple-choice node 30 by 1, with option 31, which lets paths start from start
+    /// 40; 41 past 40, 42 past 41.
     fn tree() -> Tree {
         let mut tree = Tree::default();
         for (id, role, linked) in [
@@ -473,6 +493,9 @@ mod tests {
             (31, Role::Fixed, &[30, 32]),
             (32, Role::Allocatable, &[31, 33]),
             (33, Role::Allocatable, &[32]),
+            (40, Role::Start, &[41]),
+            (41, Role::Allocatable, &[40, 42]),
+            (42, Role::Allocatable, &[41]),
         ] {
             tree.nodes.insert(NodeId(id), node(role, linked));
         }
@@ -486,7 +509,9 @@ mod tests {
         nodes.get_mut(&NodeId(23)).unwrap().free = true;
         nodes.get_mut(&NodeId(24)).unwrap().only_weapon_set = true;
         nodes.get_mut(&NodeId(30)).unwrap().multiple_choice = true;
-        nodes.get_mut(&NodeId(31)).unwrap().option = true;
+        let option = nodes.get_mut(&NodeId(31)).unwrap();
+        option.option = true;
+        option.alternate_starts = Box::new([NodeId(40)]);
         tree
     }
 
@@ -651,7 +676,11 @@ mod tests {
             OpFault::Unmodelled
         );
         let mut seeker = tree();
-        seeker.nodes.get_mut(&NodeId(20)).unwrap().alternate_start = Box::new([EffectId(200)]);
+        seeker
+            .nodes
+            .get_mut(&NodeId(20))
+            .unwrap()
+            .alternate_start_variants = Box::new([EffectId(200)]);
         let chosen = build("1,20", CHOICE_200);
         assert_eq!(
             fault(Paths::new(&chosen, &seeker, budget)),
@@ -702,6 +731,34 @@ mod tests {
         let unimported = build("1,30", "");
         let paths = Paths::new(&unimported, &tree, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(33)), Some(ids(&[33, 32, 31])));
+    }
+
+    #[test]
+    fn path_starts_from_the_class_start_an_allocated_option_grants() {
+        let tree = tree();
+        let b = build("1,30", IMPORT_31);
+        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.path(NodeId(42)), Some(ids(&[42, 41])));
+        let ops = paths.alloc(NodeId(42)).unwrap();
+        assert_eq!(ops, [41, 42].map(|id| Op::Alloc(NodeId(id))));
+        assert_eq!(applied(b, &ops, &tree), [1, 30, 31, 41, 42]);
+        let ungranted = build("1,30", "");
+        let paths = Paths::new(&ungranted, &tree, &mut RequestBudget::default()).unwrap();
+        assert_eq!(fault(paths.alloc(NodeId(41))), OpFault::NoPath);
+    }
+
+    #[test]
+    fn dealloc_keeps_what_a_granted_class_start_connects() {
+        let tree = tree();
+        let budget = &mut RequestBudget::default();
+        let b = build("1,30,41,42", IMPORT_31);
+        let ops = dealloc(&b, &tree, NodeId(41), budget).unwrap();
+        assert_eq!(ops, [42, 41].map(|id| Op::Dealloc(NodeId(id))));
+        let mut single = b.clone();
+        let refused = single.apply(&Op::Dealloc(NodeId(41)), &tree, budget);
+        assert_eq!(fault(refused), OpFault::HasDependents);
+        let ops = dealloc(&b, &tree, NodeId(42), budget).unwrap();
+        assert_eq!(applied(b, &ops, &tree), [1, 30, 31, 41]);
     }
 
     #[test]

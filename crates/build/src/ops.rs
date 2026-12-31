@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tc_core::RequestBudget;
 use tc_core::budget::{Counter, reserve_btree_entry};
-use tc_core::model::{ModName, Modifier};
+use tc_core::model::{ModName, ModValue, Modifier};
 use tc_data::{GameData, NodeKind, NodeOptions, VariantRequirement};
 
 use crate::model::{is_lua_space, lua_number, owned, reserve_items};
@@ -141,7 +141,8 @@ pub(crate) struct TreeNode {
     pub(crate) variants: Box<[EffectId]>,
     pub(crate) requirement: Option<VariantRequirement>,
     pub(crate) radius_leap: bool,
-    pub(crate) alternate_start: Box<[EffectId]>,
+    pub(crate) alternate_start_variants: Box<[EffectId]>,
+    pub(crate) alternate_starts: Box<[NodeId]>,
 }
 
 /// How ops may treat a node.
@@ -159,6 +160,9 @@ impl Tree {
     /// The tree of `data`.
     #[must_use]
     pub fn new(data: &GameData) -> Self {
+        let class_starts: BTreeMap<&str, NodeId> = (data.classes().iter())
+            .map(|class| (&*class.name, NodeId(class.start_node.get())))
+            .collect();
         let nodes = data
             .nodes()
             .iter()
@@ -197,7 +201,7 @@ impl Tree {
                         .mods
                         .iter()
                         .any(|m| is_stat(m, "AllocateFromNodeRadius")),
-                    alternate_start: variants
+                    alternate_start_variants: variants
                         .iter()
                         .filter(|(_, option)| {
                             option
@@ -206,6 +210,13 @@ impl Tree {
                                 .any(|m| is_stat(m, "AlternateClassStart"))
                         })
                         .map(effect)
+                        .collect(),
+                    alternate_starts: (node.mods.iter())
+                        .filter(|m| is_stat(m, "AlternateClassStart"))
+                        .filter_map(|m| match &m.value {
+                            ModValue::Str(class) => class_starts.get(&**class).copied(),
+                            _ => None,
+                        })
                         .collect(),
                 };
                 (NodeId(node.id.get()), tree_node)
@@ -228,6 +239,26 @@ impl Tree {
             })
             .map(|o| (o.node, o.effect))
             .collect()
+    }
+
+    // Behaviour reference: src/Classes/PassiveSpec.lua BuildAllDependsAndPaths
+    // § alternateClassStartNodes (lines 1664-1684) @ 60e8e7c4
+    pub(crate) fn alternate_starts(
+        &self,
+        modes: &BTreeMap<NodeId, u8>,
+        budget: &mut RequestBudget,
+    ) -> Result<BTreeSet<NodeId>, BuildError> {
+        budget.charge_iter(Counter::Iterations, modes.len())?;
+        let mut starts = BTreeSet::new();
+        for node in modes.keys().filter_map(|&id| self.node(id).ok()) {
+            for &start in &node.alternate_starts {
+                if self.node(start).is_ok() && !starts.contains(&start) {
+                    reserve_btree_entry::<NodeId, ()>(budget)?;
+                    starts.insert(start);
+                }
+            }
+        }
+        Ok(starts)
     }
 
     pub(crate) fn allocatable(&self, id: NodeId) -> Result<&TreeNode, OpFault> {
@@ -381,11 +412,12 @@ impl Build {
         if !node.pathable(&is_allocated, &choices) {
             return Err(OpFault::Locked.into());
         }
+        let starts = tree.alternate_starts(&modes(spec), budget)?;
         // A path from a weapon-set node would move that branch out of its set.
         let adjacent = node.detached()
             || node.linked.iter().any(|link| {
-                allocated.contains(link)
-                    && !spec.weapon_sets.contains_key(link)
+                ((allocated.contains(link) && !spec.weapon_sets.contains_key(link))
+                    || starts.contains(link))
                     && tree.node(*link).is_ok_and(|root| {
                         root.unlocked(&is_allocated) && node.steps_from(root, true)
                     })
@@ -581,11 +613,13 @@ pub(crate) fn connected(
         .filter(|id| tree.node(**id).is_ok_and(|node| node.free))
         .copied()
         .collect();
+    let starts = tree.alternate_starts(modes, budget)?;
     for set in 0..=3 {
         let passable = |id: &NodeId| modes.get(id).is_some_and(|&m| m == 0 || m == set);
         let mut reached: BTreeSet<NodeId> = modes
             .keys()
             .filter(|id| passable(id) && tree.node(**id).is_ok_and(|n| n.role == Role::Start))
+            .chain(&starts)
             .copied()
             .collect();
         let mut queue: Vec<NodeId> = reached.iter().copied().collect();
@@ -687,7 +721,8 @@ pub(crate) mod tests {
             variants: Box::default(),
             requirement: None,
             radius_leap: false,
-            alternate_start: Box::default(),
+            alternate_start_variants: Box::default(),
+            alternate_starts: Box::default(),
         }
     }
 
