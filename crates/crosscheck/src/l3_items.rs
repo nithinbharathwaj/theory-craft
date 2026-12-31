@@ -101,6 +101,9 @@ pub const BASELINE: &str = "tests/crosscheck/acceptance/l3-items.toml";
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Baseline {
+    /// The PoB commit gen_l3 generated the corpus at, when the baseline was measured.
+    #[serde(default)]
+    pub pob_commit: Option<String>,
     /// Line fields: how many matched, of how many compared.
     pub lines: Tally,
     /// Item fields known to miss, as `<source>/<field>`, with how many records may miss each.
