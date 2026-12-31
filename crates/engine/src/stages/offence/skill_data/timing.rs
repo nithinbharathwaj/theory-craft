@@ -1,17 +1,17 @@
 //! The skill's durations, their uptime against its cooldown, and its detonation time.
 
-// Behaviour reference: Modules/CalcOffence.lua calcs.offence § Skill duration, Skill uptime
-// (lines 2145-2327) @ 868135ae
+// Behaviour reference: Modules/CalcOffence.lua calcs.offence § Skill duration, Skill uptime,
+// detonation and Corrupted Blood (lines 2171-2403) @ 60e8e7c4b
 
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::skill_time::{Duration, Recovery, round_up_to_tick, uptime};
 
-use super::{Run, mod_names};
+use super::{Run, SKILL_TYPE, mod_names, unsupported};
 use crate::{ActorRef, CalcError, OutStat, StageCtx};
 
 /// One of the skill's durations: its skill data base, the mod names added to that base, its
-/// modifier's names besides `Duration` and `DamagingAilmentDuration`, the skill data that makes
-/// it a debuff, whether `MineDuration` can scale it, and its output.
+/// modifier's names besides `Duration`, the skill data that makes it a debuff, whether
+/// `MineDuration` can scale it, and its output.
 struct Kind {
     base: &'static str,
     added: &'static [&'static str],
@@ -62,7 +62,7 @@ const KINDS: [Kind; 4] = [
     },
 ];
 
-/// The primary duration's modifier names besides `Duration` and `DamagingAilmentDuration`.
+/// The primary duration's modifier names besides `Duration`.
 const PRIMARY: &[&str] = &["PrimaryDuration"];
 
 /// Runs the durations, the uptimes against `cooldown` and the detonation time.
@@ -118,21 +118,23 @@ pub(super) fn run(
     if !run.has_type(ctx, "Vaal")? {
         skill_uptime(run, ctx, cooldown.unwrap_or(0.0), &uptimes)?;
     }
-    detonation(run, ctx)
+    detonation(run, ctx)?;
+    if run.sum(ctx, &["CorruptedBlood"])? > 0.0 {
+        unsupported(ctx, SKILL_TYPE)?;
+    }
+    Ok(())
 }
 
-/// `calcLib.mod` of `Duration`, `names`, `DamagingAilmentDuration` and, when `mine`,
-/// `MineDuration`.
+/// `calcLib.mod` of `Duration`, `names` and, when `mine`, `MineDuration`.
 fn duration_mod(
     run: &Run<'_>,
     ctx: &mut StageCtx<'_>,
     names: &[&str],
     mine: bool,
 ) -> Result<f64, CalcError> {
-    let mut all = Vec::with_capacity(names.len() + 3);
+    let mut all = Vec::with_capacity(names.len() + 2);
     all.push("Duration");
     all.extend_from_slice(names);
-    all.push("DamagingAilmentDuration");
     if mine {
         all.push("MineDuration");
     }
@@ -151,12 +153,10 @@ fn soul_prevention(
     else {
         return Ok(());
     };
-    let scaled = if run.truthy(ctx, "skillEffectAppliesToSoulGainPrevention")? {
-        "Duration"
-    } else {
-        "DamagingAilmentDuration"
-    };
-    let mut names = vec!["SoulGainPreventionDuration", scaled];
+    let mut names = vec!["SoulGainPreventionDuration"];
+    if run.truthy(ctx, "skillEffectAppliesToSoulGainPrevention")? {
+        names.push("Duration");
+    }
     if mine {
         names.push("MineDuration");
     }
@@ -203,5 +203,9 @@ fn detonation(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
     }
     let base = run.sum(ctx, &["DetonationTime"])?;
     let (increased, more) = run.mods(ctx, &["DetonationTime"])?;
-    run.set(ctx, OutStat::DetonationTime, base * increased * more)
+    run.set(ctx, OutStat::DetonationTime, base * increased * more)?;
+    if run.truthy(ctx, "hitRateLimitedByDetonation")? {
+        unsupported(ctx, SKILL_TYPE)?;
+    }
+    Ok(())
 }
