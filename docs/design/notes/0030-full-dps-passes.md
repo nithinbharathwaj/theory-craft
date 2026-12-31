@@ -36,6 +36,8 @@ projection writes `/SkillDPS/#n/*`; no stage fills it, and no stage writes `Full
 `FullDotDPS`, `Spec:*` or the cost warnings. On the defence lane (`m5-08d`), `PerformStages::push`
 pushes the defence estimations and `AfterDefenceEstimations` unconditionally. Note 0015 §6's
 `build_output.full_dps` shortcut was never built; this note replaces it.
+`m5-32e` adds `DbLayer` (with `Stage::layer` and `State::write_db`), `EnvSetup::FULL_DPS` and
+`SetupStages::push_rebuild`.
 
 ## 2. What a round inherits: reset and restore (decision)
 
@@ -46,7 +48,10 @@ PoB runs every Full DPS round on **one env, rebuilt in place** after each round 
    allocated nodes, the item mods, each skill's minion spec (note 0028) and the `HollowPalm`
    condition (`CalcSetup.lua:465`, `:483-485`).
 2. **Wiped and rebuilt:** the player, enemy and minion child ModDBs with their conditions and
-   multipliers, and every output (perform resets them). The parent DBs stay as cached.
+   multipliers. The parent (cached) DBs stay. The rebuild does not wipe outputs: `initEnv.exit`
+   after a rebuild still holds the previous round's output (the trace of
+   `pass-fulldps-two-skills-sorceress-l50`), and each perform resets them when it starts
+   (`CalcPerform.lua:1443-1444`).
 3. **Re-derived** (`CalcSetup.lua:2764-2788`), for each skill, last write wins:
    1. `skillData` becomes empty;
    2. each `SkillData` entry of the actor's new ModDB, in list order (child, then parent);
@@ -118,16 +123,17 @@ through the ten kept keys; skill flags and the base list survive whole. A round 
   it) and the party's enemy list (`setup.party|enemy`, note 0036). The parent is summed apart
   from the child, which changes float sums, so this layering is required, not an optimisation.
   The minion gets no cached parent: `env.minion` is nil inside `initEnv` (`:1075`).
-- **Rebuild** (`setup.rebuild`, pushed after a round, §5): `setup.wipe` clears the child stores,
-  conditions, multipliers and outputs of player, enemy and minion, keeping `HollowPalm`; the setup
-  stages that write the child run again in their order, with `setup.skill_data` (§2.3) **in the
-  slot of `setup.skills`**; then the `initEnv.exit` checkpoint for player and enemy, which the
+- **Rebuild** (`SetupStages::push_rebuild`, pushed after a round, §5): `setup.wipe` clears the
+  child stores, conditions and multipliers of player, enemy and minion, keeping `HollowPalm`;
+  the setup stages that write the child run again in their order, with `setup.skill_data` (§2.3)
+  **in the slot of `setup.skills`**; then the `initEnv.exit` checkpoint for player and enemy, which the
   pass-validation instance files expect only after a rebuild.
-- **Per-perform skill lists** (`perform.skill_lists`, the first perform step,
-  `CalcPerform.lua:1433-1434`): each player skill's mod list becomes a fresh child of its base
-  list. Note 0015 §4 skipped this because each env ran one perform; the Full DPS env runs one per
-  round. Minion skills get no such list: they are rebuilt each perform on their base list (note
-  0028 §4).
+- **Per-perform start** (`perform.start`, the first perform step, `CalcPerform.lua:1429-1444`):
+  clears the merged keystones (`env.keystonesAdded = { }`), gives each player skill's mod list a
+  fresh child of its base list, and drops the player's and the enemy's results and offence calls.
+  Note 0015 §4 skipped the fresh lists because each env ran one perform; the Full DPS env runs one
+  per round. Minion skills get no such list: they are rebuilt each perform on their base list
+  (note 0028 §4).
 
 ## 5. The schedule of one calculation
 
@@ -140,7 +146,7 @@ fulldps pass on the Full DPS env (Calculator):
   for each Full DPS skill S, in activeSkillList order:
     main skill := S
     if S runs a round: perform (skip_ehp), offence; harvest
-      if a later skill has includeInFullDPS: setup.rebuild, initEnv.exit
+      if a later skill has includeInFullDPS: rebuild, initEnv.exit
 end
 skill passes for the cost checks (Main), decided one at a time (§7)
 main pass again:
@@ -199,7 +205,13 @@ none. PoB's state machine for it (fresh env per set, `findActiveSkillInEnv`, a f
 of a rebuild after a set change, `:323-333`, `:419-422`) is a follow-up for the task that lifts
 `skills.weapon_set_contexts`. PoB's `fullDPSCache` is nil in `buildOutput` and is not modelled.
 
-**Harvest and import.** After each round's offence the root reads a `FullDpsPass` (pure data,
+**Harvest and import.** The rebuild re-runs `setup.items`, `setup.tree` and
+`setup.item_bonuses`, so they report their diagnostics again under `fulldps` invocations (as the
+cached setup stages also do in the Full DPS env's first setup). When `m5-32f` imports Full DPS
+diagnostics into the main state, it drops any diagnostic whose kind the main pass already
+reported.
+
+After each round's offence the root reads a `FullDpsPass` (pure data,
 one `FullDpsActor` per actor, **minion first**) and keeps it in the calculation, never in another
 state (`Calcs.lua:367-409`):
 
@@ -289,14 +301,14 @@ resource table orders nothing we write.
 
 Each joins `MECHANIC_MESSAGES`. A diagnostic of a round or a `skill` pass is reported in the main
 state with its own invocation id (pass `fulldps` or `skill`), so the gate's no-`Unsupported` rule
-sees it.
+sees it; a Full DPS diagnostic whose kind the main pass already reported is dropped (§5).
 
 ## 9. Checkpoint map
 
 Rows for the `fulldps` and `skill` instances of `offence.exit`, `defence.exit`, `perform.exit`
 and `initEnv.exit` join `checkpoint_map.toml` in the branch that first produces them (`m5-32e`
 for `initEnv.exit`, `m5-32f` for `fulldps`, `m5-32h` for `skill`). The maintainer approves these
-inventory changes.
+inventory changes. The `AfterDefence` map row now starts with `perform.start`.
 
 ## 10. Tests
 
@@ -363,7 +375,7 @@ fixture names its mechanic and `meta/mechanics.toml` records the case.
 | `m5-32d1-setups` | `SetupKey`, `Setups`, `SetupOverride`, `resolve_with` | — | ~600 | setup tests unchanged; the setup of key `Group(n)` resolves group n as main |
 | `m5-32d3-setup-switch` | deferred from d1 until c lands: `StageCtx::setup()`; the four setup stages read it; `SetupStages::new` takes `&Setups`; the roots (`calculate`, `calculate_with`, testkit, `tc-wasm`, `tc-cli`) build `Setups` | c, d1 | ~300 | existing production tests unchanged; a state with key `Group(n)` reads that setup |
 | `m5-32d2-skill-uuid` | `SkillUuid` | d1 | ~350 | uuid units on hand-built groups |
-| `m5-32e-env-rebuild` | layered Full DPS env (`EnvSetup { Calculator, Main }`), `setup.wipe`, `setup.skill_data`, `setup.rebuild`, `initEnv.exit` and its map rows, `perform.skill_lists` | d3 | ~900 | state tests of §10 |
+| `m5-32e-env-rebuild` | layered Full DPS env (`EnvSetup { Calculator, Main }`), `setup.wipe`, `setup.skill_data`, `SetupStages::push_rebuild`, `initEnv.exit` and its map rows, `perform.start` | d3 | ~900 | state tests of §10 |
 | `m5-32f-rounds` | the plan, rounds, rebuild placement, harvest, import; map rows for `fulldps` instances; data tests (Vaal, Absolution) | b, e | ~800 | the `main` and `fulldps` instances of `tests/crosscheck/fixtures-inventory/instances/pass-fulldps-two-skills-sorceress-l50.toml` |
 | `m5-32g-build-output` | `build_output.full_dps`, `build_output.spec_totals` | f | ~400 | production test on every Full DPS fixture |
 | `m5-32h-skill-cache` | `SkillCache`, one-at-a-time cost-check `skill` passes (`EnvSetup { Main, Group(n) }`), `build_output.cost_warnings`, map rows for `skill` instances | g, d2 | ~900 | the whole instance file of `pass-fulldps-two-skills-sorceress-l50`, `skill` pass included; cost-warning fixture |
