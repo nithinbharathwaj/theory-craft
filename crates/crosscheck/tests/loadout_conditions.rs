@@ -189,9 +189,21 @@ fn loadout_conditions_match_pobs_on_every_fixture_with_captured_state() {
     for name in [
         "DualWielding",
         "Unencumbered",
+        "UsingAxe",
+        "UsingBody Armour",
+        "UsingBoots",
         "UsingBow",
+        "UsingClaw",
+        "UsingDagger",
+        "UsingFocus",
+        "UsingGloves",
+        "UsingHelmet",
+        "UsingMace",
         "UsingQuarterstaff",
+        "UsingShield",
+        "UsingSword",
         "UsingTalisman",
+        "WieldingDifferentWeaponTypes",
     ] {
         assert!(seen(name), "no fixture holds {name}: {compared:?}");
     }

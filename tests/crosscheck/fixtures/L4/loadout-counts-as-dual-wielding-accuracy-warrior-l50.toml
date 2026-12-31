@@ -1,0 +1,35 @@
+# A main-hand axe that counts as dual wielding with a dagger in the off hand, each with local
+# accuracy: PoB writes both hands' AccuracyOnWeapon from each item's own mods, and the off hand's
+# weapon damage from the axe's second weapon rather than from the dagger.
+schema = "fixture-l4.v1"
+id = "loadout-counts-as-dual-wielding-accuracy-warrior-l50"
+description = "Level 50 Warrior with a rare Dull Hatchet that counts as dual wielding and a rare Glass Shank, both with local accuracy"
+mechanics = []
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: RARE
+Loadout Edge
+Dull Hatchet
+Counts as Dual Wielding
++20 to Accuracy Rating
+"""
+
+[[items]]
+raw = """
+Rarity: RARE
+Loadout Point
+Glass Shank
++35 to Accuracy Rating
+"""
+
+[[expect_collection.Hand]]
+hand = "MainHand"
+
+[[expect_collection.Hand]]
+hand = "OffHand"

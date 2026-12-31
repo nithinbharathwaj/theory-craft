@@ -1,0 +1,47 @@
+# A one-handed mace with a tower shield and an armour piece in every armour slot, so PoB holds
+# UsingShield, UsingMace and Using<slot> for each slot, and not Unencumbered.
+schema = "fixture-l4.v1"
+id = "loadout-mace-tower-shield-warrior-l50"
+description = "Level 50 Warrior with a Wooden Club, a Splintered Tower Shield and normal armour in every slot"
+mechanics = []
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Wooden Club
+"""
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Splintered Tower Shield
+"""
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Rusted Greathelm
+"""
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Rusted Cuirass
+"""
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Stocky Mitts
+"""
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Rough Greaves
+"""

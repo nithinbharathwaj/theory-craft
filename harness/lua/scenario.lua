@@ -228,7 +228,12 @@ local function add_items(items)
 			error(format("item %d has no base PoB knows", i))
 		end
 		check_item(i, item)
+		-- Behaviour reference: Classes/ItemsTab.lua ItemsTabClass:AddItem (autoequip) @ 60e8e7c4
+		local itemSet = itemsTab.activeItemSet
+		local shown = itemSet.weaponSet
+		itemSet.weaponSet = raw.weapon_set or shown
 		itemsTab:AddDisplayItem()
+		itemSet.weaponSet = shown
 		if not is_equipped(itemsTab, item.id) then
 			error(format("item %d is not equipped in any slot", i))
 		end

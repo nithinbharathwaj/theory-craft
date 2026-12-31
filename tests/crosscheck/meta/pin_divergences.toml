@@ -80,9 +80,10 @@ tests = [
 name = "offence.crit"
 owner = "crates/engine/tests/offence_crit.rs"
 diverging = [
+  { id = "loadout-mace-tower-shield-warrior-l50", reason = "the case takes the off hand's pass source from the shield's empty weaponData2, without the ShieldBlockPlayer skillData CritChance 5 the pass list puts on it (CalcOffence.lua:2812-2813)" },
   { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
 ]
-counts = { passed = 82, blocked = 2 }
+counts = { passed = 94, blocked = 3 }
 
 # Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
 # the stage cannot read yet.
@@ -146,9 +147,9 @@ counts = { answered = 3456, cache_rounded = 0 }
 name = "l4.oracle"
 owner = "crates/cli/tests/l4_oracle.rs"
 diverging = [
-  { id = "setup-mods: FAIL", count = 117, catch_up = ["C1", "C11", "C2", "config"], reason = "AilmentThreshold reads LifeBeforeChaosInoculation (CalcSetup.lua:70), Condition:Poisoned PoisonStacks (CalcSetup.lua:81), Soul Eater gives Speed 1 and WarcrySpeed (CalcSetup.lua:1018-1020), new config defaults (ConfigOptions.lua:50-51, 784-791), quest rewards as tree nodes (CalcSetup.lua:394/401)" },
-  { id = "/Spirit: FAIL", count = 75, catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)" },
-  { id = "/SpiritUnreserved: FAIL", count = 75, catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)" },
+  { id = "setup-mods: FAIL", count = 125, catch_up = ["C1", "C11", "C2", "config"], reason = "AilmentThreshold reads LifeBeforeChaosInoculation (CalcSetup.lua:70), Condition:Poisoned PoisonStacks (CalcSetup.lua:81), Soul Eater gives Speed 1 and WarcrySpeed (CalcSetup.lua:1018-1020), new config defaults (ConfigOptions.lua:50-51, 784-791), quest rewards as tree nodes (CalcSetup.lua:394/401)" },
+  { id = "/Spirit: FAIL", count = 76, catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)" },
+  { id = "/SpiritUnreserved: FAIL", count = 76, catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)" },
 ]
 
 # Each failing M1 slice key, as `<fixture> <slice> <key>: <verdict>`.
@@ -250,6 +251,7 @@ diverging = [
 name = "skills.main_group"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
+  { id = "golden=Melee1HMacePlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = ["loadout-mace-tower-shield-warrior-l50"] },
   { id = "golden=Melee2HMacePlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = ["port-itemmods-jarngreipr-melee-weapon-warrior-l50"] },
   { id = "golden=MeleeBowPlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = [
     "port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50",
@@ -279,7 +281,8 @@ name = "skills.default_attacks"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
   { id = 'golden=["Weapon 1"] ours=[]', catch_up = ["C5"], reason = "PoB 0.28.1 grants each weapon set's default attacks from its items (CalcSetup.lua:1984-2003, itemLib.getDefaultSkills)", items = [
-    "offence-conversion-skill-global-ranger-l50", "port-attacks-crit-damage-ranger-l50",
+    "loadout-weapon-set-two-witch-l50", "offence-conversion-skill-global-ranger-l50",
+    "port-attacks-crit-damage-ranger-l50",
     "port-attacks-crit-damage-static-ranger-l50", "port-attacks-drillneck-pierce-ranger-l50",
     "port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50",
     "port-attacks-heavy-bow-crit-chance-ranger-l50",
@@ -296,6 +299,7 @@ diverging = [
     "port-skills-barrage-spiral-volley-ranger-l50", "port-skills-culmination-combo-cap-monk-l50",
     "port-skills-flicker-strike-power-charges-monk-l50",
   ] },
+  { id = 'golden=["Weapon 1", "Weapon 2"] ours=[]', catch_up = ["C5"], reason = "PoB 0.28.1 grants each weapon set's default attacks from its items (CalcSetup.lua:1984-2003, itemLib.getDefaultSkills)", items = ["loadout-mace-tower-shield-warrior-l50"] },
   { id = 'golden=["Weapon 2"] ours=[]', catch_up = ["C5"], reason = "PoB 0.28.1 grants each weapon set's default attacks from its items (CalcSetup.lua:1984-2003, itemLib.getDefaultSkills)", items = ["gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50", "gear-spell-block-warrior-l50"] },
 ]
 
@@ -345,7 +349,7 @@ diverging = [
   { id = 'offence.costs|minion|MinionMeleeStep|-|main|1 (pass-minion-enemy-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
   { id = 'offence.costs|minion|MinionMeleeStep|-|skill|1 (pass-minion-fulldps-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
 ]
-counts = { passed = 74 }
+counts = { passed = 83 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.

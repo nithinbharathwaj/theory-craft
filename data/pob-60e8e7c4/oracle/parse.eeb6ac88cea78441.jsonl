@@ -167,6 +167,7 @@
 {"line":"+2% to Quality of all Skills","mods":[{"flags":0,"keywordFlags":0,"name":"GemProperty","type":"LIST","value":{"key":"quality","keyOfScaledMod":"value","keyword":"all","value":2}}],"origin":"tree"}
 {"line":"+2% to maximum Block chance","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChanceMax","type":"BASE","value":2}],"origin":"tree"}
 {"line":"+2% to maximum Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResistMax","type":"BASE","value":2}],"origin":"fixture"}
+{"line":"+20 to Accuracy Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Accuracy","type":"BASE","value":20}],"origin":"fixture"}
 {"line":"+20 to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":20}],"origin":"tree"}
 {"line":"+20 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":20}],"origin":"fixture"}
 {"line":"+20 to maximum Life","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":20}],"origin":"tree"}
@@ -217,6 +218,7 @@
 {"line":"+30% of Armour also applies to Lightning Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":30}],"origin":"tree"}
 {"line":"+30% to Critical Damage Bonus with Two Handed Melee Weapons","mods":[{"flags":38654705668,"keywordFlags":0,"name":"CritMultiplier","type":"BASE","value":30}],"origin":"tree"}
 {"line":"+30% to Lightning Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":30}],"origin":"fixture"}
+{"line":"+35 to Accuracy Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Accuracy","type":"BASE","value":35}],"origin":"fixture"}
 {"line":"+4 to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":4}],"origin":"tree"}
 {"line":"+4 to Maximum Rage","mods":[{"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":4}],"origin":"tree"}
 {"line":"+4 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":4}],"origin":"tree"}
@@ -2557,6 +2559,7 @@
 {"line":"Convert 40% of Requirements to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"AttributeRequirementsConverted","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"AttributeRequirementsConvertedToIntelligence","type":"BASE","value":"40"}],"origin":"fixture"}
 {"line":"Convert 40% of Requirements to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"AttributeRequirementsConverted","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"AttributeRequirementsConvertedToStrength","type":"BASE","value":"40"}],"origin":"fixture"}
 {"line":"Converts all Evasion Rating to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"IronReflexes","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"EvasionConvertToArmour","type":"BASE","value":100}],"origin":"tree"}
+{"line":"Counts as Dual Wielding","mods":[{"flags":0,"keywordFlags":0,"name":"WeaponData","type":"LIST","value":{"key":"countsAsDualWielding","value":true}}],"origin":"fixture"}
 {"extra":"Create 3 Tempests with 40% less Durability ","line":"Create 3 Tempests with 40% less Durability","origin":"tree"}
 {"extra":"Create 3 Tempests with 40% less Durability Tempests no longer copy Projectiles ","line":"Create 3 Tempests with 40% less Durability Tempests no longer copy Projectiles","origin":"tree"}
 {"extra":"Create Cold Infusion Remnants instead of Lightning ","line":"Create Cold Infusion Remnants instead of Lightning","origin":"tree"}
@@ -3187,6 +3190,7 @@
 {"line":"Hits with this Weapon Shock Enemies as though dealing 300% more Damage","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"skillType":1,"type":"SkillType"},"flags":4,"keywordFlags":0,"name":"ShockAsThoughDealing","type":"MORE","value":300}],"origin":"bindings"}
 {"line":"Hits with this Weapon have 1 to 4 Added Physical Damage per 1% Block Chance","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"skillType":1,"type":"SkillType"},"#3":{"div":1,"stat":"BlockChance","type":"PerStat"},"flags":4,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":1},{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"skillType":1,"type":"SkillType"},"#3":{"div":1,"stat":"BlockChance","type":"PerStat"},"flags":4,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":4}],"origin":"fixture"}
 {"line":"Hits with this weapon have 2 to 5 Added Physical Damage per 1% Block Chance","mods":[{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"skillType":1,"type":"SkillType"},"#3":{"div":1,"stat":"BlockChance","type":"PerStat"},"flags":4,"keywordFlags":0,"name":"PhysicalMin","type":"BASE","value":2},{"#1":{"type":"Condition","var":"{Hand}Attack"},"#2":{"skillType":1,"type":"SkillType"},"#3":{"div":1,"stat":"BlockChance","type":"PerStat"},"flags":4,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":5}],"origin":"bindings"}
+{"line":"Hollow Palm Technique","mods":[{"flags":0,"keywordFlags":0,"name":"Keystone","type":"LIST","value":"Hollow Palm Technique"},{"flags":0,"keywordFlags":0,"name":"Condition:HaveHollowPalmTechnique","type":"FLAG","value":true}],"origin":"fixture"}
 {"extra":"If you would gain a Charge, that Charge instead ","line":"If you would gain a Charge, Allies in your Presence gain that Charge instead","origin":"tree"}
 {"extra":"If you would lose Energy Shield or Life from taking Damage, Reserve that much Nightguard instead if able ","line":"If you would lose Energy Shield or Life from taking Damage, Reserve that much Nightguard instead if able","origin":"tree"}
 {"extra":"If you would lose Energy Shield or Life from taking Damage, Reserve that much Nightguard instead if able Nightguard Reservation lasts for 5 seconds ","line":"If you would lose Energy Shield or Life from taking Damage, Reserve that much Nightguard instead if able Nightguard Reservation lasts for 5 seconds","origin":"tree"}

@@ -76,6 +76,21 @@ fn pobs(fixture: &Path) -> Vec<(&'static str, Option<f64>)> {
         .collect()
 }
 
+fn main_hand_counts_as_dual_wielding(fixture: &Path) -> bool {
+    let xml = fs::read_to_string(fixture.join("build.xml")).unwrap();
+    let Some(slot) = xml
+        .lines()
+        .find(|line| line.contains(r#"name="Weapon 1"/>"#))
+    else {
+        return false;
+    };
+    let id = slot.split(r#"itemId=""#).nth(1).unwrap();
+    let id = id.split('"').next().unwrap();
+    xml.split_once(&format!(r#"<Item id="{id}">"#))
+        .and_then(|(_, rest)| rest.split_once("</Item>"))
+        .is_some_and(|(text, _)| text.contains("Counts as Dual Wielding"))
+}
+
 #[test]
 fn weapon_base_stats_match_pobs_on_every_fixture() {
     let mut ids: Vec<String> = fs::read_dir(repo().join("tests/crosscheck/golden/L4"))
@@ -85,11 +100,18 @@ fn weapon_base_stats_match_pobs_on_every_fixture() {
     ids.sort();
     let mut failures = Vec::new();
     let mut written = Vec::new();
+    let mut dual_sourced = Vec::new();
     for id in &ids {
         let fixture = repo().join("tests/crosscheck/golden/L4").join(id);
         let (got, want) = (ours(&fixture), pobs(&fixture));
         if got != want {
             failures.push(format!("{id}: ours {got:?}, PoB {want:?}"));
+        }
+        let off_hand_written = want
+            .iter()
+            .any(|&(name, value)| name == "PhysicalMinOnWeapon 2" && value.is_some());
+        if off_hand_written && main_hand_counts_as_dual_wielding(&fixture) {
+            dual_sourced.push(id);
         }
         written.extend(
             want.into_iter()
@@ -111,5 +133,17 @@ fn weapon_base_stats_match_pobs_on_every_fixture() {
     assert!(
         written.iter().any(|&(_, value)| value > 0.0),
         "every written value is 0"
+    );
+    for name in ["AccuracyOnWeapon 1", "AccuracyOnWeapon 2"] {
+        assert!(
+            written
+                .iter()
+                .any(|&(written, value)| written == name && value > 0.0),
+            "no fixture writes a non-zero {name}"
+        );
+    }
+    assert!(
+        !dual_sourced.is_empty(),
+        "no fixture writes hand 2 from a main hand that counts as dual wielding"
     );
 }

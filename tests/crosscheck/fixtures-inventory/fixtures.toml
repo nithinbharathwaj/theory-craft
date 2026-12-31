@@ -358,6 +358,54 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "loadout-axe-sword-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "loadout-claw-dagger-ranger-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "loadout-counts-as-dual-wielding-accuracy-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "loadout-counts-as-dual-wielding-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "loadout-hollow-palm-monk-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "loadout-mace-tower-shield-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "loadout-sceptre-focus-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "loadout-weapon-set-two-witch-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "offence-conversion-skill-global-ranger-l50"
 level = "L4"
 status = "active"

@@ -1,0 +1,18 @@
+# Hollow Palm Technique with both hands empty: PoB puts the unarmed weapon in both hands and
+# holds DualWielding as well as Unarmed and OffHandIsEmpty.
+schema = "fixture-l4.v1"
+id = "loadout-hollow-palm-monk-l50"
+description = "Level 50 Monk with Hollow Palm Technique and empty hands"
+mechanics = []
+attribution = ""
+character = { class = "Monk", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+items = []
+skills = []
+config = { custom_mods = "Hollow Palm Technique", input = {} }
+
+[[expect_collection.Hand]]
+hand = "MainHand"
+
+[[expect_collection.Hand]]
+hand = "OffHand"

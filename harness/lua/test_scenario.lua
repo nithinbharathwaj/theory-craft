@@ -212,6 +212,25 @@ check(group_fields, set_up and build.itemsTab.activeItemSet.weaponSet == 2,
 	"the loaded weapon set is " .. tostring(set_up and build.itemsTab.activeItemSet.weaponSet))
 check(group_fields, build.mainSocketGroup == 2, "the loaded main group is " .. tostring(build.mainSocketGroup))
 
+run = run + 1
+local swapped, swap_xml = pcall(scenario.build_loaded, fixture(function(f)
+	f.id = "weapon-set"
+	f.items = {
+		{ raw = "Rarity: NORMAL\nWooden Club" },
+		{ raw = "Rarity: NORMAL\nDull Hatchet", weapon_set = 2 },
+	}
+	f.save = { weapon_set = 2 }
+end))
+local function slot_base(name)
+	local item = swapped and build.itemsTab.items[build.itemsTab.slots[name].selItemId]
+	return item and item.baseName
+end
+check("an item's weapon set picks the slots it is equipped in", swapped
+	and slot_base("Weapon 1") == "Wooden Club" and slot_base("Weapon 1 Swap") == "Dull Hatchet"
+	and build.itemsTab.activeItemSet.weaponSet == 2,
+	swapped and ("Weapon 1 holds " .. tostring(slot_base("Weapon 1")) .. ", Weapon 1 Swap holds "
+		.. tostring(slot_base("Weapon 1 Swap"))) or ("raised " .. tostring(swap_xml)))
+
 -- A Ranger Deadeye with 42416 switched to Point Blank.
 local function deadeye(f)
 	f.character = { class = "Ranger", ascendancy = "Deadeye", level = 50 }

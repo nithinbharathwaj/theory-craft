@@ -1,0 +1,29 @@
+# A one-handed axe and a one-handed sword: dual wielding different weapon types, with UsingAxe
+# and UsingSword.
+schema = "fixture-l4.v1"
+id = "loadout-axe-sword-warrior-l50"
+description = "Level 50 Warrior with a Dull Hatchet and a Shortsword"
+mechanics = []
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Dull Hatchet
+"""
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Shortsword
+"""
+
+[[expect_collection.Hand]]
+hand = "MainHand"
+
+[[expect_collection.Hand]]
+hand = "OffHand"

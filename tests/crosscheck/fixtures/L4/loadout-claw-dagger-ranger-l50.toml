@@ -1,0 +1,29 @@
+# A claw in the main hand and a dagger in the off hand: dual wielding different weapon types,
+# neither DualWieldingClaws nor DualWieldingDaggers.
+schema = "fixture-l4.v1"
+id = "loadout-claw-dagger-ranger-l50"
+description = "Level 50 Ranger with a Crude Claw and a Glass Shank"
+mechanics = []
+attribution = ""
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Crude Claw
+"""
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Glass Shank
+"""
+
+[[expect_collection.Hand]]
+hand = "MainHand"
+
+[[expect_collection.Hand]]
+hand = "OffHand"

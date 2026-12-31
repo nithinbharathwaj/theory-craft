@@ -1,0 +1,29 @@
+# A mace in weapon set 1 and a claw in weapon set 2, with set 2 active and a main group that
+# allows every set, so the env takes set 2: the loadout comes from set 2's hands only, and PoB
+# holds UsingClaw and OffHandIsEmpty, and not UsingMace.
+schema = "fixture-l4.v1"
+id = "loadout-weapon-set-two-witch-l50"
+description = "Level 50 Witch with a Wooden Club in weapon set 1 and a Crude Claw in active weapon set 2"
+mechanics = []
+attribution = ""
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+save = { weapon_set = 2 }
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Wooden Club
+"""
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Crude Claw
+"""
+weapon_set = 2
+
+[[skills]]
+paste = "Fireball 1/0  1"
+main = true
