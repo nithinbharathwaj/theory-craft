@@ -253,6 +253,9 @@ fn a_defence_rounds_as_pob_multiplies_it() {
         .armour
         .unwrap();
     assert_eq!((armour.evasion, armour.ward), (Some(13.0), Some(13.0)));
+    let answers = vec![("a", base("Armour", -85.0)), ("b", inc("Armour", 125.0))];
+    let item = parse("Iron Hat", "a\nb", answers);
+    assert_eq!(item.armour.unwrap().armour, Some(41.0));
 }
 
 fn armour_answers(effect: &'static str, name: &str) -> Vec<(&'static str, Modifier)> {
