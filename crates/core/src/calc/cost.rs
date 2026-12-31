@@ -9,7 +9,7 @@
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § calculate costs (lines 2344-2546);
 // Data/Costs.lua (each resource's Divisor) @ 868135ae; costs.order with ESPercent (lines
-// 2406-2426) @ 60e8e7c4b
+// 2406-2426) and the energy shield Mysticism takes (lines 2485-2502) @ 60e8e7c4b
 
 use std::ops::{Index, IndexMut};
 
@@ -248,7 +248,8 @@ pub struct ResourceSums {
     pub cost_base: f64,
     /// `<r>Cost` and `Cost` BASE; read for an upfront resource only.
     pub total: f64,
-    /// `<r>Cost` BASE alone; read for an upfront mana resource when life pays for mana.
+    /// `<r>Cost` BASE alone; read for an upfront mana resource when life or energy shield pays
+    /// for mana.
     pub own_total: f64,
     /// `calcLib.mod` of `<type>CostEfficiency` and `CostEfficiency`.
     pub efficiency: f64,
@@ -293,6 +294,8 @@ pub struct CostSums {
     pub ward_of_mana: f64,
     /// `CostLifeInsteadOfMana`.
     pub life_instead_of_mana: bool,
+    /// `SpellCostESInsteadOfMana`, on a spell.
+    pub es_instead_of_mana: bool,
     /// `CostRageInsteadOfSouls`.
     pub rage_instead_of_souls: bool,
     /// Each resource's own sums.
@@ -311,6 +314,7 @@ impl Default for CostSums {
             ward_of_life: 0.0,
             ward_of_mana: 0.0,
             life_instead_of_mana: false,
+            es_instead_of_mana: false,
             rage_instead_of_souls: false,
             resources: ResourceMap::default(),
         }
@@ -337,7 +341,7 @@ pub struct Cost {
     /// `<r>Cost`.
     pub cost: f64,
     /// `<r>CostRaw`, the cost before its rounding, for a resource with a raw base: mana, and
-    /// every mana resource whose cost life pays instead.
+    /// every mana resource whose cost life or energy shield pays instead.
     pub raw: Option<f64>,
 }
 
@@ -408,6 +412,7 @@ fn base_costs(sums: &CostSums, reserved: Option<ReservedMana>) -> ResourceMap<Ba
         entry.raw = entry.raw.map(|_| final_raw);
         match resource.pool() {
             CostPool::Life => life_from_mana(&mut bases, resource, sums, final_raw, mult),
+            CostPool::Es if sums.es_instead_of_mana => take_mana(&mut bases, resource, sums),
             CostPool::Es if sums.additional_es > 0.0 => {
                 let mana = bases[resource.mana()];
                 let entry = &mut bases[resource];
@@ -439,23 +444,8 @@ fn life_from_mana(
     let from = life.mana();
     let mana = bases[from];
     let mana_total = sums.resources[from].own_total;
-    let upfront = life.is_upfront();
     if sums.life_instead_of_mana {
-        let entry = &mut bases[life];
-        entry.base += mana.base;
-        entry.no_mult += mana.no_mult;
-        entry.final_base += mana.final_base;
-        if upfront {
-            entry.total += max(0.0, mana_total);
-        }
-        let mana = &mut bases[from];
-        if upfront {
-            mana.total -= mana_total;
-        }
-        mana.base = 0.0;
-        mana.raw = Some(0.0);
-        mana.final_base = 0.0;
-        mana.no_mult = 0.0;
+        take_mana(bases, life, sums);
     } else if sums.additional_life > 0.0 || sums.hybrid_life > 0.0 {
         let entry = &mut bases[life];
         entry.base = mana.base;
@@ -464,10 +454,33 @@ fn life_from_mana(
                 + round(mana.final_base * sums.hybrid_life)
                 + floor(entry.base * mult) * sums.additional_life,
         );
-        if upfront && sums.hybrid_life > 0.0 {
+        if life.is_upfront() && sums.hybrid_life > 0.0 {
             entry.total += round(max(0.0, mana_total) * sums.hybrid_life);
         }
     }
+}
+
+/// `to` takes the whole cost of its mana resource, which then costs nothing.
+fn take_mana(bases: &mut ResourceMap<Base>, to: Resource, sums: &CostSums) {
+    let from = to.mana();
+    let mana = bases[from];
+    let mana_total = sums.resources[from].own_total;
+    let upfront = to.is_upfront();
+    let entry = &mut bases[to];
+    entry.base += mana.base;
+    entry.no_mult += mana.no_mult;
+    entry.final_base += mana.final_base;
+    if upfront {
+        entry.total += max(0.0, mana_total);
+    }
+    let mana = &mut bases[from];
+    if upfront {
+        mana.total -= mana_total;
+    }
+    mana.base = 0.0;
+    mana.raw = Some(0.0);
+    mana.final_base = 0.0;
+    mana.no_mult = 0.0;
 }
 
 /// The ward cost's rounded shares of the final mana and life base costs.

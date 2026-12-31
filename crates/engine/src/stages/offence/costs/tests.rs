@@ -169,6 +169,37 @@ fn a_skill_with_no_cost_writes_only_the_payable_pool_with_shield_protecting_mana
 }
 
 #[test]
+fn a_skill_without_a_base_cost_ignores_added_costs() {
+    let mut case = Case::new("MinionMeleeStep", Some(1));
+    case.skill_mods = vec![modifier("ManaCost", "BASE", "5")];
+    let (state, _) = case.run().unwrap();
+    assert_eq!(stat(&state, OutStat::ManaCost), None);
+    assert_eq!(has(&state, OutStat::ManaHasCost), None);
+    assert_eq!(stat(&state, OutStat::ManaCostPayablePool), Some(70.0));
+}
+
+#[test]
+fn spell_cost_es_instead_of_mana_moves_the_cost_of_a_spell_only() {
+    let run = |types: Vec<f64>| {
+        let mut case = Case::new("FireballPlayer", Some(2));
+        case.types = types;
+        case.skill_mods = vec![
+            modifier("SpellCostESInsteadOfMana", "FLAG", "true"),
+            modifier("ManaCost", "BASE", "3"),
+        ];
+        case.run().unwrap().0
+    };
+    let spell = run(vec![2.0]);
+    assert_eq!(stat(&spell, OutStat::ESCost), Some(15.0));
+    assert_eq!(has(&spell, OutStat::ManaHasCost), Some(false));
+    assert_eq!(stat(&spell, OutStat::ManaCost), Some(0.0));
+    assert_eq!(stat(&spell, OutStat::ManaCostRaw), Some(0.0));
+    let other = run(Vec::new());
+    assert_eq!(stat(&other, OutStat::ManaCost), Some(15.0));
+    assert_eq!(has(&other, OutStat::ESHasCost), Some(false));
+}
+
+#[test]
 fn reservation_becoming_cost_adds_the_reserved_mana() {
     let mut case = Case::new("FireballPlayer", Some(2));
     case.types = vec![13.0];

@@ -356,6 +356,22 @@ fn misc_buffs_adrenaline_convergence_and_chaotic_might_floor_their_scaled_effect
 }
 
 #[test]
+fn misc_buffs_mysticism_adds_more_spell_damage_floored_and_the_energy_shield_cost_flag() {
+    let state = run(vec![
+        flag("Mysticism"),
+        number("BuffEffectOnSelf", "INC", 10.0),
+        number("MysticismEffect", "INC", 20.0),
+    ]);
+    // floor(15 * 1.3) = floor(19.5).
+    assert_eq!(
+        added(&state, PLAYER, "Damage"),
+        ["MORE 19 Mysticism flags=2"]
+    );
+    let flag = added(&state, PLAYER, "SpellCostESInsteadOfMana");
+    assert_eq!(flag, ["FLAG true Mysticism flags=0"]);
+}
+
+#[test]
 fn misc_buffs_incision_and_being_withered_scale_by_their_effects() {
     let state = run(vec![
         flag("Condition:CanInflictIncision"),
