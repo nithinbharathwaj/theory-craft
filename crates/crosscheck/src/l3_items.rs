@@ -101,7 +101,8 @@ pub const BASELINE: &str = "tests/crosscheck/acceptance/l3-items.toml";
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Baseline {
-    /// The PoB commit gen_l3 generated the corpus at, when the baseline was measured.
+    /// The PoB commit gen_l3 generated the corpus at, when the baseline was measured. [`check`]
+    /// ignores it; the `pin.stamps` check of pin_divergences.toml compares it with the lock.
     #[serde(default)]
     pub pob_commit: Option<String>,
     /// Line fields: how many matched, of how many compared.

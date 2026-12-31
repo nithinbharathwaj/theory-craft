@@ -413,50 +413,43 @@ fn equipped_items_set_the_counts_and_conditions_pob_sets() {
     }
 }
 
-tc_crosscheck::at_pin!(an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it);
 /// `IsItemValidForSlot`'s off-hand branches at load (ItemsTab.lua:2712-2738).
+#[test]
 fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
-    let rare_off = |base: &str| rare("O", base, "+10 to maximum Life");
-    let unique_off =
-        |base: &str| format!("Rarity: UNIQUE\nO\n{base}\nImplicits: 0\n+10 to maximum Life");
     let cases = [
         (
             Some("Changeling Talisman"),
-            rare_off("Rattling Sceptre"),
+            "RARE",
+            "Rattling Sceptre",
             true,
         ),
         (
             Some("Changeling Talisman"),
-            unique_off("Rattling Sceptre"),
+            "UNIQUE",
+            "Rattling Sceptre",
             false,
         ),
-        (Some("Changeling Talisman"), rare_off("Twig Focus"), false),
-        (Some("Wrapped Quarterstaff"), rare_off("Twig Focus"), true),
-        (
-            Some("Wrapped Quarterstaff"),
-            rare_off("Golden Shield"),
-            false,
-        ),
-        (Some("Splitting Greataxe"), rare_off("Golden Shield"), true),
-        (
-            Some("Corroded Longsword"),
-            rare_off("Felled Greatclub"),
-            true,
-        ),
-        (Some("Felled Greatclub"), rare_off("Shortsword"), true),
-        (Some("Makeshift Crossbow"), rare_off("Golden Shield"), false),
-        (Some("Withered Wand"), rare_off("Ethereal Blade"), false),
-        (Some("Withered Wand"), rare_off("Shortsword"), true),
-        (Some("Rattling Sceptre"), rare_off("Ethereal Blade"), false),
-        (Some("Rattling Sceptre"), rare_off("Golden Shield"), true),
-        (Some("Wooden Club"), rare_off("Hardwood Spear"), false),
-        (Some("Wooden Club"), rare_off("Ethereal Blade"), true),
-        (Some("Crude Bow"), rare_off("Broadhead Quiver"), true),
-        (Some("Crude Bow"), rare_off("Golden Shield"), false),
-        (None, rare_off("Ethereal Blade"), true),
-        (None, rare_off("Hardwood Spear"), false),
+        (Some("Changeling Talisman"), "RARE", "Twig Focus", false),
+        (Some("Wrapped Quarterstaff"), "RARE", "Twig Focus", true),
+        (Some("Wrapped Quarterstaff"), "RARE", "Golden Shield", false),
+        (Some("Splitting Greataxe"), "RARE", "Golden Shield", true),
+        (Some("Corroded Longsword"), "RARE", "Felled Greatclub", true),
+        (Some("Felled Greatclub"), "RARE", "Shortsword", true),
+        (Some("Makeshift Crossbow"), "RARE", "Golden Shield", false),
+        (Some("Withered Wand"), "RARE", "Ethereal Blade", false),
+        (Some("Withered Wand"), "RARE", "Shortsword", true),
+        (Some("Rattling Sceptre"), "RARE", "Ethereal Blade", false),
+        (Some("Rattling Sceptre"), "RARE", "Golden Shield", true),
+        (Some("Wooden Club"), "RARE", "Hardwood Spear", false),
+        (Some("Wooden Club"), "RARE", "Ethereal Blade", true),
+        (Some("Crude Bow"), "RARE", "Broadhead Quiver", true),
+        (Some("Crude Bow"), "RARE", "Golden Shield", false),
+        (None, "RARE", "Ethereal Blade", true),
+        (None, "RARE", "Hardwood Spear", false),
     ];
-    for (main, off, want) in cases {
+    let mut diverging = Vec::new();
+    for (main, rarity, base, want) in cases {
+        let off = format!("Rarity: {rarity}\nO\n{base}\nImplicits: 0\n+10 to maximum Life");
         let main_text = main.map(|base| rare("M", base, ""));
         let mut items = vec![(2, off.as_str())];
         let mut slots = vec![("Weapon 2", 2)];
@@ -468,6 +461,13 @@ fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
         let equipped = item_mods(envs.get(PassEnv::Main), "Life")
             .iter()
             .any(|m| m.contains("Item:2:"));
-        assert_eq!(equipped, want, "{main:?} + {off}");
+        if equipped != want {
+            let main = main.unwrap_or("no main hand");
+            diverging.push(format!("{main} + {rarity} {base}: equipped={equipped}"));
+        }
+    }
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("gear.off_hand").unwrap().verify(&diverging) {
+        panic!("{drift}");
     }
 }

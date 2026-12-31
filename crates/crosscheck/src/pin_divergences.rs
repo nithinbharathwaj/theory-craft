@@ -137,13 +137,16 @@ impl PinDivergences {
         Self::from_toml(&read(PATH)?, read)
     }
 
-    /// Parses the file's text.
+    /// Parses the file's text. `read` returns the text of a repository-relative path; it is
+    /// called only for the slice files an `items = { slices }` entry names.
     ///
     /// # Errors
     ///
     /// [`Error::Schema`] when `text` is not of the file's shape; [`Error::Invalid`] for a check
     /// listed twice, an id listed twice in one list, an empty name, owner, id, reason or
-    /// `catch_up` tag, a zero `count`, a check entry with a `fails_with`, or a test without one or with a `count`.
+    /// `catch_up` tag, a zero `count`, a check entry with a `fails_with`, a test without one or with
+    /// a `count` or `items`, or `items`, `slices` or `except` that the header of [`PATH`] rejects.
+    /// Errors of `read` pass through.
     pub fn from_toml(
         text: &str,
         read: impl Fn(&str) -> Result<String, Error>,
@@ -204,8 +207,8 @@ impl PinDivergences {
         source.contains(&format!("check(\"{name}\")"))
     }
 
-    /// Whether the test source `source` runs `fn <test>()` through the list: the function has
-    /// no `#[test]` of its own, and `source` invokes `tc_crosscheck::at_pin!(<test>);`.
+    /// Whether `source` runs `<test>` through the list: it has a line `fn <test>() {` not directly
+    /// under `#[test]`, and invokes `tc_crosscheck::at_pin!(<test>);`.
     #[must_use]
     pub fn runs(source: &str, test: &str) -> bool {
         let lines: Vec<&str> = source.lines().map(str::trim).collect();
@@ -219,14 +222,61 @@ impl PinDivergences {
             && compact.contains(&format!("tc_crosscheck::at_pin!({test});"))
     }
 
+    /// Whether the body of `fn <test>() {` in `source` holds at most one assertion macro (a name
+    /// holding `assert`, or `panic`, `unreachable`, `todo` or `unimplemented`, called with `!`),
+    /// and none inside a loop, outside strings and comments.
+    #[must_use]
+    pub fn asserts_once(source: &str, test: &str) -> bool {
+        let tokens = tokens(source);
+        let signature = [
+            Token::Word("fn"),
+            Token::Word(test),
+            Token::Punct('('),
+            Token::Punct(')'),
+            Token::Punct('{'),
+        ];
+        let Some(start) = tokens.windows(5).position(|window| window == signature) else {
+            return false;
+        };
+        let mut blocks: Vec<bool> = Vec::new();
+        let (mut looping, mut assertions) = (false, 0);
+        for (at, token) in tokens.iter().enumerate().skip(start + 4) {
+            let next = tokens.get(at + 1);
+            match *token {
+                Token::Punct('{') => {
+                    blocks.push(looping || blocks.last() == Some(&true));
+                    looping = false;
+                }
+                Token::Punct('}') => {
+                    blocks.pop();
+                    if blocks.is_empty() {
+                        return assertions <= 1;
+                    }
+                    looping = false;
+                }
+                Token::Punct(';') => looping = false,
+                Token::Word("for" | "while" | "loop" | "for_each" | "try_for_each") => {
+                    looping = true
+                }
+                Token::Word(word) if next == Some(&Token::Punct('!')) && asserts(word) => {
+                    if looping || blocks.last() == Some(&true) {
+                        return false;
+                    }
+                    assertions += 1;
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
     /// The tests listed as failing, each as `<repository path>::<test function>`.
     pub fn failing_tests(&self) -> impl Iterator<Item = &str> {
         self.tests.keys().map(String::as_str)
     }
 
-    /// Runs the test `id`, `<repository path>::<test function>`. Unless it is listed, as it is:
-    /// its panic is the test's. When listed, its first panic's message must be the entry's
-    /// `fails_with`, whole.
+    /// Runs `test` as `id`, `<repository path>::<test function>`. An unlisted test runs as is.
+    /// A listed one must panic with exactly its `fails_with`; nothing after that panic is checked.
     ///
     /// # Errors
     ///
@@ -275,7 +325,7 @@ impl PinDivergences {
 }
 
 /// An id for a set of lines too long to list: `<n> sha256=<the first 16 hex digits of the sha256
-/// of the lines, each ended by a newline>`.
+/// of the lines in the given order, each ended by a newline>`.
 #[must_use]
 pub fn digest<L: AsRef<str>>(lines: &[L]) -> String {
     let mut hasher = Sha256::new();
@@ -288,8 +338,90 @@ pub fn digest<L: AsRef<str>>(lines: &[L]) -> String {
     format!("{} sha256={hex}", lines.len())
 }
 
-/// Defines the test `<test>::at_pin`, which runs `fn <test>()` through the committed list as
-/// [`PinDivergences::run`] does, with the id `<file!()>::<test>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Token<'s> {
+    Word(&'s str),
+    Punct(char),
+}
+
+fn asserts(word: &str) -> bool {
+    word.contains("assert") || matches!(word, "panic" | "unreachable" | "todo" | "unimplemented")
+}
+
+fn tokens(source: &str) -> Vec<Token<'_>> {
+    let mut tokens = Vec::new();
+    let mut rest = source;
+    while let Some(c) = rest.chars().next() {
+        let skipped = if rest.starts_with("//") {
+            rest.find('\n').unwrap_or(rest.len())
+        } else if rest.starts_with("/*") {
+            rest.find("*/").map_or(rest.len(), |end| end + 2)
+        } else if c == '"' {
+            quoted(rest)
+        } else if c == '\'' {
+            character(rest)
+        } else if c.is_alphabetic() || c == '_' {
+            let len = rest
+                .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .unwrap_or(rest.len());
+            let (word, after) = rest.split_at(len);
+            match (word, after.chars().next()) {
+                ("r" | "br", _) if after.trim_start_matches('#').starts_with('"') => {
+                    len + raw(after)
+                }
+                ("b", Some('"')) => len + quoted(after),
+                ("b", Some('\'')) => len + character(after),
+                _ => {
+                    tokens.push(Token::Word(word));
+                    len
+                }
+            }
+        } else {
+            if !c.is_whitespace() {
+                tokens.push(Token::Punct(c));
+            }
+            c.len_utf8()
+        };
+        rest = rest.get(skipped.max(1)..).unwrap_or_default();
+    }
+    tokens
+}
+
+fn quoted(text: &str) -> usize {
+    let mut escaped = false;
+    for (at, c) in text.char_indices().skip(1) {
+        match c {
+            '"' if !escaped => return at + 1,
+            '\\' => escaped = !escaped,
+            _ => escaped = false,
+        }
+    }
+    text.len()
+}
+
+fn raw(text: &str) -> usize {
+    let hashes = text.len() - text.trim_start_matches('#').len();
+    let close = format!("\"{}", "#".repeat(hashes));
+    let open = hashes + 1;
+    text.get(open..)
+        .and_then(|body| body.find(&close))
+        .map_or(text.len(), |end| open + end + close.len())
+}
+
+fn character(text: &str) -> usize {
+    let mut chars = text.char_indices().skip(1);
+    match (chars.next(), chars.next()) {
+        (Some((_, '\\')), _) => text
+            .get(3..)
+            .and_then(|after| after.find('\''))
+            .map_or(text.len(), |end| end + 4),
+        (Some(_), Some((at, '\''))) => at + 1,
+        _ => 1,
+    }
+}
+
+/// Defines the test `<test>::at_pin`, which runs `fn <test>()` (no `#[test]` of its own) through
+/// the committed list as [`PinDivergences::run`] does, with the id `<file!()>::<test>`.
 #[macro_export]
 macro_rules! at_pin {
     ($test:ident) => {
@@ -811,6 +943,50 @@ mod tests {
         assert_eq!(digest::<&str>(&[]), "0 sha256=e3b0c44298fc1c14");
         assert_eq!(digest(&["a"]), "1 sha256=87428fc522803d31");
         assert_ne!(digest(&["a", "b"]), digest(&["b", "a"]));
+    }
+
+    #[test]
+    fn asserts_once_accepts_one_assertion_or_none_outside_a_loop() {
+        let once = "fn t() {\n    let x = f().unwrap();\n    assert_eq!(x, 1);\n}\n";
+        assert!(PinDivergences::asserts_once(once, "t"));
+        assert!(PinDivergences::asserts_once(
+            "fn t() { f().unwrap(); }",
+            "t"
+        ));
+        let blocks = "fn t() { let x = { g() }; if x { h() } insta::assert_snapshot!(x); }";
+        assert!(PinDivergences::asserts_once(blocks, "t"));
+    }
+
+    #[test]
+    fn asserts_once_rejects_a_second_assertion_or_one_in_a_loop() {
+        for source in [
+            "fn t() { assert!(a); assert_eq!(b, c); }",
+            "fn t() { assert!(a); panic!(\"b\"); }",
+            "fn t() { for x in xs { assert!(x); } }",
+            "fn t() { while go() { if x { debug_assert!(x); } } }",
+            "fn t() { xs.iter().for_each(|x| assert!(x)); }",
+            "fn t() { loop { unreachable!() } }",
+            "fn u() {}",
+        ] {
+            assert!(!PinDivergences::asserts_once(source, "t"), "{source}");
+        }
+    }
+
+    #[test]
+    fn asserts_once_reads_only_the_function_and_skips_literals_and_comments() {
+        let source = concat!(
+            "fn t() {\n",
+            "    // assert!(a); for x in xs {\n",
+            "    /* panic!() */ let s = \"assert!(b) for { \\\" }\";\n",
+            "    let r = r#\"panic!(\"c\")\"#;\n",
+            "    let (c, d, e) = ('{', '\\'', b'}');\n",
+            "    let l: &'static str = s;\n",
+            "    assert!(l.is_empty());\n",
+            "}\n",
+            "fn u() { assert!(a); assert!(b); }\n",
+        );
+        assert!(PinDivergences::asserts_once(source, "t"));
+        assert!(!PinDivergences::asserts_once(source, "u"));
     }
 
     #[test]
