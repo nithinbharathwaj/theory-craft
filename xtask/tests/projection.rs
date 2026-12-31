@@ -274,12 +274,12 @@ fn declared_entry(id: &str, entry: &toml::Value, skills: &[toml::Value]) -> Skil
 fn expected(id: &str) -> Option<Expected> {
     let fixture = toml_file(&format!("tests/crosscheck/fixtures/L4/{id}.toml"));
     let skills = fixture["skills"].as_array().unwrap();
+    let full_dps = skills.iter().any(|skill| {
+        skill
+            .get("full_dps")
+            .is_some_and(|on| on.as_bool() == Some(true))
+    });
     let Some(collections) = fixture.get("expect_collection") else {
-        let full_dps = skills.iter().any(|skill| {
-            skill
-                .get("full_dps")
-                .is_some_and(|on| on.as_bool() == Some(true))
-        });
         // Without Full DPS, PoB writes an empty `SkillDPS`. The main skill, the default attack,
         // fills only its main hand, unless the tree grants a skill, which PoB makes the main
         // skill, or a skill is main; the fixture declares neither skill's hands.
@@ -301,12 +301,17 @@ fn expected(id: &str) -> Option<Expected> {
             empty_hands,
         });
     };
-    let skill_dps = collections.get("SkillDPS").map(|entries| {
-        let entries = entries.as_array().unwrap().iter();
-        entries
-            .map(|entry| declared_entry(id, entry, skills))
-            .collect()
-    });
+    let skill_dps = match collections.get("SkillDPS") {
+        Some(entries) => {
+            let entries = entries.as_array().unwrap().iter();
+            Some(
+                entries
+                    .map(|entry| declared_entry(id, entry, skills))
+                    .collect(),
+            )
+        }
+        None => (!full_dps).then(Vec::new),
+    };
     let hands = collections.get("Hand").map(|entries| {
         let entries = entries.as_array().unwrap().iter();
         let names = entries.map(|entry| entry["hand"].as_str().unwrap());
