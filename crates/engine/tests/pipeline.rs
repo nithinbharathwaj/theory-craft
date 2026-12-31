@@ -25,7 +25,7 @@ use common::{DATA, WITCH, Xml, data_with};
 fn steps_after_setup(build: &Build) -> Vec<String> {
     let budget = &mut RequestBudget::default();
     let resolved = resolve(build, &DATA, DATA.oracle(), budget).unwrap();
-    let env = CalcEnv::new(build, &DATA, &resolved).unwrap();
+    let env = CalcEnv::new(build, &DATA, &resolved);
     let pipeline = Pipeline::new(build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
     let run = pipeline.run(budget).unwrap();
     let steps = run.schedule.steps();
@@ -198,7 +198,7 @@ fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
     let build = disabled_boneshatter();
     let budget = &mut RequestBudget::default();
     let resolved = resolve(&build, &DATA, DATA.oracle(), budget).unwrap();
-    let env = CalcEnv::new(&build, &DATA, &resolved).unwrap();
+    let env = CalcEnv::new(&build, &DATA, &resolved);
     let pipeline = Pipeline::new(&build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
     let ids: Vec<&str> = pipeline.stages().map(|stage| stage.id().name()).collect();
     assert_eq!(ids.len(), 32, "{ids:?}");
