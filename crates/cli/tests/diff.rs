@@ -59,11 +59,16 @@ fn diff_in(change: impl FnOnce(&Path), code: i32) -> String {
     stdout(&out).to_owned() + &stderr(&out).replace(root, "<checkout>")
 }
 
-#[test]
+tc_crosscheck::at_pin!(tc_diff_matching_fixture_reports_no_divergence_and_succeeds);
 fn tc_diff_matching_fixture_reports_no_divergence_and_succeeds() {
     let out = tc(&repo(), &["diff", FIXTURE]);
-    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    insta::assert_snapshot!("diff_empty_warrior_l1", stdout(&out));
+    let report = "fixture empty-warrior-l1: 109 records pass, 0 do not\nfirst divergence: none\n";
+    assert_eq!(
+        (out.status.code(), stdout(&out)),
+        (Some(0), report),
+        "{}",
+        stderr(&out)
+    );
 }
 
 #[test]

@@ -22,6 +22,10 @@ pub enum OutFamily {
     Pools,
     /// The `Resistances` family of `outputs.toml`.
     Resistances,
+    /// The `ArmourItems` family of `outputs.toml`.
+    ArmourItems,
+    /// The `Block` family of `outputs.toml`.
+    Block,
     /// The `Defences` family of `outputs.toml`.
     Defences,
     /// The `HandOffence` family of `outputs.toml`.
@@ -36,15 +40,19 @@ pub enum OutFamily {
     OffenceSpeed,
     /// The `OffenceHitDamage` family of `outputs.toml`.
     OffenceHitDamage,
+    /// The `OffenceHandBuffs` family of `outputs.toml`.
+    OffenceHandBuffs,
     /// The `OffenceDamageEffects` family of `outputs.toml`.
     OffenceDamageEffects,
+    /// The `OffenceDps` family of `outputs.toml`.
+    OffenceDps,
     /// The `SkillDps` family of `outputs.toml`.
     SkillDps,
 }
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 20] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -52,6 +60,8 @@ impl OutFamily {
         Self::Charges,
         Self::Pools,
         Self::Resistances,
+        Self::ArmourItems,
+        Self::Block,
         Self::Defences,
         Self::HandOffence,
         Self::Offence,
@@ -59,7 +69,9 @@ impl OutFamily {
         Self::OffenceCosts,
         Self::OffenceSpeed,
         Self::OffenceHitDamage,
+        Self::OffenceHandBuffs,
         Self::OffenceDamageEffects,
+        Self::OffenceDps,
         Self::SkillDps,
     ];
 
@@ -74,6 +86,8 @@ impl OutFamily {
             Self::Charges => "Charges",
             Self::Pools => "Pools",
             Self::Resistances => "Resistances",
+            Self::ArmourItems => "ArmourItems",
+            Self::Block => "Block",
             Self::Defences => "Defences",
             Self::HandOffence => "HandOffence",
             Self::Offence => "Offence",
@@ -81,7 +95,9 @@ impl OutFamily {
             Self::OffenceCosts => "OffenceCosts",
             Self::OffenceSpeed => "OffenceSpeed",
             Self::OffenceHitDamage => "OffenceHitDamage",
+            Self::OffenceHandBuffs => "OffenceHandBuffs",
             Self::OffenceDamageEffects => "OffenceDamageEffects",
+            Self::OffenceDps => "OffenceDps",
             Self::SkillDps => "SkillDps",
         }
     }
@@ -354,6 +370,32 @@ pub enum OutStat {
     MissingTotemChaosResist,
     /// PoB's `PhysicalResist`, in family `Resistances`.
     PhysicalResist,
+    /// PoB's `WardOnAllArmourItems`, in family `ArmourItems`.
+    WardOnAllArmourItems,
+    /// PoB's `EnergyShieldOnAllArmourItems`, in family `ArmourItems`.
+    EnergyShieldOnAllArmourItems,
+    /// PoB's `ArmourOnAllArmourItems`, in family `ArmourItems`.
+    ArmourOnAllArmourItems,
+    /// PoB's `EvasionOnAllArmourItems`, in family `ArmourItems`.
+    EvasionOnAllArmourItems,
+    /// PoB's `BlockChanceMax`, in family `Block`.
+    BlockChanceMax,
+    /// PoB's `BlockChanceOverCap`, in family `Block`.
+    BlockChanceOverCap,
+    /// PoB's `SpellBlockChanceOverCap`, in family `Block`.
+    SpellBlockChanceOverCap,
+    /// PoB's `ShieldBlockChance`, in family `Block`.
+    ShieldBlockChance,
+    /// PoB's `BlockChance`, in family `Block`.
+    BlockChance,
+    /// PoB's `ProjectileBlockChance`, in family `Block`.
+    ProjectileBlockChance,
+    /// PoB's `SpellBlockChanceMax`, in family `Block`.
+    SpellBlockChanceMax,
+    /// PoB's `SpellBlockChance`, in family `Block`.
+    SpellBlockChance,
+    /// PoB's `SpellProjectileBlockChance`, in family `Block`.
+    SpellProjectileBlockChance,
     /// PoB's `Gear:Armour`, in family `Defences`.
     GearArmour,
     /// PoB's `Gear:Evasion`, in family `Defences`.
@@ -818,6 +860,10 @@ pub enum OutStat {
     PreBifurcateCritChance,
     /// PoB's `CritBifurcates`, in family `Offence`.
     CritBifurcates,
+    /// PoB's `PvpAverageDamage`, in family `Offence`.
+    PvpAverageDamage,
+    /// PoB's `PvpTotalDPS`, in family `Offence`.
+    PvpTotalDPS,
     /// PoB's `DoubleDamageChance`, in family `Offence`.
     DoubleDamageChance,
     /// PoB's `DoubleDamageChanceOnCrit`, in family `Offence`.
@@ -1104,17 +1150,51 @@ pub enum OutStat {
     PreciseTechnique,
     /// PoB's `ReservationDpsMultiplier`, in family `OffenceHitDamage`.
     ReservationDpsMultiplier,
+    /// PoB's `OffensiveWarcryEffect`, in family `OffenceHandBuffs`.
+    OffensiveWarcryEffect,
+    /// PoB's `MaxOffensiveWarcryEffect`, in family `OffenceHandBuffs`.
+    MaxOffensiveWarcryEffect,
+    /// PoB's `TheoreticalOffensiveWarcryEffect`, in family `OffenceHandBuffs`.
+    TheoreticalOffensiveWarcryEffect,
+    /// PoB's `TheoreticalMaxOffensiveWarcryEffect`, in family `OffenceHandBuffs`.
+    TheoreticalMaxOffensiveWarcryEffect,
+    /// PoB's `RallyingHitEffect`, in family `OffenceHandBuffs`.
+    RallyingHitEffect,
+    /// PoB's `AilmentWarcryEffect`, in family `OffenceHandBuffs`.
+    AilmentWarcryEffect,
+    /// PoB's `GlobalWarcryUptimeRatio`, in family `OffenceHandBuffs`.
+    GlobalWarcryUptimeRatio,
+    /// PoB's `FistOfWarCooldown`, in family `OffenceHandBuffs`.
+    FistOfWarCooldown,
+    /// PoB's `AncestralCallCooldown`, in family `OffenceHandBuffs`.
+    AncestralCallCooldown,
+    /// PoB's `ExertedAttackUptimeRatio`, in family `OffenceHandBuffs`.
+    ExertedAttackUptimeRatio,
+    /// PoB's `ExertedAttackAvgDmg`, in family `OffenceHandBuffs`.
+    ExertedAttackAvgDmg,
+    /// PoB's `ExertedAttackHitEffect`, in family `OffenceHandBuffs`.
+    ExertedAttackHitEffect,
+    /// PoB's `ExertedAttackMaxHitEffect`, in family `OffenceHandBuffs`.
+    ExertedAttackMaxHitEffect,
+    /// PoB's `BoostedAttackUptimeRatio`, in family `OffenceHandBuffs`.
+    BoostedAttackUptimeRatio,
+    /// PoB's `ExertedAttackUptimeRatioCalculated`, in family `OffenceHandBuffs`.
+    ExertedAttackUptimeRatioCalculated,
     /// PoB's `TriggerOverlaps`, in family `OffenceDamageEffects`.
     TriggerOverlaps,
     /// PoB's `CullPercent`, in family `OffenceDamageEffects`.
     CullPercent,
     /// PoB's `CullMultiplier`, in family `OffenceDamageEffects`.
     CullMultiplier,
+    /// PoB's `AverageBurstDamage`, in family `OffenceDps`.
+    AverageBurstDamage,
+    /// PoB's `ShowBurst`, in family `OffenceDps`.
+    ShowBurst,
 }
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 510] = [
+    pub const ALL: [Self; 542] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1247,6 +1327,19 @@ impl OutStat {
         Self::MissingTotemLightningResist,
         Self::MissingTotemChaosResist,
         Self::PhysicalResist,
+        Self::WardOnAllArmourItems,
+        Self::EnergyShieldOnAllArmourItems,
+        Self::ArmourOnAllArmourItems,
+        Self::EvasionOnAllArmourItems,
+        Self::BlockChanceMax,
+        Self::BlockChanceOverCap,
+        Self::SpellBlockChanceOverCap,
+        Self::ShieldBlockChance,
+        Self::BlockChance,
+        Self::ProjectileBlockChance,
+        Self::SpellBlockChanceMax,
+        Self::SpellBlockChance,
+        Self::SpellProjectileBlockChance,
         Self::GearArmour,
         Self::GearEvasion,
         Self::GearEnergyShield,
@@ -1479,6 +1572,8 @@ impl OutStat {
         Self::PreEffectiveCritMultiplier,
         Self::PreBifurcateCritChance,
         Self::CritBifurcates,
+        Self::PvpAverageDamage,
+        Self::PvpTotalDPS,
         Self::DoubleDamageChance,
         Self::DoubleDamageChanceOnCrit,
         Self::DoubleDamageEffect,
@@ -1622,9 +1717,26 @@ impl OutStat {
         Self::EnemyHasSpellBlock,
         Self::PreciseTechnique,
         Self::ReservationDpsMultiplier,
+        Self::OffensiveWarcryEffect,
+        Self::MaxOffensiveWarcryEffect,
+        Self::TheoreticalOffensiveWarcryEffect,
+        Self::TheoreticalMaxOffensiveWarcryEffect,
+        Self::RallyingHitEffect,
+        Self::AilmentWarcryEffect,
+        Self::GlobalWarcryUptimeRatio,
+        Self::FistOfWarCooldown,
+        Self::AncestralCallCooldown,
+        Self::ExertedAttackUptimeRatio,
+        Self::ExertedAttackAvgDmg,
+        Self::ExertedAttackHitEffect,
+        Self::ExertedAttackMaxHitEffect,
+        Self::BoostedAttackUptimeRatio,
+        Self::ExertedAttackUptimeRatioCalculated,
         Self::TriggerOverlaps,
         Self::CullPercent,
         Self::CullMultiplier,
+        Self::AverageBurstDamage,
+        Self::ShowBurst,
     ];
 
     /// PoB's output key: the projection table.
@@ -1763,6 +1875,19 @@ impl OutStat {
             Self::MissingTotemLightningResist => "MissingTotemLightningResist",
             Self::MissingTotemChaosResist => "MissingTotemChaosResist",
             Self::PhysicalResist => "PhysicalResist",
+            Self::WardOnAllArmourItems => "WardOnAllArmourItems",
+            Self::EnergyShieldOnAllArmourItems => "EnergyShieldOnAllArmourItems",
+            Self::ArmourOnAllArmourItems => "ArmourOnAllArmourItems",
+            Self::EvasionOnAllArmourItems => "EvasionOnAllArmourItems",
+            Self::BlockChanceMax => "BlockChanceMax",
+            Self::BlockChanceOverCap => "BlockChanceOverCap",
+            Self::SpellBlockChanceOverCap => "SpellBlockChanceOverCap",
+            Self::ShieldBlockChance => "ShieldBlockChance",
+            Self::BlockChance => "BlockChance",
+            Self::ProjectileBlockChance => "ProjectileBlockChance",
+            Self::SpellBlockChanceMax => "SpellBlockChanceMax",
+            Self::SpellBlockChance => "SpellBlockChance",
+            Self::SpellProjectileBlockChance => "SpellProjectileBlockChance",
             Self::GearArmour => "Gear:Armour",
             Self::GearEvasion => "Gear:Evasion",
             Self::GearEnergyShield => "Gear:EnergyShield",
@@ -1995,6 +2120,8 @@ impl OutStat {
             Self::PreEffectiveCritMultiplier => "PreEffectiveCritMultiplier",
             Self::PreBifurcateCritChance => "PreBifurcateCritChance",
             Self::CritBifurcates => "CritBifurcates",
+            Self::PvpAverageDamage => "PvpAverageDamage",
+            Self::PvpTotalDPS => "PvpTotalDPS",
             Self::DoubleDamageChance => "DoubleDamageChance",
             Self::DoubleDamageChanceOnCrit => "DoubleDamageChanceOnCrit",
             Self::DoubleDamageEffect => "DoubleDamageEffect",
@@ -2138,9 +2265,26 @@ impl OutStat {
             Self::EnemyHasSpellBlock => "enemyHasSpellBlock",
             Self::PreciseTechnique => "PreciseTechnique",
             Self::ReservationDpsMultiplier => "ReservationDpsMultiplier",
+            Self::OffensiveWarcryEffect => "OffensiveWarcryEffect",
+            Self::MaxOffensiveWarcryEffect => "MaxOffensiveWarcryEffect",
+            Self::TheoreticalOffensiveWarcryEffect => "TheoreticalOffensiveWarcryEffect",
+            Self::TheoreticalMaxOffensiveWarcryEffect => "TheoreticalMaxOffensiveWarcryEffect",
+            Self::RallyingHitEffect => "RallyingHitEffect",
+            Self::AilmentWarcryEffect => "AilmentWarcryEffect",
+            Self::GlobalWarcryUptimeRatio => "GlobalWarcryUptimeRatio",
+            Self::FistOfWarCooldown => "FistOfWarCooldown",
+            Self::AncestralCallCooldown => "AncestralCallCooldown",
+            Self::ExertedAttackUptimeRatio => "ExertedAttackUptimeRatio",
+            Self::ExertedAttackAvgDmg => "ExertedAttackAvgDmg",
+            Self::ExertedAttackHitEffect => "ExertedAttackHitEffect",
+            Self::ExertedAttackMaxHitEffect => "ExertedAttackMaxHitEffect",
+            Self::BoostedAttackUptimeRatio => "BoostedAttackUptimeRatio",
+            Self::ExertedAttackUptimeRatioCalculated => "ExertedAttackUptimeRatioCalculated",
             Self::TriggerOverlaps => "TriggerOverlaps",
             Self::CullPercent => "CullPercent",
             Self::CullMultiplier => "CullMultiplier",
+            Self::AverageBurstDamage => "AverageBurstDamage",
+            Self::ShowBurst => "ShowBurst",
         }
     }
 
@@ -2280,6 +2424,19 @@ impl OutStat {
             Self::MissingTotemLightningResist => OutFamily::Resistances,
             Self::MissingTotemChaosResist => OutFamily::Resistances,
             Self::PhysicalResist => OutFamily::Resistances,
+            Self::WardOnAllArmourItems => OutFamily::ArmourItems,
+            Self::EnergyShieldOnAllArmourItems => OutFamily::ArmourItems,
+            Self::ArmourOnAllArmourItems => OutFamily::ArmourItems,
+            Self::EvasionOnAllArmourItems => OutFamily::ArmourItems,
+            Self::BlockChanceMax => OutFamily::Block,
+            Self::BlockChanceOverCap => OutFamily::Block,
+            Self::SpellBlockChanceOverCap => OutFamily::Block,
+            Self::ShieldBlockChance => OutFamily::Block,
+            Self::BlockChance => OutFamily::Block,
+            Self::ProjectileBlockChance => OutFamily::Block,
+            Self::SpellBlockChanceMax => OutFamily::Block,
+            Self::SpellBlockChance => OutFamily::Block,
+            Self::SpellProjectileBlockChance => OutFamily::Block,
             Self::GearArmour => OutFamily::Defences,
             Self::GearEvasion => OutFamily::Defences,
             Self::GearEnergyShield => OutFamily::Defences,
@@ -2512,6 +2669,8 @@ impl OutStat {
             Self::PreEffectiveCritMultiplier => OutFamily::Offence,
             Self::PreBifurcateCritChance => OutFamily::Offence,
             Self::CritBifurcates => OutFamily::Offence,
+            Self::PvpAverageDamage => OutFamily::Offence,
+            Self::PvpTotalDPS => OutFamily::Offence,
             Self::DoubleDamageChance => OutFamily::Offence,
             Self::DoubleDamageChanceOnCrit => OutFamily::Offence,
             Self::DoubleDamageEffect => OutFamily::Offence,
@@ -2655,9 +2814,26 @@ impl OutStat {
             Self::EnemyHasSpellBlock => OutFamily::OffenceSpeed,
             Self::PreciseTechnique => OutFamily::OffenceSpeed,
             Self::ReservationDpsMultiplier => OutFamily::OffenceHitDamage,
+            Self::OffensiveWarcryEffect => OutFamily::OffenceHandBuffs,
+            Self::MaxOffensiveWarcryEffect => OutFamily::OffenceHandBuffs,
+            Self::TheoreticalOffensiveWarcryEffect => OutFamily::OffenceHandBuffs,
+            Self::TheoreticalMaxOffensiveWarcryEffect => OutFamily::OffenceHandBuffs,
+            Self::RallyingHitEffect => OutFamily::OffenceHandBuffs,
+            Self::AilmentWarcryEffect => OutFamily::OffenceHandBuffs,
+            Self::GlobalWarcryUptimeRatio => OutFamily::OffenceHandBuffs,
+            Self::FistOfWarCooldown => OutFamily::OffenceHandBuffs,
+            Self::AncestralCallCooldown => OutFamily::OffenceHandBuffs,
+            Self::ExertedAttackUptimeRatio => OutFamily::OffenceHandBuffs,
+            Self::ExertedAttackAvgDmg => OutFamily::OffenceHandBuffs,
+            Self::ExertedAttackHitEffect => OutFamily::OffenceHandBuffs,
+            Self::ExertedAttackMaxHitEffect => OutFamily::OffenceHandBuffs,
+            Self::BoostedAttackUptimeRatio => OutFamily::OffenceHandBuffs,
+            Self::ExertedAttackUptimeRatioCalculated => OutFamily::OffenceHandBuffs,
             Self::TriggerOverlaps => OutFamily::OffenceDamageEffects,
             Self::CullPercent => OutFamily::OffenceDamageEffects,
             Self::CullMultiplier => OutFamily::OffenceDamageEffects,
+            Self::AverageBurstDamage => OutFamily::OffenceDps,
+            Self::ShowBurst => OutFamily::OffenceDps,
         }
     }
 
@@ -2797,6 +2973,19 @@ impl OutStat {
             Self::MissingTotemLightningResist => ValueKind::Number,
             Self::MissingTotemChaosResist => ValueKind::Number,
             Self::PhysicalResist => ValueKind::Number,
+            Self::WardOnAllArmourItems => ValueKind::Number,
+            Self::EnergyShieldOnAllArmourItems => ValueKind::Number,
+            Self::ArmourOnAllArmourItems => ValueKind::Number,
+            Self::EvasionOnAllArmourItems => ValueKind::Number,
+            Self::BlockChanceMax => ValueKind::Number,
+            Self::BlockChanceOverCap => ValueKind::Number,
+            Self::SpellBlockChanceOverCap => ValueKind::Number,
+            Self::ShieldBlockChance => ValueKind::Number,
+            Self::BlockChance => ValueKind::Number,
+            Self::ProjectileBlockChance => ValueKind::Number,
+            Self::SpellBlockChanceMax => ValueKind::Number,
+            Self::SpellBlockChance => ValueKind::Number,
+            Self::SpellProjectileBlockChance => ValueKind::Number,
             Self::GearArmour => ValueKind::Number,
             Self::GearEvasion => ValueKind::Number,
             Self::GearEnergyShield => ValueKind::Number,
@@ -3029,6 +3218,8 @@ impl OutStat {
             Self::PreEffectiveCritMultiplier => ValueKind::Number,
             Self::PreBifurcateCritChance => ValueKind::Number,
             Self::CritBifurcates => ValueKind::Number,
+            Self::PvpAverageDamage => ValueKind::Number,
+            Self::PvpTotalDPS => ValueKind::Number,
             Self::DoubleDamageChance => ValueKind::Number,
             Self::DoubleDamageChanceOnCrit => ValueKind::Number,
             Self::DoubleDamageEffect => ValueKind::Number,
@@ -3172,9 +3363,26 @@ impl OutStat {
             Self::EnemyHasSpellBlock => ValueKind::Bool,
             Self::PreciseTechnique => ValueKind::Bool,
             Self::ReservationDpsMultiplier => ValueKind::Number,
+            Self::OffensiveWarcryEffect => ValueKind::Number,
+            Self::MaxOffensiveWarcryEffect => ValueKind::Number,
+            Self::TheoreticalOffensiveWarcryEffect => ValueKind::Number,
+            Self::TheoreticalMaxOffensiveWarcryEffect => ValueKind::Number,
+            Self::RallyingHitEffect => ValueKind::Number,
+            Self::AilmentWarcryEffect => ValueKind::Number,
+            Self::GlobalWarcryUptimeRatio => ValueKind::Number,
+            Self::FistOfWarCooldown => ValueKind::Number,
+            Self::AncestralCallCooldown => ValueKind::Number,
+            Self::ExertedAttackUptimeRatio => ValueKind::Number,
+            Self::ExertedAttackAvgDmg => ValueKind::Number,
+            Self::ExertedAttackHitEffect => ValueKind::Number,
+            Self::ExertedAttackMaxHitEffect => ValueKind::Number,
+            Self::BoostedAttackUptimeRatio => ValueKind::Number,
+            Self::ExertedAttackUptimeRatioCalculated => ValueKind::Bool,
             Self::TriggerOverlaps => ValueKind::Number,
             Self::CullPercent => ValueKind::Number,
             Self::CullMultiplier => ValueKind::Number,
+            Self::AverageBurstDamage => ValueKind::Number,
+            Self::ShowBurst => ValueKind::Bool,
         }
     }
 
@@ -3189,7 +3397,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 542] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -3202,6 +3410,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("AfflictionCharges", OutStat::AfflictionCharges),
     ("AfflictionChargesMax", OutStat::AfflictionChargesMax),
     ("AfflictionChargesMin", OutStat::AfflictionChargesMin),
+    ("AilmentWarcryEffect", OutStat::AilmentWarcryEffect),
+    ("AncestralCallCooldown", OutStat::AncestralCallCooldown),
     ("AncestralCallDamageEffect", OutStat::AncestralCallDamageEffect),
     ("AncestralEmpowermentCombinedDamageEffect", OutStat::AncestralEmpowermentCombinedDamageEffect),
     ("AncestralEmpowermentDamageEffect", OutStat::AncestralEmpowermentDamageEffect),
@@ -3214,9 +3424,11 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("Armour", OutStat::Armour),
     ("ArmourBreakPerHit", OutStat::ArmourBreakPerHit),
     ("ArmourDefense", OutStat::ArmourDefense),
+    ("ArmourOnAllArmourItems", OutStat::ArmourOnAllArmourItems),
     ("AuraDuration", OutStat::AuraDuration),
     ("AuraDurationUptime", OutStat::AuraDurationUptime),
     ("AuraEffectMod", OutStat::AuraEffectMod),
+    ("AverageBurstDamage", OutStat::AverageBurstDamage),
     ("AverageBurstHits", OutStat::AverageBurstHits),
     ("AverageDamage", OutStat::AverageDamage),
     ("AverageHit", OutStat::AverageHit),
@@ -3224,10 +3436,14 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("BleedChanceOnHit", OutStat::BleedChanceOnHit),
     ("BlitzCharges", OutStat::BlitzCharges),
     ("BlitzChargesMax", OutStat::BlitzChargesMax),
+    ("BlockChance", OutStat::BlockChance),
+    ("BlockChanceMax", OutStat::BlockChanceMax),
+    ("BlockChanceOverCap", OutStat::BlockChanceOverCap),
     ("BloodCharges", OutStat::BloodCharges),
     ("BloodChargesMax", OutStat::BloodChargesMax),
     ("BoltCount", OutStat::BoltCount),
     ("BonusCritDotMultiplier", OutStat::BonusCritDotMultiplier),
+    ("BoostedAttackUptimeRatio", OutStat::BoostedAttackUptimeRatio),
     ("BounceCount", OutStat::BounceCount),
     ("BrandTicks", OutStat::BrandTicks),
     ("BrittleChance", OutStat::BrittleChance),
@@ -3362,11 +3578,18 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("EnergyShieldLeechFromPhysical", OutStat::EnergyShieldLeechFromPhysical),
     ("EnergyShieldLeechInstances", OutStat::EnergyShieldLeechInstances),
     ("EnergyShieldLeechInstantProportion", OutStat::EnergyShieldLeechInstantProportion),
+    ("EnergyShieldOnAllArmourItems", OutStat::EnergyShieldOnAllArmourItems),
     ("EnergyShieldOnHit", OutStat::EnergyShieldOnHit),
     ("EnergyShieldOnHitRate", OutStat::EnergyShieldOnHitRate),
     ("EnergyShieldOnKill", OutStat::EnergyShieldOnKill),
     ("EnergyShieldRecoveryCap", OutStat::EnergyShieldRecoveryCap),
     ("Evasion", OutStat::Evasion),
+    ("EvasionOnAllArmourItems", OutStat::EvasionOnAllArmourItems),
+    ("ExertedAttackAvgDmg", OutStat::ExertedAttackAvgDmg),
+    ("ExertedAttackHitEffect", OutStat::ExertedAttackHitEffect),
+    ("ExertedAttackMaxHitEffect", OutStat::ExertedAttackMaxHitEffect),
+    ("ExertedAttackUptimeRatio", OutStat::ExertedAttackUptimeRatio),
+    ("ExertedAttackUptimeRatioCalculated", OutStat::ExertedAttackUptimeRatioCalculated),
     ("FireCritAverage", OutStat::FireCritAverage),
     ("FireCritMax", OutStat::FireCritMax),
     ("FireCritMin", OutStat::FireCritMin),
@@ -3391,6 +3614,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("FireSummedMaxBase", OutStat::FireSummedMaxBase),
     ("FireSummedMinBase", OutStat::FireSummedMinBase),
     ("FiringRate", OutStat::FiringRate),
+    ("FistOfWarCooldown", OutStat::FistOfWarCooldown),
     ("FistOfWarDamageEffect", OutStat::FistOfWarDamageEffect),
     ("ForkCountMax", OutStat::ForkCountMax),
     ("ForkRemaining", OutStat::ForkRemaining),
@@ -3411,6 +3635,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("Gear:Evasion", OutStat::GearEvasion),
     ("Gear:Ward", OutStat::GearWard),
     ("GhostShrouds", OutStat::GhostShrouds),
+    ("GlobalWarcryUptimeRatio", OutStat::GlobalWarcryUptimeRatio),
     ("HeavyStunChaosMax", OutStat::HeavyStunChaosMax),
     ("HeavyStunChaosMin", OutStat::HeavyStunChaosMin),
     ("HeavyStunFireMax", OutStat::HeavyStunFireMax),
@@ -3551,6 +3776,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("ManaUnreserved", OutStat::ManaUnreserved),
     ("ManaUnreservedPercent", OutStat::ManaUnreservedPercent),
     ("MarkEffectMod", OutStat::MarkEffectMod),
+    ("MaxOffensiveWarcryEffect", OutStat::MaxOffensiveWarcryEffect),
     ("MaximumEnergyShield", OutStat::MaximumEnergyShield),
     ("MaximumRage", OutStat::MaximumRage),
     ("MeleeEvasion", OutStat::MeleeEvasion),
@@ -3564,6 +3790,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("MissingTotemLightningResist", OutStat::MissingTotemLightningResist),
     ("MovementSpeedWhileUsingSkill", OutStat::MovementSpeedWhileUsingSkill),
     ("MovementSpeedWhileUsingSkillPercent", OutStat::MovementSpeedWhileUsingSkillPercent),
+    ("OffensiveWarcryEffect", OutStat::OffensiveWarcryEffect),
     ("PerfectTiming", OutStat::PerfectTiming),
     ("PhysicalCritAverage", OutStat::PhysicalCritAverage),
     ("PhysicalCritMax", OutStat::PhysicalCritMax),
@@ -3599,14 +3826,18 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("PresenceMod", OutStat::PresenceMod),
     ("PresenceRadius", OutStat::PresenceRadius),
     ("PresenceRadiusMetres", OutStat::PresenceRadiusMetres),
+    ("ProjectileBlockChance", OutStat::ProjectileBlockChance),
     ("ProjectileCount", OutStat::ProjectileCount),
     ("ProjectileEvasion", OutStat::ProjectileEvasion),
     ("ProjectileSpeedMod", OutStat::ProjectileSpeedMod),
+    ("PvpAverageDamage", OutStat::PvpAverageDamage),
+    ("PvpTotalDPS", OutStat::PvpTotalDPS),
     ("QuantityMultiplier", OutStat::QuantityMultiplier),
     ("Rage", OutStat::Rage),
     ("RageCost", OutStat::RageCost),
     ("RageEffect", OutStat::RageEffect),
     ("RageHasCost", OutStat::RageHasCost),
+    ("RallyingHitEffect", OutStat::RallyingHitEffect),
     ("RawArmourDefense", OutStat::RawArmourDefense),
     ("ReloadRate", OutStat::ReloadRate),
     ("ReloadTime", OutStat::ReloadTime),
@@ -3621,6 +3852,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("SappedChance", OutStat::SappedChance),
     ("ScaledDamageEffect", OutStat::ScaledDamageEffect),
     ("ScorchChance", OutStat::ScorchChance),
+    ("ShieldBlockChance", OutStat::ShieldBlockChance),
     ("ShockChance", OutStat::ShockChance),
     ("ShockChanceOnCrit", OutStat::ShockChanceOnCrit),
     ("ShockChanceOnHit", OutStat::ShockChanceOnHit),
@@ -3628,13 +3860,18 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("ShockEffectMod", OutStat::ShockEffectMod),
     ("ShockLightningMax", OutStat::ShockLightningMax),
     ("ShockLightningMin", OutStat::ShockLightningMin),
+    ("ShowBurst", OutStat::ShowBurst),
     ("SiphoningCharges", OutStat::SiphoningCharges),
     ("SiphoningChargesMax", OutStat::SiphoningChargesMax),
     ("SoulCost", OutStat::SoulCost),
     ("SoulGainPreventionDuration", OutStat::SoulGainPreventionDuration),
     ("SoulHasCost", OutStat::SoulHasCost),
     ("Speed", OutStat::Speed),
+    ("SpellBlockChance", OutStat::SpellBlockChance),
+    ("SpellBlockChanceMax", OutStat::SpellBlockChanceMax),
+    ("SpellBlockChanceOverCap", OutStat::SpellBlockChanceOverCap),
     ("SpellEvasion", OutStat::SpellEvasion),
+    ("SpellProjectileBlockChance", OutStat::SpellProjectileBlockChance),
     ("SpellProjectileEvasion", OutStat::SpellProjectileEvasion),
     ("Spirit", OutStat::Spirit),
     ("SpiritCancellableReservation", OutStat::SpiritCancellableReservation),
@@ -3657,6 +3894,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("SurroundedRadiusMetres", OutStat::SurroundedRadiusMetres),
     ("SustainableTrauma", OutStat::SustainableTrauma),
     ("TerrainChain", OutStat::TerrainChain),
+    ("TheoreticalMaxOffensiveWarcryEffect", OutStat::TheoreticalMaxOffensiveWarcryEffect),
+    ("TheoreticalOffensiveWarcryEffect", OutStat::TheoreticalOffensiveWarcryEffect),
     ("Time", OutStat::Time),
     ("TotalAttr", OutStat::TotalAttr),
     ("TotalCharges", OutStat::TotalCharges),
@@ -3690,6 +3929,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
     ("Ward", OutStat::Ward),
     ("WardCost", OutStat::WardCost),
     ("WardHasCost", OutStat::WardHasCost),
+    ("WardOnAllArmourItems", OutStat::WardOnAllArmourItems),
     ("WardPerSecondCost", OutStat::WardPerSecondCost),
     ("WardPerSecondHasCost", OutStat::WardPerSecondHasCost),
     ("WardPercentCost", OutStat::WardPercentCost),
@@ -3703,7 +3943,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 510] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 510] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 542] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -3836,6 +4076,19 @@ pub(crate) static OUT_STAT_NAMES: [&str; 510] = [
     "MissingTotemLightningResist",
     "MissingTotemChaosResist",
     "PhysicalResist",
+    "WardOnAllArmourItems",
+    "EnergyShieldOnAllArmourItems",
+    "ArmourOnAllArmourItems",
+    "EvasionOnAllArmourItems",
+    "BlockChanceMax",
+    "BlockChanceOverCap",
+    "SpellBlockChanceOverCap",
+    "ShieldBlockChance",
+    "BlockChance",
+    "ProjectileBlockChance",
+    "SpellBlockChanceMax",
+    "SpellBlockChance",
+    "SpellProjectileBlockChance",
     "Gear:Armour",
     "Gear:Evasion",
     "Gear:EnergyShield",
@@ -4068,6 +4321,8 @@ pub(crate) static OUT_STAT_NAMES: [&str; 510] = [
     "PreEffectiveCritMultiplier",
     "PreBifurcateCritChance",
     "CritBifurcates",
+    "PvpAverageDamage",
+    "PvpTotalDPS",
     "DoubleDamageChance",
     "DoubleDamageChanceOnCrit",
     "DoubleDamageEffect",
@@ -4211,9 +4466,26 @@ pub(crate) static OUT_STAT_NAMES: [&str; 510] = [
     "enemyHasSpellBlock",
     "PreciseTechnique",
     "ReservationDpsMultiplier",
+    "OffensiveWarcryEffect",
+    "MaxOffensiveWarcryEffect",
+    "TheoreticalOffensiveWarcryEffect",
+    "TheoreticalMaxOffensiveWarcryEffect",
+    "RallyingHitEffect",
+    "AilmentWarcryEffect",
+    "GlobalWarcryUptimeRatio",
+    "FistOfWarCooldown",
+    "AncestralCallCooldown",
+    "ExertedAttackUptimeRatio",
+    "ExertedAttackAvgDmg",
+    "ExertedAttackHitEffect",
+    "ExertedAttackMaxHitEffect",
+    "BoostedAttackUptimeRatio",
+    "ExertedAttackUptimeRatioCalculated",
     "TriggerOverlaps",
     "CullPercent",
     "CullMultiplier",
+    "AverageBurstDamage",
+    "ShowBurst",
 ];
 
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.
@@ -4647,6 +4919,10 @@ pub enum HandStat {
     PreBifurcateCritChance,
     /// PoB's `CritBifurcates`, in family `HandOffence`.
     CritBifurcates,
+    /// PoB's `PvpAverageDamage`, in family `HandOffence`.
+    PvpAverageDamage,
+    /// PoB's `PvpTotalDPS`, in family `HandOffence`.
+    PvpTotalDPS,
     /// PoB's `DoubleDamageChance`, in family `HandOffence`.
     DoubleDamageChance,
     /// PoB's `DoubleDamageChanceOnCrit`, in family `HandOffence`.
@@ -4741,7 +5017,7 @@ pub enum HandStat {
 
 impl HandStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 259] = [
+    pub const ALL: [Self; 261] = [
         Self::PhysicalCritAverage,
         Self::LightningCritAverage,
         Self::ColdCritAverage,
@@ -4956,6 +5232,8 @@ impl HandStat {
         Self::PreEffectiveCritMultiplier,
         Self::PreBifurcateCritChance,
         Self::CritBifurcates,
+        Self::PvpAverageDamage,
+        Self::PvpTotalDPS,
         Self::DoubleDamageChance,
         Self::DoubleDamageChanceOnCrit,
         Self::DoubleDamageEffect,
@@ -5221,6 +5499,8 @@ impl HandStat {
             Self::PreEffectiveCritMultiplier => "PreEffectiveCritMultiplier",
             Self::PreBifurcateCritChance => "PreBifurcateCritChance",
             Self::CritBifurcates => "CritBifurcates",
+            Self::PvpAverageDamage => "PvpAverageDamage",
+            Self::PvpTotalDPS => "PvpTotalDPS",
             Self::DoubleDamageChance => "DoubleDamageChance",
             Self::DoubleDamageChanceOnCrit => "DoubleDamageChanceOnCrit",
             Self::DoubleDamageEffect => "DoubleDamageEffect",
@@ -5487,6 +5767,8 @@ impl HandStat {
             Self::PreEffectiveCritMultiplier => OutFamily::HandOffence,
             Self::PreBifurcateCritChance => OutFamily::HandOffence,
             Self::CritBifurcates => OutFamily::HandOffence,
+            Self::PvpAverageDamage => OutFamily::HandOffence,
+            Self::PvpTotalDPS => OutFamily::HandOffence,
             Self::DoubleDamageChance => OutFamily::HandOffence,
             Self::DoubleDamageChanceOnCrit => OutFamily::HandOffence,
             Self::DoubleDamageEffect => OutFamily::HandOffence,
@@ -5753,6 +6035,8 @@ impl HandStat {
             Self::PreEffectiveCritMultiplier => ValueKind::Number,
             Self::PreBifurcateCritChance => ValueKind::Number,
             Self::CritBifurcates => ValueKind::Number,
+            Self::PvpAverageDamage => ValueKind::Number,
+            Self::PvpTotalDPS => ValueKind::Number,
             Self::DoubleDamageChance => ValueKind::Number,
             Self::DoubleDamageChanceOnCrit => ValueKind::Number,
             Self::DoubleDamageEffect => ValueKind::Number,
@@ -5812,7 +6096,7 @@ impl HandStat {
 }
 
 /// Every `HandStat` by its PoB output key, in byte order.
-const HAND_STAT_BY_NAME: [(&str, HandStat); 259] = [
+const HAND_STAT_BY_NAME: [(&str, HandStat); 261] = [
     ("Accuracy", HandStat::Accuracy),
     ("AccuracyHitChance", HandStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", HandStat::AccuracyHitChanceUncapped),
@@ -6045,6 +6329,8 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 259] = [
     ("PreBifurcateCritChance", HandStat::PreBifurcateCritChance),
     ("PreEffectiveCritChance", HandStat::PreEffectiveCritChance),
     ("PreEffectiveCritMultiplier", HandStat::PreEffectiveCritMultiplier),
+    ("PvpAverageDamage", HandStat::PvpAverageDamage),
+    ("PvpTotalDPS", HandStat::PvpTotalDPS),
     ("ReloadRate", HandStat::ReloadRate),
     ("ReloadTime", HandStat::ReloadTime),
     ("Repeats", HandStat::Repeats),

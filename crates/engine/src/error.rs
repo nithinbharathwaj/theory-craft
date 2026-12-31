@@ -76,6 +76,9 @@ pub enum CalcError {
     /// no level or the game data no record for it.
     #[error("skill has no level record")]
     NoSkillLevel,
+    /// A calculation reads the skill's active stat set, and none is known.
+    #[error("skill has no active stat set")]
+    NoStatSet,
     /// An offence pass of a hand reads a source or a cfg the hand does not have.
     #[error("{} pass has no source", hand.pob_name())]
     NoPassSource {
@@ -91,6 +94,9 @@ pub enum CalcError {
     /// An offence pass read the conversion table before the offence call built one.
     #[error("offence call has no conversion table")]
     NoConversionTable,
+    /// Average damage read a pass's hit averages before hit damage stored them.
+    #[error("offence pass has no hit averages")]
+    NoHitAverages,
     /// An offence stage ran for an invocation with no skill.
     #[error("offence invocation has no skill")]
     NoInvocationSkill,

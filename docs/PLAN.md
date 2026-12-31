@@ -979,10 +979,10 @@ tags, and live mode.
 | M2-05 | Parser table dump and data types · **Done** (#275–#280, #285, #304) | M1-10, M2-26 / — | `dump_parser.lua` (upvalues of `parseMod`): `patterns.jsonl` (`{list, pattern, value}`, function keys `parser:<list>/<escaped pattern>[/<path>]`), function records with upvalues, `lastlinedefined` and source digest, `locals.json`, the `data.*` fields handlers read; datagen files and `tc_data::parser` types, all locals typed (design note 0007 §3) | Counts equal Lua's (`specialModList` 2,721 at 868135ae); every `data.*` field read is dumped, mapped to a data file or listed as ignored | M |
 | M2-06 | ModDb C: remaining tags · **Done** (#267–#269) | M1-08, M2-35 / M1-06 (extended) | SkillType, SkillName, SkillId, SkillPart, SlotName, SocketedIn, ItemCondition, GemTag, MonsterTag, DistanceRamp, Limit, BaseFlag, ModFlagOr, KeywordFlagAnd, `globalLimit` interactions; extend the L0 generator | **All** L0 ModDB records (not only `L0-M1`) at 100% | M |
 | M2-07 | Parser rule engine and driver · **Done** (#266, #274, #282, #305–#307, #309; new repo #18, #31, #73, #74) | M2-01, M2-05, M1-28 / M2-03, M2-04 | Design note. Declarative rules from the tables; `scan` selection rules; order-1/order-2 retry; **cold path** (no oracle-seeded cache); cache tested separately; `RustModParser` charging lines and scan steps before the work and reserving before growth; parser-mode wiring in the roots | Static-rule L1 lines pass; synthetic no-match cases and ties among static entries pass (retry and form-dependent synthetic cases are measured from M2-09 on and meet their target in M2-25; retry and ties are unit-tested on hand tables); cache-equivalence property; fallback-compiled-out self-test (an oracle-only line FAILs); aggregate work and peak-memory budget tests with thousands of valid lines on native and WASM; line coverage of at least 90% for the driver and `scan` | M |
-| M2-08 | Handler framework and combinators · **Done** (#312–#314, #316, #317, #319) | M2-07 / M2-03 | Design note. `SpecialHandler` registry grouped by domain; binding to PoB pattern keys; combinator library (`per`, `while_`, `convert`, `gain_as`, `flag`, `extra_skill`, …); a test listing unbound function keys | Combinator unit tests; registry coverage report | M |
+| M2-08 | Handler framework and combinators · **Done** (#312–#314, #316, #317, #319; new repo #75, #131) | M2-07 / M2-03 | Design note. `SpecialHandler` registry grouped by domain; binding to PoB pattern keys; combinator library (`per`, `while_`, `convert`, `gain_as`, `flag`, `extra_skill`, …); a test listing unbound function keys | Combinator unit tests; registry coverage report | M |
 | M2-09 | Forms A · **Done** (#308, #310, #311; slice score not yet recorded) | M2-07 / M2-03 | INC, RED, MORE, LESS, BASE, FLAG, OVERRIDE, CHANCE; preFlag, skill name, modTag ×2, name, modFlag | Slice `M2-09` (L1 lines by form) ≥ 95% | M |
 | M2-10 | Forms B · **Done** (#315, #320, #358; slice score not yet recorded) | M2-09 / M2-03 | DMG*, REGEN/DEGEN*, PEN, COST, GAIN/LOSE, GRANTS/REMOVES, DOUBLED, IMMUNE, suffixes, function-valued modTag and preFlag | Slice `M2-10` ≥ 95% | M |
-| M2-11 … M2-23 | Handler groups (13), ∥ · **Partly done** (bindings for the specials the L1 corpus reaches, #359–#362, #365, #372, #373, #375–#380, #382; group slice scores not yet recorded) | M2-08 / M2-03, M2-04 | One domain group per task, built on combinators. The behaviour reference is the PoB section (table below) | The group's slice (L1 by `special_pattern`) ≥ 90%; gaps listed | M each |
+| M2-11 … M2-23 | Handler groups (13), ∥ · **Partly done** (bindings for the specials the L1 corpus reaches, #359–#362, #365, #372, #373, #375–#380, #382; M2-11 explosions and keystones, new repo #134; group slice scores not yet recorded) | M2-08 / M2-03, M2-04 | One domain group per task, built on combinators. The behaviour reference is the PoB section (table below) | The group's slice (L1 by `special_pattern`) ≥ 90%; gaps listed | M each |
 | M2-24 | Parser closure wave A · **Partly done** (#318, #363, #364, #366–#371, #374; the 92% target is not yet recorded) | M2-11…M2-23 / M2-03 | Residual L1 failures ranked by `todo.jsonl`, across groups; prefer combinator generalisation | L1 parser mode overall ≥ 92% | M |
 | M2-25 | Parser closure wave B | M2-24 / M2-04 | Generalisation fixes driven by synthetic-case failures | L1 ≥ 93%; synthetic ≥ 95% | M |
 | M2-26 | Data dump v1 · **Done** (#259, #260) | M1-10 / — | Bases, uniques, rares, item mods, runes, gems, skills, SkillStatMap; `$fn` keys | Deterministic; manifest counts | M |
@@ -990,7 +990,7 @@ tags, and live mode.
 | M2-28 | Item parser A · **Done** (#287–#292, #296–#301) | M2-26 / M2-27 | `tc-item`: text → `Item` (header, rarity, base, quality, sockets, runes, variants, prefixes, ranges); untrusted-input limits | L3 parsed fields ≥ 95%; fuzz | M |
 | M2-29 | Item parser B · **Done** (#383–#402; oracle mode; the parser-mode L3 score is not yet recorded) | M2-28 / M2-27 (+ M2-07 for parser mode) | Ranges, local mods, armour and weapon data; mod lines through `&dyn ModSource`; typed `Global` tag payload | L3 100% oracle mode, ≥ 90% parser mode | M |
 | M2-30 | Setup stage: gear · **Done** (new repo #82, #84–#87) | M2-29, M1-17 / M2-32 | Design note. Slot assignment, item mods, item spirit; `Modifier` gains the optional `source_slot`/`source_slot_num` (read by PoB, `CalcSetup.lua:1519`, `:2191`); typed `DisablesItem`, `InSlot` and `SlotNumber` tag payloads | Slice `M2-30` (setup records) 100% | M |
-| M2-31 | Gear-dependent defence stages | M2-30 / M2-32 | Armour, evasion, ES, ward from gear; block and spell block; reuses `Scaler` | Slice `M2-31` 100%. **Key list:** `/Armour`, `/Evasion`, `/EnergyShield`, `/Ward`, `/BlockChance`, `/SpellBlockChance`, `/BlockChanceMax`, `/SpellBlockChanceMax`, plus any further keys listed in `slices/M2-31.toml`. **Excluded:** damage-taken conversion, mitigation and EHP (M5) | M |
+| M2-31 | Gear-dependent defence stages · **In progress** (new repo #147, #176) | M2-30 / M2-32 | Armour, evasion, ES, ward from gear; block and spell block; reuses `Scaler` | Slice `M2-31` 100%. **Key list:** `/Armour`, `/Evasion`, `/EnergyShield`, `/Ward`, `/BlockChance`, `/SpellBlockChance`, `/BlockChanceMax`, `/SpellBlockChanceMax`, plus any further keys listed in `slices/M2-31.toml`. **Excluded:** damage-taken conversion, mitigation and EHP (M5) | M |
 | M2-32 | Gear fixtures and slices · **In progress** | M0-10 / — | At least 30 L4 fixtures, including attributed ports from `TestDefence`, `TestItemMods` and `TestItemParse`; slices `M2-30`, `M2-31`, `M2-09`, `M2-10` and the group slices. **Status:** 34 fixtures (13 written here, 21 ports) with the goldens' requirement sources as identities (crosscheck §5.1); slices `M2-30` and `M2-31` list them in `parser` mode only, and their task adds `oracle` when the engine reads items. `M2-09`, `M2-10` and the group slices list L1 record ids, so they wait for the L1 corpus of M2-03 | `repro` stable | M |
 | M2-33 | Live mode v1 · **Done** (#283–#284) | M1-21 / — | `oracle.lua` server (with `request_id`) on the live argv (`-i`); Rust client (restart, timeout, size limits); credential-free nightly job (`permissions: {}`); BASE-code reporting job that validates run identity and artefacts | Verifies all goldens; a container kill is recovered; drift issue filed by the reporting job only; owns example `oracle-requests` | M |
 | M2-34 | Passive node stage | M2-07 / M1-12 | Node stat combination (behaviour reference `PassiveTree.lua` `ProcessStats`, lines 467–546) | L2 parser mode ≥ 95% | M |
@@ -1088,13 +1088,13 @@ where PoB has no reliable boundary, then end to end. Multi-skill FullDPS is not 
 | M3-07 | Active skill B · **Done** (new repo #42, #53, #54) | M3-06 / M3-24 | Skill mod list and stat-map application (behaviour reference: `buildActiveSkillModList`) | Skill-modList layers equal trace v2 | M |
 | M3-08 | Offence family framework · **Done** (new repo #13–#16, #21, #48, #56, #58, #59) | M1-14, M1-09 / M3-01, M3-17 | Design note. Offence schedule entries; `DamageTypeMap`; `ConversionMatrix` taking **ordered** inputs (conversion, gain-as, accumulation and rounding order as traced); the hand-pass construct with **entry state and reset/restore rules derived from the pass-validation traces**; the list of coupled blocks (which offence computations stay in one block) | Unit tests for the blocks with intermediate totals at PoB's rounding points; a test that the hand-pass entry state equals the captured entry state on the dual-wield fixture | M |
 | M3-09 | Offence: skill data, area, duration, cooldown ∥ · **Done** (new repo #22, #67, #96; 15 blocked runs listed in `offence_skill_data.rs`: minion data, skill mod conversion, a Barrage tag) | M3-08 / M3-02, M3-24 | Stages (behaviour reference: the matching sections of `calcs.offence` and `calcSkillDuration`/`calcSkillCooldown`) | Slice `M3-09` 100% injected | M |
-| M3-10 | Offence: costs ∥ · **Partly done** (block only, new repo #23; the stage is open) | M3-08 / M3-02, M3-24 | Stage ("Calculate costs") | Slice `M3-10` 100% injected | M |
+| M3-10 | Offence: costs ∥ · **In progress** (block and stage, new repo #23, #52) | M3-08 / M3-02, M3-24 | Stage ("Calculate costs") | Slice `M3-10` 100% injected | M |
 | M3-11 | Offence: conversion ∥ · **Done** (new repo #20, #50; coupled with M3-12, note 0010) | M3-08 / M3-02, M3-24 | Conversion block on `ConversionMatrix` (behaviour reference: `processDamageConversion`, `calcConvertedDamage`, `calcGainedDamage`). If the design note finds no reliable boundary between conversion and hit damage, this task delivers the block's unit tests and M3-12 owns the coupled slice | Slice `M3-11` 100% injected, or unit tests plus the coupled-block declaration | M |
-| M3-12 | Offence: hit damage | M3-11 / M3-02, M3-24 | Hit-damage block (behaviour reference: `calcDamage`, damage passes), coupled with conversion where required | Slice `M3-12` 100% injected (as a coupled block where declared) | M |
+| M3-12 | Offence: hit damage · **In progress** (new repo #115, #119–#122) | M3-11 / M3-02, M3-24 | Hit-damage block (behaviour reference: `calcDamage`, damage passes), coupled with conversion where required | Slice `M3-12` 100% injected (as a coupled block where declared) | M |
 | M3-13 | Offence: crit ∥ · **Done** (new repo #19, #92, #103) | M3-08 / M3-02, M3-24 | Stage | Slice `M3-13` 100% injected | S |
-| M3-14 | Offence: speed and hit chance ∥ · **Partly done** (blocks only, new repo #17; the stage is open) | M3-08 / M3-02, M3-24 | Stage (behaviour reference: speed sections, `calcs.hitChance`) | Slice `M3-14` 100% injected | M |
-| M3-15 | Offence: DPS combine | M3-12, M3-13, M3-14 / M3-02, M3-24 | Stage: average hit and damage, dual-wield combination, total DPS, the single-skill `SkillDPS` entry | Slice `M3-15` 100% injected, including required-absent keys | M |
-| M3-16 | Offence integration (end to end) · **In progress** (new repo #99, #100) | M3-05, M3-07, M3-09…M3-15, M2-30 / M3-24 | Design note 0015. `CalcEnv` from the build config; the schedule built at the `initEnv` boundary (pass list from the main skill's flags); the single-skill `SkillDPS` entry and Full DPS totals (`Calcs.lua` `calcFullDPS`, `mergeFullDPSPass`) and the `Spec:*` totals; offence reads of unmodelled perform variables diagnosed; checkpoint-map rows | Slices `M3-16` (at least 40 fixtures), `M3-16-full-dps` and `M3-16-skill-dps` 100% in `oracle` and `parser` modes, with no `Unsupported` on their fixtures | M |
+| M3-14 | Offence: speed and hit chance ∥ · **In progress** (blocks, stages and pass list, new repo #17, #95, #106, #110–#113) | M3-08 / M3-02, M3-24 | Stage (behaviour reference: speed sections, `calcs.hitChance`) | Slice `M3-14` 100% injected | M |
+| M3-15 | Offence: DPS combine · **In progress** (new repo #114, #116–#118, #123–#125) | M3-12, M3-13, M3-14 / M3-02, M3-24 | Stage: average hit and damage, dual-wield combination, total DPS, the single-skill `SkillDPS` entry | Slice `M3-15` 100% injected, including required-absent keys | M |
+| M3-16 | Offence integration (end to end) · **In progress** (new repo #99, #100, #108, #126, #127) | M3-05, M3-07, M3-09…M3-15, M2-30 / M3-24 | Design note 0015. `CalcEnv` from the build config; the schedule built at the `initEnv` boundary (pass list from the main skill's flags); the single-skill `SkillDPS` entry and Full DPS totals (`Calcs.lua` `calcFullDPS`, `mergeFullDPSPass`) and the `Spec:*` totals; offence reads of unmodelled perform variables diagnosed; checkpoint-map rows | Slices `M3-16` (at least 40 fixtures), `M3-16-full-dps` and `M3-16-skill-dps` 100% in `oracle` and `parser` modes, with no `Unsupported` on their fixtures | M |
 | M3-17 | Offence fixtures (raw) · **Done** | M0-10 / M0-12 | At least 40 fixtures with goldens and v1 traces, including ports from `TestOffence`, `TestAttacks` and `TestSkills`, **plus the pass-validation fixtures**: two-skill FullDPS, dual wield, player with minion and enemy; **hand-written expected instance keys** per fixture in `fixtures-inventory/instances/` (from the fixture design, not from a trace). No slices | `repro` stable; every fixture has an instance file | M |
 | M3-18 | Publication allowlist and approval flow · **Done** (new repo #33–#35) | M0-16 / — | `publish_allowlist.toml` (versioned); fail-closed sanitiser; `xtask fixture add-build` prints the exact XML and sha256; opaque consent id and `derived_repros` metadata | Unknown attribute or element is rejected; snapshot of the approval output; no consent data in the repo (guard check) | M |
 | M3-19 | L5 intake (maintainer) | M3-18 / — | 10 approved builds | Goldens generated; headline score reported | S |
@@ -1136,13 +1136,13 @@ is not ready yet. Each screen starts with a design note that references the desi
 |---|---|---|---|---|---|
 | M4-01 | Asset package pipeline · **Done** (new repo #43–#45, #71, #91; release `assets-pob-868135ae-1f6bac8cef2d`) | M1-10 / — | `cargo xtask assets` (ADR-0004 amendment of 2026-12-25): the data pin's tree (`TreeData/1_0` WebP atlases with `spriteCoords`, connector PNGs), `Data/Skills` gem icons (zstd → DDS → BC1/RGBA8 → WebP) **and PoB's `src/Assets/*.png`** (item card headers, separators, slot icons `icon_<slot>.png`, tooltip art), at two scales where the tree renderer needs them; content-addressed names and package (`pob-<sha8>-<sha12>`), `assets-manifest.json`, `NOTICE-ASSETS.md` (with PoB's MIT notice); release workflow; `assets.lock.json` and `pnpm assets:fetch` (sha256); base-path URLs. Class art keeps its own lock | Reproducible sha256; fetch verifies; manifest lists every `src/Assets` image used by the UI spec; fallback when absent | M |
 | M4-02 | Tree geometry · **Done** (#321–#324) | M1-10 / — | Group, orbit and index → x/y; edges and arcs; exposed through WASM | Equal to PoB-computed x/y for every node | M |
-| M4-03 | Tree renderer | M4-02, M1-25, M4-01 / — | Design note. PixiJS scene, culling, inertial pan and zoom, sprites (asset mode, primary) and glyphs (fallback), path glow. **Masteries as in PoB:** static group-centre art (371 `isOnlyImage` nodes), and each notable's `activeEffectImage` drawn at the notable's position at 15% opacity, 100% when allocated or on the hovered path (261 notables) | Screenshots in both modes, and the asset visual gate switched on as required; frame-time budget; screenshots of a notable's effect unallocated, allocated and on a hovered path | M |
-| M4-04 | Tree pathing (Rust) · **Done** | M3-20, M1-11 / M2-33 | Design note. `tc_build::pathing`: PoB-equivalent shortest-path allocation and deallocation (dependent nodes), producing `tc_build::ops` lists; exposed through WASM. Variant nodes as in design note 0006 §6: unmet requirement nodes are unpathable, a path step takes the first option, deallocation clears the override, and `SetVariant` | A live check agrees with PoB on 500 seeded allocations and deallocations (met: 500/500) | M |
+| M4-03 | Tree renderer · **In progress** (new repo #70, #132) | M4-02, M1-25, M4-01 / — | Design note. PixiJS scene, culling, inertial pan and zoom, sprites (asset mode, primary) and glyphs (fallback), path glow. **Masteries as in PoB:** static group-centre art (371 `isOnlyImage` nodes), and each notable's `activeEffectImage` drawn at the notable's position at 15% opacity, 100% when allocated or on the hovered path (261 notables) | Screenshots in both modes, and the asset visual gate switched on as required; frame-time budget; screenshots of a notable's effect unallocated, allocated and on a hovered path | M |
+| M4-04 | Tree pathing (Rust) · **Done** (new repo #139, #140, #142, #143, #165) | M3-20, M1-11 / M2-33 | Design note. `tc_build::pathing`: PoB-equivalent shortest-path allocation and deallocation (dependent nodes), producing `tc_build::ops` lists; exposed through WASM. Variant nodes as in design note 0006 §6: unmet requirement nodes are unpathable, a path step takes the first option, deallocation clears the override, and `SetVariant` | A live check agrees with PoB on 500 seeded allocations and deallocations (met: 500/500) | M |
 | M4-05 | Stats sidebar (full) · **Done** (new repo #24, #25, #55) | M1-26 / — | `displayStats` formats, conditions and overcap; diagnostics | Formatter table tests; screenshots | M |
-| M4-06 | Calcs panel (breakdowns) · **Done** (new repo #46, #47) | M1-15 / — | Engine `explain(stat)` from ModDb `tabulate` with sources, plus UI | Engine unit tests; e2e on 3 stats | M |
+| M4-06 | Calcs panel (breakdowns) · **Done** (new repo #46, #47, #72, #150) | M1-15 / — | Engine `explain(stat)` from ModDb `tabulate` with sources, plus UI | Engine unit tests; e2e on 3 stats | M |
 | M4-07 | Hover deltas | M4-10 / — | Engine `diff`: full recalculation against a cached base (incremental recalculation is M6), plus motion | p95 under 50 ms; e2e | M |
-| M4-08 | Local builds and export · **Done** (new repo #39–#41) | M0-16 / — | IndexedDB library; export code | Round-trip e2e; the exported code loads in PoB (live check) | M |
-| M4-09 | Shell polish · **Partly done** (routing and keyboard shortcuts, new repo #65) | M4-05 / — | Routing, keyboard navigation, PWA, About (credit, disclaimer, support link), `forced-colors` refinements | axe; `forced-colors` pass; screenshots; offline reload | M |
+| M4-08 | Local builds and export · **Done** (new repo #39–#41, #160) | M0-16 / — | IndexedDB library; export code | Round-trip e2e; the exported code loads in PoB (live check) | M |
+| M4-09 | Shell polish · **Partly done** (routing and keyboard shortcuts, PWA and About, new repo #65, #66) | M4-05 / — | Routing, keyboard navigation, PWA, About (credit, disclaimer, support link), `forced-colors` refinements | axe; `forced-colors` pass; screenshots; offline reload | M |
 | M4-10 | Tree interaction (UI) | M4-03, M4-04 / — | Allocate and deallocate through `tc_build::pathing`; search; ascendancy selection; the variant picker (design note 0006 §6) | e2e allocate/deallocate flows match the live-checked paths; screenshots | M |
 
 ---
@@ -1173,11 +1173,11 @@ its slice, created by M5-27.
 
 | ID | Title | Deps (impl / gate) | Size |
 |---|---|---|---|
-| M5-01 | Mechanic discovery manifest and checker: `xtask mechanics discover` extracts a pin-specific manifest (ConfigOptions variables, SkillTypes, mod names produced at L1, `Flag`/`Condition`/`Multiplier` names read in `Calc*.lua`, output writers, parser sections) into `meta/mechanic_discovery.toml`; the checker requires every entry to be mapped to supported, reviewed deferral or justified non-mechanic, and verifies positive/control pairs differ in PoB | M0-13, M2-05 / — | M |
+| M5-01 | Mechanic discovery manifest and checker · **In progress** (new repo #32, #89): `xtask mechanics discover` extracts a pin-specific manifest (ConfigOptions variables, SkillTypes, mod names produced at L1, `Flag`/`Condition`/`Multiplier` names read in `Calc*.lua`, output writers, parser sections) into `meta/mechanic_discovery.toml`; the checker requires every entry to be mapped to supported, reviewed deferral or justified non-mechanic, and verifies positive/control pairs differ in PoB | M0-13, M2-05 / — | M |
 | M5-02 | Buffs and auras stages, with typed `GlobalEffect` and `IgnoreCond` tag payloads | M3-16 / M5-27 | M |
 | M5-03 | Curses and debuffs stages | M5-02 / M5-27 | M |
-| M5-04 | Charges and misc stages | M1-18 / M5-27 | M |
-| M5-05 | Reservation stage (full) | M3-07 / M5-27 | M |
+| M5-04 | Charges and misc stages · **In progress** (new repo #60–#64) | M1-18 / M5-27 | M |
+| M5-05 | Reservation stage (full) · **In progress** (new repo #68, #129) | M3-07 / M5-27 | M |
 | M5-06 | Block, deflect, mitigation, damage-taken conversion stages | M2-31 / M5-27 | M |
 | M5-07 | EHP A (pool reduction, taken-from-hit) | M5-06 / M5-27 | M |
 | M5-08 | EHP B (estimations, hits to die) | M5-07 / M5-27 | M |
@@ -1189,22 +1189,22 @@ its slice, created by M5-27.
 | M5-14 | Skill DoT stage | M3-16 / M5-27 | M |
 | M5-15 | Minions A (minion actor, modDB, skills), reusing the pool and defence blocks | M3-07 / M5-27 | M |
 | M5-16 | Minions B (minion defence and offence passes) | M5-15 / M5-27 | M |
-| M5-17 | Triggers A (meta gems, energy) | M3-16 / M5-27 | M |
+| M5-17 | Triggers A (meta gems, energy) · **In progress** (design note 0029, new repo #156) | M3-16 / M5-27 | M |
 | M5-18 | Triggers B (other trigger handlers) | M5-17 / M5-27 | M |
 | M5-19 | Totems, traps, mines, warcries | M3-16 / M5-27 | M |
 | M5-20 | Radius jewels plus data v2, including `nodesInRadius` and the prune's exemption for nodes an `AllocateFromNodeRadius` mod or an Intuitive Leap-like jewel lets be allocated unconnected (until then `Unsupported { mechanic: "tree.allocate_from_radius" }`, design note 0003 §4); owes the L2/L3 check of the captures each `JewelFunc` value carries, which L1 cannot see (crosscheck §9.3) | M2-26 / M5-27 | M |
-| M5-21 | Keystones, masteries, weapon sets | M1-17 / M5-27 | M |
-| M5-22 | Config options A: declarative option data from `ConfigOptions.lua` | M2-26 / — | M |
-| M5-23 | Config options B: option → conditions and mods stage | M5-22 / M5-27 | M |
+| M5-21 | Keystones, masteries, weapon sets · **In progress** (new repo #57) | M1-17 / M5-27 | M |
+| M5-22 | Config options A: declarative option data from `ConfigOptions.lua` · **In progress** (new repo #26) | M2-26 / — | M |
+| M5-23 | Config options B: option → conditions and mods stage · **In progress** (new repo #138, #163) | M5-22 / M5-27 | M |
 | M5-24 | Items screen (paste, craft); item cards use PoB's `src/Assets` headers and separators, and **slot silhouettes** stand in for item art (PoB exports none) | M4-09, M2-29, M4-01 / — | M |
-| M5-25 | Skills screen | M4-09, M3-07 / — | M |
-| M5-26 | Config screen (driven by M5-22) | M4-09, M5-22 / — | M |
+| M5-25 | Skills screen · **In progress** (new repo #157) | M4-09, M3-07 / — | M |
+| M5-26 | Config screen (driven by M5-22) · **In progress** (new repo #141, #151) | M4-09, M5-22 / — | M |
 | M5-27 | Fixture and slice waves (repeatable), including generated control variants, verified to differ in PoB | M0-10, M5-01 / — | M |
 | M5-28 | L5 growth to 50 (maintainer) | M3-19 / — | S |
 | M5-29 | Parser closure wave C (L1 ≥ 98%) | M2-25 / — | M |
 | M5-30 | Parser closure wave D (L1 ≥ 99.5%) | M5-29 / — | M |
 | M5-31 | Fallback removal | M5-30 / M5-27, M5-28 | S |
-| M5-32 | FullDPS multi-skill pass: the reusable pass construct (per-skill `initEnv`/schedule rounds, entry state, reset/restore and accumulation order from traces), `SkillDPS` with several entries, best-ailment entries; the per-perform skill list and whether `skillData` writes survive a round (design note 0015 §4, §6); the per-skill cost checks | M3-16 / M3-17, M5-27 | M |
+| M5-32 | FullDPS multi-skill pass · **In progress** (new repo #153): the reusable pass construct (per-skill `initEnv`/schedule rounds, entry state, reset/restore and accumulation order from traces), `SkillDPS` with several entries, best-ailment entries; the per-perform skill list and whether `skillData` writes survive a round (design note 0015 §4, §6); the per-skill cost checks | M3-16 / M3-17, M5-27 | M |
 | M5-33 | Party tab: imported party member stats, auras, curses, warcries, links, enemy conditions and enemy mods (`PartyTab.lua`, `CalcSetup.lua:1058`). Until then a build with any is diagnosed `Unsupported { mechanic: "party" }` (design note 0003 §2) | M5-03 / M5-27 | M |
 
 **Note (M1-17):** M1-17 already adds a datagen snapshot of the default config and the
@@ -1216,16 +1216,16 @@ snapshot with the declarative options.
 ## PB: Pin bump to PoB 0.28.1
 
 **Goal.** Move the pin from `868135ae` to PoB2 release 0.28.1 (`60e8e7c4b`: 157 upstream commits,
-about 3.4k lines of calculation logic) under ADR-0003 §7 (amendment of 2026-12-28), then win the
+about 3.4k lines of calculation logic) under ADR-0003 §7 (amendments of 2026-12-28 and 2026-12-31), then win the
 headline score back at the new pin. **Order of milestones: PB, then M7 (launch), then M6.** M7
 launches only on 0.28.1 or a later release. M5 tasks continue by their dependencies.
 
 **Order inside PB.** The prep tasks (additive at the old pin, ∥) land while the review queue drains
 on the old pin. The bump follows once no open branch touches `tests/crosscheck/golden/` or `data/`.
 Assets and catch-up follow the bump. Until the bump, start no old-pin work in areas upstream
-rewrote: default attacks beyond the queued stack, shields and quarterstaffs, leech, ailments, costs,
-triggers, Full DPS and quest config options. Write those tasks (M3-10, M5-09…M5-12, M5-17, M5-18,
-M5-32) against the new pin. Each catch-up brief names the changed PoB locations at `60e8e7c4b`.
+rewrote: default attacks beyond the merged stack (new repo #107, #109, #130), shields and
+quarterstaffs, leech, ailments, costs, triggers, Full DPS and quest config options. Write those
+tasks (M3-10, M5-09…M5-12, M5-17, M5-18, M5-32) against the new pin. Each catch-up brief names the changed PoB locations at `60e8e7c4b`.
 
 **Exit criteria:**
 
@@ -1237,10 +1237,10 @@ M5-32) against the new pin. Each catch-up brief names the changed PoB locations 
 
 | ID | Title | Deps (impl / gate) | Size |
 |---|---|---|---|
-| PB-P1 | Pin from the lock ∥: tests that hard-code the pin (Rust and web) read `harness/pob.lock.toml` and derive `data/pob-<sha8>` through one helper | — / — | M |
-| PB-P2 | Pin divergences file ∥: the exact pinned lists in the engine tests (offence hit and non-damaging upstream lists, crit and skill-data blocked runs, speed blockers, the parser's answered-line pin, fixture counts) move into `tests/crosscheck/meta/pin_divergences.toml`, which the tests read | — / — | M |
+| PB-P1 | Pin from the lock ∥ · **Done** (new repo #152): tests that hard-code the pin (Rust and web) read `harness/pob.lock.toml` and derive `data/pob-<sha8>` through one helper | — / — | M |
+| PB-P2 | Pin divergences file ∥ · **Done** (new repo #172, #173, #177, #178): the exact pinned lists in the engine tests (offence hit and non-damaging upstream lists, crit and skill-data blocked runs, speed blockers, the parser's answered-line pin, fixture counts) move into `tests/crosscheck/meta/pin_divergences.toml`, which the tests read | — / — | M |
 | PB-P3 | DDS tree atlases ∥: the asset package reads `ddsCoords` texture arrays next to WebP (the 0.28.1 tree has no WebP); synthetic DDS tree fixture | — / — | M |
-| PB-P4 | Forward-compatible names ∥: shield and quarterstaff helpers that accept old and new base types, a `ModFlag::QUARTERSTAFF` alias, optional rampage constants, the new optional dump tables, skill data that accepts `hit = false`, `fakeHit` and `additionalAttackTime` | — / — | M |
+| PB-P4 | Forward-compatible names ∥ · **In progress** (new repo #170, #171): shield and quarterstaff helpers that accept old and new base types, a `ModFlag::QUARTERSTAFF` alias, optional rampage constants, the new optional dump tables, skill data that accepts `hit = false`, `fakeHit` and `additionalAttackTime` | — / — | M |
 | PB-00 | The bump (`pob-bump-0.28.1`): busted suite in the pinned image, lock, data, all L4 goldens and traces, L0–L3 and numerics corpora, meta scans with `--update`, the 12 offence capture points re-located, `pin_divergences.toml` re-measured. In scope (pin, `data/`, `tests/crosscheck/`), with a regression approval on the exact head | PB-P1…PB-P4 / the queue holds no golden- or `data/`-touching branch | S + generated |
 | PB-A1 | Asset release at the new pin; `apps/web/assets.lock.json`; class art | PB-00, PB-P3 / — | S |
 | PB-C1…C4 | Catch-up, setup ∥: base and character (C1); tree and build tree (C2); gear: new shield and quarterstaff types, charms, socket and affinity multipliers (C3); Wildwood charm empowerments (C4) | PB-00 / — | S–M each |
@@ -1262,11 +1262,11 @@ Launch only on PoB 0.28.1 or a later release, once PB's exit criteria hold.
 
 | ID | Title | Deps (impl / gate) | Size |
 |---|---|---|---|
-| M7-01 | README: screenshots, parity badge, PoB and GGG credits, disclaimer, support link | M4 / — | S |
+| M7-01 | README: screenshots, parity badge, PoB and GGG credits, disclaimer, support link · **Partly done** (new repo #149; screenshots open) | M4 / — | S |
 | M7-02 | CONTRIBUTING guides: the recipes from `docs/standards/architecture.md`, adding a fixture, pin bumps | M5 / — | S |
 | M7-03 | Release deploy hardening: versioned data and assets on Pages under the base path; deployed smoke test on every release | M1-27, M4-01 / — | S |
-| M7-04 | Scoreboard page (chart of `history.jsonl`) | M1-21 / — | S |
-| M7-05 | GGG `.build` research note, then import and export | M4-08 / — | M then M |
+| M7-04 | Scoreboard page (chart of `history.jsonl`) · **Done** (new repo #83) | M1-21 / — | S |
+| M7-05 | GGG `.build` research note (design note 0037), then import and export (tasks in note 0037 §9) | M4-08, PB-00 / — | M then M |
 
 ---
 
@@ -1320,10 +1320,11 @@ outside its scope (engine code and tests) with an inventory approval on its head
 lists them as warnings. Any regression in the `regression` run still needs a regression approval.
 Engine changes that are additive at the old pin land first, in their own PRs (ADR-0003 §7).
 
-Since the amendment of 2026-12-28: pin only PoB release commits; pin divergences live in
-`tests/crosscheck/meta/pin_divergences.toml`; the bump stays in scope, takes a regression
-approval for the score it loses, and the engine catches up in later PRs (see PB). PB-P1 makes the
-pin-coupled tests read the lock and `data/`.
+Since the amendments of 2026-12-28 and 2026-12-31: pin only PoB release commits; the bump stays
+in scope, merges with `ci` green while the mismatches it causes are listed in
+`tests/crosscheck/meta/pin_divergences.toml`, takes a regression approval for the score it loses,
+and the engine catches up in later PRs that remove those entries (see PB). The pin-coupled tests
+read the lock and `data/` (PB-P1).
 
 ---
 

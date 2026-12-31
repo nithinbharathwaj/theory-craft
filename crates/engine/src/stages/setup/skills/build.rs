@@ -2,14 +2,13 @@
 //! the stat-map skill flags, the mod and keyword flags and the `DisableSkill` check of
 //! `buildActiveSkillModList` (design note 0013 §3).
 
-// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1161, 2186-2217,
-// 2563-2584); src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList (lines 507-591,
-// 699-754) @ 868135ae. The engine equips no items yet, so both weapon slots are empty and no
-// skill is a minion's; `skillDist`, `slotName` and `skillPart` are left out of the skill cfg,
-// whose only reader here is the `DisableSkill` check.
+// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1161, 2563-2584);
+// src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList (lines 507-591, 699-754)
+// @ 868135ae. No skill is a minion's; `skillDist`, `slotName` and `skillPart` are left out of
+// the skill cfg, whose only reader here is the `DisableSkill` check.
 
 use tc_core::budget::Counter;
-use tc_core::model::{ModFlags, ModKind, ModName, ModValue, Modifier, VarId};
+use tc_core::model::{ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_data::{AltQuality, GameData, Gem, Instance, Skill};
 use tc_moddb::{QueryCfg, SkillCfg, StoreId};
 
@@ -20,6 +19,7 @@ use super::gem_property::Grade;
 use super::gems::valid_level;
 use super::mod_list::{self, Active, GemSource, Instancing, SkillModList, Taken};
 use super::supports::has_type;
+use super::weapons::Hands;
 use crate::stages::setup::tables::{GAME, Tables};
 use crate::{
     ActiveSkill, ActorRef, CalcError, DisableReason, SkillBuff, SkillFlags, SkillId, StageCtx,
@@ -39,7 +39,7 @@ pub(super) struct Builder<'d> {
     data: &'d GameData,
     actor: ActorRef,
     store: StoreId,
-    hands: [Weapon<'d>; 2],
+    hands: Hands<'d>,
     grenades_use_main_hand: bool,
     alt_quality: AltQuality,
     base_effectiveness: f64,
@@ -57,44 +57,14 @@ pub(super) struct Effect<'s> {
 }
 
 impl<'d> Builder<'d> {
-    /// The player's weapon data with no items equipped: the class's unarmed weapon in the main
-    /// hand and nothing in the off hand, unless Hollow Palm Technique puts the unarmed weapon in
-    /// both, each attacking as though with a staff, and sets the `HollowPalm` condition;
-    /// `CanAttackAsOneHandMaceUnarmed` adds a one-handed mace to the main hand's.
+    /// What every active skill of the player is built with, whose hands are `hands`.
     pub(super) fn new(
         ctx: &mut StageCtx<'_>,
         actor: ActorRef,
         data: &'d GameData,
-        class: u32,
-        unsupported: &mut Unsupported,
+        hands: Hands<'d>,
     ) -> Result<Self, CalcError> {
         let store = ctx.state().mod_db(actor)?;
-        let unarmed = || {
-            let weapon = data.unarmed_weapon(class)?;
-            let name = &*weapon.weapon_type;
-            Some(Weapon {
-                info: data.weapon_type(name).map(|info| (name, info)),
-                ..Weapon::default()
-            })
-        };
-        let mut main = unarmed().ok_or(CalcError::MissingData {
-            table: "unarmedWeaponData",
-            key: "classId",
-        })?;
-        let mut off = Weapon::default();
-        if has_keystone(ctx, store, "Hollow Palm Technique")? {
-            off = main.clone();
-            for hand in [&mut main, &mut off] {
-                hand.as_though.push("Staff");
-            }
-            ctx.set_condition(actor, VarId::from_pob("HollowPalm"), true)?;
-        }
-        if flag(ctx, store, "CanAttackAsOneHandMaceUnarmed")? {
-            main.as_though.push("One Hand Mace");
-        }
-        if flag(ctx, store, "UseFacebreakerItemDamage")? {
-            unsupported.add("skills.facebreaker_damage");
-        }
         let grenades_use_main_hand = flag(ctx, store, "GrenadesUseMainHandMartialWeapon")?
             || trarthan_ingenuity(ctx, store, data)?;
         let alt_quality = ctx.state().alt_quality();
@@ -104,7 +74,7 @@ impl<'d> Builder<'d> {
             data,
             actor,
             store,
-            hands: [main, off],
+            hands,
             grenades_use_main_hand,
             alt_quality,
             base_effectiveness,
@@ -155,7 +125,8 @@ impl<'d> Builder<'d> {
         let created = create(skill, stat_set, &support_skills);
         let (types, mut flags) = (created.types, created.flags);
         let mut disabled = None;
-        if has_type(&types, REQUIRES_SHIELD) || flags.contains("shieldAttack") {
+        let requires_shield = has_type(&types, REQUIRES_SHIELD) || flags.contains("shieldAttack");
+        if requires_shield && !self.hands.shield {
             disabled = Some(DisableReason::RequiresShield);
         }
         let taken: Vec<Taken<'_>> = created
@@ -334,10 +305,11 @@ impl<'d> Builder<'d> {
                 hand_flags
             }
         };
-        let (main, off) = (hand(&self.hands[0]), hand(&self.hands[1]));
+        let [main, off] = self.hands.weapons.each_ref().map(&mut hand);
+        let missing_martial = main_hand_martial && !self.hands.main_hand_weapon;
         let mut main_attack = false;
         match main {
-            Hand::Usable(hand_flags, info) if !main_hand_martial => {
+            Hand::Usable(hand_flags, info) if !missing_martial => {
                 if attacks {
                     weapon[0] = own(hand_flags);
                     main_attack = true;
@@ -350,7 +322,7 @@ impl<'d> Builder<'d> {
             }
             Hand::Usable(..) | Hand::Unusable(_) => *disabled = Some(DisableReason::MainHand),
             Hand::Empty => {
-                if main_hand_martial
+                if missing_martial
                     || has_type(types, DUAL_WIELD_ONLY)
                     || flags.contains("forceMainHand")
                 {
@@ -445,14 +417,18 @@ fn stat_set_index(index: f64) -> Option<usize> {
 }
 
 /// `modDB:Flag(nil, name)`.
-fn flag(ctx: &mut StageCtx<'_>, store: StoreId, name: &str) -> Result<bool, CalcError> {
+pub(super) fn flag(ctx: &mut StageCtx<'_>, store: StoreId, name: &str) -> Result<bool, CalcError> {
     let names = [ModName::from_pob(name)];
     ctx.query(|world, budget| world.flag(store, &QueryCfg::default(), &names, budget))
 }
 
 /// Whether the raw `Keystone` mods of the ModDb, PoB's `modDB.mods.Keystone`, hold `name`,
 /// whatever their tags.
-fn has_keystone(ctx: &mut StageCtx<'_>, store: StoreId, name: &str) -> Result<bool, CalcError> {
+pub(super) fn has_keystone(
+    ctx: &mut StageCtx<'_>,
+    store: StoreId,
+    name: &str,
+) -> Result<bool, CalcError> {
     let keystone = ModName::from_pob("Keystone");
     ctx.query(|world, budget| {
         for (bucket_name, bucket) in world.buckets(store)? {
