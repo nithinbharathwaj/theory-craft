@@ -1,4 +1,5 @@
 import type { AscendancyInfo, ClassInfo } from "../../engine/contract.ts";
+import { buildDocumentXml } from "../../lib/build/buildDocument.ts";
 
 export interface NewCharacter {
   readonly classId: number;
@@ -10,23 +11,6 @@ export interface ResolvedCharacter {
   readonly class: ClassInfo;
   readonly ascendancy: AscendancyInfo | null;
   readonly level: number;
-}
-
-const ESCAPES: Readonly<Record<string, string>> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&apos;",
-};
-
-function attributes(pairs: readonly (readonly [string, string | number])[]): string {
-  return pairs
-    .map(([name, value]) => {
-      const escaped = String(value).replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
-      return ` ${name}="${escaped}"`;
-    })
-    .join("");
 }
 
 export class NewCharacterError extends Error {
@@ -67,49 +51,16 @@ export function newBuildXml(
   classes: readonly ClassInfo[],
   treeVersion: string,
 ): string {
-  const { class: chosen, ascendancy, level } = resolveCharacter(character, classes);
-  const nodes = [chosen.startNode, ...(ascendancy === null ? [] : [ascendancy.startNode])]
-    .toSorted((a, b) => a - b)
-    .join(",");
-  const build = attributes([
-    ["level", level],
-    ["className", chosen.name],
-    ["ascendClassName", ascendancy?.name ?? "None"],
-    ["characterLevelAutoMode", "false"],
-    ["mainSocketGroup", 1],
-    ["targetVersion", "0_1"],
-    ["viewMode", "TREE"],
-  ]);
-  const spec = attributes([
-    ["treeVersion", treeVersion],
-    ["classId", chosen.id],
-    ["classInternalId", chosen.id],
-    ["ascendClassId", ascendancy?.index ?? 0],
-    ["ascendancyInternalId", ascendancy?.internalId ?? ""],
-    ["secondaryAscendClassId", "nil"],
-    ["masteryEffects", ""],
-    ["nodes", nodes],
-  ]);
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    "<PathOfBuilding2>",
-    `  <Build${build}/>`,
-    '  <Tree activeSpec="1">',
-    `    <Spec${spec}>`,
-    "      <Sockets/>",
-    "      <Overrides/>",
-    "    </Spec>",
-    "  </Tree>",
-    '  <Skills activeSkillSet="1">',
-    '    <SkillSet id="1"/>',
-    "  </Skills>",
-    '  <Items activeItemSet="1">',
-    '    <ItemSet id="1"/>',
-    "  </Items>",
-    '  <Config activeConfigSet="1">',
-    '    <ConfigSet id="1"/>',
-    "  </Config>",
-    "</PathOfBuilding2>",
-    "",
-  ].join("\n");
+  const resolved = resolveCharacter(character, classes);
+  const { class: chosen, ascendancy } = resolved;
+  const nodes = [chosen.startNode, ...(ascendancy === null ? [] : [ascendancy.startNode])].toSorted(
+    (a, b) => a - b,
+  );
+  return buildDocumentXml({
+    character: resolved,
+    treeVersion,
+    nodes,
+    spec: ["<Sockets/>", "<Overrides/>"],
+    skills: [],
+  });
 }

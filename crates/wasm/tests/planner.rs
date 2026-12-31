@@ -1,5 +1,5 @@
-//! BuildPlanner import on native and on `wasm32` (Node): `import_planner` on the committed tree
-//! and its `planner-import.v1` JSON.
+//! BuildPlanner import on native and on `wasm32` (Node): `import_planner` on the committed tree,
+//! its `planner-import.v1` JSON, and the build XML the web writes from that JSON loading back.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -9,12 +9,12 @@ use std::collections::BTreeMap;
 
 use tc_build::planner::AscendancyWarning;
 use tc_build::{
-    AscendancyId, Attribute, BuildError, ClassId, EffectId, NodeId, PlannerFault, VariantOverride,
-    WeaponSet,
+    AscendancyId, Attribute, Build, BuildError, ClassId, EffectId, Limits, NodeId, PlannerFault,
+    VariantOverride, WeaponSet,
 };
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetExceeded, BudgetLimits, Counter};
-use tc_wasm::{Error, ImportedPlanner, import_planner, planner_import_json};
+use tc_wasm::{BuildInput, Error, ImportedPlanner, calculate, import_planner, planner_import_json};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -140,4 +140,53 @@ fn planner_import_json_out_of_memory_fails_in_the_import_stage() {
         "{error:?}"
     );
     assert_eq!(budget.stage(), "request");
+}
+
+#[test]
+fn planner_xml_sample_written_by_the_web_loads_as_the_imported_build() {
+    let imported = duelist();
+    let xml = sample("planner-duelist.xml");
+    let build = Build::from_xml(&xml, &Limits::default(), &mut RequestBudget::default()).unwrap();
+    assert_eq!(build.passive_spec, imported.import.spec);
+    let gems: Vec<Vec<(Option<&str>, Option<f64>)>> = build
+        .skills
+        .groups
+        .iter()
+        .map(|group| {
+            group
+                .gems
+                .iter()
+                .map(|gem| (gem.gem_id.as_deref(), gem.level))
+                .collect()
+        })
+        .collect();
+    let want: Vec<Vec<(Option<&str>, Option<f64>)>> = imported
+        .import
+        .groups
+        .iter()
+        .map(|group| {
+            group
+                .gems
+                .iter()
+                .map(|gem| (Some(&*gem.gem.game_id), Some(f64::from(gem.level))))
+                .collect()
+        })
+        .collect();
+    assert_eq!(gems, want);
+    let xml = String::from_utf8(xml).unwrap();
+    let calculation = calculate(
+        &DATA,
+        DATA.oracle(),
+        BuildInput::Xml(&xml),
+        &mut RequestBudget::default(),
+    )
+    .unwrap();
+    assert!(
+        !calculation.diagnostics().iter().any(|diagnostic| matches!(
+            diagnostic.kind,
+            tc_engine::DiagnosticKind::PrunedNodes { .. }
+        )),
+        "{:?}",
+        calculation.diagnostics()
+    );
 }

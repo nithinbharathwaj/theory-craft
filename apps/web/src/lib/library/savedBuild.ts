@@ -8,7 +8,14 @@ const record = {
 };
 
 export const SavedBuildSchema = z.discriminatedUnion("origin", [
-  z.strictObject({ ...record, origin: z.literal("import") }).readonly(),
+  z
+    .strictObject({
+      ...record,
+      origin: z.literal("import"),
+      name: z.string().optional(),
+      from: z.literal("planner").optional(),
+    })
+    .readonly(),
   z
     .strictObject({
       ...record,

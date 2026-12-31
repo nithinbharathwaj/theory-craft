@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+  <Build level="1" className="Duelist" ascendClassName="Master at Arms" characterLevelAutoMode="false" mainSocketGroup="1" targetVersion="0_1" viewMode="TREE"/>
+  <Tree activeSpec="1">
+    <Spec treeVersion="1_0" classId="3" classInternalId="3" ascendClassId="1" ascendancyInternalId="Duelist1" secondaryAscendClassId="nil" masteryEffects="" nodes="635,2349,7741,42350,42459,50986,59779,59915,62386">
+      <WeaponSet1 nodes="7741"/>
+      <WeaponSet2 nodes="42350"/>
+      <Sockets/>
+      <Overrides>
+        <VariantOverride nodeId="635" effectId="20051"/>
+        <AttributeOverride strNodes="42350" dexNodes="56216" intNodes="7741"/>
+      </Overrides>
+      <Notes>
+        <Note nodeId="7741">Intelligence
+line two</Note>
+        <Note nodeId="56216">Dex &amp; &lt;more&gt;</Note>
+      </Notes>
+    </Spec>
+  </Tree>
+  <Skills activeSkillSet="1">
+    <SkillSet id="1">
+      <Skill enabled="true" includeInFullDPS="false" label="" set1="true" set2="true" set3="true" mainActiveSkill="1" mainActiveSkillCalcs="1">
+        <Gem nameSpec="Arc" skillId="ArcPlayer" gemId="Metadata/Items/Gems/SkillGemArc" variantId="Arc" level="20" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" corrupted="false"/>
+        <Gem nameSpec="Elemental Focus" skillId="SupportElementalFocusPlayer" gemId="Metadata/Items/Gems/SupportGemElementalFocus" variantId="ElementalFocusSupport" level="1" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" corrupted="false"/>
+      </Skill>
+      <Skill enabled="true" includeInFullDPS="false" label="" set1="true" set2="true" set3="true" mainActiveSkill="1" mainActiveSkillCalcs="1">
+        <Gem nameSpec="Earthquake" skillId="EarthquakePlayer" gemId="Metadata/Items/Gems/SkillGemEarthquake" variantId="Earthquake" level="20" quality="0" enabled="true" enableGlobal1="true" enableGlobal2="true" count="1" corrupted="false"/>
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Items activeItemSet="1">
+    <ItemSet id="1"/>
+  </Items>
+  <Config activeConfigSet="1">
+    <ConfigSet id="1"/>
+  </Config>
+</PathOfBuilding2>

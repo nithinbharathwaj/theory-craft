@@ -20,9 +20,12 @@ const NEW: SavedBuild = {
   updatedAt: 1,
 };
 
+const PLANNER: SavedBuild = { ...IMPORTED, input: NEW.input, name: "Plan", from: "planner" };
+
 describe("parseSavedBuild", () => {
   it.each([
     ["an imported build", IMPORTED],
+    ["a build imported from a planner file", PLANNER],
     ["a new build", NEW],
   ])("accepts %s", (_, record) => {
     expect(parseSavedBuild(structuredClone(record))).toEqual(record);
@@ -35,6 +38,7 @@ describe("parseSavedBuild", () => {
     ["a new build without its character", { ...NEW, character: undefined }],
     ["an extra field", { ...IMPORTED, result: {} }],
     ["an empty id", { ...IMPORTED, id: "" }],
+    ["an import from an unknown kind of file", { ...PLANNER, from: "code" }],
   ])("rejects %s", (_, value) => {
     expect(parseSavedBuild(value)).toBeUndefined();
   });

@@ -8,5 +8,9 @@
     "types": ["vite/client"]
   },
   "include": ["src"],
-  "exclude": ["src/engine/wasmSamples.test.ts", "src/sw/serviceWorker.ts"]
+  "exclude": [
+    "src/engine/wasmSamples.test.ts",
+    "src/lib/planner/plannerXml.test.ts",
+    "src/sw/serviceWorker.ts"
+  ]
 }
