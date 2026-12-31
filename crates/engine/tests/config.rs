@@ -27,7 +27,7 @@ fn set_up(inputs: &str) -> Envs {
     }
     .build();
     let mut budget = RequestBudget::new(BudgetLimits::default());
-    let setup = resolve(&build, &DATA, &mut budget).unwrap();
+    let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
     let stages = SetupStages::new(&build, &DATA, &setup, DATA.oracle());
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
