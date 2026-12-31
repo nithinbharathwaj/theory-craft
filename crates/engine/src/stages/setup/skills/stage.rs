@@ -401,15 +401,15 @@ fn effect_of<'s>(
     grade: Grade,
     gem_globals: &'s [Modifier],
 ) -> Effect<'s> {
-    let instance = skills
-        .groups()
-        .get(effect.group)
-        .and_then(|group| group.gems.get(effect.gem));
+    let group = skills.groups().get(effect.group);
+    let instance = group.and_then(|group| group.gems.get(effect.gem));
+    let gem = instance.and_then(|gem| gem.gem);
     Effect {
         skill: &effect.skill,
         stat_set: effect.stat_set,
         grade,
-        gem: instance.and_then(|gem| gem.gem),
+        gem,
+        slot: gem.and(group.and_then(|group| group.slot.as_deref())),
         gem_globals,
         source: instance.map(|gem| GemSource {
             level: gem.level,
