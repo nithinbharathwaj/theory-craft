@@ -80,10 +80,9 @@ tests = [
 name = "offence.crit"
 owner = "crates/engine/tests/offence_crit.rs"
 diverging = [
-  { id = "loadout-mace-tower-shield-warrior-l50", reason = "the case takes the off hand's pass source from the shield's empty weaponData2, without the ShieldBlockPlayer skillData CritChance 5 the pass list puts on it (CalcOffence.lua:2812-2813)" },
   { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
 ]
-counts = { passed = 94, blocked = 3 }
+counts = { passed = 96, blocked = 2 }
 
 # Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
 # the stage cannot read yet.
