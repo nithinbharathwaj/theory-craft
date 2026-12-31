@@ -4,7 +4,7 @@
 
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1161, 2563-2584);
 // src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList (lines 507-591, 699-754)
-// @ 868135ae. No skill is a minion's; `slotName` and `skillPart` are left out of the skill cfg.
+// @ 868135ae. No skill is a minion's; `skillPart` is left out of the skill cfg.
 
 use tc_core::budget::Counter;
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, VarId};
@@ -20,6 +20,7 @@ use super::mod_list::{self, Active, GemSource, Instancing, SkillModList, Taken};
 use super::skill_data;
 use super::supports::has_type;
 use super::weapons::Hands;
+use crate::stages::setup::gear::base_weapon_slot_name;
 use crate::stages::setup::tables::{GAME, Tables};
 use crate::{
     ActiveSkill, ActorRef, CalcError, DisableReason, SkillBuff, SkillCalc, SkillData, SkillFlags,
@@ -59,6 +60,7 @@ pub(super) struct Effect<'s> {
     pub(super) stat_set: f64,
     pub(super) grade: Grade,
     pub(super) gem: Option<&'s Gem>,
+    pub(super) slot: Option<&'s str>,
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
     pub(super) inherited: bool,
@@ -128,6 +130,7 @@ impl<'d> Builder<'d> {
                 quality: 0.0,
             },
             gem: None,
+            slot: None,
             gem_globals: &[],
             source: None,
             inherited: false,
@@ -235,7 +238,7 @@ impl<'d> Builder<'d> {
         let mut cfg = QueryCfg::table();
         cfg.flags = mods | weapon[0];
         cfg.keyword_flags = Some(keywords);
-        cfg.skill = self.skill_cfg(effect.skill, types, effect.gem)?;
+        cfg.skill = self.skill_cfg(effect, types)?;
         let hands = hand_cfgs(flags, &cfg, mods, weapon);
         Ok((cfg, hands))
     }
@@ -428,10 +431,10 @@ impl<'d> Builder<'d> {
     /// the enemy's distance and the gem.
     fn skill_cfg(
         &self,
-        skill: &Skill,
+        effect: Effect<'_>,
         types: &[tc_core::model::SkillTypeId],
-        gem: Option<&Gem>,
     ) -> Result<SkillCfg, CalcError> {
+        let (skill, gem) = (effect.skill, effect.gem);
         let mut cfg = SkillCfg::default();
         cfg.name = Some(
             skill
@@ -443,6 +446,7 @@ impl<'d> Builder<'d> {
         cfg.id = Some(skill.id.clone());
         cfg.types = types.iter().copied().collect();
         cfg.distance = self.distance;
+        cfg.slot_name = effect.slot.map(|slot| base_weapon_slot_name(slot).into());
         cfg.gem = gem
             .map(|gem| crate::active_skill::gem_cfg(self.data, gem, skill))
             .transpose()?;
