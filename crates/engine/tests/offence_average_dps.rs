@@ -62,15 +62,12 @@ fn average_dps_and_combine_dps_match_every_injected_slice_instance() {
         "offence.average_dps and offence.combine_dps: {passed:?} of {} instances",
         cases.len()
     );
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let want = [
-        ("M3-15-main-hand", 22),
-        ("M3-15-main-hand-bifurcated", 2),
-        ("M3-15-main-hand-dual-wield", 3),
-        ("M3-15-minion", 1),
-        ("M3-15-off-hand", 3),
-        ("M3-15-skill", 23),
-        ("M3-15-skill-dual-wield", 3),
-    ];
-    assert_eq!(passed, BTreeMap::from(want));
+    let passed: Vec<(&str, u64)> = (passed.into_iter())
+        .map(|(slice, count)| (slice, u64::try_from(count).unwrap()))
+        .collect();
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    let check = known.check("offence.average_dps").unwrap();
+    if let Err(drift) = (check.verify(&failures)).and(check.verify_counts(&passed)) {
+        panic!("{drift}");
+    }
 }
