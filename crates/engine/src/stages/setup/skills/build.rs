@@ -61,6 +61,7 @@ pub(super) struct Effect<'s> {
     pub(super) gem: Option<&'s Gem>,
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
+    /// The level a support-granted skill takes from a skill it supports.
     pub(super) inherited: Option<f64>,
 }
 
@@ -511,6 +512,8 @@ fn concoction_attack_time(stats: &BTreeMap<&str, f64>) -> Option<f64> {
     time.filter(|&time| replaces && time > 0.0)
 }
 
+/// The positions in `supports` of those that `skill`, with stat set `stat_set`, takes, as
+/// [`create`] chooses them.
 pub(super) fn taken_supports(skill: &Skill, stat_set: f64, supports: &[Taken<'_>]) -> Vec<usize> {
     let stat_set = stat_set_index(stat_set).and_then(|at| skill.stat_sets.get(at));
     let skills: Vec<&Skill> = supports.iter().map(|taken| taken.skill).collect();

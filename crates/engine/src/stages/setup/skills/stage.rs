@@ -249,6 +249,8 @@ fn record_effects(
     Ok(())
 }
 
+/// Each active effect's grade after its gem properties, with its gem's global mods, in
+/// [`SkillSetup::effects`] order.
 fn effect_grades(
     ctx: &mut StageCtx<'_>,
     skills: &SkillSetup<'_>,
@@ -273,6 +275,8 @@ fn effect_grades(
         .collect())
 }
 
+/// What one effect's inherited level is found from: every effect's grade, and its group's
+/// applied supports as indices (`list`) and as the skills can take them (`taken`).
 struct Granted<'s, 'd> {
     skills: &'s SkillSetup<'d>,
     grades: &'s [(Grade, Vec<Modifier>)],
@@ -281,6 +285,9 @@ struct Granted<'s, 'd> {
 }
 
 impl<'d> Granted<'_, 'd> {
+    /// The level effect `index` inherits if a support gem grants it: that of its group's first
+    /// other skill, not so granted, that takes this support gem, less corruption, at least 1.
+    /// `None` if it is not so granted or no skill takes the gem.
     fn inherited_level(
         &self,
         ctx: &mut StageCtx<'_>,
@@ -331,12 +338,14 @@ impl<'d> Granted<'_, 'd> {
         Ok(None)
     }
 
+    /// Whether a support gem grants `effect`'s skill.
     fn of_support_gem(&self, effect: &ActiveEffect) -> bool {
         self.instance(effect).is_some_and(|gem| {
             gem.gem.is_some() && gem.skill.as_ref().is_some_and(|skill| skill.support)
         })
     }
 
+    /// The gem instance `effect` comes from, if any.
     fn instance(&self, effect: &ActiveEffect) -> Option<&GemInstance<'d>> {
         self.skills
             .groups()
@@ -345,7 +354,8 @@ impl<'d> Granted<'_, 'd> {
     }
 }
 
-/// The effect to build for `effect` at `grade`, with its gem and gem instance.
+/// The effect to build for `effect` at `grade`, with its gem, gem instance and `inherited`
+/// level.
 fn effect_of<'s>(
     skills: &'s SkillSetup<'_>,
     effect: &'s ActiveEffect,

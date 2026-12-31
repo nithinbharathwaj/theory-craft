@@ -73,6 +73,7 @@ pub(super) struct Active<'s> {
     pub(super) gem: Option<&'s Gem>,
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
+    /// The level a support-granted skill takes from a skill it supports.
     pub(super) inherited: Option<f64>,
 }
 
@@ -247,8 +248,9 @@ fn add_support(
     Ok(())
 }
 
-/// `GemLevel` and `GemQuality` from the gem instance, else the effect, and a corrupted gem's
-/// `GemCorruptionLevel` with the `GemCorrupted` skill condition, unless a tree node grants it.
+/// `GemLevel` (the inherited level, source `Inherited Max Level`, if any) and `GemQuality` from
+/// the gem instance, else the effect; a corrupted gem's `GemCorruptionLevel` with the
+/// `GemCorrupted` skill condition, unless a tree node grants it.
 fn add_gem_mods(
     list: &mut SkillModList<'_, '_>,
     active: Active<'_>,
