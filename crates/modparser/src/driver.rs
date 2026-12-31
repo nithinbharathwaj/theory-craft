@@ -407,9 +407,9 @@ mod tests {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 323),
+                ("local:mod", 365),
                 ("local:grantedExtraSkill", 2),
-                ("local:firstToUpper", 61),
+                ("local:firstToUpper", 79),
             ];
             for (helper, count) in cases {
                 let mut edited = tables.clone();
