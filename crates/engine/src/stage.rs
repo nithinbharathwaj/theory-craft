@@ -9,7 +9,7 @@ use tc_core::calc::full_dps::FullDpsPass;
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult};
 use tc_data::AltQuality;
-use tc_moddb::{Rounding, World};
+use tc_moddb::{ItemList, Rounding, World};
 
 use crate::StageId;
 use crate::setup::{Setup, Setups};
@@ -423,6 +423,10 @@ impl<'a> StageCtx<'a> {
         piece: ArmourPiece,
     ) -> Result<(), CalcError> {
         self.state.equip_armour(actor, slot, piece)
+    }
+
+    pub(crate) fn set_items(&mut self, actor: ActorRef, items: ItemList) -> Result<(), CalcError> {
+        self.state.set_items(actor, items)
     }
 
     pub(crate) fn add_keystone(&mut self, name: &str) -> Result<(), CalcError> {
