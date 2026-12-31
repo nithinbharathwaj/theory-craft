@@ -40,3 +40,4 @@ absent_keys = ["/MainHand", "/OffHand", "/Minion"]
 entry = "offence.damage_effects"
 exit = ["offence.hit_damage"]
 pass = "main"
+hand = "skill"

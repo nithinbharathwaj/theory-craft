@@ -78,9 +78,6 @@ fn alloc_then_dealloc_of_each_node_next_to_a_fixture_tree_restores_it() {
             .iter()
             .filter_map(|node| data.node(tc_data::NodeId::new(node.0)))
             .flat_map(|node| node.linked.iter())
-            // A free node can reconnect a pruned one, so PoB2 refuses to dealloc it again: node
-            // 9988 does in `tree-orphan-notable-warrior-l50`.
-            .filter(|link| data.node(**link).is_some_and(|node| !node.free_allocate))
             .map(|link| NodeId(link.get()))
             .filter(|node| !allocated.contains(node))
             .collect();

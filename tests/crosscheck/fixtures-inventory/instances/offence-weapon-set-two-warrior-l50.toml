@@ -1,0 +1,35 @@
+# One main pass for the default attack of the two weapon set 1 maces, the main skill, on both
+# hands.
+schema = "instances.v1"
+fixture = "offence-weapon-set-two-warrior-l50"
+keys = [
+  "defence.entry|player|MeleeMaceMacePlayer|-|main|1",
+  "defence.exit|player|MeleeMaceMacePlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|MeleeMaceMacePlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|MeleeMaceMacePlayer|-|main|1",
+  "triggers.entry|player|MeleeMaceMacePlayer|-|main|1",
+  "triggers.exit|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.entry|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.costs|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.pass_list|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.hit_chance_speed|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.hit_chance_speed|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.combine_speed|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.hand_buffs|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.crit|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.damage_effects|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.hit_damage|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.leech|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.average_dps|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.hand_buffs|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.crit|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.damage_effects|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.hit_damage|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.leech|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.average_dps|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.combine_dps|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.combine_leech|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.exit|player|MeleeMaceMacePlayer|-|main|1",
+  "perform.exit|player|MeleeMaceMacePlayer|-|main|1",
+  "perform.exit|enemy|MeleeMaceMacePlayer|-|main|1",
+]

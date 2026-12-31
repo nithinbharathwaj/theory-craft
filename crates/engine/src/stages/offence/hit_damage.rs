@@ -1,9 +1,11 @@
 //! Base and hit damage per pass, `offence.hit_damage` (M3-12; CalcOffence.lua lines 4270-4619):
-//! the reservation DPS multiplier, the pass's gain table and each type's base damage with its
-//! converted and gained parts.
+//! the reservation DPS multiplier, the pass's gain table, each type's base damage with its
+//! converted and gained parts, the crit and non-crit hits, and the damage type conditions they
+//! leave on the skill.
 
-// Behaviour reference: Modules/CalcOffence.lua calcs.offence § reservation DPS, gain table and
-// base damage (lines 4269-4360) @ 868135ae
+// Behaviour reference: Modules/CalcOffence.lua calcDamage (lines 182-231), calcs.offence
+// § can deal (lines 2576-2581), § reservation DPS, gain table and hit damage (lines 4269-4619)
+// @ 868135ae
 
 mod names;
 mod stats;
@@ -12,12 +14,13 @@ mod tests;
 
 use tc_core::calc::conversion::{GainDestination, GainSums, GainTable};
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
-use tc_core::calc::hit_damage::DamageRange;
-use tc_core::model::{ModKind, ModName, ModValue};
+use tc_core::calc::hit_damage::{DamageEffects, DamageMods, DamageRange, HitTotals, lucky_chance};
+use tc_core::model::{ModKind, ModName, ModValue, Modifier};
 
 use self::names::{Names, TypeNames};
-use self::stats::type_stats;
-use super::mods::{Mods, lua_number};
+use self::stats::{RangeStats, type_stats};
+use super::mods::{Mods, actor_number, lua_number};
+use crate::stages::setup::new_mod::NewMod;
 use crate::weapon::PassSource;
 use crate::{
     ActorRef, CalcError, CfgSel, HandStat, InvocationId, OffenceAt, OffenceCall, OutFamily,
@@ -63,11 +66,13 @@ impl Stage for HitDamage {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let pass = Pass::of(ctx, invocation)?;
+        let can_hit = self.can_hit(ctx, &pass)?;
         self.reservation(ctx, &pass)?;
         let gains = self.gain_table(ctx, &pass)?;
         let bases = self.base_damage(ctx, &pass)?;
-        self.summed(ctx, &pass, &bases, &gains)?;
-        Ok(())
+        let summed = self.summed(ctx, &pass, &bases, &gains)?;
+        let averages = self.hits(ctx, &pass, &summed, &can_hit)?;
+        self.damage_conditions(ctx, &pass, &averages)
     }
 }
 
@@ -76,15 +81,18 @@ struct Pass {
     at: OffenceAt,
     mods: Mods,
     enemy: Mods,
+    hit: bool,
 }
 
 impl Pass {
     fn of(ctx: &StageCtx<'_>, invocation: &InvocationId) -> Result<Self, CalcError> {
         let at = OffenceAt::of(invocation)?;
+        let hit = ctx.skill_calc(&at.skill)?.flags.contains("hit");
         Ok(Self {
             mods: Mods::skill(ctx, &at.skill)?,
             enemy: Mods::actor(ctx, ActorRef::Enemy)?,
             at,
+            hit,
         })
     }
 
@@ -94,6 +102,29 @@ impl Pass {
 
     fn put(&self, ctx: &mut StageCtx<'_>, stat: HandStat, value: f64) -> Result<(), CalcError> {
         ctx.set_pass_stat(&self.at, stat, value)
+    }
+
+    fn put_range(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        stats: RangeStats,
+        range: DamageRange,
+        average: f64,
+    ) -> Result<(), CalcError> {
+        self.put(ctx, stats.min, range.min)?;
+        self.put(ctx, stats.max, range.max)?;
+        self.put(ctx, stats.average, average)
+    }
+
+    /// A number of the pass output PoB does arithmetic on.
+    fn stat(&self, ctx: &StageCtx<'_>, stat: HandStat) -> Result<f64, CalcError> {
+        ctx.pass_stat(&self.at, stat)?
+            .ok_or_else(|| not_a_number(stat.pob_name()))
+    }
+
+    /// A number of the actor's own output PoB does arithmetic on.
+    fn actor_stat(&self, ctx: &StageCtx<'_>, name: &'static str) -> Result<f64, CalcError> {
+        actor_number(ctx, self.at.actor, name)?.ok_or_else(|| not_a_number(name))
     }
 }
 
@@ -109,7 +140,28 @@ fn number_or_zero(value: Option<&ModValue>, stat: &'static str) -> Result<f64, C
     })
 }
 
+/// Which inner pass of hit damage: crits first, then non-crits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Strike {
+    Crit,
+    NonCrit,
+}
+
 impl HitDamage {
+    /// PoB's `canDeal` with the pass's hit flag: whether each type can hit at all.
+    fn can_hit(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        pass: &Pass,
+    ) -> Result<DamageTypeMap<bool>, CalcError> {
+        let mut can_hit = DamageTypeMap::default();
+        for kind in DamageType::ALL {
+            let deal_no = &self.names.types[kind].deal_no;
+            can_hit[kind] = pass.hit && !pass.mods.flag(ctx, pass.skill_cfg(), deal_no)?;
+        }
+        Ok(can_hit)
+    }
+
     fn reservation(&self, ctx: &mut StageCtx<'_>, pass: &Pass) -> Result<(), CalcError> {
         let names = &self.names.life_reservation;
         let percent = pass.enemy.sum(ctx, ModKind::Base, CfgSel::Nil, names)?;
@@ -201,6 +253,182 @@ impl HitDamage {
         }
         Ok(summed)
     }
+
+    /// The crit, then the non-crit hits of every type, written with their totals; each type's
+    /// non-crit average.
+    fn hits(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        pass: &Pass,
+        summed: &DamageTypeMap<DamageRange>,
+        can_hit: &DamageTypeMap<bool>,
+    ) -> Result<DamageTypeMap<f64>, CalcError> {
+        let mut averages = DamageTypeMap::default();
+        for strike in [Strike::Crit, Strike::NonCrit] {
+            let var = self.names.critical_strike;
+            let crit = strike == Strike::Crit;
+            ctx.set_cfg_condition(&pass.at.skill, pass.at.hand, var, crit)?;
+            let mut totals = HitTotals::default();
+            for kind in DamageType::ALL {
+                let (range, average) = if can_hit[kind] {
+                    self.hit(ctx, pass, strike, kind, summed[kind])?
+                } else {
+                    (DamageRange::ZERO, 0.0)
+                };
+                let stats = type_stats(kind);
+                let written = if crit { stats.crit } else { stats.hit };
+                pass.put_range(ctx, written, range, average)?;
+                totals.add(range, average);
+                averages[kind] = average;
+            }
+            if !crit {
+                pass.put(ctx, HandStat::TotalMin, totals.min)?;
+                pass.put(ctx, HandStat::TotalMax, totals.max)?;
+            }
+        }
+        Ok(averages)
+    }
+
+    /// One type's hit in one inner pass, and its average.
+    fn hit(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        pass: &Pass,
+        strike: Strike,
+        kind: DamageType,
+        summed: DamageRange,
+    ) -> Result<(DamageRange, f64), CalcError> {
+        let rolled = if summed.is_zero() {
+            DamageRange::ZERO
+        } else {
+            summed.rolled(&self.damage_mods(ctx, pass, kind)?)
+        };
+        let all_mult = self.all_mult(ctx, pass)?;
+        pass.put(ctx, HandStat::AllMult, all_mult)?;
+        let mult = match strike {
+            Strike::Crit => all_mult * pass.stat(ctx, HandStat::CritMultiplier)?,
+            Strike::NonCrit => all_mult,
+        };
+        let range = rolled.scaled(mult);
+        let average = range.average(self.lucky(ctx, pass, strike, kind)?);
+        self.store(ctx, pass, strike, kind, range, average)?;
+        Ok((range, average))
+    }
+
+    fn damage_mods(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        pass: &Pass,
+        kind: DamageType,
+    ) -> Result<DamageMods, CalcError> {
+        let names = &self.names.types[kind];
+        let cfg = pass.at.cfg();
+        Ok(DamageMods {
+            increased: pass.mods.sum(ctx, ModKind::Inc, cfg, &names.damage)?,
+            more: pass.mods.more(ctx, cfg, &names.damage)?,
+            more_min: pass.mods.more(ctx, cfg, &names.more_min)?,
+            more_max: pass.mods.more(ctx, cfg, &names.more_max)?,
+        })
+    }
+
+    fn all_mult(&self, ctx: &mut StageCtx<'_>, pass: &Pass) -> Result<f64, CalcError> {
+        let max_hit = pass
+            .mods
+            .flag(ctx, CfgSel::Nil, &self.names.warcry_max_hit)?;
+        let warcry = if max_hit {
+            "MaxOffensiveWarcryEffect"
+        } else {
+            "OffensiveWarcryEffect"
+        };
+        let effects = DamageEffects {
+            scaled: pass.stat(ctx, HandStat::ScaledDamageEffect)?,
+            fist_of_war: pass.stat(ctx, HandStat::FistOfWarDamageEffect)?,
+            ancestral_call: pass.stat(ctx, HandStat::AncestralCallDamageEffect)?,
+            ancestral_empowerment: pass.stat(ctx, HandStat::AncestralEmpowermentDamageEffect)?,
+            ancestral_empowerment_combined: pass
+                .stat(ctx, HandStat::AncestralEmpowermentCombinedDamageEffect)?,
+            warcry: pass.actor_stat(ctx, warcry)?,
+        };
+        Ok(effects.product())
+    }
+
+    fn lucky(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        pass: &Pass,
+        strike: Strike,
+        kind: DamageType,
+    ) -> Result<f64, CalcError> {
+        let cfg = pass.skill_cfg();
+        let names = &self.names;
+        let flag = |ctx: &mut StageCtx<'_>, name: &[ModName]| pass.mods.flag(ctx, cfg, name);
+        let always = flag(ctx, &names.lucky_hits)?
+            || (strike == Strike::NonCrit
+                && kind == DamageType::Lightning
+                && flag(ctx, &names.lightning_no_crit_lucky)?)
+            || (strike == Strike::Crit && flag(ctx, &names.crit_lucky)?)
+            || (kind.is_elemental() && flag(ctx, &names.elemental_lucky)?);
+        let chance = if always {
+            0.0
+        } else {
+            let names = &names.types[kind].lucky_chance;
+            pass.mods.sum(ctx, ModKind::Base, cfg, names)?
+        };
+        Ok(lucky_chance(always, chance))
+    }
+
+    /// Stores the hit before mitigation for the ailments, and adds it to the combined average.
+    fn store(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        pass: &Pass,
+        strike: Strike,
+        kind: DamageType,
+        range: DamageRange,
+        average: f64,
+    ) -> Result<(), CalcError> {
+        let stats = type_stats(kind);
+        let chance = pass.stat(ctx, HandStat::CritChance)? / 100.0;
+        let (stored, weight) = match strike {
+            Strike::Crit => (stats.stored_crit, chance),
+            Strike::NonCrit => (stats.stored_hit, 1.0 - chance),
+        };
+        let combined = pass.stat(ctx, stats.stored_combined)? + average * weight;
+        pass.put(ctx, stats.stored_combined, combined)?;
+        pass.put_range(ctx, stored, range, average)
+    }
+
+    /// Flags each type that deals damage and the highest type on the skill.
+    fn damage_conditions(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        pass: &Pass,
+        averages: &DamageTypeMap<f64>,
+    ) -> Result<(), CalcError> {
+        let mut highest = DamageType::Physical;
+        for (kind, &average) in averages.iter() {
+            if average > 0.0 {
+                let condition = &self.names.types[kind].has_damage;
+                ctx.add_skill_mod(&pass.at.skill, config_flag(condition))?;
+                if average > averages[highest] {
+                    highest = kind;
+                }
+            }
+        }
+        let names = &self.names.highest_override;
+        if !pass.mods.flag(ctx, CfgSel::Nil, names)? {
+            let condition = &self.names.types[highest].highest;
+            ctx.add_skill_mod(&pass.at.skill, config_flag(condition))?;
+        }
+        Ok(())
+    }
+}
+
+/// `NewMod(name, "FLAG", true, "Config")`.
+fn config_flag(name: &str) -> Modifier {
+    NewMod::new(name, ModKind::Flag, true)
+        .source("Config")
+        .build()
 }
 
 /// The source's damage of one type, `nil` read as 0.
