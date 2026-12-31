@@ -27,7 +27,7 @@ fn ruthless(env: Option<&EnvCheckpoint>) -> Option<RuthlessMode> {
     RuthlessMode::from_input(text)
 }
 
-#[test]
+tc_crosscheck::at_pin!(hand_buffs_match_every_injected_slice_instance);
 fn hand_buffs_match_every_injected_slice_instance() {
     let cases = pass_slice::run("M3-15-hand-buffs-", |env| {
         HandBuffs::new(&DATA, buff_mode(env), ruthless(env)).unwrap()
@@ -56,12 +56,11 @@ fn hand_buffs_match_every_injected_slice_instance() {
         "offence.hand_buffs: {passed:?} of {} instances",
         cases.len()
     );
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
     let want = [
         ("M3-15-hand-buffs-main-hand", 25),
         ("M3-15-hand-buffs-minion", 1),
         ("M3-15-hand-buffs-off-hand", 3),
         ("M3-15-hand-buffs-skill", 23),
     ];
-    assert_eq!(passed, BTreeMap::from(want));
+    assert_eq!((failures, passed), (Vec::new(), BTreeMap::from(want)));
 }
