@@ -40,6 +40,7 @@ pub struct SkillSetup<'d> {
     groups: Box<[Group<'d>]>,
     main_socket_group: f64,
     weapon_set: f64,
+    active_set: f64,
     effects: Box<[ActiveEffect]>,
     supports: Box<[SupportEffect]>,
     main_skill: Option<usize>,
@@ -77,6 +78,25 @@ impl<'d> SkillSetup<'d> {
         self.weapon_set
     }
 
+    /// PoB's `usingSkillSet` of `group`: the active item set's weapon set if the group may be
+    /// used in it, else the first it allows.
+    #[must_use]
+    pub fn group_weapon_set(&self, group: &Group<'_>) -> f64 {
+        group.weapon_set(self.active_set)
+    }
+
+    /// PoB's `getSocketGroupOverride` for the group at `index` in [`groups`](Self::groups):
+    /// that group as the main group, in its weapon set; `None` when there is no such group.
+    #[must_use]
+    pub fn group_override(&self, index: usize) -> Option<SetupOverride> {
+        let group = self.groups.get(index)?;
+        let main_group = u32::try_from(index.checked_add(1)?).ok().map(f64::from)?;
+        Some(SetupOverride {
+            main_group: Some(main_group),
+            weapon_set: Some(self.group_weapon_set(group)),
+        })
+    }
+
     /// The active effects of the processed groups, in PoB's order.
     #[must_use]
     pub fn effects(&self) -> &[ActiveEffect] {
@@ -109,6 +129,16 @@ impl<'d> SkillSetup<'d> {
     pub fn unsupported(&self) -> &[&'static str] {
         &self.unsupported
     }
+}
+
+/// What a setup takes from its caller instead of the build, as PoB's `initEnv` override.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct SetupOverride {
+    /// The main socket group, an index into the env's groups from 1, instead of the build's.
+    pub main_group: Option<f64>,
+    /// The env's weapon set, instead of the one the main group implies.
+    pub weapon_set: Option<f64>,
 }
 
 /// A socket group as the env holds it.
@@ -226,10 +256,19 @@ impl Unsupported {
     }
 }
 
+/// What the skill setup reads of the equipped items.
+pub(super) struct Equipped<'w> {
+    /// The active item set's weapon set.
+    pub(super) active: f64,
+    /// The main-hand and off-hand class of each weapon set's items.
+    pub(super) weapons: &'w [[&'w str; 2]; 3],
+    /// Whether any item is equipped.
+    pub(super) has_items: bool,
+}
+
 /// Resolves `build`'s skill setup against `data`, with the tree nodes `allocated` in the order
-/// `initEnv` merges them, `active` as the active item set's weapon set and `weapons` as the
-/// main-hand and off-hand class of each weapon set's items, charging `budget` for each group
-/// and gem.
+/// `initEnv` merges them, the items `equipped`, and the main group and weapon set
+/// `setup_override` gives, charging `budget` for each group and gem.
 ///
 /// # Errors
 ///
@@ -239,11 +278,15 @@ pub fn resolve_skills<'d>(
     build: &Build,
     data: &'d GameData,
     allocated: &[AllocatedNode<'d>],
-    active: f64,
-    weapons: &[[&str; 2]; 3],
-    has_items: bool,
+    equipped: &Equipped<'_>,
+    setup_override: &SetupOverride,
     budget: &mut RequestBudget,
 ) -> Result<SkillSetup<'d>, CalcError> {
+    let Equipped {
+        active,
+        weapons,
+        has_items,
+    } = *equipped;
     let mut unsupported = Unsupported::default();
     if has_items {
         unsupported.add("skills.item_granted");
@@ -276,10 +319,12 @@ pub fn resolve_skills<'d>(
         &mut unsupported,
         budget,
     )?;
-    let main = clamp_main(main, groups.len());
-    let weapon_set = position(main, groups.len())
-        .and_then(|index| groups.get(index))
-        .map_or(active, |group| group.weapon_set(active));
+    let main = clamp_main(setup_override.main_group.unwrap_or(main), groups.len());
+    let weapon_set = setup_override.weapon_set.unwrap_or_else(|| {
+        position(main, groups.len())
+            .and_then(|index| groups.get(index))
+            .map_or(active, |group| group.weapon_set(active))
+    });
     let sets = active::Sets {
         active,
         env: weapon_set,
@@ -289,6 +334,7 @@ pub fn resolve_skills<'d>(
         groups: groups.into(),
         main_socket_group: main,
         weapon_set,
+        active_set: active,
         effects: found.effects.into(),
         supports: found.supports.into(),
         main_skill: found.main_skill,
