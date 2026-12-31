@@ -611,11 +611,15 @@ mod tests {
         assert!(err.to_string().contains("no producer \"x\""), "{err}");
     }
 
-    const COMMIT: &str = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9";
-
     fn lock_text() -> String {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         fs::read_to_string(root.join("harness/pob.lock.toml")).unwrap()
+    }
+
+    fn commit() -> String {
+        PobLock::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join(".."))
+            .unwrap()
+            .commit
     }
 
     #[test]
@@ -634,7 +638,7 @@ mod tests {
         fs::write(root.join("ignored.txt"), "i").unwrap();
         fs::create_dir_all(root.join(".cache/harness/x")).unwrap();
         fs::write(root.join(".cache/harness/x/stale.json"), "{}").unwrap();
-        let pob = root.join(".cache/pob").join(COMMIT);
+        let pob = root.join(".cache/pob").join(commit());
         fs::create_dir_all(pob.join("src")).unwrap();
         fs::write(pob.join("src/a.lua"), "return 1\n").unwrap();
         fs::set_permissions(root.join("harness"), fs::Permissions::from_mode(0o751)).unwrap();
@@ -650,7 +654,7 @@ mod tests {
         ] {
             assert_eq!(fs::read_to_string(dest.join(path)).unwrap(), text, "{path}");
         }
-        let pob_copy = dest.join(".cache/pob").join(COMMIT).join("src/a.lua");
+        let pob_copy = dest.join(".cache/pob").join(commit()).join("src/a.lua");
         assert_eq!(fs::read_to_string(pob_copy).unwrap(), "return 1\n");
         for absent in ["gone.txt", "ignored.txt", ".cache/harness", ".git"] {
             assert!(!dest.join(absent).exists(), "{absent}");
@@ -697,7 +701,7 @@ mod tests {
         ];
         let (dir, _) = repo(name, &files);
         let root = dir.path().canonicalize().unwrap();
-        fs::create_dir_all(root.join(".cache/pob").join(COMMIT).join("src")).unwrap();
+        fs::create_dir_all(root.join(".cache/pob").join(commit()).join("src")).unwrap();
         (dir, root)
     }
 

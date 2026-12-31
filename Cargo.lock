@@ -1435,6 +1435,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tc-core",
+ "tc-crosscheck",
  "tc-data",
  "tc-luapat",
  "thiserror",
