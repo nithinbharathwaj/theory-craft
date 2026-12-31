@@ -57,7 +57,7 @@ pub(super) fn decode(
         let parts = table(&hand);
         if let Some(hand_cfg) = parts.get(&key("cfg")) {
             let path = format!("/skill/weapons/{}/cfg", hand_ref.pob_name());
-            let stats = format!("{actor}/{}", hand_ref.pob_name());
+            let stats = format!("{}/{}", output_root(actor), hand_ref.pob_name());
             let (mut hand_cfg, held) = self::cfg(hand_cfg, refs, &path, data, Some(&stats))?;
             hand_cfg.conditions = inherited(refs, pool, &path, skill_cond.as_ref())?;
             hands[slot] = Some(hand_cfg);
@@ -88,6 +88,16 @@ pub(super) fn decode(
         attached,
     };
     Ok((calc, (weapons, ranges)))
+}
+
+/// The name of `actor`'s output table in an `output:` reference: the minion's output is the
+/// player's `output.Minion`, which names it.
+// Behaviour reference: Modules/CalcPerform.lua calcs.perform (lines 1436-1437) @ 868135ae
+fn output_root(actor: &str) -> String {
+    match actor {
+        "minion" => "minion/Minion".to_owned(),
+        other => other.to_owned(),
+    }
 }
 
 fn key(name: &str) -> CanonKey {

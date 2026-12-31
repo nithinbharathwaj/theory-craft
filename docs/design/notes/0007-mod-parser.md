@@ -409,8 +409,8 @@ M2-08 ships the combinators PLAN names, on a small mod builder:
   constructor leaves it out. A mod's one tag can be `skill_type(name)`, the same table.
   `OnEnemy { tags, mod_suffix }` is a tag function's fragment with `applyToEnemy = true` and
   an optional `modSuffix`, as the `^enemies (%a+) by …` preFlags return. `Over(k, x)` is
-  `k / x` and `Div(x, k)` is `x / k`, with the same coercion (a non-finite quotient is
-  unanswered), and `List(&[field, …])` a list constructor of fields, as
+  `k / x`, `Div(x, k)` is `x / k` and `Quotient(x, y)` is `x / y` of two sources, all with
+  the same coercion (a non-finite quotient is unanswered), and `List(&[field, …])` a list constructor of fields, as
   `varList = { "Using" .. firstToUpper(gear) }` builds; the model holds no `nil` element, so one
   leaves the line unanswered. `Concat(&[field, …])` is `..` of string fields (a number is
   unanswered, since Lua's number formatting is not modelled), `Camel(x)` the
@@ -501,6 +501,9 @@ A group PR touches only its module, its tests and its report file (§7.5). It ne
 M2-25 only, one PR at a time.
 
 ### 7.5 Unbound-key report
+
+As built, the files hold counts instead of key lists, and `--list` prints the keys; see note
+0017 §2.
 
 `cargo xtask parser-handlers [--check]` (through `tc_crosscheck::parser_coverage`) writes
 `tests/crosscheck/meta/parser_handlers/<module>.toml` (schema `parser-handlers.v1`): the group's
