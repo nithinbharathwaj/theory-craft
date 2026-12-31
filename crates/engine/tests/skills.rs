@@ -1349,6 +1349,20 @@ fn active_skill_takes_its_levels_attack_times_unless_disabled() {
 }
 
 #[test]
+fn active_skill_of_a_quarterstaff_with_hollow_palm_reports_its_added_damage() {
+    for (gem, lines, want) in [
+        ("HandOfChayulaPlayer", "hollow palm", true),
+        ("CracklingPalmPlayer", "hollow palm", false),
+        ("HandOfChayulaPlayer", "", false),
+    ] {
+        let group = format!(r#"<Skill><Gem skillId="{gem}" level="1" quality="0"/></Skill>"#);
+        let build = witch_with_lines(&group, lines, "");
+        let reported = stage_mechanics(&build, &Lines).contains(&"skills.hollow_palm_damage");
+        assert_eq!(reported, want, "{gem} {lines}");
+    }
+}
+
+#[test]
 fn skill_mod_list_max_stages_grow_by_the_stages_of_each_additional_projectile() {
     let source = Some(Source::new("Additional Projectiles"));
     for (lines, want) in [

@@ -61,6 +61,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Some gems with more than one version can't be told apart yet, so they're ignored.",
     "skills.granted_unknown":
       "Some skills granted by passives aren't in the game data yet, so they're ignored.",
+    "skills.hollow_palm_damage":
+      "Added physical damage from Hollow Palm Technique isn't calculated yet.",
     "skills.instance_stats": "Some skill gem stats can't be worked out yet, so they're ignored.",
     "skills.item_granted": "Skills granted by items aren't calculated yet.",
     "skills.minion_buff_name":

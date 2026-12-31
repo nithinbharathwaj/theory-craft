@@ -9,8 +9,9 @@
 // whose only reader here is the `DisableSkill` check.
 // Behaviour reference: src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList
 // (line 553) @ 60e8e7c4, for the weapon types a skill that requires a shield ignores, and
-// (lines 533, 568-575, 595, 613-625, 891-902) @ 60e8e7c4, for the concoctions' own attack time,
-// the stat map's fake hit ailments and the level's attack times.
+// (lines 533, 568-575, 595, 613-625, 891-902, 969-976) @ 60e8e7c4, for the concoctions' own
+// attack time, the stat map's fake hit ailments, the level's attack times and the Hollow Palm
+// Technique damage the engine does not add.
 
 use tc_core::budget::Counter;
 use tc_core::model::{ModFlags, ModKind, ModName, ModValue, Modifier, VarId};
@@ -45,6 +46,7 @@ pub(super) struct Builder<'d> {
     actor: ActorRef,
     store: StoreId,
     hands: [Weapon<'d>; 2],
+    hollow_palm: bool,
     grenades_use_main_hand: bool,
     alt_quality: AltQuality,
     base_effectiveness: f64,
@@ -87,7 +89,8 @@ impl<'d> Builder<'d> {
             key: "classId",
         })?;
         let mut off = Weapon::default();
-        if has_keystone(ctx, store, "Hollow Palm Technique")? {
+        let hollow_palm = has_keystone(ctx, store, "Hollow Palm Technique")?;
+        if hollow_palm {
             off = main.clone();
             for hand in [&mut main, &mut off] {
                 hand.as_though.push(data.quarterstaff_type());
@@ -110,6 +113,7 @@ impl<'d> Builder<'d> {
             actor,
             store,
             hands: [main, off],
+            hollow_palm,
             grenades_use_main_hand,
             alt_quality,
             base_effectiveness,
@@ -159,7 +163,6 @@ impl<'d> Builder<'d> {
         let support_skills: Vec<&Skill> = supports.iter().map(|taken| taken.skill).collect();
         let created = create(skill, stat_set, &support_skills);
         let (types, mut flags) = (created.types, created.flags);
-        let mut fake_hit_ailment = created.fake_hit_ailment;
         let mut disabled = None;
         if has_type(&types, REQUIRES_SHIELD) || flags.contains("shieldAttack") {
             disabled = Some(DisableReason::RequiresShield);
@@ -170,26 +173,19 @@ impl<'d> Builder<'d> {
             .filter_map(|&at| supports.get(at).copied())
             .collect();
         let taken_skills: Vec<&Skill> = taken.iter().map(|taken| taken.skill).collect();
-        let stats = match stat_set {
-            Some(stat_set) => self.instance_stats(skill, stat_set, effect.grade, unsupported),
-            None => BTreeMap::new(),
+        let stats = stat_set.map_or_else(BTreeMap::new, |set| {
+            self.instance_stats(skill, set, effect.grade, unsupported)
+        });
+        let usage = Usage {
+            skill,
+            types: &types,
+            supports: &taken_skills,
+            concoction: concoction_attack_time(&stats),
         };
-        let (weapon, unarmed_attack_time) = self.weapons(
-            skill,
-            &types,
-            &taken_skills,
-            &stats,
-            &mut flags,
-            &mut disabled,
-            unsupported,
-        );
-        self.stat_map_flags(
-            skill,
-            &stats,
-            &mut flags,
-            &mut fake_hit_ailment,
-            unsupported,
-        );
+        let (weapon, unarmed_attack_time) =
+            self.weapons(usage, &mut flags, &mut disabled, unsupported);
+        let fake_hit_ailment = (self.stat_map_flags(skill, &stats, &mut flags, unsupported))
+            .or(created.fake_hit_ailment);
         let weapon1 = flags.contains("weapon1Attack").then_some(weapon[0]);
         let (mods, keywords) = mod_flags(&mut flags, &types, weapon1);
         if flags.contains("totem") {
@@ -232,10 +228,8 @@ impl<'d> Builder<'d> {
             mod_list,
             buffs: buffs.into_boxed_slice(),
             fake_hit_ailment,
-            attack_time: level
-                .and_then(|level| level.attack_time)
-                .or(unarmed_attack_time),
-            additional_attack_time: level.and_then(|level| level.additional_attack_time),
+            attack_time: level.and_then(|l| l.attack_time).or(unarmed_attack_time),
+            additional_attack_time: level.and_then(|l| l.additional_attack_time),
         })
     }
 
@@ -262,9 +256,8 @@ impl<'d> Builder<'d> {
         skill: &Skill,
         stats: &BTreeMap<&str, f64>,
         flags: &mut SkillFlags,
-        fake_hit_ailment: &mut Option<Box<str>>,
         unsupported: &mut Unsupported,
-    ) {
+    ) -> Option<Box<str>> {
         let global = self.data.skill_stat_map();
         let mut from_stats: Option<&str> = None;
         for (stat, _) in stats.iter().filter(|(_, value)| **value != 0.0) {
@@ -280,9 +273,9 @@ impl<'d> Builder<'d> {
                 }
                 from_stats = Some(ailment);
                 flags.set("fakeHit");
-                *fake_hit_ailment = Some(ailment.into());
             }
         }
+        from_stats.map(Box::from)
     }
 
     /// `Flag(skillCfg, "DisableSkill") and not Flag(skillCfg, "EnableSkill")` on the actor's
@@ -324,6 +317,18 @@ impl<'d> Builder<'d> {
         };
         let instancing = self.instancing();
         let buffs = mod_list::build(&mut list, &instancing, active, taken, cfg, unsupported)?;
+        if self.hollow_palm {
+            let quarterstaff = self.data.quarterstaff_type();
+            let names = [ModName::from_pob("UseHollowPalmDamage")];
+            let store = list.store;
+            if skill.weapon_types.iter().any(|t| &**t == quarterstaff)
+                || list
+                    .ctx
+                    .query(|world, budget| world.flag(store, cfg, &names, budget))?
+            {
+                unsupported.add("skills.hollow_palm_damage");
+            }
+        }
         Ok((buffs, level))
     }
 
@@ -346,10 +351,7 @@ impl<'d> Builder<'d> {
     /// disabling the skill when a hand it needs cannot be used.
     fn weapons(
         &self,
-        skill: &Skill,
-        types: &[tc_core::model::SkillTypeId],
-        supports: &[&Skill],
-        stats: &BTreeMap<&str, f64>,
+        usage: Usage<'_>,
         flags: &mut SkillFlags,
         disabled: &mut Option<DisableReason>,
         unsupported: &mut Unsupported,
@@ -360,10 +362,11 @@ impl<'d> Builder<'d> {
             flags.set("weapon2Attack");
             return (weapon, attack_time);
         }
-        let main_hand_martial =
-            self.grenades_use_main_hand && has_type(types, GRENADE) && has_type(types, ATTACK);
-        let own_types = !main_hand_martial && !has_type(types, REQUIRES_SHIELD);
-        let lists = weapon_lists(skill, supports, own_types);
+        let main_hand_martial = self.grenades_use_main_hand
+            && has_type(usage.types, GRENADE)
+            && has_type(usage.types, ATTACK);
+        let own_types = !main_hand_martial && !has_type(usage.types, REQUIRES_SHIELD);
+        let lists = weapon_lists(usage.skill, usage.supports, own_types);
         let mut hand = |weapon: &Weapon<'d>| {
             weapon_flags(weapon, &lists).unwrap_or_else(|_| {
                 unsupported.add("skills.weapon_flag");
@@ -384,12 +387,13 @@ impl<'d> Builder<'d> {
         match main {
             Hand::Usable(hand_flags, info) if !main_hand_martial => {
                 if attacks {
-                    match concoction_attack_time(stats) {
-                        Some(time) if hand_flags == ModFlags::UNARMED => {
-                            flags.set("replaceUnarmed");
-                            attack_time = Some(time);
-                        }
-                        _ => weapon[0] = own(hand_flags),
+                    if hand_flags == ModFlags::UNARMED
+                        && let Some(time) = usage.concoction
+                    {
+                        flags.set("replaceUnarmed");
+                        attack_time = Some(time);
+                    } else {
+                        weapon[0] = own(hand_flags);
                     }
                     main_attack = true;
                     if info.melee && flags.contains("melee") {
@@ -402,7 +406,7 @@ impl<'d> Builder<'d> {
             Hand::Usable(..) | Hand::Unusable(_) => *disabled = Some(DisableReason::MainHand),
             Hand::Empty => {
                 if main_hand_martial
-                    || has_type(types, DUAL_WIELD_ONLY)
+                    || has_type(usage.types, DUAL_WIELD_ONLY)
                     || flags.contains("forceMainHand")
                 {
                     *disabled = Some(DisableReason::MainHand);
@@ -421,7 +425,7 @@ impl<'d> Builder<'d> {
                 Hand::Unusable(_) => {
                     disabled.get_or_insert(DisableReason::OffHand);
                 }
-                Hand::Empty if has_type(types, DUAL_WIELD_ONLY) => {
+                Hand::Empty if has_type(usage.types, DUAL_WIELD_ONLY) => {
                     disabled.get_or_insert(DisableReason::OffHand);
                 }
                 // A disabled skill already has a reason, so "No usable weapon equipped" never
@@ -429,15 +433,7 @@ impl<'d> Builder<'d> {
                 Hand::Empty => {}
             }
         }
-        if main_attack {
-            flags.set("weapon1Attack");
-        }
-        if off_attack {
-            flags.set("weapon2Attack");
-        }
-        if flags.contains("attack") && main_attack && off_attack {
-            flags.set("bothWeaponAttack");
-        }
+        set_attack_flags(flags, main_attack, off_attack);
         (weapon, attack_time)
     }
 
@@ -479,6 +475,28 @@ fn weapon_lists<'s>(
         .chain(theirs)
         .filter(|list| !list.is_empty())
         .collect()
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Usage<'s> {
+    skill: &'s Skill,
+    types: &'s [tc_core::model::SkillTypeId],
+    supports: &'s [&'s Skill],
+    concoction: Option<f64>,
+}
+
+fn set_attack_flags(flags: &mut SkillFlags, main_attack: bool, off_attack: bool) {
+    for (attacks, name) in [
+        (main_attack, "weapon1Attack"),
+        (off_attack, "weapon2Attack"),
+    ] {
+        if attacks {
+            flags.set(name);
+        }
+    }
+    if flags.contains("attack") && main_attack && off_attack {
+        flags.set("bothWeaponAttack");
+    }
 }
 
 fn concoction_attack_time(stats: &BTreeMap<&str, f64>) -> Option<f64> {
