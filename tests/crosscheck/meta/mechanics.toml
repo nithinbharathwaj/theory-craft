@@ -737,6 +737,42 @@ cases = [
   { fixture = "port-leech-gas-arrow-ranger-l50", control = "empty-ranger-l50" },
 ]
 
+[[mechanic]]
+id = "ailments.ignite"
+description = "Ignite: its chance, magnitude and damage, from hits and from skills that deal no hit"
+task = "M5-10"
+cases = [
+  { fixture = "port-ailments-fireball-sorceress-l50", control = "port-ailments-searing-flame-fireball-sorceress-l50" },
+  { fixture = "port-ailments-radiant-grief-firestorm-witch-l50", control = "port-ailments-radiant-grief-radiance-witch-l50" },
+  { fixture = "port-ailments-radiant-grief-radiance-witch-l50", control = "port-ailments-radiant-grief-firestorm-witch-l50" },
+  { fixture = "port-ailments-searing-flame-fireball-sorceress-l50", control = "port-ailments-fireball-sorceress-l50" },
+]
+
+[[mechanic]]
+id = "ailments.bleed"
+description = "Bleeding: its chance, aggravation and damage"
+task = "M5-11"
+cases = [
+  { fixture = "port-ailments-bleeding-concoction-aggravated-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "ailments.non_damaging"
+description = "Non-damaging elemental ailments: Shock, Chill and Freeze chance and magnitude"
+task = "M5-13"
+cases = [
+  { fixture = "port-ailments-fulminating-concoction-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "ailments.unbound"
+description = "Unbound: all damage contributes to elemental ailments unless a support stops them"
+task = "M5-13"
+cases = [
+  { fixture = "port-ailments-unbound-comet-invoker-l50", control = "port-ailments-unbound-elemental-focus-invoker-l50" },
+  { fixture = "port-ailments-unbound-elemental-focus-invoker-l50", control = "port-ailments-unbound-comet-invoker-l50" },
+]
+
 # The mapping of tests/crosscheck/meta/mechanic_discovery.toml: each entry is matched by exactly
 # one mapping. `cargo xtask mechanics check` lists the entries no mapping matches yet.
 

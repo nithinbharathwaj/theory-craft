@@ -1,0 +1,17 @@
+# Port: Comet on an Invoker with "...and I Shall Rage", which grants Unbound Avatar, while
+# Unbound: all damage contributes to elemental ailments, so Comet can Shock and Ignite
+# (CalcOffence.lua:5495-5510).
+# Control: port-ailments-unbound-elemental-focus-invoker-l50.
+schema = "fixture-l4.v1"
+id = "port-ailments-unbound-comet-invoker-l50"
+description = "Level 50 Invoker with Comet while Unbound"
+mechanics = ["ailments.unbound"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAilments_spec.lua, \"applies Unbound Avatar to Comet only while Unbound and respects Elemental Focus\", at 60e8e7c4b"
+character = { class = "Monk", ascendancy = "Invoker", level = 50 }
+tree = { nodes = [17268, 7621, 55611, 64031] }
+config = { custom_mods = "", input = { Unbound = true } }
+items = []
+
+[[skills]]
+paste = "Comet 20/0  1"
+main = true

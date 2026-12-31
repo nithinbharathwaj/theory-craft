@@ -1,0 +1,21 @@
+# Port: Bleeding Concoction with Acidic Concoction beside it and Bleeding aggravated: the
+# concoction always Bleeds, and its own bleed is aggravated at 100% chance, so the condition
+# does not change its bleed (CalcOffence.lua:5723-5726). The Acidic Concoction half of the test
+# is left out.
+# Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "port-ailments-bleeding-concoction-aggravated-ranger-l50"
+description = "Level 50 Ranger with Bleeding Concoction and aggravated Bleeding"
+mechanics = ["ailments.bleed"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAilments_spec.lua, \"aggravates Bleeding Concoction's own bleed without aggravating other attacks\", at 60e8e7c4b"
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = { conditionBleedAggravated = true } }
+items = []
+
+[[skills]]
+paste = "skillId:BleedingConcoctionPlayer Bleeding Concoction 20/0  1"
+main = true
+
+[[skills]]
+paste = "skillId:AcidicConcoctionPlayer Acidic Concoction 20/0  1"

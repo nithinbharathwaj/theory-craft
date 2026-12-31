@@ -388,6 +388,54 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "port-ailments-bleeding-concoction-aggravated-ranger-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-ailments-fireball-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-ailments-fulminating-concoction-ranger-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-ailments-radiant-grief-firestorm-witch-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-ailments-radiant-grief-radiance-witch-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-ailments-searing-flame-fireball-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-ailments-unbound-comet-invoker-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-ailments-unbound-elemental-focus-invoker-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "port-attacks-accuracy-long-distance-warrior-l50"
 level = "L4"
 status = "active"

@@ -541,6 +541,7 @@
 {"line":"10% reduced Effect of Chill on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfChillEffect","type":"INC","value":-10}],"origin":"tree"}
 {"line":"10% reduced Energy Shield Recharge Rate","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldRecharge","type":"INC","value":-10}],"origin":"tree"}
 {"line":"10% reduced Flask Charges used from Mana Flasks","mods":[{"flags":0,"keywordFlags":0,"name":"ManaFlaskChargesUsed","type":"INC","value":-10}],"origin":"tree"}
+{"line":"10% reduced Light Radius","mods":[{"flags":0,"keywordFlags":0,"name":"LightRadius","type":"INC","value":-10}],"origin":"fixture"}
 {"line":"10% reduced Magnitude of Ignite on you","mods":[{"flags":0,"keywordFlags":0,"name":"SelfIgniteEffect","type":"INC","value":-10}],"origin":"tree"}
 {"line":"10% reduced Movement Speed Penalty while Actively Blocking","mods":[{"#1":{"skillType":262,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"MovementSpeedPenalty","type":"INC","value":-10}],"origin":"bindings"}
 {"line":"10% reduced Movement Speed Penalty while Blocking","mods":[{"#1":{"skillType":262,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"MovementSpeedPenalty","type":"INC","value":-10}],"origin":"tree"}
@@ -991,6 +992,7 @@
 {"line":"20% increased Accuracy Rating while Dual Wielding","mods":[{"#1":{"type":"Condition","var":"DualWielding"},"flags":0,"keywordFlags":0,"name":"Accuracy","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Accuracy Rating while Shapeshifted","mods":[{"#1":{"type":"Condition","var":"Shapeshifted"},"flags":0,"keywordFlags":0,"name":"Accuracy","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Accuracy Rating with Melee Weapons","mods":[{"flags":4294967296,"keywordFlags":0,"name":"Accuracy","type":"INC","value":20}],"origin":"tree"}
+{"line":"20% increased Area of Effect","mods":[{"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":20}],"origin":"fixture"}
 {"line":"20% increased Area of Effect for Skills used by Totems","mods":[{"flags":0,"keywordFlags":16384,"name":"AreaOfEffect","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Area of Effect if you've Stunned an Enemy with a Two Handed Melee Weapon Recently","mods":[{"#1":{"type":"Condition","var":"UsingTwoHandedWeapon"},"#2":{"type":"Condition","var":"UsingMeleeWeapon"},"#3":{"type":"Condition","var":"StunnedEnemyRecently"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":20}],"origin":"tree"}
 {"line":"20% increased Area of Effect of Curses","mods":[{"flags":0,"keywordFlags":2,"name":"AreaOfEffect","type":"INC","value":20}],"origin":"tree"}
@@ -1922,6 +1924,7 @@
 {"extra":"  from Equipped Boots  ","line":"50% more Armour from Equipped Boots while you have a Totem","mods":[{"#1":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"Armour","type":"MORE","value":50}],"origin":"tree"}
 {"extra":"  from Equipped Boots  Hits  have 50% reduced Critical Damage Bonus  ","line":"50% more Armour from Equipped Boots while you have a Totem Hits against you have 50% reduced Critical Damage Bonus while you have a Totem","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"actor":"enemy","type":"Condition","var":"HaveTotem"},"#2":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"Armour","type":"MORE","value":50}}}],"origin":"tree"}
 {"extra":"  from Equipped Boots  Hits  have 50% reduced Critical Damage Bonus  25% of Armour also applies to Elemental Damage while you have a  ","line":"50% more Armour from Equipped Boots while you have a Totem Hits against you have 50% reduced Critical Damage Bonus while you have a Totem 25% of Armour also applies to Elemental Damage while you have a Totem","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"actor":"enemy","type":"Condition","var":"HaveTotem"},"#2":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":16384,"name":"Armour","type":"MORE","value":50}}}],"origin":"tree"}
+{"line":"50% more Light Radius","mods":[{"flags":0,"keywordFlags":0,"name":"LightRadius","type":"MORE","value":50}],"origin":"fixture"}
 {"line":"50% more Magnitude of Bleeding you inflict","mods":[{"flags":0,"keywordFlags":4194304,"name":"AilmentMagnitude","type":"MORE","value":50}],"origin":"tree"}
 {"line":"50% more Mana Cost of Skills if you have no Energy Shield","mods":[{"#1":{"neg":true,"type":"Condition","var":"HaveEnergyShield"},"flags":0,"keywordFlags":0,"name":"ManaCost","type":"MORE","value":50}],"origin":"tree"}
 {"line":"50% more amount of Life Leeched","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechAmount","type":"MORE","value":50}],"origin":"tree"}
@@ -3113,6 +3116,7 @@
 {"line":"Grants Skill: Kelari's Malediction","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CorpseBeetlesPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Kelari, the Tainted Sands","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"SummonSandDjinnPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Level 20 Malice","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":20,"skillId":"MalicePlayer"}}],"origin":"bindings"}
+{"line":"Grants Skill: Level 20 Radiance","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":20,"skillId":"RadiancePlayer"}}],"origin":"fixture"}
 {"line":"Grants Skill: Leylines","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"LeylinesPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Liberator's Chariot","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MountedChargePlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Life Remnants","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"LifeRemnantsPlayer"}}],"origin":"tree"}
@@ -3238,6 +3242,7 @@
 {"line":"Increases and Reductions to Companion Damage also apply to you","mods":[{"flags":0,"keywordFlags":0,"name":"CompanionDamageAppliesToPlayer","type":"FLAG","value":true}],"origin":"tree"}
 {"line":"Increases and Reductions to Energy Shield in Radius are Transformed to apply to Armour at 200% of their value","mods":[{"flags":0,"keywordFlags":0,"name":"JewelFunc","type":"LIST","value":{"func":{"$fn":"Modules/ModParser.lua:7638","key":"l1:11fd41309cba61e967af3c5fb97b1c13dcd9fcfd/value/func"},"type":"Other"}}],"origin":"bindings"}
 {"line":"Increases and Reductions to Life in Radius are Transformed to apply to Mana at 200% of their value","mods":[{"flags":0,"keywordFlags":0,"name":"JewelFunc","type":"LIST","value":{"func":{"$fn":"Modules/ModParser.lua:7638","key":"l1:f8462a9f1db1bc1e5de441801433616cd98559f6/value/func"},"type":"Other"}}],"origin":"bindings"}
+{"line":"Increases and Reductions to Light Radius also apply to Ignite Magnitude","mods":[{"flags":0,"keywordFlags":0,"name":"LightRadiusAppliesToIgniteMagnitude","type":"FLAG","value":true}],"origin":"fixture"}
 {"extra":"Increases and Reductions to Mana Regeneration Rate also ","line":"Increases and Reductions to Mana Regeneration Rate also","origin":"tree"}
 {"line":"Increases and Reductions to Mana Regeneration Rate also apply to Rage Regeneration Rate","mods":[{"flags":0,"keywordFlags":0,"name":"ManaRegenAppliesToRageRegen","type":"FLAG","value":true}],"origin":"tree"}
 {"extra":"Increases and Reductions to Mana Regeneration Rate also apply to amount of Mana Recovered by Flasks ","line":"Increases and Reductions to Mana Regeneration Rate also apply to amount of Mana Recovered by Flasks","origin":"tree"}

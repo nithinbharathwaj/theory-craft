@@ -9,9 +9,13 @@ name = "M3-15-skill"
 mode = ["injected"]
 fixtures = [
   "pass-fulldps-two-skills-sorceress-l50", "pass-minion-enemy-witch-l50",
-  "pass-minion-fulldps-witch-l50", "port-attacks-local-crit-spell-base-monk-l50",
-  "port-attacks-local-crit-spell-local-monk-l50", "port-offence-armour-break-fulldps-witch-l50",
-  "port-offence-conversion-fractional-sorceress-l50",
+  "pass-minion-fulldps-witch-l50", "port-ailments-fireball-sorceress-l50",
+  "port-ailments-radiant-grief-firestorm-witch-l50",
+  "port-ailments-radiant-grief-radiance-witch-l50",
+  "port-ailments-searing-flame-fireball-sorceress-l50", "port-ailments-unbound-comet-invoker-l50",
+  "port-ailments-unbound-elemental-focus-invoker-l50",
+  "port-attacks-local-crit-spell-base-monk-l50", "port-attacks-local-crit-spell-local-monk-l50",
+  "port-offence-armour-break-fulldps-witch-l50", "port-offence-conversion-fractional-sorceress-l50",
   "port-offence-conversion-rounding-sorceress-l50",
   "port-skills-contagion-cost-efficiency-witch-l50",
   "port-skills-cost-efficiency-increased-cost-sorceress-l50",

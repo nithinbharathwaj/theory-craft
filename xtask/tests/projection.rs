@@ -283,7 +283,12 @@ fn expected(id: &str) -> Option<Expected> {
         // Without Full DPS, PoB writes an empty `SkillDPS`. The main skill, the default attack,
         // fills only its main hand, unless the tree grants a skill, which PoB makes the main
         // skill, or a skill is main; the fixture declares neither skill's hands.
-        let granted = strings(fixture.get("mechanics")).contains(&"tree.granted_skills".to_owned());
+        let items = fixture.get("items").and_then(toml::Value::as_array);
+        let granted = strings(fixture.get("mechanics")).contains(&"tree.granted_skills".to_owned())
+            || items.into_iter().flatten().any(|item| {
+                let raw = item.get("raw").and_then(toml::Value::as_str);
+                raw.is_some_and(|raw| raw.lines().any(|line| line.starts_with("Grants Skill:")))
+            });
         let main = skills.iter().any(|skill| {
             skill
                 .get("main")

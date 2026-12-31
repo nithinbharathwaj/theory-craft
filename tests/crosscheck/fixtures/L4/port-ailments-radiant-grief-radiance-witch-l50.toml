@@ -1,0 +1,31 @@
+# Port: Radiant Grief's granted Radiance as the main skill, with its Light Radius applying to
+# Ignite magnitude and to Radiance's area (CalcOffence.lua:1246-1256). Radiance deals no hit,
+# so its damage is its Ignite.
+# Control: port-ailments-radiant-grief-firestorm-witch-l50.
+schema = "fixture-l4.v1"
+id = "port-ailments-radiant-grief-radiance-witch-l50"
+description = "Level 50 Witch with Radiant Grief's Radiance and Light Radius mods"
+mechanics = ["ailments.ignite"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAilments_spec.lua, \"applies Radiant Grief's light radius to all ignites and only Radiance's area\", at 60e8e7c4b"
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+
+[config]
+custom_mods = """
+10% reduced Light Radius
+50% more Light Radius
+20% increased Area of Effect
+"""
+input = {}
+
+[[items]]
+raw = """
+Rarity: UNIQUE
+Radiant Grief
+Lace Hood
+Implicits: 1
+Grants Skill: Level 20 Radiance
+30% increased Light Radius
+Increases and Reductions to Light Radius also apply to Ignite Magnitude
+"""

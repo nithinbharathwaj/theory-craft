@@ -1,0 +1,27 @@
+# The main pass for Radiance, which Radiant Grief grants, the only skill.
+schema = "instances.v1"
+fixture = "port-ailments-radiant-grief-radiance-witch-l50"
+keys = [
+  "defence.entry|player|RadiancePlayer|-|main|1",
+  "defence.exit|player|RadiancePlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|RadiancePlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|RadiancePlayer|-|main|1",
+  "triggers.entry|player|RadiancePlayer|-|main|1",
+  "triggers.exit|player|RadiancePlayer|-|main|1",
+  "offence.entry|player|RadiancePlayer|-|main|1",
+  "offence.costs|player|RadiancePlayer|-|main|1",
+  "offence.pass_list|player|RadiancePlayer|-|main|1",
+  "offence.hit_chance_speed|player|RadiancePlayer|-|main|1",
+  "offence.combine_speed|player|RadiancePlayer|-|main|1",
+  "offence.hand_buffs|player|RadiancePlayer|-|main|1",
+  "offence.crit|player|RadiancePlayer|-|main|1",
+  "offence.damage_effects|player|RadiancePlayer|-|main|1",
+  "offence.hit_damage|player|RadiancePlayer|-|main|1",
+  "offence.leech|player|RadiancePlayer|-|main|1",
+  "offence.average_dps|player|RadiancePlayer|-|main|1",
+  "offence.combine_dps|player|RadiancePlayer|-|main|1",
+  "offence.combine_leech|player|RadiancePlayer|-|main|1",
+  "offence.exit|player|RadiancePlayer|-|main|1",
+  "perform.exit|player|RadiancePlayer|-|main|1",
+  "perform.exit|enemy|RadiancePlayer|-|main|1",
+]
