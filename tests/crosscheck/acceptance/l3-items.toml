@@ -5,6 +5,8 @@
 # when this file allows more than its copy at the merge base with main: a listed miss that grew
 # or is new, a lower line share, or fewer records.
 
+pob_commit = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9"
+
 [lines]
 matched = 171050
 fields = 171050

@@ -5,6 +5,7 @@
 // (lines 2666-2750) @ 868135ae
 
 use tc_core::canon::{CanonKey, CanonValue};
+use tc_core::model::VarId;
 use tc_engine::offence::{AttackHands, PassList};
 use tc_engine::testkit::{ConfigValue, EnvCheckpoint, OffenceCheckpoint};
 use tc_engine::{Hand, SkillFlags};
@@ -85,7 +86,8 @@ pub(super) fn number_locals(locals: &CanonValue) -> Vec<(Box<str>, f64)> {
         .collect()
 }
 
-/// The env inputs `env`.
+/// The env inputs `env`. A capture whose party members hold mods is refused: the engine has no
+/// party model, and calcResistForType reads them.
 pub(super) fn env(env: &CanonValue) -> Result<EnvCheckpoint, Error> {
     let fields = table(env);
     let field = |name: &str| fields.get(&key(name));
@@ -126,6 +128,17 @@ pub(super) fn env(env: &CanonValue) -> Result<EnvCheckpoint, Error> {
             (name, _) => Some(Err(Error::invalid("keystone added", &format!("{name:?}")))),
         })
         .collect::<Result<_, _>>()?;
+    let party = number("partyMods")?.ok_or_else(|| Error::invalid("party members", "no count"))?;
+    if party != 0.0 {
+        return Err(Error::invalid("party members", &format!("{party} mods")));
+    }
+    let item_multipliers = table(field("itemMultipliers").unwrap_or(&CanonValue::Empty))
+        .into_iter()
+        .map(|(name, value)| match (name, value) {
+            (CanonKey::Str(name), CanonValue::Number(n)) => Ok((VarId::from_pob(&name), n)),
+            (name, _) => Err(Error::invalid("item multiplier", &format!("{name:?}"))),
+        })
+        .collect::<Result<_, _>>()?;
     Ok(EnvCheckpoint {
         config,
         enemy_level: number("enemyLevel")?,
@@ -135,6 +148,7 @@ pub(super) fn env(env: &CanonValue) -> Result<EnvCheckpoint, Error> {
         mode_combat: flag("mode_combat")?,
         mode_effective: flag("mode_effective")?,
         keystones_added,
+        item_multipliers,
     })
 }
 
