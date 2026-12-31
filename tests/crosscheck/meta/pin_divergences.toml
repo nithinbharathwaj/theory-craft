@@ -40,9 +40,10 @@
 #   the test's first panic. The test fails once it passes (stale) or panics with another message.
 #   Everything after that first panic goes unchecked, so the body of `fn <fn>` holds at most one
 #   assertion macro (a name with `assert`, or `panic!`, `unreachable!`, `todo!`, `unimplemented!`)
-#   and none in a loop (`PinDivergences::asserts_once`). Panics of the functions it calls and of
-#   its `unwrap`s are not counted: keep what is checked after the failing one out of the test.
-#   Key differences a test gathers in a [[check]] instead.
+#   and none in a loop or a closure (`PinDivergences::asserts_once`). The functions it calls and
+#   its `unwrap`s, `expect`s and `?`s stay unchecked: keep what is checked after the failing one
+#   out of the test. Key differences a test gathers in a [[check]] instead, as the table tests of
+#   `gear.off_hand` and `modparser.shared_helpers` do.
 #
 # Digest ids
 #   A set of lines too long to list is keyed as `<n> sha256=<hex>`

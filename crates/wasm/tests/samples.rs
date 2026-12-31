@@ -99,6 +99,9 @@ fn bless(_: &str, _: &str) -> bool {
     false
 }
 
+/// The L4 golden each result sample's output must equal. `result-mod-line.json` is the level-1
+/// class-1 build without nodes of `empty-witch-l1`, plus a custom line the parser does not
+/// answer, which adds no mod.
 const GOLDENS: [(&str, &str); 3] = [
     ("result-clean.json", "empty-witch-l1"),
     ("result-mod-line.json", "empty-witch-l1"),
