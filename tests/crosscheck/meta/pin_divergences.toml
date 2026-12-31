@@ -79,6 +79,19 @@ diverging = [
   { id = 'port-attacks-spell-damage-to-attacks-witch-l50 offence.entry|player|MeleeUnarmedPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of spell damage applying to attacks" },
 ]
 
+# Each offence call, as `<fixture> <call>`, whose loop A or combine A outputs differ from PoB's,
+# or `<fixture> <call>: <error>` when its state does not decode.
+[[check]]
+name = "offence.speed"
+owner = "crates/engine/tests/offence_speed.rs"
+diverging = [
+  { id = "port-attacks-integrated-efficiency-speed-mercenary-l50 player|FallingThunderPlayer|skill|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-attacks-integrated-efficiency-speed-mercenary-l50 player|MeleeQuarterstaffPlayer|main|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|fulldps|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|main|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-skills-flicker-strike-power-charges-monk-l50 player|FlickerStrikePlayer|main|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+]
+
 # Of the committed oracle lines, those the parser answers, and those it answers only as ModCache
 # rounds them.
 [[check]]
