@@ -15,7 +15,7 @@ use tc_core::stats::{Hand, HandStat, Label, OutFamily, OutStat, SkillDpsEntry, V
 
 use crate::{
     ActiveSkill, ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId,
-    SkillId, SkillRef, State,
+    MinionSpec, SkillId, SkillRef, State,
 };
 
 /// Runs `run` with a meter holding only what is left of `budget`'s `ModEvals`, then charges
@@ -388,6 +388,22 @@ impl<'a> StageCtx<'a> {
 
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
         self.state.set_alt_quality(alt_quality);
+    }
+
+    pub(crate) fn set_main_skill(
+        &mut self,
+        actor: ActorRef,
+        skill: SkillRef,
+    ) -> Result<(), CalcError> {
+        self.state.set_main_skill(actor, skill)
+    }
+
+    pub(crate) fn reset_minion(&mut self, spec: Option<&MinionSpec>) -> Result<(), CalcError> {
+        self.state.reset_minion(spec, self.budget)
+    }
+
+    pub(crate) fn push_minion_skill(&mut self, skill: ActiveSkill) -> Result<(), CalcError> {
+        self.state.push_minion_skill(skill, self.budget)
     }
 
     /// Gives the player PoB's default main skill.

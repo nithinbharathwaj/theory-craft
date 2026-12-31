@@ -4,9 +4,9 @@
 
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1161, 2186-2217,
 // 2563-2584); src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList (lines 507-591,
-// 699-754) @ 868135ae. The engine equips no items yet, so both weapon slots are empty and no
-// skill is a minion's; `skillDist`, `slotName` and `skillPart` are left out of the skill cfg,
-// whose only reader here is the `DisableSkill` check.
+// 699-754), calcs.createMinionSkills (lines 1196-1197) @ 868135ae. The engine equips no items
+// yet, so the player's weapon slots are empty; `skillDist`, `slotName` and `skillPart` are left
+// out of the skill cfg, whose only reader here is the `DisableSkill` check.
 
 use tc_core::budget::Counter;
 use tc_core::model::{ModFlags, ModKind, ModName, ModValue, Modifier, VarId};
@@ -41,12 +41,11 @@ const ATTACK: f64 = 1.0;
 pub(super) struct Builder<'d> {
     data: &'d GameData,
     actor: ActorRef,
-    store: StoreId,
     hands: [Weapon<'d>; 2],
     grenades_use_main_hand: bool,
     alt_quality: AltQuality,
     base_effectiveness: f64,
-    minions: Minions<'d>,
+    minions: Option<Minions<'d>>,
 }
 
 /// An active effect to build: its skill, stat set index, level, quality, gem, gem instance and
@@ -60,6 +59,16 @@ pub(super) struct Effect<'s> {
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
     pub(super) minion: Option<&'s MinionChoice>,
+    pub(super) summon: Option<Summon<'s>>,
+}
+
+/// What a minion skill takes from the skill that summoned its minion, PoB's `summonSkill`: that
+/// skill's name, the mods of the minion's data and the minion's level, its actor level.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Summon<'s> {
+    pub(super) name: &'s str,
+    pub(super) skill_mods: &'s [Modifier],
+    pub(super) actor_level: f64,
 }
 
 impl<'d> Builder<'d> {
@@ -109,12 +118,36 @@ impl<'d> Builder<'d> {
         Ok(Self {
             data,
             actor,
-            store,
             hands: [main, off],
             grenades_use_main_hand,
             alt_quality,
             base_effectiveness,
-            minions,
+            minions: Some(minions),
+        })
+    }
+
+    /// The builder of the skills of a minion, the actor `actor`, with a weapon of type
+    /// `weapon_type` in the main hand and nothing in the off hand. Its skills create no minion.
+    pub(super) fn minion(
+        ctx: &StageCtx<'_>,
+        actor: ActorRef,
+        data: &'d GameData,
+        weapon_type: &str,
+    ) -> Result<Self, CalcError> {
+        let main = Weapon {
+            info: data
+                .weapon_type(weapon_type)
+                .map(|info| (&*info.name, info)),
+            ..Weapon::default()
+        };
+        Ok(Self {
+            data,
+            actor,
+            hands: [main, Weapon::default()],
+            grenades_use_main_hand: false,
+            alt_quality: ctx.state().alt_quality(),
+            base_effectiveness: Tables::new(data).constant(GAME, "SkillDamageBaseEffectiveness")?,
+            minions: None,
         })
     }
 
@@ -143,6 +176,7 @@ impl<'d> Builder<'d> {
             gem_globals: &[],
             source: None,
             minion: None,
+            summon: None,
         };
         self.build(ctx, effect, &[], unsupported)
     }
@@ -160,10 +194,12 @@ impl<'d> Builder<'d> {
         let stat_set_at = stat_set_index(effect.stat_set);
         let stat_set = stat_set_at.and_then(|at| skill.stat_sets.get(at));
         let support_skills: Vec<&Skill> = supports.iter().map(|taken| taken.skill).collect();
-        let created = create(skill, stat_set, &support_skills);
+        let summon = effect.summon;
+        let created = create(skill, stat_set, &support_skills, summon.is_some());
         let (types, mut flags) = (created.types, created.flags);
         let mut disabled = None;
-        if has_type(&types, REQUIRES_SHIELD) || flags.contains("shieldAttack") {
+        if (has_type(&types, REQUIRES_SHIELD) || flags.contains("shieldAttack")) && summon.is_none()
+        {
             disabled = Some(DisableReason::RequiresShield);
         }
         let taken: Vec<Taken<'_>> = created
@@ -192,18 +228,25 @@ impl<'d> Builder<'d> {
         cfg.flags = mods | weapon[0];
         cfg.keyword_flags = Some(keywords);
         cfg.skill = self.skill_cfg(skill, &types, effect.gem)?;
-        if self.disabled_by_mods(ctx, &cfg)? {
+        cfg.skill.summon_name = summon.map(|summon| summon.name.into());
+        let mod_list = ctx.add_skill(self.actor, SkillId::new(&skill.id)?)?;
+        let store = ctx.state().skill(&mod_list)?.mod_list();
+        let skill_mods = summon.map_or(&[][..], |summon| summon.skill_mods);
+        ctx.charge_iter(skill_mods.len())?;
+        for modifier in skill_mods {
+            ctx.add_skill_mod(&mod_list, modifier.clone())?;
+        }
+        if Self::disabled_by_mods(ctx, store, &cfg)? {
             disabled = Some(DisableReason::Disabled);
         }
         if disabled.is_some() {
             flags = SkillFlags::default();
             flags.set("disable");
         }
-        let mod_list = ctx.add_skill(self.actor, SkillId::new(&skill.id)?)?;
         let (mut buffs, mut minion) = (Vec::new(), None);
         if disabled.is_none() {
             let list = SkillModList {
-                store: ctx.state().skill(&mod_list)?.mod_list(),
+                store,
                 ctx,
                 skill: mod_list.clone(),
             };
@@ -256,11 +299,14 @@ impl<'d> Builder<'d> {
         }
     }
 
-    /// `Flag(skillCfg, "DisableSkill") and not Flag(skillCfg, "EnableSkill")` on the actor's
-    /// ModDb.
-    fn disabled_by_mods(&self, ctx: &mut StageCtx<'_>, cfg: &QueryCfg) -> Result<bool, CalcError> {
+    /// `Flag(skillCfg, "DisableSkill") and not Flag(skillCfg, "EnableSkill")` on the skill's
+    /// mod list `store` and its parents.
+    fn disabled_by_mods(
+        ctx: &mut StageCtx<'_>,
+        store: StoreId,
+        cfg: &QueryCfg,
+    ) -> Result<bool, CalcError> {
         let names = |name| [ModName::from_pob(name)];
-        let store = self.store;
         ctx.query(|world, budget| {
             Ok(world.flag(store, cfg, &names("DisableSkill"), budget)?
                 && !world.flag(store, cfg, &names("EnableSkill"), budget)?)
@@ -292,6 +338,7 @@ impl<'d> Builder<'d> {
             gem: effect.gem,
             gem_globals: effect.gem_globals,
             source: effect.source,
+            actor_level: effect.summon.map(|summon| summon.actor_level),
         };
         let instancing = self.instancing();
         mod_list::build(&mut list, &instancing, active, taken, cfg, unsupported)?;
@@ -300,8 +347,12 @@ impl<'d> Builder<'d> {
             level,
             choice: effect.minion,
         };
-        let minions = (self.data, &self.minions);
-        let minion = minion::create(&mut list, cfg, &summoner, minions, unsupported)?;
+        let minion = match &self.minions {
+            Some(minions) => {
+                minion::create(&mut list, cfg, &summoner, (self.data, minions), unsupported)?
+            }
+            None => None,
+        };
         let buffs = separate(&mut list, skill, cfg, unsupported)?;
         Ok((buffs, minion))
     }
@@ -332,6 +383,7 @@ impl<'d> Builder<'d> {
         disabled: &mut Option<DisableReason>,
         unsupported: &mut Unsupported,
     ) -> [ModFlags; 2] {
+        let summoned = self.minions.is_none();
         let mut weapon = [ModFlags::empty(); 2];
         if flags.contains("shieldAttack") {
             flags.set("weapon2Attack");
@@ -355,7 +407,10 @@ impl<'d> Builder<'d> {
                 hand_flags
             }
         };
-        let (main, off) = (hand(&self.hands[0]), hand(&self.hands[1]));
+        let (mut main, off) = (hand(&self.hands[0]), hand(&self.hands[1]));
+        if summoned && !matches!(main, Hand::Usable(..)) {
+            main = self.no_weapon(unsupported);
+        }
         let mut main_attack = false;
         match main {
             Hand::Usable(hand_flags, info) if !main_hand_martial => {
@@ -371,9 +426,10 @@ impl<'d> Builder<'d> {
             }
             Hand::Usable(..) | Hand::Unusable(_) => *disabled = Some(DisableReason::MainHand),
             Hand::Empty => {
-                if main_hand_martial
-                    || has_type(types, DUAL_WIELD_ONLY)
-                    || flags.contains("forceMainHand")
+                if !summoned
+                    && (main_hand_martial
+                        || has_type(types, DUAL_WIELD_ONLY)
+                        || flags.contains("forceMainHand"))
                 {
                     *disabled = Some(DisableReason::MainHand);
                 }
@@ -388,15 +444,15 @@ impl<'d> Builder<'d> {
                         off_attack = true;
                     }
                 }
-                Hand::Unusable(_) => {
+                Hand::Unusable(_) if !summoned => {
                     disabled.get_or_insert(DisableReason::OffHand);
                 }
-                Hand::Empty if has_type(types, DUAL_WIELD_ONLY) => {
+                Hand::Empty if has_type(types, DUAL_WIELD_ONLY) && !summoned => {
                     disabled.get_or_insert(DisableReason::OffHand);
                 }
                 // A disabled skill already has a reason, so "No usable weapon equipped" never
                 // replaces it.
-                Hand::Empty => {}
+                Hand::Unusable(_) | Hand::Empty => {}
             }
         }
         if main_attack {
@@ -409,6 +465,21 @@ impl<'d> Builder<'d> {
             flags.set("bothWeaponAttack");
         }
         weapon
+    }
+
+    /// What a minion skill attacks with when its weapon is not usable: the `None` weapon type,
+    /// without the weapon flags.
+    fn no_weapon(&self, unsupported: &mut Unsupported) -> Hand<'d> {
+        let Some(info) = self.data.weapon_type("None") else {
+            return Hand::Empty;
+        };
+        match ModFlags::from_name(&info.flag.to_ascii_uppercase()) {
+            Some(flags) => Hand::Usable(flags, info),
+            None => {
+                unsupported.add("skills.weapon_flag");
+                Hand::Empty
+            }
+        }
     }
 
     /// The skill part of the skill cfg: the name without a leading `Vaal `, the id, the types

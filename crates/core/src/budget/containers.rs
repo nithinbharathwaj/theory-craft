@@ -136,6 +136,11 @@ impl<T> BudgetedVec<T> {
         Ok(())
     }
 
+    /// Keeps only the items `keep` holds for, in their order. Shrinking reserves nothing.
+    pub fn retain(&mut self, keep: impl FnMut(&T) -> bool) {
+        self.items.retain(keep);
+    }
+
     /// The items, in the order they were pushed.
     #[must_use]
     pub fn as_slice(&self) -> &[T] {
@@ -285,6 +290,19 @@ mod tests {
         }
         assert_eq!(vec.as_slice(), (0..9).collect::<Vec<_>>());
         assert_eq!(budget.used(Counter::Memory), (4 + 8 + 16) * 8);
+    }
+
+    #[test]
+    fn retain_keeps_the_matching_items_in_order_and_reserves_nothing() {
+        let mut budget = budget(u64::MAX);
+        let mut vec = BudgetedVec::new();
+        for item in 0..4_u64 {
+            vec.push(item, &mut budget).unwrap();
+        }
+        let used = budget.used(Counter::Memory);
+        vec.retain(|item| item % 2 == 1);
+        assert_eq!(vec.as_slice(), [1, 3]);
+        assert_eq!(budget.used(Counter::Memory), used);
     }
 
     #[test]

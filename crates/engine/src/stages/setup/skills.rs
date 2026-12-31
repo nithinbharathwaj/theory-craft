@@ -16,6 +16,7 @@ mod gems;
 mod granted;
 mod instance_mods;
 mod minion;
+mod minion_skills;
 mod mod_list;
 mod records;
 mod stage;
@@ -28,6 +29,7 @@ use tc_data::GameData;
 
 pub use active::{ActiveEffect, MoteCounts, SupportEffect};
 pub use gems::GemInstance;
+pub(in crate::stages) use minion_skills::create_minion_skills;
 pub(super) use stage::SkillsStage;
 
 use self::records::SkillRecords;

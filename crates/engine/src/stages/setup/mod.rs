@@ -18,6 +18,7 @@ mod walk;
 
 pub use resolve::{AllocatedNode, Notables, Setup, resolve, resolve_with};
 pub use setups::{SetupKey, Setups};
+pub(in crate::stages) use skills::create_minion_skills;
 pub use skills::{GemInstance, Group, SetupOverride, SkillSetup};
 
 use tc_build::Build;

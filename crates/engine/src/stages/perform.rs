@@ -13,6 +13,7 @@ mod charms;
 mod db;
 mod enemy_modifiers;
 mod keystones;
+mod minion_skills;
 mod misc;
 mod pools;
 mod resistances;
@@ -32,6 +33,7 @@ pub use self::attributes::Attributes;
 pub use self::base_defences::BaseDefences;
 pub use self::charges::Charges;
 pub use self::keystones::{KeystoneMerge, Keystones};
+pub use self::minion_skills::MinionSkills;
 pub use self::misc::MiscBuffs;
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
@@ -68,6 +70,8 @@ pub const DEFAULT_MAIN_SKILL: &str = "MeleeUnarmedPlayer";
 pub struct PerformStages<'s> {
     /// The first keystone merge (`perform.keystones`).
     pub keystones: &'s dyn Stage,
+    /// The main skill's minion and its skills (`perform.minion_skills`).
+    pub minion_skills: &'s dyn Stage,
     /// Attributes and the conditions derived from them (`perform.attributes`).
     pub attributes: &'s dyn Stage,
     /// The keystone merge after buffs (`perform.keystones_after_buffs`).
@@ -105,9 +109,10 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE, scope, budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 8] {
+    fn in_order(&self) -> [&'s dyn Stage; 9] {
         [
             self.keystones,
+            self.minion_skills,
             self.attributes,
             self.keystones_after_buffs,
             self.charges,

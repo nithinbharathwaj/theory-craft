@@ -9,6 +9,7 @@ pob = { point = "defence.exit", actor = "player", pass = "main" }
 ours = { checkpoint = "AfterDefence", actor = "player", pass = "main" }
 stages = [
   "perform.keystones",
+  "perform.minion_skills",
   "perform.attributes",
   "perform.keystones_after_buffs",
   "perform.charges",

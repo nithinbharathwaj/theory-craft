@@ -10,7 +10,7 @@
 use tc_core::calc::damage::DamageType;
 use tc_core::calc::pob_math::{helpers, lua};
 use tc_core::model::{
-    ModFlags, ModKind, ModValue, NameMatch, OneOrList, SkillNameTag, TableKey, TagKind,
+    ModFlags, ModKind, ModValue, NameMatch, OneOrList, SkillNameTag, TableKey, TagKind, VarId,
 };
 use tc_data::{GameData, Minion, Skill};
 use tc_moddb::QueryCfg;
@@ -18,6 +18,7 @@ use tc_moddb::QueryCfg;
 use super::Unsupported;
 use super::gems::MinionChoice;
 use super::mod_list::{SkillModList, store_list_values};
+use crate::minion::SummoningSkill;
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{CalcError, HitRange, MinionSpec, WeaponSource};
@@ -83,6 +84,14 @@ pub(super) fn create(
         key: "minionList",
     })?;
     let mut spec = spec(minion, level, listed != Listed::Skill, tables)?;
+    let corrupted = VarId::from_pob("GemCorrupted");
+    spec.summoner = SummoningSkill {
+        name: skill.name.clone(),
+        cfg: cfg.skill.clone(),
+        gem_corrupted: cfg
+            .skill_conditions()
+            .any(|(var, held)| held && *var == corrupted),
+    };
     if let Some(choice) = summoner.choice {
         spec.main_skill = choice.main_skill;
         list.ctx.charge_iter(choice.stat_sets.len())?;
@@ -247,6 +256,7 @@ fn spec(
         skill_mods: damage_multiplier(minion).into_iter().collect(),
         main_skill: None,
         stat_sets: tc_build::MinionStatSets::default(),
+        summoner: SummoningSkill::default(),
     })
 }
 

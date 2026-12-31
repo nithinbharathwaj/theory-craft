@@ -2,6 +2,7 @@
 
 use tc_build::MinionStatSets;
 use tc_core::model::Modifier;
+use tc_moddb::SkillCfg;
 
 use crate::WeaponSource;
 
@@ -25,6 +26,34 @@ pub struct MinionSpec {
     /// The saved main skill of the minion, PoB's `skillMinionSkill`, as saved.
     pub main_skill: Option<f64>,
     pub(crate) stat_sets: MinionStatSets,
+    pub(crate) summoner: SummoningSkill,
+}
+
+/// The skill that summons the minion as its minion skills read it: its name, PoB's
+/// `summonSkillName`, and its skill cfg with whether that holds the `GemCorrupted` condition.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct SummoningSkill {
+    pub(crate) name: Box<str>,
+    pub(crate) cfg: SkillCfg,
+    pub(crate) gem_corrupted: bool,
+}
+
+impl SummoningSkill {
+    /// The bytes the summoner holds on the heap, about 32 per set entry.
+    fn heap_bytes(&self) -> usize {
+        let names = [&self.cfg.name, &self.cfg.summon_name, &self.cfg.id];
+        let names: usize = names
+            .iter()
+            .filter_map(|name| name.as_ref())
+            .map(|n| n.len())
+            .sum();
+        let gem = self.cfg.gem.as_ref().map_or(0, |gem| {
+            let flags = gem.base_flags.as_ref().map_or(0, |flags| flags.len());
+            gem.name.len() + (gem.tags.len() + flags) * 32
+        });
+        let sets = self.cfg.types.len() + self.cfg.base_flags.len();
+        self.name.len() + names + gem + sets * 32
+    }
 }
 
 impl MinionSpec {
@@ -43,6 +72,6 @@ impl MinionSpec {
             .map(|m| size_of::<Modifier>() + m.heap_bytes())
             .sum();
         let stat_sets = self.stat_sets.len() * 4 * size_of::<f64>();
-        self.id.len() + self.weapon.heap_bytes() + mods + stat_sets
+        self.id.len() + self.weapon.heap_bytes() + mods + stat_sets + self.summoner.heap_bytes()
     }
 }

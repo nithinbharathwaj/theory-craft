@@ -22,8 +22,8 @@ use tc_crosscheck::records::{Actor, Assertion, ItemId, RecordKey, Status};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
-    Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MiscBuffs, PerformStages, Pools,
-    Resistances,
+    Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MinionSkills, MiscBuffs,
+    PerformStages, Pools, Resistances,
 };
 use tc_engine::{Stage, calculate_with, instances_json};
 
@@ -354,8 +354,10 @@ fn our_instances(
     let (attributes, charges, misc_buffs, pools, resistances, base_defences) = perform_stages(data);
     let keystones = Keystones::new(data, mod_source(data), KeystoneMerge::Start);
     let after_buffs = Keystones::new(data, mod_source(data), KeystoneMerge::AfterBuffs);
+    let minion_skills = MinionSkills::new(data);
     let perform = PerformStages {
         keystones: &keystones,
+        minion_skills: &minion_skills,
         attributes: &attributes,
         keystones_after_buffs: &after_buffs,
         charges: &charges,

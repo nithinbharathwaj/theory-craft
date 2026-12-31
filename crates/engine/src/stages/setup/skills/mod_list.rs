@@ -61,7 +61,8 @@ pub(super) struct GemSource {
 }
 
 /// The active effect whose skill the list is for: its stat set index from 0, its level as
-/// `validateGemLevel` leaves it, quality, gem and gem instance.
+/// `validateGemLevel` leaves it, quality, gem, gem instance and, for a minion's skill, the
+/// minion's level, PoB's `actorLevel`.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Active<'s> {
     pub(super) skill: &'s Skill,
@@ -70,6 +71,7 @@ pub(super) struct Active<'s> {
     pub(super) gem: Option<&'s Gem>,
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
+    pub(super) actor_level: Option<f64>,
 }
 
 /// What every instance of the list is built with besides its skill and grade.
@@ -117,7 +119,8 @@ pub(super) fn build(
     add_gem_mods(list, active, cfg)?;
     let extra = extra_skill_stats(list, cfg, unsupported)?;
     let sets = active.stat_set.map_or(Sets::All, Sets::Chosen);
-    let of = instancing.of(active.skill, active.grade);
+    let mut of = instancing.of(active.skill, active.grade);
+    of.instance.actor_level = active.actor_level;
     merge(of, sets, &extra, list, unsupported)?;
     if let Some(level) = level_of(active.skill, active.grade.level) {
         add_level_mods(list, active.skill, level)?;

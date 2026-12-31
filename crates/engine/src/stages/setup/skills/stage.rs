@@ -6,6 +6,8 @@
 // processGrantedEffect (lines 627-649), src/Classes/ItemsTab.lua GetWeaponSetCount
 // (lines 1607-1611) @ 868135ae
 
+use std::sync::Arc;
+
 use tc_core::budget::Counter;
 use tc_core::model::{ModFlags, ModKind, ModName, Modifier, VarId};
 use tc_data::GameData;
@@ -20,8 +22,8 @@ use super::{ActiveEffect, Group, SkillSetup, Unsupported};
 use crate::stages::setup::Setup;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{
-    ActorRef, CalcError, DiagnosticKind, EffectState, InvocationId, OutFamily, Stage, StageCtx,
-    StageId, SupportState,
+    ActorRef, CalcError, DiagnosticKind, EffectState, InvocationId, OutFamily, SkillRef, Stage,
+    StageCtx, StageId, SupportState,
 };
 
 /// The damage stats a thorns mod adds to.
@@ -93,11 +95,17 @@ impl Stage for SkillsStage<'_> {
             enemy_level: self.enemy_level,
         };
         let builder = Builder::new(ctx, (actor, class), (self.data, minions), &mut unsupported)?;
-        record_effects(ctx, skills, &properties, &builder, &mut unsupported)?;
-        if skills.main_skill().is_none() {
-            let skill = builder.default_skill(ctx, &mut unsupported)?;
-            ctx.set_default_skill(skill)?;
-        }
+        let main = record_effects(ctx, skills, &properties, &builder, &mut unsupported)?;
+        let main = match main {
+            Some(main) => main,
+            None => {
+                let skill = builder.default_skill(ctx, &mut unsupported)?;
+                let main = skill.mod_list.clone();
+                ctx.set_default_skill(skill)?;
+                main
+            }
+        };
+        ctx.set_main_skill(actor, main)?;
         for mechanic in unsupported.0 {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }
@@ -170,14 +178,15 @@ fn global_mod(property: &GemProperty, modifier: &Modifier) -> Modifier {
 }
 
 /// Records each active effect with gem properties applied to it, and its group's best supports
-/// with gem properties applied and their levels validated.
+/// with gem properties applied and their levels validated. Gives the main skill's mod list, if
+/// the setup has a main skill.
 fn record_effects(
     ctx: &mut StageCtx<'_>,
     skills: &SkillSetup<'_>,
     properties: &Properties,
     builder: &Builder<'_>,
     unsupported: &mut Unsupported,
-) -> Result<(), CalcError> {
+) -> Result<Option<SkillRef>, CalcError> {
     let (supports, effects) = (skills.supports(), skills.effects());
     let work = supports.len().saturating_add(effects.len());
     ctx.charge_iter(work.saturating_mul(properties.list.len()))?;
@@ -206,6 +215,7 @@ fn record_effects(
         });
     }
     let applied = applied_supports(ctx, skills, &graded, &base, unsupported)?;
+    let mut main = None;
     for (index, effect) in effects.iter().enumerate() {
         let saved = Grade {
             level: effect.level,
@@ -221,6 +231,7 @@ fn record_effects(
                 let grade = graded.get(support)?;
                 Some(SupportState {
                     support,
+                    skill: Arc::clone(&supports.get(support)?.skill),
                     level: grade.level,
                     quality: grade.quality,
                 })
@@ -237,6 +248,9 @@ fn record_effects(
             .collect();
         let built = effect_of(skills, effect, grade, &gem_globals);
         let skill = builder.build(ctx, built, &support_skills, unsupported)?;
+        if skills.main_skill == Some(index) {
+            main = Some(skill.mod_list.clone());
+        }
         ctx.push_effect(EffectState {
             effect: index,
             level: grade.level,
@@ -246,7 +260,7 @@ fn record_effects(
             skill,
         })?;
     }
-    Ok(())
+    Ok(main)
 }
 
 /// The effect to build for `effect` at `grade`, with its gem and gem instance.
@@ -275,6 +289,7 @@ fn effect_of<'s>(
             stage_count: gem.skill_stage_count,
         }),
         minion: instance.map(|gem| &gem.minion),
+        summon: None,
     }
 }
 

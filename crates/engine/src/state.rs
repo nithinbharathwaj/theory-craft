@@ -5,19 +5,22 @@
 // minion links (lines 968-972) and skill mod lists (line 510) @ 0ed218c5
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use tc_core::budget::{BudgetedVec, RequestBudget};
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{ActorLink, Modifier, OutputName, VarId};
 use tc_core::stats::OutStat;
-use tc_data::AltQuality;
+use tc_data::{AltQuality, Skill};
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
 use crate::ids::{by_hand, by_hand_mut};
 use crate::offence_call::OffenceCall;
 use crate::skill_calc::SkillCalc;
 use crate::weapon::WeaponSource;
-use crate::{ActiveSkill, ActorRef, CalcError, Diagnostic, Hand, SkillId, SkillRef, StatStore};
+use crate::{
+    ActiveSkill, ActorRef, CalcError, Diagnostic, Hand, MinionSpec, SkillId, SkillRef, StatStore,
+};
 
 /// One actor: its handle in the world, its main ModDb and its results.
 #[derive(Debug)]
@@ -29,6 +32,7 @@ struct Actor {
     weapons: [Option<WeaponSource>; 2],
     weapon_ranges: [Option<f64>; 2],
     offence: Option<Box<OffenceCall>>,
+    main_skill: Option<SkillRef>,
 }
 
 /// One active skill.
@@ -81,12 +85,14 @@ pub struct EffectState {
 }
 
 /// An applied support of an active effect's group.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SupportState {
     /// The index of the support in the skill setup's
     /// [`supports`](crate::setup::SkillSetup::supports).
     pub support: usize,
+    /// The support skill.
+    pub skill: Arc<Skill>,
     /// The support's level, gem properties applied and validated against its skill's levels.
     pub level: f64,
     /// The support's quality, gem properties applied; NaN where Lua holds nil.
@@ -105,6 +111,7 @@ pub struct State {
     skill_calcs: BudgetedVec<Option<Box<SkillCalc>>>,
     effects: BudgetedVec<EffectState>,
     default_skill: Option<ActiveSkill>,
+    minion_skills: BudgetedVec<ActiveSkill>,
     alt_quality: AltQuality,
     keystones: BudgetedVec<Box<str>>,
     diagnostics: BudgetedVec<Diagnostic>,
@@ -121,6 +128,7 @@ impl State {
             skill_calcs: BudgetedVec::new(),
             effects: BudgetedVec::new(),
             default_skill: None,
+            minion_skills: BudgetedVec::new(),
             alt_quality: AltQuality::Without,
             keystones: BudgetedVec::new(),
             diagnostics: BudgetedVec::new(),
@@ -181,6 +189,7 @@ impl State {
             weapons: [None, None],
             weapon_ranges: [None, None],
             offence: None,
+            main_skill: None,
         };
         self.actors.push(entry, budget)?;
         Ok(chain)
@@ -311,6 +320,22 @@ impl State {
     /// [`CalcError::UnknownActor`].
     pub fn offence_call(&self, actor: ActorRef) -> Result<Option<&OffenceCall>, CalcError> {
         Ok(self.entry(actor)?.offence.as_deref())
+    }
+
+    /// `actor`'s main skill, PoB's `actor.mainSkill`, once setup or the minion's skills chose
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn main_skill(&self, actor: ActorRef) -> Result<Option<&SkillRef>, CalcError> {
+        Ok(self.entry(actor)?.main_skill.as_ref())
+    }
+
+    /// The minion's skills, PoB's `minion.activeSkillList`, in order.
+    #[must_use]
+    pub fn minion_skills(&self) -> &[ActiveSkill] {
+        self.minion_skills.as_slice()
     }
 
     /// Every skill of the state, in the order they were added.
@@ -585,6 +610,50 @@ impl State {
         Ok(())
     }
 
+    pub(crate) fn set_main_skill(
+        &mut self,
+        actor: ActorRef,
+        skill: SkillRef,
+    ) -> Result<(), CalcError> {
+        self.skill(&skill)?;
+        self.entry_mut(actor)?.main_skill = Some(skill);
+        Ok(())
+    }
+
+    /// Gives the state the minion of `spec`, without skills: a new actor with an empty ModDb
+    /// and item list, no results, `spec`'s weapon in the main hand, linked to the player as its
+    /// parent and to the enemy. The previous minion's actor, stores and skills stay in the
+    /// world, unreachable from the minion. Without `spec`, the state has no minion.
+    pub(crate) fn reset_minion(
+        &mut self,
+        spec: Option<&MinionSpec>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        self.actors.retain(|entry| entry.actor != ActorRef::Minion);
+        self.minion_skills = BudgetedVec::new();
+        let Some(spec) = spec else {
+            return Ok(());
+        };
+        let minion = ActorRef::Minion;
+        self.add_actor(minion, budget)?;
+        request(
+            self.world
+                .set_items(self.entry(minion)?.id, ItemList::default()),
+        )?;
+        self.link(minion, ActorLink::Parent, ActorRef::Player, budget)?;
+        self.link(minion, ActorLink::Enemy, ActorRef::Enemy, budget)?;
+        self.set_weapon(minion, Hand::MainHand, Some(spec.weapon.clone()), budget)
+    }
+
+    pub(crate) fn push_minion_skill(
+        &mut self,
+        skill: ActiveSkill,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        budget.reserve_bytes(skill.heap_bytes())?;
+        Ok(self.minion_skills.push(skill, budget)?)
+    }
+
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
         self.alt_quality = alt_quality;
     }
@@ -638,6 +707,7 @@ mod tests {
     use tc_core::model::{ModKind, ModName};
 
     use super::*;
+    use crate::OutStat;
 
     fn life(value: u8) -> Modifier {
         let json = format!(
@@ -672,6 +742,61 @@ mod tests {
         assert_eq!(snapshot, want);
         let missing = state.mods_snapshot(ActorRef::Enemy);
         assert!(matches!(missing, Err(CalcError::UnknownActor { .. })));
+    }
+
+    #[test]
+    fn reset_minion_gives_a_fresh_minion_each_time_and_none_removes_it() {
+        let mut budget = RequestBudget::default();
+        let mut state = State::new(Precision::new(2).unwrap());
+        for actor in [ActorRef::Player, ActorRef::Enemy] {
+            state.add_actor(actor, &mut budget).unwrap();
+        }
+        let minion = ActorRef::Minion;
+        let spec = MinionSpec {
+            id: "RaisedZombie".into(),
+            level: 1,
+            weapon: WeaponSource {
+                weapon_type: Some("One Hand Axe".into()),
+                ..WeaponSource::default()
+            },
+            hidden_damage_fixup: 0.0,
+            skill_mods: Box::new([]),
+            main_skill: None,
+            stat_sets: tc_build::MinionStatSets::default(),
+            summoner: crate::minion::SummoningSkill::default(),
+        };
+        state.reset_minion(Some(&spec), &mut budget).unwrap();
+        let old = state.mod_db(minion).unwrap();
+        state.world.add_mod(old, life(3), &mut budget).unwrap();
+        let focused = VarId::from_pob("Focused");
+        let world = &mut state.world;
+        world
+            .set_condition(old, focused, true, &mut budget)
+            .unwrap();
+        state
+            .set_stat(minion, OutStat::Life, 5.0, &mut budget)
+            .unwrap();
+        let id = SkillId::new("MinionMeleeStep").unwrap();
+        let skill = state.add_skill(minion, id, &mut budget).unwrap();
+        state.set_main_skill(minion, skill).unwrap();
+
+        state.reset_minion(Some(&spec), &mut budget).unwrap();
+        assert_ne!(state.mod_db(minion).unwrap(), old);
+        let empty = canon::encode(&state.mods_snapshot(minion).unwrap());
+        assert_eq!(empty, r#"{"layers":[{"mods":{"$t":"empty"}}]}"#);
+        assert!(!state.condition(minion, &focused).unwrap());
+        assert_eq!(state.stats(minion).unwrap().get(OutStat::Life), None);
+        assert_eq!(state.main_skill(minion).unwrap(), None);
+        let weapon = state.weapon(minion, Hand::MainHand).unwrap();
+        assert_eq!(weapon, Some(&spec.weapon));
+        assert_eq!(state.weapon(minion, Hand::OffHand).unwrap(), None);
+        let links = [ActorLink::Parent, ActorLink::Enemy].map(|link| state.resolve(minion, link));
+        assert_eq!(links, [Some(ActorRef::Player), Some(ActorRef::Enemy)]);
+
+        state.reset_minion(None, &mut budget).unwrap();
+        let removed = state.mod_db(minion);
+        assert!(matches!(removed, Err(CalcError::UnknownActor { .. })));
+        assert!(state.minion_skills().is_empty());
     }
 
     /// A negated `allSlots` `ItemCondition` keeps its mod on the player, whose item list PoB

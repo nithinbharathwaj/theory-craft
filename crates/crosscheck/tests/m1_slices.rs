@@ -17,8 +17,8 @@ use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
-    AFTER_DEFENCE, Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MiscBuffs,
-    PerformStages, Pools, Resistances,
+    AFTER_DEFENCE, Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MinionSkills,
+    MiscBuffs, PerformStages, Pools, Resistances,
 };
 use tc_engine::{
     ActorRef, CalcError, Calculation, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
@@ -71,9 +71,11 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 4]) 
     let [attributes, pools, resistances, base_defences] = stages(&DATA);
     let keystones = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::Start);
     let after_buffs = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::AfterBuffs);
+    let minion_skills = MinionSkills::new(&DATA);
     let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
     let perform = PerformStages {
         keystones: &keystones,
+        minion_skills: &minion_skills,
         attributes: attributes.as_ref(),
         keystones_after_buffs: &after_buffs,
         charges: &charges,

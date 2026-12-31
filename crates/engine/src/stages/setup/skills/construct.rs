@@ -2,8 +2,7 @@
 //! its group's applied supports (design note 0013 §4).
 
 // Behaviour reference: src/Modules/CalcActiveSkill.lua calcs.createActiveSkill (lines 144-237)
-// @ 868135ae. No skill is a summoned minion's yet (M5), so every support's `addFlags` applies;
-// `isSupporting` and `activeSkillLevel` are left to the skill mod list (M3-07).
+// @ 868135ae. `isSupporting` and `activeSkillLevel` are left to the skill mod list (M3-07).
 
 use tc_core::model::SkillTypeId;
 use tc_data::{Skill, StatSet};
@@ -31,11 +30,12 @@ pub(in crate::stages::setup) struct Created {
 /// one, and its group's applied supports `supports`. The flags start from the stat set's base
 /// flags; `hit` is set for an attack, damage or projectile skill and `attack` for an attack that
 /// is not a `nonWeaponAttack`, by the skill's own types; each support the skill takes sets its
-/// `addFlags`.
+/// `addFlags`, unless the skill is a minion's (`summoned`).
 pub(in crate::stages::setup) fn create(
     active: &Skill,
     stat_set: Option<&StatSet>,
     supports: &[&Skill],
+    summoned: bool,
 ) -> Created {
     let mut flags = SkillFlags::default();
     for name in stat_set.iter().flat_map(|set| set.base_flags.iter()) {
@@ -56,7 +56,7 @@ pub(in crate::stages::setup) fn create(
         .filter(|&at| taken.takes.get(at).copied().unwrap_or(false))
         .collect();
     for support in chosen.iter().filter_map(|&at| supports.get(at)) {
-        for name in &support.add_flags {
+        for name in support.add_flags.iter().filter(|_| !summoned) {
             flags.set(name);
         }
     }
@@ -85,7 +85,7 @@ mod tests {
         let fireball = skill("FireballPlayer");
         let set = fireball.stat_sets.first();
         let base: Vec<&str> = set.unwrap().base_flags.iter().map(|f| &**f).collect();
-        let created = create(&fireball, set, &[]);
+        let created = create(&fireball, set, &[], false);
         let mut want = base.clone();
         want.push("hit");
         want.sort_unstable();
@@ -99,7 +99,7 @@ mod tests {
     fn create_attack_without_base_flags_gets_attack_and_hit_from_its_types() {
         let mut boneshatter = skill("BoneshatterPlayer");
         boneshatter.stat_sets = Box::default();
-        let created = create(&boneshatter, None, &[]);
+        let created = create(&boneshatter, None, &[], false);
         assert_eq!(flags(&created), ["attack", "hit"]);
     }
 
@@ -109,11 +109,11 @@ mod tests {
         let mut set = attack.stat_sets[0].clone();
         set.base_flags = Box::new(["nonWeaponAttack".into()]);
         attack.stat_sets = Box::new([set]);
-        let created = create(&attack, attack.stat_sets.first(), &[]);
+        let created = create(&attack, attack.stat_sets.first(), &[], false);
         assert_eq!(flags(&created), ["hit", "nonWeaponAttack"]);
         let mut plain = skill("FireballPlayer");
         plain.skill_types = Box::default();
-        let created = create(&plain, None, &[]);
+        let created = create(&plain, None, &[], false);
         assert!(flags(&created).is_empty(), "{:?}", flags(&created));
     }
 
@@ -126,11 +126,15 @@ mod tests {
         rejected.exclude_skill_types = fireball.skill_types[..1].into();
         rejected.add_flags = Box::new(["trap".into()]);
         let added = flare.add_skill_types.first().copied();
-        let created = create(&fireball, None, &[&rejected, &flare, &flare]);
+        let created = create(&fireball, None, &[&rejected, &flare, &flare], false);
         assert_eq!(created.supports, [1, 2]);
         assert!(created.flags.contains("mine") && !created.flags.contains("trap"));
         if let Some(added) = added {
             assert!(created.types.contains(&added));
         }
+        let summoned = create(&fireball, None, &[&rejected, &flare, &flare], true);
+        assert_eq!(summoned.supports, [1, 2]);
+        assert_eq!(summoned.types, created.types);
+        assert!(!summoned.flags.contains("mine"), "{:?}", summoned.flags);
     }
 }
