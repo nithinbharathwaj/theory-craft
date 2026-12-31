@@ -3,6 +3,7 @@
 
 // Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 273-486),
 // hasExposureSource (lines 188-199) @ 0ed218c5
+// Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 587-595) @ 60e8e7c4b
 
 use std::slice;
 
@@ -14,12 +15,13 @@ use crate::{CalcError, DiagnosticKind, StageCtx};
 
 /// The conditions PoB sets from the main skill's flags and types (`AttackedRecently` when it is
 /// an attack, and so on). Skill setup is not modelled yet, so none is set.
-const MAIN_SKILL_CONDITIONS: [&str; 18] = [
+const MAIN_SKILL_CONDITIONS: [&str; 19] = [
     "AttackedRecently",
     "CastSpellRecently",
     "UsedMovementSkillRecently",
     "UsedMinionSkillRecently",
     "UsedVaalSkillRecently",
+    "UsedGlorySkillInPast20Sec",
     "Channelling",
     "Shapeshifted",
     "BearForm",
