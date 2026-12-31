@@ -563,25 +563,112 @@ fn witch_with_unanswered(data: &GameData, line: &'static str) -> Build {
     read(witch_with_item(&text), data, &mods)
 }
 
-#[test]
-fn an_unanswered_item_line_unrelated_to_the_roots_leaves_paths_modelled() {
-    let data = game_data();
-    let tree = Tree::new(&data);
-    let build = witch_with_unanswered(&data, "+5 to Strength");
-    let paths = Paths::new(&build, &tree, &mut RequestBudget::default()).unwrap();
+/// Asserts paths reach node 4 on `build` and allocating it applies.
+fn assert_modelled(build: &Build, tree: &Tree, what: &str) {
+    let paths = Paths::new(build, tree, &mut RequestBudget::default())
+        .unwrap_or_else(|err| panic!("{what}: {err:?}"));
     let ops = paths.alloc(NodeId(4)).unwrap();
     assert!(
-        applied(&build, &ops, &tree)
+        applied(build, &ops, tree)
             .passive_spec
             .nodes
-            .contains(&NodeId(4))
+            .contains(&NodeId(4)),
+        "{what}"
     );
 }
 
 #[test]
-fn an_unanswered_allocates_item_line_refuses_tree_edits() {
+fn unanswered_item_lines_that_cannot_change_the_roots_leave_paths_modelled() {
     let data = game_data();
     let tree = Tree::new(&data);
-    let build = witch_with_unanswered(&data, "Allocates Lust for Power");
-    assert_all_unmodelled(&build, &tree, "unanswered allocates");
+    for line in [
+        "+5 to Strength",
+        "Allocates Lust for Power",
+        "25% reduced Effect of Small Passive Skills in Radius",
+    ] {
+        assert_modelled(&witch_with_unanswered(&data, line), &tree, line);
+    }
+}
+
+#[test]
+fn unanswered_allocates_item_lines_that_may_change_the_roots_refuse_tree_edits() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    for line in [
+        "Allocates Jewel Socket",
+        "Allocates Zarokh's Gift",
+        "Allocates 3 Sinister Jewel sockets",
+        "Allocates Lust for Power if you have the matching modifier on Forbidden Flame",
+        "Can Allocate Passive Skills from the Ranger's starting point",
+    ] {
+        assert_all_unmodelled(&witch_with_unanswered(&data, line), &tree, line);
+    }
+}
+
+/// A mod source that fails every line with `error`.
+struct Failing(fn(&RequestBudget) -> tc_core::Error);
+
+impl ModSource for Failing {
+    fn parse(
+        &self,
+        _: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        Err((self.0)(budget))
+    }
+}
+
+fn amulet() -> Build {
+    witch_with_item("Rarity: MAGIC\nGold Amulet\n+5 to Strength")
+}
+
+#[test]
+fn read_items_reports_an_exhausted_budget_in_stage_build_items() {
+    use tc_core::budget::{BudgetExceeded, BudgetLimits, Counter};
+
+    let data = game_data();
+    let mut build = amulet();
+    let mut budget = RequestBudget::new(BudgetLimits::default().with(Counter::Memory, 0));
+    let err = build
+        .read_items(&data, data.oracle(), &mut budget)
+        .unwrap_err();
+    let BuildError::BudgetExceeded(BudgetExceeded { stage, counter }) = err else {
+        panic!("{err:?}");
+    };
+    assert_eq!((stage, counter), ("build.items", Counter::Memory));
+    assert_eq!(budget.stage(), RequestBudget::default().stage());
+    let source = Failing(|budget| {
+        tc_core::Error::BudgetExceeded(BudgetExceeded {
+            stage: budget.stage(),
+            counter: Counter::Iterations,
+        })
+    });
+    let err = (build.read_items(&data, &source, &mut RequestBudget::default())).unwrap_err();
+    let BuildError::BudgetExceeded(BudgetExceeded { stage, counter }) = err else {
+        panic!("{err:?}");
+    };
+    assert_eq!((stage, counter), ("build.items", Counter::Iterations));
+}
+
+#[test]
+fn read_items_reports_a_failing_mod_source() {
+    let data = game_data();
+    let source = Failing(|_| tc_core::Error::IntKeyOutOfRange);
+    let err = (amulet().read_items(&data, &source, &mut RequestBudget::default())).unwrap_err();
+    assert!(
+        matches!(err, BuildError::ModSource(tc_core::Error::IntKeyOutOfRange)),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn an_item_naming_no_known_base_refuses_tree_edits() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let build = read(
+        witch_with_item("Rarity: NORMAL\nNo Such Base"),
+        &data,
+        data.oracle(),
+    );
+    assert_all_unmodelled(&build, &tree, "no base");
 }

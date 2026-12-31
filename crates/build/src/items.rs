@@ -85,8 +85,10 @@ impl Build {
                 Err(_) => return Ok(ItemRoots::Changed),
             };
             budget.charge_iter(Counter::Iterations, item.unanswered.len())?;
-            if item.unanswered.iter().any(|line| may_change_roots(line)) {
-                return Ok(ItemRoots::Changed);
+            for line in &item.unanswered {
+                if may_change_roots(line, data, budget)? {
+                    return Ok(ItemRoots::Changed);
+                }
             }
             budget.charge_iter(Counter::Iterations, item.lines.len())?;
             for line in item.lines.iter().filter(|line| line.copies > 0) {
@@ -120,17 +122,7 @@ fn changes_roots(
         return Ok(false);
     };
     Ok(match (stat.pob_name(), &modifier.value) {
-        ("GrantedPassive", ModValue::Str(passive)) => {
-            budget.charge_iter(Counter::Iterations, data.nodes().len())?;
-            let passive = passive.trim_matches(is_lua_space);
-            (data.nodes().iter()).any(|node| {
-                node.kind == NodeKind::JewelSocket
-                    && node
-                        .name
-                        .trim_matches(is_lua_space)
-                        .eq_ignore_ascii_case(passive)
-            })
-        }
+        ("GrantedPassive", ModValue::Str(passive)) => names_socket(passive, data, budget)?,
         ("GrantedPassive", ModValue::Table(table)) => {
             field(table, "type") == Some("SinisterJewelSockets")
         }
@@ -145,26 +137,63 @@ fn changes_roots(
     })
 }
 
-/// Words of every ModParser.lua form that gives a mod [`changes_roots`] detects. A line the mod
-/// source has no answer for may give one only if it holds one of them; the list is generous.
-// Behaviour reference: src/Modules/ModParser.lua "can allocate passive(s| skills) from the (%a+)'s
-// starting point", "passives in radius( of ([%a%s']+))? can be allocated without being connected
-// to your tree", "allocates (%d+) sinister jewel sockets?", "allocates (.+)" (lines 2944-2945,
-// 5804-5808, 6168-6169) @ 60e8e7c4
-const ROOT_WORDS: [&str; 6] = [
-    "allocat",
-    "starting point",
-    "class",
-    "jewel socket",
-    "in radius",
-    "without being connected",
-];
+/// Whether `passive` names a jewel socket, as PoB2's `normalisePassiveName` compares names:
+/// case-insensitively, without surrounding space.
+fn names_socket(
+    passive: &str,
+    data: &GameData,
+    budget: &mut RequestBudget,
+) -> Result<bool, BuildError> {
+    budget.charge_iter(Counter::Iterations, data.nodes().len())?;
+    let passive = passive.trim_matches(is_lua_space);
+    Ok((data.nodes().iter()).any(|node| {
+        node.kind == NodeKind::JewelSocket
+            && (node.name.trim_matches(is_lua_space)).eq_ignore_ascii_case(passive)
+    }))
+}
 
-/// Whether `line`, case-insensitively, holds a word of [`ROOT_WORDS`].
-fn may_change_roots(line: &str) -> bool {
-    ROOT_WORDS.iter().any(|word| {
-        (line.as_bytes().windows(word.len())).any(|part| part.eq_ignore_ascii_case(word.as_bytes()))
-    })
+/// Whether `line`, which the mod source has no answer for, may give a mod [`changes_roots`]
+/// detects. Every ModParser.lua form that gives one holds "allocat"; of the "allocates (.+)" lines,
+/// only those that name a jewel socket, grant Sinister sockets or name a Forbidden match may.
+// Behaviour reference: src/Modules/ModParser.lua "can allocate passive(s| skills) from the (%a+)'s
+// starting point", "non-keystone passive skills in … radius of allocated keystone passive skills
+// can be allocated without being connected to your tree", "passives in radius( of …)? can be
+// allocated without being connected to your tree", "allocates (.+) if you have the matching
+// modifiers? on forbidden (.+)", "allocates (%d+) sinister jewel sockets?", "allocates (.+)"
+// (lines 2944-2945, 5797, 5804-5808, 6167-6169) @ 60e8e7c4
+fn may_change_roots(
+    line: &str,
+    data: &GameData,
+    budget: &mut RequestBudget,
+) -> Result<bool, BuildError> {
+    if !contains(line, "allocat") {
+        return Ok(false);
+    }
+    let line = line.trim_matches(is_lua_space);
+    let Some(passive) = line
+        .get(..ALLOCATES.len())
+        .filter(|head| head.eq_ignore_ascii_case(ALLOCATES))
+        .and_then(|_| line.get(ALLOCATES.len()..))
+        .filter(|passive| !passive.is_empty())
+    else {
+        return Ok(true);
+    };
+    let sinister = passive.split_once(' ').is_some_and(|(count, rest)| {
+        !count.is_empty()
+            && count.bytes().all(|b| b.is_ascii_digit())
+            && contains(rest, "sinister jewel socket")
+    });
+    if sinister || contains(passive, "on forbidden") {
+        return Ok(true);
+    }
+    names_socket(passive, data, budget)
+}
+
+const ALLOCATES: &str = "allocates ";
+
+/// Whether `text` holds `word`, case-insensitively.
+fn contains(text: &str, word: &str) -> bool {
+    (text.as_bytes().windows(word.len())).any(|part| part.eq_ignore_ascii_case(word.as_bytes()))
 }
 
 fn field<'t>(table: &'t tc_core::model::LuaTable, key: &str) -> Option<&'t str> {
