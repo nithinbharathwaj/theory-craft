@@ -71,7 +71,7 @@ tests = [
   { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_threshold_entry_by_key_is_its_uncalled_closure", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Entry, entry: \"with 40 total intelligence and dexterity in radius, prismatic skills deal 50% less fire damage\", site: \"Modules/ModParser.lua:7540\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Entry, entry: \"with 40 total intelligence and dexterity in radius, prismatic skills deal 50% less fire damage\", site: \"Modules/ModParser.lua:7358\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
   { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_threshold_closure_by_call_holds_the_captures_pob_passed", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: None\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Called { captures: [Some(\"5\"), None, None, None, None] }, entry: \"with at least 40 intelligence in radius, fireball has %+(%d+)%% chance to inflict scorch\", site: \"Modules/ModParser.lua:7358\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
   { id = "xtask/src/assets.rs::committed_asset_lock_names_the_data_pin", catch_up = ["A1"], fails_with = "assertion `left == right` failed\n  left: (Some(\"868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9\"), Some(\"1_0\"))\n right: (Some(\"60e8e7c4b761f12421c6b883e17cf6fa7a94ab65\"), Some(\"1_0\"))", reason = "apps/web/assets.lock.json names the 868135ae asset release until the 0.28.1 one is built" },
-  { id = "xtask/src/mechanics/check.rs::committed_mapping_unmapped_entries_only_go_down", catch_up = ["mechanics"], fails_with = "2946 unmapped entries, above the ceiling of 2883; map the new entries (`cargo xtask mechanics check` lists them)", reason = "PoB 0.28.1 adds 63 unmapped mechanics; each catch-up maps its own, the ceiling stays" },
+  { id = "xtask/src/mechanics/check.rs::committed_mapping_unmapped_entries_only_go_down", catch_up = ["mechanics"], fails_with = "2925 unmapped entries, above the ceiling of 2883; map the new entries (`cargo xtask mechanics check` lists them)", reason = "PoB 0.28.1 adds 42 unmapped mechanics; each catch-up maps its own, the ceiling stays" },
   { id = "xtask/src/stages.rs::committed_stages_file_is_at_the_pin", catch_up = ["C7"], fails_with = "assertion `left == right` failed\n  left: Some(\"868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9\")\n right: Some(\"60e8e7c4b761f12421c6b883e17cf6fa7a94ab65\")", reason = "stages scan stops at the raw output access of the fakeHitAilment loop (CalcActiveSkill.lua:614), so stages.static.toml stays at 868135ae" },
 ]
 
@@ -82,7 +82,7 @@ owner = "crates/engine/tests/offence_crit.rs"
 diverging = [
   { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
 ]
-counts = { passed = 82, blocked = 2 }
+counts = { passed = 84, blocked = 2 }
 
 # Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
 # the stage cannot read yet.
@@ -131,7 +131,7 @@ diverging = [
 name = "modparser.oracle_lines"
 owner = "crates/modparser/src/driver.rs"
 diverging = [
-  { id = "changed 402 sha256=ea402f16b06a7646", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 402 bindings" },
+  { id = "changed 444 sha256=841e5628d4cd0ffd", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 444 bindings" },
   { id = "stale 5 sha256=686d51c59f99d66d", catch_up = ["C19"], reason = "the radius jewel bindings name jewelFuncList entries ModParser.lua 0.28.1 no longer has (ModParser.lua:7295-7632)" },
   { id = "wrong: Banners also grant +.5% to Fire Resistance", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
   { id = "wrong: Banners also grant +2 Life Regeneration per second", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
@@ -242,7 +242,7 @@ diverging = [
 name = "modparser.shared_helpers"
 owner = "crates/modparser/src/driver.rs"
 diverging = [
-  { id = "changed 402, grants changed true, stale 5", catch_up = ["C19"], reason = "402 special functions of ModParser.lua 0.28.1 are not bound yet, and 5 name jewelFuncList entries it no longer has", items = ["local:firstToUpper:", "local:grantedExtraSkill:", "local:mod:"] },
+  { id = "changed 444, grants changed true, stale 5", catch_up = ["C19"], reason = "444 special functions of ModParser.lua 0.28.1 are not bound yet, and 5 name jewelFuncList entries it no longer has", items = ["local:firstToUpper:", "local:grantedExtraSkill:", "local:mod:"] },
 ]
 
 # Each golden whose main skill is not ours, as `<fixture> golden=<skill> ours=<skill>`.
@@ -345,7 +345,7 @@ diverging = [
   { id = 'offence.costs|minion|MinionMeleeStep|-|main|1 (pass-minion-enemy-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
   { id = 'offence.costs|minion|MinionMeleeStep|-|skill|1 (pass-minion-fulldps-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
 ]
-counts = { passed = 74 }
+counts = { passed = 75 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.
@@ -384,6 +384,18 @@ diverging = [
   { id = 'M3-15-damage-effects-off-hand port-attacks-dual-wield-double-warrior-l50 offence.damage_effects|player|BoneshatterPlayer|OffHand|main|1: invalid hand stat: "MainHand/Str(?AftershockEffect?)"', catch_up = ["C18"], reason = "outputs.toml does not declare /MainHand/AftershockEffect (CalcOffence.lua:4341-4344)" },
 ]
 counts = { "M3-15-damage-effects-skill" = 23 }
+
+# Each entry instance whose hand buffs differ, as `<slice> <fixture> <entry>: <why>`, and how many
+# match in each slice.
+[[check]]
+name = "offence.hand_buffs"
+owner = "crates/engine/tests/offence_hand_buffs.rs"
+diverging = [
+  { id = 'M3-15-hand-buffs-off-hand pass-dual-wield-maces-warrior-l50 offence.hand_buffs|player|BoneshatterPlayer|OffHand|main|1: invalid hand stat: "MainHand/Str(?AftershockEffect?)"', catch_up = ["C18"], reason = "outputs.toml does not declare /MainHand/AftershockEffect (CalcOffence.lua:4341-4344)" },
+  { id = 'M3-15-hand-buffs-off-hand port-attacks-dual-wield-alternating-warrior-l50 offence.hand_buffs|player|ArmourBreakerPlayer|OffHand|main|1: invalid hand stat: "MainHand/Str(?AftershockEffect?)"', catch_up = ["C18"], reason = "outputs.toml does not declare /MainHand/AftershockEffect (CalcOffence.lua:4341-4344)" },
+  { id = 'M3-15-hand-buffs-off-hand port-attacks-dual-wield-double-warrior-l50 offence.hand_buffs|player|BoneshatterPlayer|OffHand|main|1: invalid hand stat: "MainHand/Str(?AftershockEffect?)"', catch_up = ["C18"], reason = "outputs.toml does not declare /MainHand/AftershockEffect (CalcOffence.lua:4341-4344)" },
+]
+counts = { "M3-15-hand-buffs-main-hand" = 25, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-skill" = 23 }
 
 # Each path a golden writes under a declared table that is not declared.
 [[check]]
