@@ -1,7 +1,7 @@
-//! The pass list and each hand's source, `offence.pass_list` (M3-14; CalcOffence.lua lines 2666-2750).
+//! The pass list and each hand's source, `offence.pass_list` (M3-14; CalcOffence.lua lines 2760-2846).
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § configure damage passes
-// (lines 2666-2750); Modules/CalcPerform.lua mergeKeystones (lines 346-357) @ 868135ae
+// (lines 2760-2846); Modules/CalcPerform.lua mergeKeystones (lines 346-357) @ 60e8e7c4
 
 use std::collections::BTreeMap;
 
@@ -14,8 +14,8 @@ use super::{AttackHands, PassList};
 use crate::ids::by_hand_mut;
 use crate::weapon::HitRange;
 use crate::{
-    ActorRef, CalcError, CfgSel, DiagnosticKind, Hand, InvocationId, OffenceAt, OutFamily, OutStat,
-    SkillData, Stage, StageCtx, StageId, WeaponSource,
+    ActorRef, CalcError, CfgSel, Hand, InvocationId, OffenceAt, OutFamily, OutStat, SkillData,
+    Stage, StageCtx, StageId, WeaponSource,
 };
 
 const ID: StageId = StageId::new("offence.pass_list");
@@ -91,11 +91,6 @@ impl Stage for ConfigurePasses<'_> {
         let PassList::Attack(hands) = passes else {
             return ctx.set_passes(at.actor, &at.skill, passes, [None, None]);
         };
-        if ctx.skill_calc(&at.skill)?.flags.contains("replaceUnarmed") {
-            ctx.diagnose(DiagnosticKind::Unsupported {
-                mechanic: super::ATTACK_TIME_CHANGE,
-            })?;
-        }
         for &hand in passes.tables() {
             ctx.add_hand(at.actor, hand)?;
         }
@@ -135,11 +130,7 @@ impl ConfigurePasses<'_> {
         let data = &calc.data;
         let mut sources = [None, None];
         for &hand in hands.hands() {
-            let weapon = ctx.weapon(at.actor, hand)?;
-            let mut source = weapon.cloned().ok_or(CalcError::NoPassSource { hand })?;
-            if calc.flags.contains("unarmed") {
-                source = self.unarmed()?;
-            }
+            let mut source = self.source(ctx, at, hand)?;
             if hand == Hand::MainHand && self.facebreaker(ctx, at, &source.extra)? {
                 use_facebreaker_damage(&mut source)?;
             }
@@ -161,6 +152,29 @@ impl ConfigurePasses<'_> {
             *by_hand_mut(&mut sources, hand) = Some(source);
         }
         Ok(sources)
+    }
+
+    fn source(
+        &self,
+        ctx: &StageCtx<'_>,
+        at: &OffenceAt,
+        hand: Hand,
+    ) -> Result<WeaponSource, CalcError> {
+        let calc = ctx.skill_calc(&at.skill)?;
+        if hand == Hand::MainHand && calc.flags.contains("replaceUnarmed") {
+            let time = calc.data.get(ATTACK_TIME).ok_or(missing(ATTACK_TIME))?;
+            return Ok(WeaponSource {
+                attack_rate: Some(1000.0 / number(time, ATTACK_TIME)?),
+                ..WeaponSource::default()
+            });
+        }
+        let weapon = ctx.weapon(at.actor, hand)?;
+        let source = weapon.cloned().ok_or(CalcError::NoPassSource { hand })?;
+        if calc.flags.contains("unarmed") {
+            self.unarmed()
+        } else {
+            Ok(source)
+        }
     }
 
     /// `data.unarmedWeaponData[env.classId]`.
@@ -241,10 +255,14 @@ fn truthy<'a>(data: &'a SkillData, key: &str) -> Option<&'a ModValue> {
 
 /// `value` as Lua does arithmetic with it.
 fn number(value: &ModValue, key: &'static str) -> Result<f64, CalcError> {
-    lua_number(value).ok_or(CalcError::NotANumber {
+    lua_number(value).ok_or(missing(key))
+}
+
+const fn missing(key: &'static str) -> CalcError {
+    CalcError::NotANumber {
         stage: ID,
         stat: key,
-    })
+    }
 }
 
 #[cfg(test)]

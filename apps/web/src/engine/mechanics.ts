@@ -28,11 +28,11 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Passives that change which items you can equip or how they apply aren't calculated yet.",
     "offence.ancestral_boost":
       "Fist of War, Ancestral Call and other Ancestral Boost effects aren't calculated yet.",
-    "offence.attack_time":
-      "Skills that add to or replace their weapon's attack time aren't calculated yet.",
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "offence.corpse_explosion": "Corpse and enemy explosion damage isn't calculated yet.",
+    "offence.detonation_limit":
+      "The hit rate of skills limited by how many of their patches can detonate at once isn't calculated yet.",
     "offence.warcries": "Warcry and exert effects on your attacks aren't calculated yet.",
     "offence.disabled_skill": "Disabled skills aren't calculated yet.",
     "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
