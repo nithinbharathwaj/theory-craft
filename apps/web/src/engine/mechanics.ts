@@ -3,6 +3,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     skills: "Skills aren't calculated yet. Stats ignore your skill gems.",
     party: "Party buffs aren't calculated yet. Stats ignore them.",
     "config.options": "Some configuration options aren't calculated yet. Stats ignore them.",
+    "defence.ally_block": "Block chances shared with an ally aren't calculated yet.",
     "defence.energy_shield_to_ward": "Converting energy shield to ward isn't calculated yet.",
     "defence.pool_conversion":
       "Converting between life, mana and energy shield isn't calculated yet.",

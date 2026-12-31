@@ -22,6 +22,10 @@ pub enum OutFamily {
     Pools,
     /// The `Resistances` family of `outputs.toml`.
     Resistances,
+    /// The `ArmourItems` family of `outputs.toml`.
+    ArmourItems,
+    /// The `Block` family of `outputs.toml`.
+    Block,
     /// The `Defences` family of `outputs.toml`.
     Defences,
     /// The `HandOffence` family of `outputs.toml`.
@@ -50,7 +54,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -58,6 +62,8 @@ impl OutFamily {
         Self::Charges,
         Self::Pools,
         Self::Resistances,
+        Self::ArmourItems,
+        Self::Block,
         Self::Defences,
         Self::HandOffence,
         Self::Offence,
@@ -83,6 +89,8 @@ impl OutFamily {
             Self::Charges => "Charges",
             Self::Pools => "Pools",
             Self::Resistances => "Resistances",
+            Self::ArmourItems => "ArmourItems",
+            Self::Block => "Block",
             Self::Defences => "Defences",
             Self::HandOffence => "HandOffence",
             Self::Offence => "Offence",
@@ -366,6 +374,32 @@ pub enum OutStat {
     MissingTotemChaosResist,
     /// PoB's `PhysicalResist`, in family `Resistances`.
     PhysicalResist,
+    /// PoB's `WardOnAllArmourItems`, in family `ArmourItems`.
+    WardOnAllArmourItems,
+    /// PoB's `EnergyShieldOnAllArmourItems`, in family `ArmourItems`.
+    EnergyShieldOnAllArmourItems,
+    /// PoB's `ArmourOnAllArmourItems`, in family `ArmourItems`.
+    ArmourOnAllArmourItems,
+    /// PoB's `EvasionOnAllArmourItems`, in family `ArmourItems`.
+    EvasionOnAllArmourItems,
+    /// PoB's `BlockChanceMax`, in family `Block`.
+    BlockChanceMax,
+    /// PoB's `BlockChanceOverCap`, in family `Block`.
+    BlockChanceOverCap,
+    /// PoB's `SpellBlockChanceOverCap`, in family `Block`.
+    SpellBlockChanceOverCap,
+    /// PoB's `ShieldBlockChance`, in family `Block`.
+    ShieldBlockChance,
+    /// PoB's `BlockChance`, in family `Block`.
+    BlockChance,
+    /// PoB's `ProjectileBlockChance`, in family `Block`.
+    ProjectileBlockChance,
+    /// PoB's `SpellBlockChanceMax`, in family `Block`.
+    SpellBlockChanceMax,
+    /// PoB's `SpellBlockChance`, in family `Block`.
+    SpellBlockChance,
+    /// PoB's `SpellProjectileBlockChance`, in family `Block`.
+    SpellProjectileBlockChance,
     /// PoB's `Gear:Armour`, in family `Defences`.
     GearArmour,
     /// PoB's `Gear:Evasion`, in family `Defences`.
@@ -1170,7 +1204,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 532] = [
+    pub const ALL: [Self; 545] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1303,6 +1337,19 @@ impl OutStat {
         Self::MissingTotemLightningResist,
         Self::MissingTotemChaosResist,
         Self::PhysicalResist,
+        Self::WardOnAllArmourItems,
+        Self::EnergyShieldOnAllArmourItems,
+        Self::ArmourOnAllArmourItems,
+        Self::EvasionOnAllArmourItems,
+        Self::BlockChanceMax,
+        Self::BlockChanceOverCap,
+        Self::SpellBlockChanceOverCap,
+        Self::ShieldBlockChance,
+        Self::BlockChance,
+        Self::ProjectileBlockChance,
+        Self::SpellBlockChanceMax,
+        Self::SpellBlockChance,
+        Self::SpellProjectileBlockChance,
         Self::GearArmour,
         Self::GearEvasion,
         Self::GearEnergyShield,
@@ -1841,6 +1888,19 @@ impl OutStat {
             Self::MissingTotemLightningResist => "MissingTotemLightningResist",
             Self::MissingTotemChaosResist => "MissingTotemChaosResist",
             Self::PhysicalResist => "PhysicalResist",
+            Self::WardOnAllArmourItems => "WardOnAllArmourItems",
+            Self::EnergyShieldOnAllArmourItems => "EnergyShieldOnAllArmourItems",
+            Self::ArmourOnAllArmourItems => "ArmourOnAllArmourItems",
+            Self::EvasionOnAllArmourItems => "EvasionOnAllArmourItems",
+            Self::BlockChanceMax => "BlockChanceMax",
+            Self::BlockChanceOverCap => "BlockChanceOverCap",
+            Self::SpellBlockChanceOverCap => "SpellBlockChanceOverCap",
+            Self::ShieldBlockChance => "ShieldBlockChance",
+            Self::BlockChance => "BlockChance",
+            Self::ProjectileBlockChance => "ProjectileBlockChance",
+            Self::SpellBlockChanceMax => "SpellBlockChanceMax",
+            Self::SpellBlockChance => "SpellBlockChance",
+            Self::SpellProjectileBlockChance => "SpellProjectileBlockChance",
             Self::GearArmour => "Gear:Armour",
             Self::GearEvasion => "Gear:Evasion",
             Self::GearEnergyShield => "Gear:EnergyShield",
@@ -2380,6 +2440,19 @@ impl OutStat {
             Self::MissingTotemLightningResist => OutFamily::Resistances,
             Self::MissingTotemChaosResist => OutFamily::Resistances,
             Self::PhysicalResist => OutFamily::Resistances,
+            Self::WardOnAllArmourItems => OutFamily::ArmourItems,
+            Self::EnergyShieldOnAllArmourItems => OutFamily::ArmourItems,
+            Self::ArmourOnAllArmourItems => OutFamily::ArmourItems,
+            Self::EvasionOnAllArmourItems => OutFamily::ArmourItems,
+            Self::BlockChanceMax => OutFamily::Block,
+            Self::BlockChanceOverCap => OutFamily::Block,
+            Self::SpellBlockChanceOverCap => OutFamily::Block,
+            Self::ShieldBlockChance => OutFamily::Block,
+            Self::BlockChance => OutFamily::Block,
+            Self::ProjectileBlockChance => OutFamily::Block,
+            Self::SpellBlockChanceMax => OutFamily::Block,
+            Self::SpellBlockChance => OutFamily::Block,
+            Self::SpellProjectileBlockChance => OutFamily::Block,
             Self::GearArmour => OutFamily::Defences,
             Self::GearEvasion => OutFamily::Defences,
             Self::GearEnergyShield => OutFamily::Defences,
@@ -2919,6 +2992,19 @@ impl OutStat {
             Self::MissingTotemLightningResist => ValueKind::Number,
             Self::MissingTotemChaosResist => ValueKind::Number,
             Self::PhysicalResist => ValueKind::Number,
+            Self::WardOnAllArmourItems => ValueKind::Number,
+            Self::EnergyShieldOnAllArmourItems => ValueKind::Number,
+            Self::ArmourOnAllArmourItems => ValueKind::Number,
+            Self::EvasionOnAllArmourItems => ValueKind::Number,
+            Self::BlockChanceMax => ValueKind::Number,
+            Self::BlockChanceOverCap => ValueKind::Number,
+            Self::SpellBlockChanceOverCap => ValueKind::Number,
+            Self::ShieldBlockChance => ValueKind::Number,
+            Self::BlockChance => ValueKind::Number,
+            Self::ProjectileBlockChance => ValueKind::Number,
+            Self::SpellBlockChanceMax => ValueKind::Number,
+            Self::SpellBlockChance => ValueKind::Number,
+            Self::SpellProjectileBlockChance => ValueKind::Number,
             Self::GearArmour => ValueKind::Number,
             Self::GearEvasion => ValueKind::Number,
             Self::GearEnergyShield => ValueKind::Number,
@@ -3333,7 +3419,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 545] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -3361,6 +3447,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("Armour", OutStat::Armour),
     ("ArmourBreakPerHit", OutStat::ArmourBreakPerHit),
     ("ArmourDefense", OutStat::ArmourDefense),
+    ("ArmourOnAllArmourItems", OutStat::ArmourOnAllArmourItems),
     ("AuraDuration", OutStat::AuraDuration),
     ("AuraDurationUptime", OutStat::AuraDurationUptime),
     ("AuraEffectMod", OutStat::AuraEffectMod),
@@ -3372,6 +3459,9 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("BleedChanceOnHit", OutStat::BleedChanceOnHit),
     ("BlitzCharges", OutStat::BlitzCharges),
     ("BlitzChargesMax", OutStat::BlitzChargesMax),
+    ("BlockChance", OutStat::BlockChance),
+    ("BlockChanceMax", OutStat::BlockChanceMax),
+    ("BlockChanceOverCap", OutStat::BlockChanceOverCap),
     ("BloodCharges", OutStat::BloodCharges),
     ("BloodChargesMax", OutStat::BloodChargesMax),
     ("BoltCount", OutStat::BoltCount),
@@ -3512,11 +3602,13 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("EnergyShieldLeechFromPhysical", OutStat::EnergyShieldLeechFromPhysical),
     ("EnergyShieldLeechInstances", OutStat::EnergyShieldLeechInstances),
     ("EnergyShieldLeechInstantProportion", OutStat::EnergyShieldLeechInstantProportion),
+    ("EnergyShieldOnAllArmourItems", OutStat::EnergyShieldOnAllArmourItems),
     ("EnergyShieldOnHit", OutStat::EnergyShieldOnHit),
     ("EnergyShieldOnHitRate", OutStat::EnergyShieldOnHitRate),
     ("EnergyShieldOnKill", OutStat::EnergyShieldOnKill),
     ("EnergyShieldRecoveryCap", OutStat::EnergyShieldRecoveryCap),
     ("Evasion", OutStat::Evasion),
+    ("EvasionOnAllArmourItems", OutStat::EvasionOnAllArmourItems),
     ("ExertedAttackAvgDmg", OutStat::ExertedAttackAvgDmg),
     ("ExertedAttackHitEffect", OutStat::ExertedAttackHitEffect),
     ("ExertedAttackMaxHitEffect", OutStat::ExertedAttackMaxHitEffect),
@@ -3759,6 +3851,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("PresenceMod", OutStat::PresenceMod),
     ("PresenceRadius", OutStat::PresenceRadius),
     ("PresenceRadiusMetres", OutStat::PresenceRadiusMetres),
+    ("ProjectileBlockChance", OutStat::ProjectileBlockChance),
     ("ProjectileCount", OutStat::ProjectileCount),
     ("ProjectileEvasion", OutStat::ProjectileEvasion),
     ("ProjectileSpeedMod", OutStat::ProjectileSpeedMod),
@@ -3784,6 +3877,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("SappedChance", OutStat::SappedChance),
     ("ScaledDamageEffect", OutStat::ScaledDamageEffect),
     ("ScorchChance", OutStat::ScorchChance),
+    ("ShieldBlockChance", OutStat::ShieldBlockChance),
     ("ShockChance", OutStat::ShockChance),
     ("ShockChanceOnCrit", OutStat::ShockChanceOnCrit),
     ("ShockChanceOnHit", OutStat::ShockChanceOnHit),
@@ -3798,7 +3892,11 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("SoulGainPreventionDuration", OutStat::SoulGainPreventionDuration),
     ("SoulHasCost", OutStat::SoulHasCost),
     ("Speed", OutStat::Speed),
+    ("SpellBlockChance", OutStat::SpellBlockChance),
+    ("SpellBlockChanceMax", OutStat::SpellBlockChanceMax),
+    ("SpellBlockChanceOverCap", OutStat::SpellBlockChanceOverCap),
     ("SpellEvasion", OutStat::SpellEvasion),
+    ("SpellProjectileBlockChance", OutStat::SpellProjectileBlockChance),
     ("SpellProjectileEvasion", OutStat::SpellProjectileEvasion),
     ("Spirit", OutStat::Spirit),
     ("SpiritCancellableReservation", OutStat::SpiritCancellableReservation),
@@ -3856,6 +3954,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
     ("Ward", OutStat::Ward),
     ("WardCost", OutStat::WardCost),
     ("WardHasCost", OutStat::WardHasCost),
+    ("WardOnAllArmourItems", OutStat::WardOnAllArmourItems),
     ("WardPerSecondCost", OutStat::WardPerSecondCost),
     ("WardPerSecondHasCost", OutStat::WardPerSecondHasCost),
     ("WardPercentCost", OutStat::WardPercentCost),
@@ -3869,7 +3968,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 532] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 532] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 545] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -4002,6 +4101,19 @@ pub(crate) static OUT_STAT_NAMES: [&str; 532] = [
     "MissingTotemLightningResist",
     "MissingTotemChaosResist",
     "PhysicalResist",
+    "WardOnAllArmourItems",
+    "EnergyShieldOnAllArmourItems",
+    "ArmourOnAllArmourItems",
+    "EvasionOnAllArmourItems",
+    "BlockChanceMax",
+    "BlockChanceOverCap",
+    "SpellBlockChanceOverCap",
+    "ShieldBlockChance",
+    "BlockChance",
+    "ProjectileBlockChance",
+    "SpellBlockChanceMax",
+    "SpellBlockChance",
+    "SpellProjectileBlockChance",
     "Gear:Armour",
     "Gear:Evasion",
     "Gear:EnergyShield",
