@@ -10,7 +10,8 @@ use tc_core::canon::{self, CanonValue};
 
 #[test]
 fn mod_source_answers_from_the_committed_oracle_table() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/pob-868135ae");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let dir = tc_crosscheck::data::committed_dir(&repo).unwrap();
     let data = tc_crosscheck::data::load_dir(&dir).unwrap();
     let source = tc_cli::mod_source(&data);
     let mut budget = RequestBudget::default();
