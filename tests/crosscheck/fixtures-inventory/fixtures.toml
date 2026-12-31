@@ -313,6 +313,16 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "gear-item-condition-magic-smith-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-item-condition-normal-smith-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "gear-jewellery-mods-mercenary-l50"
 level = "L4"
 status = "active"

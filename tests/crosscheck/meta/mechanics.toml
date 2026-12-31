@@ -550,6 +550,8 @@ id = "gear.item_conditions"
 description = "Mods conditional on the equipped items, such as a bonus per equipped item with a given modifier"
 task = "M2-30"
 cases = [
+  { fixture = "gear-item-condition-magic-smith-warrior-l50", control = "gear-item-condition-normal-smith-warrior-l50" },
+  { fixture = "gear-item-condition-normal-smith-warrior-l50", control = "gear-item-condition-magic-smith-warrior-l50" },
   { fixture = "port-defence-resist-per-item-warrior-l50", control = "empty-warrior-l50" },
 ]
 
