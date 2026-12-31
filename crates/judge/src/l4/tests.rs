@@ -103,6 +103,26 @@ fn slice_parse_record_slice_or_non_oracle_slice_does_not_apply() {
 }
 
 #[test]
+fn slice_parse_injected_points_with_or_without_a_hand_parse() {
+    let fixture = "schema = \"slice.v1\"\nname = \"s\"\nmode = [\"oracle\", \"injected\"]\n\
+                   fixtures = [\"a\"]\nactors = [\"player\"]\n";
+    let points = "entry = \"offence.entry\", exit = [\"offence.exit\"], pass = \"main\"";
+    let bare = Slice::parse(&name("s"), &format!("{fixture}injected = {{ {points} }}\n")).unwrap();
+    let handed = Slice::parse(
+        &name("s"),
+        &format!("{fixture}injected = {{ {points}, hand = \"main-hand\" }}\n"),
+    )
+    .unwrap();
+    assert!(bare.is_some());
+    assert_eq!(handed, bare);
+    let unknown = format!("{fixture}injected = {{ {points}, side = \"main-hand\" }}\n");
+    assert!(matches!(
+        Slice::parse(&name("s"), &unknown),
+        Err(Error::Schema { what: "slice", .. })
+    ));
+}
+
+#[test]
 fn slice_parse_malformed_slices_are_rejected() {
     let head = "schema = \"slice.v1\"\nname = \"s\"\nmode = [\"oracle\"]\n";
     let fixture = "fixtures = [\"a\"]\nactors = [\"player\"]\n";

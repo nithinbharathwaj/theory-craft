@@ -168,21 +168,12 @@ mod tests {
         assert_eq!(got, want);
     }
 
-    fn at_pin(test: &str, body: fn()) {
-        let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
-        if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
-            panic!("{drift}");
-        }
-    }
-
     #[cfg(not(target_arch = "wasm32"))]
-    #[test]
+    tc_crosscheck::at_pin!(
+        functions_of_the_committed_tables_are_every_special_fragment_and_called_jewel_function
+    );
+    #[cfg(not(target_arch = "wasm32"))]
     fn functions_of_the_committed_tables_are_every_special_fragment_and_called_jewel_function() {
-        at_pin("functions_of_the_committed_tables_are_every_special_fragment_and_called_jewel_function", functions_of_the_committed_tables_are_every_special_fragment_and_called_jewel_function_at_pin);
-    }
-
-    fn functions_of_the_committed_tables_are_every_special_fragment_and_called_jewel_function_at_pin()
-     {
         use crate::testing::{committed_files, load};
 
         let (_, tables) = load(&committed_files());

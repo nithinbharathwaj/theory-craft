@@ -21,3 +21,9 @@ raw = "Rarity: NORMAL\nWooden Club"
 
 [[items]]
 raw = "Rarity: NORMAL\nJade Club"
+
+[[expect_collection.Hand]]
+hand = "MainHand"
+
+[[expect_collection.Hand]]
+hand = "OffHand"

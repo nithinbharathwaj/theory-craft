@@ -6,6 +6,7 @@ mod character;
 mod config;
 mod custom_mods;
 mod gear;
+mod item_list;
 pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
@@ -95,7 +96,6 @@ impl<'d> SetupStages<'d> {
         source: &'d dyn ModSource,
     ) -> Self {
         let tables = Tables::new(data);
-        let defaults = data.config_defaults();
         Self {
             class_attributes: ClassAttributes {
                 class: setup.class(),
@@ -111,12 +111,13 @@ impl<'d> SetupStages<'d> {
                 tables,
             },
             enemy: Enemy {
-                level: defaults.enemy_level,
+                level: setup.config().enemy_level(),
                 tables,
             },
             config: Config {
-                saved: &build.config,
-                defaults,
+                tab: setup.config(),
+                snapshot: data.config_defaults(),
+                tables,
             },
             custom_mods: CustomMods {
                 blocks: &build.config.custom_mods,

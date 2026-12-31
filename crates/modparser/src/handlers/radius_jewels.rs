@@ -187,22 +187,8 @@ mod tests {
         })
     }
 
-    fn at_pin(test: &str, body: fn()) {
-        let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
-        if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
-            panic!("{drift}");
-        }
-    }
-
-    #[test]
+    tc_crosscheck::at_pin!(jewel_in_radius_closure_holds_the_captures_pob_passed);
     fn jewel_in_radius_closure_holds_the_captures_pob_passed() {
-        at_pin(
-            "jewel_in_radius_closure_holds_the_captures_pob_passed",
-            jewel_in_radius_closure_holds_the_captures_pob_passed_at_pin,
-        );
-    }
-
-    fn jewel_in_radius_closure_holds_the_captures_pob_passed_at_pin() {
         assert_eq!(
             parse(
                 &RULES,
@@ -221,6 +207,10 @@ mod tests {
                 "Modules/ModParser.lua:7456",
             )
         );
+    }
+
+    tc_crosscheck::at_pin!(jewel_in_radius_effect_closure_holds_the_captures_pob_passed);
+    fn jewel_in_radius_effect_closure_holds_the_captures_pob_passed() {
         assert_eq!(
             parse(
                 &RULES,
@@ -235,15 +225,8 @@ mod tests {
         );
     }
 
-    #[test]
+    tc_crosscheck::at_pin!(jewel_other_entry_by_key_is_its_uncalled_wrapper);
     fn jewel_other_entry_by_key_is_its_uncalled_wrapper() {
-        at_pin(
-            "jewel_other_entry_by_key_is_its_uncalled_wrapper",
-            jewel_other_entry_by_key_is_its_uncalled_wrapper_at_pin,
-        );
-    }
-
-    fn jewel_other_entry_by_key_is_its_uncalled_wrapper_at_pin() {
         assert_eq!(
             parse(&RULES, "Notable Passive Skills in Radius grant nothing"),
             traced(
@@ -255,15 +238,8 @@ mod tests {
         );
     }
 
-    #[test]
+    tc_crosscheck::at_pin!(jewel_self_entry_by_key_is_its_per_stat_closure);
     fn jewel_self_entry_by_key_is_its_per_stat_closure() {
-        at_pin(
-            "jewel_self_entry_by_key_is_its_per_stat_closure",
-            jewel_self_entry_by_key_is_its_per_stat_closure_at_pin,
-        );
-    }
-
-    fn jewel_self_entry_by_key_is_its_per_stat_closure_at_pin() {
         assert_eq!(
             parse(
                 &RULES,
@@ -278,15 +254,8 @@ mod tests {
         );
     }
 
-    #[test]
+    tc_crosscheck::at_pin!(jewel_self_unallocated_entry_by_key_is_its_function);
     fn jewel_self_unallocated_entry_by_key_is_its_function() {
-        at_pin(
-            "jewel_self_unallocated_entry_by_key_is_its_function",
-            jewel_self_unallocated_entry_by_key_is_its_function_at_pin,
-        );
-    }
-
-    fn jewel_self_unallocated_entry_by_key_is_its_function_at_pin() {
         assert_eq!(
             parse(
                 &RULES,
@@ -301,15 +270,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn jewel_threshold_closure_by_key_or_call_holds_the_captures_pob_passed() {
-        at_pin(
-            "jewel_threshold_closure_by_key_or_call_holds_the_captures_pob_passed",
-            jewel_threshold_closure_by_key_or_call_holds_the_captures_pob_passed_at_pin,
-        );
-    }
-
-    fn jewel_threshold_closure_by_key_or_call_holds_the_captures_pob_passed_at_pin() {
+    tc_crosscheck::at_pin!(jewel_threshold_entry_by_key_is_its_uncalled_closure);
+    fn jewel_threshold_entry_by_key_is_its_uncalled_closure() {
         assert_eq!(
             parse(
                 &RULES,
@@ -324,6 +286,10 @@ mod tests {
                 "Modules/ModParser.lua:7358",
             )
         );
+    }
+
+    tc_crosscheck::at_pin!(jewel_threshold_closure_by_call_holds_the_captures_pob_passed);
+    fn jewel_threshold_closure_by_call_holds_the_captures_pob_passed() {
         assert_eq!(
             parse(
                 &RULES,

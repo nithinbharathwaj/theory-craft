@@ -117,7 +117,7 @@ fn split_at_newlines(sd: &mut Vec<Box<str>>, i: usize) {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::fs;
     use std::num::NonZeroU32;
     use std::path::Path;
@@ -342,26 +342,12 @@ mod tests {
         GameData::load(&manifest, |path| files.get(path).map(Vec::as_slice)).unwrap()
     }
 
-    fn at_pin(test: &str, body: fn()) {
-        let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
-        if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
-            panic!("{drift}");
-        }
-    }
-
     /// The walk over every node's and option's stats with the oracle gives PoB's `modList`,
     /// without the `ConnectedTo` flags PoB adds after it.
     #[test]
     fn walk_reproduces_every_node_and_option_modlist_with_the_oracle() {
-        at_pin(
-            "walk_reproduces_every_node_and_option_modlist_with_the_oracle",
-            walk_reproduces_every_node_and_option_modlist_with_the_oracle_at_pin,
-        );
-    }
-
-    fn walk_reproduces_every_node_and_option_modlist_with_the_oracle_at_pin() {
         let data = data();
-        let mut checked = 0;
+        let (mut checked, mut diverging) = (0, Vec::new());
         for node in data.nodes() {
             let own = (node.id, &node.stats, &node.mods);
             let switchable = matches!(node.options, NodeOptions::Switchable(_));
@@ -389,10 +375,31 @@ mod tests {
                     .filter(|modifier| !matches!(&modifier.name, ModName::Condition(var) if var.pob_name().starts_with("ConnectedTo")))
                     .cloned()
                     .collect();
-                assert_eq!(mods, expected, "node {}", node.id.get());
+                let names: BTreeSet<String> = (mods.iter().chain(&expected))
+                    .map(|modifier| modifier.name.to_pob())
+                    .collect();
+                let differs = |name: &String| {
+                    let named = |list: &[Modifier]| {
+                        let list = list.iter().filter(|m| m.name.to_pob() == *name);
+                        list.cloned().collect::<Vec<_>>()
+                    };
+                    named(&mods) != named(&expected)
+                };
+                let mut differing: Vec<String> = names.into_iter().filter(differs).collect();
+                if differing.is_empty() && mods != expected {
+                    differing.push("the order".to_owned());
+                }
+                if !differing.is_empty() {
+                    let names = differing.join(", ");
+                    diverging.push(format!("node {} {}: {names}", node.id.get(), id.get()));
+                }
                 checked += 1;
             }
         }
         assert!(checked > 4000, "{checked}");
+        let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+        if let Err(drift) = known.check("setup.walk").unwrap().verify(diverging) {
+            panic!("{drift}");
+        }
     }
 }

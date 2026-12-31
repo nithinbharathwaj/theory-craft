@@ -13,22 +13,8 @@ use tc_engine::offence::damage_effects::DamageEffects;
 use common::DATA;
 use common::pass_slice::{self, Outcome, buff_mode};
 
-fn at_pin(test: &str, body: fn()) {
-    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
-    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
-        panic!("{drift}");
-    }
-}
-
 #[test]
 fn damage_effects_match_every_injected_slice_instance() {
-    at_pin(
-        "damage_effects_match_every_injected_slice_instance",
-        damage_effects_match_every_injected_slice_instance_at_pin,
-    );
-}
-
-fn damage_effects_match_every_injected_slice_instance_at_pin() {
     let cases = pass_slice::run("M3-15-damage-effects-", |env| {
         DamageEffects::new(&DATA, buff_mode(env)).unwrap()
     });
@@ -56,12 +42,12 @@ fn damage_effects_match_every_injected_slice_instance_at_pin() {
         "offence.damage_effects: {passed:?} of {} instances",
         cases.len()
     );
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let want = [
-        ("M3-15-damage-effects-main-hand", 25),
-        ("M3-15-damage-effects-minion", 1),
-        ("M3-15-damage-effects-off-hand", 3),
-        ("M3-15-damage-effects-skill", 23),
-    ];
-    assert_eq!(passed, BTreeMap::from(want));
+    let passed: Vec<(&str, u64)> = (passed.into_iter())
+        .map(|(slice, count)| (slice, u64::try_from(count).unwrap()))
+        .collect();
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    let check = known.check("offence.damage_effects").unwrap();
+    if let Err(drift) = (check.verify(&failures)).and(check.verify_counts(&passed)) {
+        panic!("{drift}");
+    }
 }
