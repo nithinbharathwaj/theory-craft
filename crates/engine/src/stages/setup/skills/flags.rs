@@ -26,7 +26,7 @@ pub(in crate::stages::setup) struct Weapon<'d> {
     /// `weaponTypeInfo[type]`; none for an empty hand's `{}`.
     pub(in crate::stages::setup) info: Option<(&'d str, &'d WeaponType)>,
     /// The types `asThoughUsing` holds true.
-    pub(in crate::stages::setup) as_though: Vec<&'static str>,
+    pub(in crate::stages::setup) as_though: Vec<&'d str>,
     /// `countsAsAll1H`.
     pub(in crate::stages::setup) counts_as_all_1h: bool,
 }

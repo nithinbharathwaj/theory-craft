@@ -15,7 +15,8 @@
 -- recorded, and must give the quads PoB built at load.
 
 -- Behaviour reference: Classes/PassiveTree.lua PassiveTreeClass:PassiveTree § connectors,
--- BuildConnector, BuildArc @ 868135ae
+-- BuildConnector, BuildArc; Classes/PassiveTreeView.lua PassiveTreeViewClass:Draw
+-- § renderConnector (isHideConnection, lines 811-817) @ 60e8e7c4b
 
 require("boot")
 local canon = require("lib.canon")
@@ -33,14 +34,20 @@ local summary = { edges = 0, lines = 0, arcs = 0, mirrored = 0 }
 
 -- The quad types PoB built at load for each pair, by "from:to".
 local pairs_built, order = {}, {}
+local function drawn(connector)
+	local node1, node2 = tree.nodes[connector.nodeId1], tree.nodes[connector.nodeId2]
+	return not (node1.isHideConnection or node2.isHideConnection)
+end
 for _, connector in ipairs(tree.connectors) do
-	local key = format("%d:%d", connector.nodeId1, connector.nodeId2)
-	if not pairs_built[key] then
-		pairs_built[key] = { from = connector.nodeId1, to = connector.nodeId2, types = {} }
-		order[#order + 1] = pairs_built[key]
+	if drawn(connector) then
+		local key = format("%d:%d", connector.nodeId1, connector.nodeId2)
+		if not pairs_built[key] then
+			pairs_built[key] = { from = connector.nodeId1, to = connector.nodeId2, types = {} }
+			order[#order + 1] = pairs_built[key]
+		end
+		local types = pairs_built[key].types
+		types[#types + 1] = connector.type
 	end
-	local types = pairs_built[key].types
-	types[#types + 1] = connector.type
 end
 table.sort(order, function(a, b)
 	if a.from ~= b.from then

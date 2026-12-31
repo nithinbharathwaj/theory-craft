@@ -138,9 +138,14 @@ fn notable_count(name: &str, value: u32) -> String {
 }
 
 #[test]
-fn setup_counts_allocated_notables_and_none_apply_to_armour_on_tree_1_0() {
-    let [all, armour] = smith_notable_counts(&DATA);
+fn setup_counts_allocated_notables_on_tree_1_0() {
+    let [all, _] = smith_notable_counts(&DATA);
     assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
+}
+
+tc_crosscheck::at_pin!(setup_counts_no_allocated_notable_that_applies_to_armour_on_tree_1_0);
+fn setup_counts_no_allocated_notable_that_applies_to_armour_on_tree_1_0() {
+    let [_, armour] = smith_notable_counts(&DATA);
     // Tree 1_0 marks no node `applyToArmour`, so PoB adds no connected-notable count.
     assert_eq!(armour, None);
 }
@@ -231,9 +236,9 @@ fn setup_resist_penalty_takes_the_saved_input() {
         let state = envs.get(PassEnv::Main);
         let fire = player_mods(state, "FireResist").unwrap();
         let want = format!(
-            r#"[{{"flags":0,"keywordFlags":0,"name":"FireResist","source":"Base","type":"BASE","value":{want}}},"#
+            r#"[{{"flags":0,"keywordFlags":0,"name":"FireResist","source":"Base","type":"BASE","value":{want}}}]"#
         );
-        assert!(fire.starts_with(&want), "{input}: {fire}");
+        assert_eq!(fire, want, "{input}");
         assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
     }
 }

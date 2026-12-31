@@ -113,11 +113,33 @@ local function gem_map(t)
 	return ids
 end
 
+-- The skill ids of PoB's skill tables, which a `data` field's table may be keyed by.
+local skill_ids = {}
+for id, skill in next, data.skills do
+	skill_ids[skill] = id
+end
+
+-- `t` keyed by skill id, if every key of `t` is a skill and every value a string; else nil.
+local function skill_keyed(t)
+	if type(t) ~= "table" or next(t) == nil then
+		return nil
+	end
+	local copy = {}
+	for skill, value in next, t do
+		local id = skill_ids[skill]
+		if id == nil or type(value) ~= "string" then
+			return nil
+		end
+		copy[id] = value
+	end
+	return copy
+end
+
 -- The sites whose functions use `data` other than as `data.<field>`, each reviewed: every one
 -- declares a `data` of its own (parseMod's loop variable, the `data` parameter of the radius
 -- jewel functions and the helpers that build them), whose fields `reads` lists as absent.
 local EXEMPT_SITES = {}
-for _, line in ipairs({ 29, 30, 2964, 2972, 6679, 7166, 7196, 7204, 7212, 7230, 7249, 7256, 7261, 7266, 7275, 7283, 7295, 7337, 7356, 7358 }) do
+for _, line in ipairs({ 65, 66, 3063, 3071, 6860, 7347, 7377, 7386, 7394, 7412, 7431, 7438, 7443, 7448, 7457, 7465, 7477, 7519, 7538, 7540 }) do
 	EXEMPT_SITES["Modules/ModParser.lua:" .. line] = true
 end
 
@@ -242,7 +264,7 @@ local globals = {}
 for _, field in ipairs(sorted_keys(reads)) do
 	if reads[field] == "dumped" then
 		local value = field == "gemForBaseName" and support_names(data[field]) or data[field]
-		globals[field] = gem_map(value) or plain(value, "data:" .. canon.encode_key(field))
+		globals[field] = gem_map(value) or skill_keyed(value) or plain(value, "data:" .. canon.encode_key(field))
 	end
 end
 

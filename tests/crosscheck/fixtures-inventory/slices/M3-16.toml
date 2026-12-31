@@ -53,7 +53,7 @@ keys = [
   "/WardCost", "/WardPercentCost", "/WardPerSecondCost", "/RageCost", "/SoulCost", "/Devotion",
   "/Tribute", "/TotalEHP", "/PhysicalMaximumHitTaken", "/LightningMaximumHitTaken",
   "/FireMaximumHitTaken", "/ColdMaximumHitTaken", "/ChaosMaximumHitTaken", "/Nightguard",
-  "/ReservedNightguard", "/SpiritUnreserved", "/SpiritUnreservedPercent", "/Spec:LifeInc",
+  "/ReservedNightguard", "/SpiritUnreserved", "/Spec:LifeInc",
   "/LifeUnreserved", "/LifeRecoverable", "/LifeUnreservedPercent", "/LifeRegenRecovery",
   "/LifeLeechGainRate", "/LifeLeechAmountTotal", "/LifeLeechDuration", "/Spec:ManaInc",
   "/ManaUnreserved", "/ManaUnreservedPercent", "/ManaRegenRecovery", "/ManaLeechGainRate",
