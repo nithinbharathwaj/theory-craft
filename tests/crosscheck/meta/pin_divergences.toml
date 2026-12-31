@@ -4,7 +4,7 @@
 # sets `pob_commit`; crates/crosscheck/tests/pin_divergences.rs checks it against
 # harness/pob.lock.toml and that each owner reads its check. An entry with `items` stands for one
 # id per item, `<item> <id>`: the items listed, or with `items = { slices = [...] }` the fixtures
-# of those slices.
+# of those slices, but those it lists as `except`.
 schema = "pin-divergences.v1"
 pob_commit = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9"
 
@@ -132,17 +132,18 @@ name = "offence.damage_effects"
 owner = "crates/engine/tests/offence_damage_effects.rs"
 counts = { "M3-15-damage-effects-main-hand" = 25, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 3, "M3-15-damage-effects-skill" = 23 }
 
-# Each golden path under a declared table that is not declared, as `<fixture> <path>`.
+# Each path a golden writes under a declared table that is not declared.
 [[check]]
 name = "projection.declared"
 owner = "crates/engine/tests/projection.rs"
 
-# Each golden table path whose prefix or field is not declared, as `<fixture>: <path>`.
+# Each table path a golden writes whose prefix or field is not declared.
 [[check]]
 name = "projection.prefixes"
 owner = "xtask/tests/projection.rs"
 
-# Each declared collection path the projection gets wrong, as `<fixture>: <path>: ours <v>, PoB <v>`,
+# Each declared path of a collection the projection gets wrong, as
+# `<fixture>: <path>: ours <v>, PoB <v>`,
 # and each declared table it leaves empty or fills, as `<fixture>: <table> ...`.
 [[check]]
 name = "projection.forward"

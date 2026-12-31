@@ -16,7 +16,7 @@
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -175,7 +175,7 @@ fn skill_dps_fields() -> Vec<String> {
 #[test]
 fn every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it() {
     let fields = skill_dps_fields();
-    let mut diverging = Vec::new();
+    let mut diverging = BTreeSet::new();
     for id in active_fixtures() {
         for (path, leaf) in golden(&id) {
             let keys: Vec<&str> = path.split('/').skip(1).collect();
@@ -199,7 +199,7 @@ fn every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it() {
                     _ => false,
                 };
             if !declared {
-                diverging.push(format!("{id}: {path}"));
+                diverging.insert(path);
             }
         }
     }
@@ -495,6 +495,14 @@ fn forward_projection_of_declared_collections_equals_the_golden() {
     for (expected, golden) in projection_fixtures() {
         let declared = expected.skill_dps.as_deref().unwrap_or_default();
         let output = build(&expected, &skill_dps(declared, &golden), &golden);
+        let declared_only = |(path, _): &(&String, &CanonValue)| {
+            let keys: Vec<&str> = path.split('/').skip(1).collect();
+            let hand = |name: &str| Hand::ALL.iter().any(|hand| hand.pob_name() == name);
+            !matches!(keys[..], [name, stat] if hand(name) && HandStat::from_pob(stat).is_none())
+        };
+        let golden: Flat = (golden.iter().filter(declared_only))
+            .map(|(path, leaf)| (path.clone(), leaf.clone()))
+            .collect();
         diverging.extend(differences(&expected, &output, &golden));
         let projected = canon_of(&output);
         let id = &expected.id;

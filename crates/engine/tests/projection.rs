@@ -5,7 +5,7 @@
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -335,13 +335,13 @@ fn replay(ctx: &mut StageCtx<'_>, output: &BTreeMap<String, CanonValue>) -> Resu
 fn projection_round_trips_every_golden_player_output_through_the_typed_stores() {
     let (mut multi_entry, mut missing_field) = (false, false);
     let (mut main_hand, mut off_hand) = (false, false);
-    let mut undeclared = Vec::new();
+    let mut undeclared = BTreeSet::new();
     for id in golden_fixtures() {
         let golden = golden_player(&id);
         undeclared.extend(
             (golden.keys())
                 .filter(|path| matches!(target(path), Some(Target::Undeclared)))
-                .map(|path| format!("{id} {path}")),
+                .cloned(),
         );
         let mut budget = RequestBudget::default();
         let envs = run_with(&OutFamily::ALL, &mut budget, &|ctx| replay(ctx, &golden)).unwrap();

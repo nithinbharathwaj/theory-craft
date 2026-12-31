@@ -108,6 +108,8 @@ enum Items {
 #[serde(deny_unknown_fields)]
 struct SliceItems {
     slices: Vec<String>,
+    #[serde(default)]
+    except: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -362,8 +364,8 @@ impl Items {
                 }
                 Ok(set)
             }
-            Self::Slices(SliceItems { slices }) if slices.is_empty() => Err(invalid("slices")),
-            Self::Slices(SliceItems { slices }) => {
+            Self::Slices(SliceItems { slices, .. }) if slices.is_empty() => Err(invalid("slices")),
+            Self::Slices(SliceItems { slices, except }) => {
                 let mut fixtures = BTreeSet::new();
                 for name in slices {
                     let name: SliceName = name.parse()?;
@@ -374,6 +376,11 @@ impl Items {
                         return Err(invalid(&path));
                     }
                     fixtures.extend(slice.fixtures);
+                }
+                for fixture in except {
+                    if !fixtures.remove(&fixture) {
+                        return Err(invalid(&fixture));
+                    }
                 }
                 Ok(fixtures)
             }
@@ -612,11 +619,14 @@ mod tests {
         let known = check(
             "{ id = \"k\", reason = \"r\", items = [\"p\", \"q\"], catch_up = [\"C1\"] },\
              { id = \"j\", reason = \"r\", items = { slices = [\"S\", \"T\"] } },\
-             { id = \"k\", reason = \"r\", items = { slices = [\"T\"] } }",
+             { id = \"k\", reason = \"r\", items = { slices = [\"T\"] } },\
+             { id = \"i\", reason = \"r\", items = { slices = [\"S\", \"T\"], except = [\"b\"] } }",
         )
         .unwrap();
         let a = known.check("a").unwrap();
-        let ids = ["p k", "q k", "a j", "b j", "c j", "b k", "c k"];
+        let ids = [
+            "p k", "q k", "a j", "b j", "c j", "b k", "c k", "a i", "c i",
+        ];
         assert_eq!(a.verify(ids), Ok(()));
         let drift = a.verify(&ids[1..]).unwrap_err();
         assert_eq!(drift.stale, ["p k"]);
@@ -634,6 +644,7 @@ mod tests {
             "{ id = \"k\", reason = \"r\", items = { slices = [\"V\"] } }",
             "{ id = \"k\", reason = \"r\", items = { slices = [\"U\"] } }",
             "{ id = \"k\", reason = \"r\", items = { slices = [\"../S\"] } }",
+            "{ id = \"k\", reason = \"r\", items = { slices = [\"S\"], except = [\"c\"] } }",
             "{ id = \"k\", reason = \"r\", items = [\"a\"] }, \
              { id = \"k\", reason = \"r\", items = { slices = [\"S\"] } }",
             "{ id = \"a k\", reason = \"r\" }, { id = \"k\", reason = \"r\", items = [\"a\"] }",
