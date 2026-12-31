@@ -138,11 +138,13 @@ pub struct SkillCalc {
     pub data: SkillData,
     /// The level of the skill's active effect, `activeEffect.level`, once setup sets it.
     pub level: Option<u32>,
+    /// The index of the active effect's stat set, from 1, `activeEffect.statSet.index`, once
+    /// setup sets it.
+    pub stat_set: Option<u32>,
     /// The supports the skill takes, `activeSkill.supportList`, in its order.
     pub supports: Box<[SupportGem]>,
     cfg: QueryCfg,
     hands: [Option<HandCfg>; 2],
-    base_multiplier: Option<f64>,
 }
 
 /// A support an active skill takes, as offence reads it.
@@ -187,24 +189,11 @@ impl SkillCalc {
             flags,
             data,
             level: None,
+            stat_set: None,
             supports: Box::default(),
             cfg,
             hands,
-            base_multiplier: None,
         }
-    }
-
-    /// The state with the active effect's granted level `baseMultiplier`.
-    #[must_use]
-    pub fn with_base_multiplier(mut self, base_multiplier: Option<f64>) -> Self {
-        self.base_multiplier = base_multiplier;
-        self
-    }
-
-    /// The active effect's granted level `baseMultiplier`, if it has one.
-    #[must_use]
-    pub fn base_multiplier(&self) -> Option<f64> {
-        self.base_multiplier
     }
 
     /// The skill cfg.
