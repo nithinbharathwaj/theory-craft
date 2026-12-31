@@ -50,6 +50,8 @@ impl ModSource for Lines {
             format!(
                 r#"{{"flags":0,"keywordFlags":0,"name":"GrantedPassive","type":"LIST","value":"{name}"}}"#
             )
+        } else if line == "grants spark" {
+            r#"{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":5,"skillId":"SparkPlayer"}}"#.into()
         } else if line == "50% increased amulet bonuses" {
             r#"{"flags":0,"keywordFlags":0,"name":"EffectOfBonusesFromAmulet","type":"INC","value":50}"#.into()
         } else {
@@ -99,7 +101,7 @@ fn build_in(
 fn set_up(build: &Build) -> Envs {
     let mut budget = RequestBudget::default();
     let setup = resolve(build, &DATA, &Lines, &mut budget).unwrap();
-    let env = CalcEnv::new(build, &DATA, &setup).unwrap();
+    let env = CalcEnv::new(build, &DATA, &setup);
     let stages = SetupStages::new(build, &DATA, &setup, &env, &Lines);
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
@@ -186,8 +188,7 @@ fn items_add_charm_slots_before_their_mods_and_set_rarity_conditions_per_slot() 
             "{condition}"
         );
     }
-    assert_eq!(state.diagnostics().len(), 1);
-    assert_eq!(unsupported(state), ["skills.item_granted"]);
+    assert!(state.diagnostics().is_empty());
 }
 
 #[test]
@@ -271,6 +272,19 @@ fn the_amulet_adds_a_copy_of_its_mods_at_its_bonus_effect() {
 }
 
 #[test]
+fn items_granting_skills_are_reported_and_other_items_are_not() {
+    let granting = rare("A", "Ruby Ring", "grants spark");
+    let envs = set_up(&build(&[(1, &granting)], &[("Ring 1", 1)], "", ""));
+    assert_eq!(
+        unsupported(envs.get(PassEnv::Main)),
+        ["skills.item_granted"]
+    );
+    let plain = rare("A", "Ruby Ring", "+10 to maximum Life");
+    let envs = set_up(&build(&[(1, &plain)], &[("Ring 1", 1)], "", ""));
+    assert!(unsupported(envs.get(PassEnv::Main)).is_empty());
+}
+
+#[test]
 fn flasks_socketed_jewels_and_saved_ranges_unlike_the_text_are_reported() {
     let flask = "Rarity: NORMAL\nLesser Life Flask";
     let ring = rare("A", "Ruby Ring", "{range:0.5}+(10-20) to maximum Life");
@@ -283,12 +297,7 @@ fn flasks_socketed_jewels_and_saved_ranges_unlike_the_text_are_reported() {
     mechanics.sort_unstable();
     assert_eq!(
         mechanics,
-        [
-            "items.flasks",
-            "items.jewels",
-            "items.mod_range",
-            "skills.item_granted"
-        ]
+        ["items.flasks", "items.jewels", "items.mod_range"]
     );
 }
 
