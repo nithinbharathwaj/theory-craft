@@ -13,6 +13,7 @@
 #![deny(clippy::indexing_slicing)]
 
 mod active_skill;
+mod armour;
 mod calculation;
 mod capture;
 mod diagnostics;
@@ -35,6 +36,7 @@ pub mod testkit;
 mod weapon;
 
 pub use active_skill::{ActiveSkill, DisableReason, SkillBuff, SkillFlags, gem_cfg};
+pub use armour::{Armour, ArmourPiece, ArmourSlot, Defence};
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};

@@ -40,13 +40,15 @@ pub enum OutFamily {
     OffenceHandBuffs,
     /// The `OffenceDamageEffects` family of `outputs.toml`.
     OffenceDamageEffects,
+    /// The `OffenceDps` family of `outputs.toml`.
+    OffenceDps,
     /// The `SkillDps` family of `outputs.toml`.
     SkillDps,
 }
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -63,6 +65,7 @@ impl OutFamily {
         Self::OffenceHitDamage,
         Self::OffenceHandBuffs,
         Self::OffenceDamageEffects,
+        Self::OffenceDps,
         Self::SkillDps,
     ];
 
@@ -86,6 +89,7 @@ impl OutFamily {
             Self::OffenceHitDamage => "OffenceHitDamage",
             Self::OffenceHandBuffs => "OffenceHandBuffs",
             Self::OffenceDamageEffects => "OffenceDamageEffects",
+            Self::OffenceDps => "OffenceDps",
             Self::SkillDps => "SkillDps",
         }
     }
@@ -822,6 +826,10 @@ pub enum OutStat {
     PreBifurcateCritChance,
     /// PoB's `CritBifurcates`, in family `Offence`.
     CritBifurcates,
+    /// PoB's `PvpAverageDamage`, in family `Offence`.
+    PvpAverageDamage,
+    /// PoB's `PvpTotalDPS`, in family `Offence`.
+    PvpTotalDPS,
     /// PoB's `DoubleDamageChance`, in family `Offence`.
     DoubleDamageChance,
     /// PoB's `DoubleDamageChanceOnCrit`, in family `Offence`.
@@ -1144,11 +1152,15 @@ pub enum OutStat {
     CullPercent,
     /// PoB's `CullMultiplier`, in family `OffenceDamageEffects`.
     CullMultiplier,
+    /// PoB's `AverageBurstDamage`, in family `OffenceDps`.
+    AverageBurstDamage,
+    /// PoB's `ShowBurst`, in family `OffenceDps`.
+    ShowBurst,
 }
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 525] = [
+    pub const ALL: [Self; 529] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1513,6 +1525,8 @@ impl OutStat {
         Self::PreEffectiveCritMultiplier,
         Self::PreBifurcateCritChance,
         Self::CritBifurcates,
+        Self::PvpAverageDamage,
+        Self::PvpTotalDPS,
         Self::DoubleDamageChance,
         Self::DoubleDamageChanceOnCrit,
         Self::DoubleDamageEffect,
@@ -1674,6 +1688,8 @@ impl OutStat {
         Self::TriggerOverlaps,
         Self::CullPercent,
         Self::CullMultiplier,
+        Self::AverageBurstDamage,
+        Self::ShowBurst,
     ];
 
     /// PoB's output key: the projection table.
@@ -2044,6 +2060,8 @@ impl OutStat {
             Self::PreEffectiveCritMultiplier => "PreEffectiveCritMultiplier",
             Self::PreBifurcateCritChance => "PreBifurcateCritChance",
             Self::CritBifurcates => "CritBifurcates",
+            Self::PvpAverageDamage => "PvpAverageDamage",
+            Self::PvpTotalDPS => "PvpTotalDPS",
             Self::DoubleDamageChance => "DoubleDamageChance",
             Self::DoubleDamageChanceOnCrit => "DoubleDamageChanceOnCrit",
             Self::DoubleDamageEffect => "DoubleDamageEffect",
@@ -2205,6 +2223,8 @@ impl OutStat {
             Self::TriggerOverlaps => "TriggerOverlaps",
             Self::CullPercent => "CullPercent",
             Self::CullMultiplier => "CullMultiplier",
+            Self::AverageBurstDamage => "AverageBurstDamage",
+            Self::ShowBurst => "ShowBurst",
         }
     }
 
@@ -2576,6 +2596,8 @@ impl OutStat {
             Self::PreEffectiveCritMultiplier => OutFamily::Offence,
             Self::PreBifurcateCritChance => OutFamily::Offence,
             Self::CritBifurcates => OutFamily::Offence,
+            Self::PvpAverageDamage => OutFamily::Offence,
+            Self::PvpTotalDPS => OutFamily::Offence,
             Self::DoubleDamageChance => OutFamily::Offence,
             Self::DoubleDamageChanceOnCrit => OutFamily::Offence,
             Self::DoubleDamageEffect => OutFamily::Offence,
@@ -2737,6 +2759,8 @@ impl OutStat {
             Self::TriggerOverlaps => OutFamily::OffenceDamageEffects,
             Self::CullPercent => OutFamily::OffenceDamageEffects,
             Self::CullMultiplier => OutFamily::OffenceDamageEffects,
+            Self::AverageBurstDamage => OutFamily::OffenceDps,
+            Self::ShowBurst => OutFamily::OffenceDps,
         }
     }
 
@@ -3108,6 +3132,8 @@ impl OutStat {
             Self::PreEffectiveCritMultiplier => ValueKind::Number,
             Self::PreBifurcateCritChance => ValueKind::Number,
             Self::CritBifurcates => ValueKind::Number,
+            Self::PvpAverageDamage => ValueKind::Number,
+            Self::PvpTotalDPS => ValueKind::Number,
             Self::DoubleDamageChance => ValueKind::Number,
             Self::DoubleDamageChanceOnCrit => ValueKind::Number,
             Self::DoubleDamageEffect => ValueKind::Number,
@@ -3269,6 +3295,8 @@ impl OutStat {
             Self::TriggerOverlaps => ValueKind::Number,
             Self::CullPercent => ValueKind::Number,
             Self::CullMultiplier => ValueKind::Number,
+            Self::AverageBurstDamage => ValueKind::Number,
+            Self::ShowBurst => ValueKind::Bool,
         }
     }
 
@@ -3283,7 +3311,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 529] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -3313,6 +3341,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
     ("AuraDuration", OutStat::AuraDuration),
     ("AuraDurationUptime", OutStat::AuraDurationUptime),
     ("AuraEffectMod", OutStat::AuraEffectMod),
+    ("AverageBurstDamage", OutStat::AverageBurstDamage),
     ("AverageBurstHits", OutStat::AverageBurstHits),
     ("AverageDamage", OutStat::AverageDamage),
     ("AverageHit", OutStat::AverageHit),
@@ -3708,6 +3737,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
     ("ProjectileCount", OutStat::ProjectileCount),
     ("ProjectileEvasion", OutStat::ProjectileEvasion),
     ("ProjectileSpeedMod", OutStat::ProjectileSpeedMod),
+    ("PvpAverageDamage", OutStat::PvpAverageDamage),
+    ("PvpTotalDPS", OutStat::PvpTotalDPS),
     ("QuantityMultiplier", OutStat::QuantityMultiplier),
     ("Rage", OutStat::Rage),
     ("RageCost", OutStat::RageCost),
@@ -3735,6 +3766,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
     ("ShockEffectMod", OutStat::ShockEffectMod),
     ("ShockLightningMax", OutStat::ShockLightningMax),
     ("ShockLightningMin", OutStat::ShockLightningMin),
+    ("ShowBurst", OutStat::ShowBurst),
     ("SiphoningCharges", OutStat::SiphoningCharges),
     ("SiphoningChargesMax", OutStat::SiphoningChargesMax),
     ("SoulCost", OutStat::SoulCost),
@@ -3812,7 +3844,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 525] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 529] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -4177,6 +4209,8 @@ pub(crate) static OUT_STAT_NAMES: [&str; 525] = [
     "PreEffectiveCritMultiplier",
     "PreBifurcateCritChance",
     "CritBifurcates",
+    "PvpAverageDamage",
+    "PvpTotalDPS",
     "DoubleDamageChance",
     "DoubleDamageChanceOnCrit",
     "DoubleDamageEffect",
@@ -4338,6 +4372,8 @@ pub(crate) static OUT_STAT_NAMES: [&str; 525] = [
     "TriggerOverlaps",
     "CullPercent",
     "CullMultiplier",
+    "AverageBurstDamage",
+    "ShowBurst",
 ];
 
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.
@@ -4771,6 +4807,10 @@ pub enum HandStat {
     PreBifurcateCritChance,
     /// PoB's `CritBifurcates`, in family `HandOffence`.
     CritBifurcates,
+    /// PoB's `PvpAverageDamage`, in family `HandOffence`.
+    PvpAverageDamage,
+    /// PoB's `PvpTotalDPS`, in family `HandOffence`.
+    PvpTotalDPS,
     /// PoB's `DoubleDamageChance`, in family `HandOffence`.
     DoubleDamageChance,
     /// PoB's `DoubleDamageChanceOnCrit`, in family `HandOffence`.
@@ -4865,7 +4905,7 @@ pub enum HandStat {
 
 impl HandStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 259] = [
+    pub const ALL: [Self; 261] = [
         Self::PhysicalCritAverage,
         Self::LightningCritAverage,
         Self::ColdCritAverage,
@@ -5080,6 +5120,8 @@ impl HandStat {
         Self::PreEffectiveCritMultiplier,
         Self::PreBifurcateCritChance,
         Self::CritBifurcates,
+        Self::PvpAverageDamage,
+        Self::PvpTotalDPS,
         Self::DoubleDamageChance,
         Self::DoubleDamageChanceOnCrit,
         Self::DoubleDamageEffect,
@@ -5345,6 +5387,8 @@ impl HandStat {
             Self::PreEffectiveCritMultiplier => "PreEffectiveCritMultiplier",
             Self::PreBifurcateCritChance => "PreBifurcateCritChance",
             Self::CritBifurcates => "CritBifurcates",
+            Self::PvpAverageDamage => "PvpAverageDamage",
+            Self::PvpTotalDPS => "PvpTotalDPS",
             Self::DoubleDamageChance => "DoubleDamageChance",
             Self::DoubleDamageChanceOnCrit => "DoubleDamageChanceOnCrit",
             Self::DoubleDamageEffect => "DoubleDamageEffect",
@@ -5611,6 +5655,8 @@ impl HandStat {
             Self::PreEffectiveCritMultiplier => OutFamily::HandOffence,
             Self::PreBifurcateCritChance => OutFamily::HandOffence,
             Self::CritBifurcates => OutFamily::HandOffence,
+            Self::PvpAverageDamage => OutFamily::HandOffence,
+            Self::PvpTotalDPS => OutFamily::HandOffence,
             Self::DoubleDamageChance => OutFamily::HandOffence,
             Self::DoubleDamageChanceOnCrit => OutFamily::HandOffence,
             Self::DoubleDamageEffect => OutFamily::HandOffence,
@@ -5877,6 +5923,8 @@ impl HandStat {
             Self::PreEffectiveCritMultiplier => ValueKind::Number,
             Self::PreBifurcateCritChance => ValueKind::Number,
             Self::CritBifurcates => ValueKind::Number,
+            Self::PvpAverageDamage => ValueKind::Number,
+            Self::PvpTotalDPS => ValueKind::Number,
             Self::DoubleDamageChance => ValueKind::Number,
             Self::DoubleDamageChanceOnCrit => ValueKind::Number,
             Self::DoubleDamageEffect => ValueKind::Number,
@@ -5936,7 +5984,7 @@ impl HandStat {
 }
 
 /// Every `HandStat` by its PoB output key, in byte order.
-const HAND_STAT_BY_NAME: [(&str, HandStat); 259] = [
+const HAND_STAT_BY_NAME: [(&str, HandStat); 261] = [
     ("Accuracy", HandStat::Accuracy),
     ("AccuracyHitChance", HandStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", HandStat::AccuracyHitChanceUncapped),
@@ -6169,6 +6217,8 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 259] = [
     ("PreBifurcateCritChance", HandStat::PreBifurcateCritChance),
     ("PreEffectiveCritChance", HandStat::PreEffectiveCritChance),
     ("PreEffectiveCritMultiplier", HandStat::PreEffectiveCritMultiplier),
+    ("PvpAverageDamage", HandStat::PvpAverageDamage),
+    ("PvpTotalDPS", HandStat::PvpTotalDPS),
     ("ReloadRate", HandStat::ReloadRate),
     ("ReloadTime", HandStat::ReloadTime),
     ("Repeats", HandStat::Repeats),
