@@ -35,7 +35,7 @@ fn built(fixture: &Path) -> CalcEnv {
     let mut budget = RequestBudget::default();
     let build = Build::from_xml(&xml, &Limits::default(), &mut budget).unwrap();
     let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
-    CalcEnv::new(&build, &DATA, &setup).unwrap()
+    CalcEnv::new(&build, &DATA, &setup)
 }
 
 #[test]

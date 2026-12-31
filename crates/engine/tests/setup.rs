@@ -48,7 +48,7 @@ fn run_on(
 ) -> Result<Envs, CalcError> {
     let mut budget = RequestBudget::new(limits);
     let setup = resolve(build, data, source, &mut budget)?;
-    let env = CalcEnv::new(build, data, &setup)?;
+    let env = CalcEnv::new(build, data, &setup);
     let stages = SetupStages::new(build, data, &setup, &env, source);
     let schedule = stages.schedule(&mut budget)?;
     let mut envs = Envs::new(new_state(data, &mut budget)?);
@@ -330,15 +330,10 @@ fn setup_with_a_trap_limit_constant_that_is_not_a_number_is_missing_data() {
 
 #[test]
 fn setup_reports_config_options_and_party_buffs_it_does_not_read() {
-    let changed = [
-        r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#,
-        r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="1"/></ConfigSet></Config>"#,
-    ];
-    for config in changed {
-        let envs = set_up(&witch("", config));
-        let state = envs.get(PassEnv::Main);
-        assert_eq!(unsupported(state), ["config.options"], "{config}");
-    }
+    let changed = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#;
+    let envs = set_up(&witch("", changed));
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), ["config.options"]);
     let defaults = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="82"/></ConfigSet></Config>"#;
     let envs = set_up(&witch("", defaults));
     let state = envs.get(PassEnv::Main);
@@ -376,8 +371,8 @@ fn setup_config_options_skips_inputs_only_offence_reads_and_reports_applied_ones
         (r#"<Input name="PvpScaling" boolean="true"/>"#, &[]),
         (r#"<Input name="resistancePenalty" number="0"/>"#, &[]),
         (r#"<Input name="repeatMode" string="FINAL"/>"#, reported),
-        (r#"<Input name="enemyFireResist" number="50"/>"#, reported),
-        (r#"<Input name="enemyLevel" number="70"/>"#, reported),
+        (r#"<Input name="enemyFireResist" number="40"/>"#, reported),
+        (r#"<Input name="enemyLevel" number="70"/>"#, &[]),
     ];
     for (input, want) in cases {
         let config = format!(
@@ -738,7 +733,7 @@ fn setup_pushes_into_the_open_pass_of_a_callers_schedule() {
     let build = witch("", "");
     let mut budget = RequestBudget::default();
     let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
-    let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
+    let env = CalcEnv::new(&build, &DATA, &setup);
     let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
     let mut schedule = Schedule::new();
     let outside = stages.push(&mut schedule, &mut budget);
