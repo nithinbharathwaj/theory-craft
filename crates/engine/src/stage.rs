@@ -8,7 +8,7 @@ use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult};
 use tc_data::AltQuality;
-use tc_moddb::{Rounding, World};
+use tc_moddb::{ItemList, Rounding, World};
 
 use crate::StageId;
 use tc_core::stats::{Hand, HandStat, Label, OutFamily, OutStat, SkillDpsEntry, ValueKind};
@@ -379,6 +379,10 @@ impl<'a> StageCtx<'a> {
     /// [`CalcError::BudgetExceeded`].
     pub fn push_effect(&mut self, effect: EffectState) -> Result<(), CalcError> {
         self.state.push_effect(effect, self.budget)
+    }
+
+    pub(crate) fn set_items(&mut self, actor: ActorRef, items: ItemList) -> Result<(), CalcError> {
+        self.state.set_items(actor, items)
     }
 
     pub(crate) fn add_keystone(&mut self, name: &str) -> Result<(), CalcError> {
