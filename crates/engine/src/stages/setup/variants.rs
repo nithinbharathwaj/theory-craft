@@ -100,10 +100,7 @@ impl Variants {
         else {
             return;
         };
-        allocated.stats = &option.stats;
-        allocated.mods = std::borrow::Cow::Borrowed(&option.mods);
-        allocated.source = node.id;
-        allocated.keystone_mod = None;
+        allocated.take_option(option);
     }
 
     /// Deallocates, visiting `order`, each node of `graph` whose variant requirement is not met

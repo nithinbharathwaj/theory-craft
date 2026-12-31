@@ -145,7 +145,7 @@ impl<'d> Tree<'d> {
             let Some(mut mods) = stats.mods(ctx, self.source)? else {
                 return Ok(None);
             };
-            if std::ptr::eq(allocated.stats, &*node.stats) {
+            if allocated.keeps_own_stats() {
                 mods.extend(connected_flags(node));
             }
             mods

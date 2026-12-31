@@ -300,7 +300,7 @@ fn grants<'d>(allocated: &[AllocatedNode<'_>], unsupported: &mut Unsupported) ->
         if node.node.kind == NodeKind::Keystone {
             continue;
         }
-        for modifier in node.mods.iter() {
+        for modifier in node.mods() {
             let ModName::Stat(stat) = &modifier.name else {
                 continue;
             };

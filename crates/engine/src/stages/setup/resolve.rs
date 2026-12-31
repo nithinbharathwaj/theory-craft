@@ -7,9 +7,9 @@
 // 1636-1642) @ 868135ae; Load § importChoice, AttributeOverride (lines 224-284),
 // SwitchAttributeNode § unlockedBy (lines 2958-2990) @ 60e8e7c4
 
-use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem::size_of;
+use std::sync::Arc;
 
 use tc_build::{Build, InactiveSpecClass, LegacyId, NodeId as SavedNode, WeaponSet};
 use tc_core::budget::Counter;
@@ -68,8 +68,7 @@ pub struct AllocatedNode<'d> {
     /// Its stat lines: its own, a switchable node's option for the class, or the chosen
     /// attribute's or variant's.
     pub stats: &'d [Box<str>],
-    /// The mods the data holds for [`stats`](Self::stats), or those the load parses from them.
-    pub mods: Cow<'d, [Modifier]>,
+    mods: NodeMods<'d>,
     /// The id its mods are sourced with, `Tree:<id>`.
     pub source: NodeId,
     /// Its keystone mod; a replaced node has none.
@@ -78,7 +77,34 @@ pub struct AllocatedNode<'d> {
     pub weapon_set: Option<WeaponSet>,
 }
 
-impl AllocatedNode<'_> {
+#[derive(Clone, Debug)]
+enum NodeMods<'d> {
+    Own(&'d [Modifier]),
+    Option(&'d [Modifier]),
+    Listing(Arc<[Modifier]>),
+}
+
+impl<'d> AllocatedNode<'d> {
+    /// The mods the data holds for [`stats`](Self::stats), or those the load parses from them.
+    #[must_use]
+    pub fn mods(&self) -> &[Modifier] {
+        match &self.mods {
+            NodeMods::Own(mods) | NodeMods::Option(mods) => mods,
+            NodeMods::Listing(mods) => mods,
+        }
+    }
+
+    pub(super) fn keeps_own_stats(&self) -> bool {
+        matches!(self.mods, NodeMods::Own(_))
+    }
+
+    pub(super) fn take_option(&mut self, option: &'d NodeOption) {
+        self.stats = &option.stats;
+        self.mods = NodeMods::Option(&option.mods);
+        self.source = self.node.id;
+        self.keystone_mod = None;
+    }
+
     /// PoB's `allocMode`: 0 for both weapon sets, else the set's number; `None` for a weapon set
     /// the engine does not know.
     #[must_use]
@@ -231,9 +257,7 @@ pub fn resolve<'d>(
     }
     let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
     let load = Load::replay(data, &nodes, &mut variants, budget)?;
-    for allocated in &mut saved {
-        relist(allocated, source, budget)?;
-    }
+    relist(&mut saved, source, budget)?;
     resolver.unlock_attributes(&mut saved, &load.after_import, budget)?;
     let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
     let by_id: BTreeMap<u32, &AllocatedNode<'d>> = nodes
@@ -689,7 +713,7 @@ impl<'d> Resolver<'_, 'd> {
             if let Some(option) = self.attribute(node.node)
                 && (option.unlocked_by.iter()).any(|id| allocated.contains(&id.get()))
             {
-                choose_attribute(node, option);
+                node.take_option(option);
             }
         }
         Ok(())
@@ -702,26 +726,21 @@ impl<'d> Resolver<'_, 'd> {
         let own = AllocatedNode {
             node,
             stats: &node.stats,
-            mods: Cow::Borrowed(&node.mods),
+            mods: NodeMods::Own(&node.mods),
             source: node.id,
             keystone_mod: node.keystone_mod.as_ref(),
             weapon_set,
         };
-        let mut allocated = match node.switched_to(&self.class.name, Some(&self.ascendancy.name)) {
-            Some(option) => AllocatedNode {
-                stats: &option.stats,
-                mods: Cow::Borrowed(&option.mods),
-                source: option.id.unwrap_or(node.id),
-                keystone_mod: None,
-                ..own
-            },
-            None => own,
-        };
+        let mut allocated = own;
+        if let Some(option) = node.switched_to(&self.class.name, Some(&self.ascendancy.name)) {
+            allocated.take_option(option);
+            allocated.source = option.id.unwrap_or(node.id);
+        }
         if let Some(option) = self
             .attribute(node)
             .filter(|option| option.unlocked_by.is_empty())
         {
-            choose_attribute(&mut allocated, option);
+            allocated.take_option(option);
         }
         Some(allocated)
     }
@@ -741,63 +760,73 @@ impl<'d> Resolver<'_, 'd> {
     }
 }
 
-/// Gives an ascendancy node that has no chosen variant the stats and mods PoB parses again from
-/// its variant listing, when the load rebuilds its paths. A listing line the source has no answer
-/// for leaves it no mods; the tree stage reports that line.
+/// Gives each ascendancy node of `saved` that has no chosen variant the stats and mods PoB
+/// parses again from its variant listing, when the load rebuilds its paths, parsing each node
+/// once for all its repeats. A listing line the source has no answer for leaves it no mods; the
+/// tree stage reports that line.
 // Behaviour reference: src/Classes/PassiveSpec.lua BuildAllDependsAndPaths (lines 1686-1690),
 // src/Classes/PassiveTree.lua ProcessNode (lines 616-629) @ 60e8e7c4
 fn relist(
-    allocated: &mut AllocatedNode<'_>,
+    saved: &mut [AllocatedNode<'_>],
     source: &dyn ModSource,
     budget: &mut RequestBudget,
 ) -> Result<(), CalcError> {
-    if !relists(allocated) {
-        return Ok(());
+    budget.charge_iter(Counter::Iterations, saved.len())?;
+    let mut parsed: BTreeMap<NodeId, Arc<[Modifier]>> = BTreeMap::new();
+    for allocated in saved.iter_mut().filter(|allocated| relists(allocated)) {
+        let node = allocated.node;
+        let mods = match parsed.get(&node.id) {
+            Some(mods) => Arc::clone(mods),
+            None => {
+                let mods = listing_mods(node, source, budget)?;
+                parsed.insert(node.id, Arc::clone(&mods));
+                mods
+            }
+        };
+        allocated.stats = &node.variant_listing;
+        allocated.mods = NodeMods::Listing(mods);
     }
-    let node = allocated.node;
-    let mut mods = match walk(
-        budget,
-        source,
-        &node.variant_listing,
-        StageId::new("setup.tree"),
-    )? {
+    Ok(())
+}
+
+fn listing_mods(
+    node: &Node,
+    source: &dyn ModSource,
+    budget: &mut RequestBudget,
+) -> Result<Arc<[Modifier]>, CalcError> {
+    let stage = StageId::new("setup.tree");
+    let mut mods = match walk(budget, source, &node.variant_listing, stage)? {
         Walk::Mods(mods) => mods,
         Walk::NotInSource(_) => Vec::new(),
     };
+    let entry = size_of::<(NodeId, Arc<[Modifier]>)>();
+    budget.reserve_bytes(
+        mods.len()
+            .saturating_mul(size_of::<Modifier>())
+            .saturating_add(entry),
+    )?;
     let tree_source = format!("Tree:{}", node.id.get());
     for modifier in &mut mods {
         modifier.set_source(&tree_source);
     }
-    allocated.stats = &node.variant_listing;
-    allocated.mods = Cow::Owned(mods);
-    Ok(())
+    Ok(mods.into())
 }
 
 /// Whether the load parses `allocated` again from its variant listing: an ascendancy variant
 /// node that keeps its own stats.
 fn relists(allocated: &AllocatedNode<'_>) -> bool {
     let node = allocated.node;
-    node.ascendancy.is_some()
-        && !node.variant_listing.is_empty()
-        && std::ptr::eq(allocated.stats, &*node.stats)
+    node.ascendancy.is_some() && !node.variant_listing.is_empty() && allocated.keeps_own_stats()
 }
 
 /// The mods the load's root rules see on `allocated`: its own, and every variant's for a node
 /// the load parses again from its variant listing.
 fn root_mods<'a>(allocated: &'a AllocatedNode<'_>) -> impl Iterator<Item = &'a Modifier> {
     let variants = relists(allocated).then(|| allocated.node.options.iter());
-    (allocated.mods.iter()).chain(
+    (allocated.mods().iter()).chain(
         variants
             .into_iter()
             .flatten()
             .flat_map(|option| option.mods.iter()),
     )
-}
-
-/// Gives `allocated` the stats of its attribute option `option`, sourced with the node's id.
-fn choose_attribute<'d>(allocated: &mut AllocatedNode<'d>, option: &'d NodeOption) {
-    allocated.stats = &option.stats;
-    allocated.mods = Cow::Borrowed(&option.mods);
-    allocated.source = allocated.node.id;
-    allocated.keystone_mod = None;
 }
