@@ -460,7 +460,7 @@ fn resolve_pruned_variant_node_takes_its_requirement_nodes_and_its_variant() {
     assert_eq!(variants(&setup), []);
 }
 
-#[test]
+tc_crosscheck::at_pin!(resolve_with_an_alternate_class_start_variant_reports_it_unsupported);
 fn resolve_with_an_alternate_class_start_variant_reports_it_unsupported() {
     // Pathfinder: Passive Points (12183), then Path Seeker (16433), whose Path of the
     // Sorceress (12795) allocates from the Sorceress's start.
