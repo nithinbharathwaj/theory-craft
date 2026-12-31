@@ -2,7 +2,7 @@
 //! its increases, after what it converts away and what others convert or add to it.
 
 // Behaviour reference: CalcDefence.lua calcs.defence § Primary defences, resourceList
-// (lines 1347-1455) @ 0ed218c5
+// (lines 1355-1455) @ 868135ae
 
 use std::slice;
 
@@ -11,36 +11,36 @@ use tc_core::model::{ModKind, ModName};
 
 use super::super::db::Db;
 use crate::stages::setup::new_mod::NewMod;
-use crate::{CalcError, OutStat, StageCtx};
+use crate::{Armour, ArmourSlot, CalcError, Defence, OutStat, StageCtx};
 
 /// PoB's `resourceList`, in its order: each resource's name, the mod names its base and
-/// increases are read from, and its output when it is a defence. Life and mana are not: their
-/// share goes to `Extra…` and `…Total` mods, which the pool calculation reads.
-const RESOURCES: [(&str, &[&str], Option<OutStat>); 6] = [
+/// increases are read from, and the defence it is, if any. Life and mana are not: their share
+/// goes to `Extra…` and `…Total` mods, which the pool calculation reads.
+const RESOURCES: [(&str, &[&str], Option<Defence>); 6] = [
     (
         "Armour",
         &["Armour", "ArmourAndEvasion", "Defences"],
-        Some(OutStat::Armour),
+        Some(Defence::Armour),
     ),
     (
         "Evasion",
         &["Evasion", "ArmourAndEvasion", "Defences"],
-        Some(OutStat::Evasion),
+        Some(Defence::Evasion),
     ),
     (
         "EnergyShield",
         &["EnergyShield", "Defences"],
-        Some(OutStat::EnergyShield),
+        Some(Defence::EnergyShield),
     ),
     ("Life", &["Life"], None),
     ("Mana", &["Mana"], None),
-    ("Ward", &["Ward", "Defences"], Some(OutStat::Ward)),
+    ("Ward", &["Ward", "Defences"], Some(Defence::Ward)),
 ];
 
 /// One resource of the conversion, with the mod names it reads.
 #[derive(Debug)]
 pub(super) struct Resource {
-    output: Option<OutStat>,
+    defence: Option<Defence>,
     /// `Extra<name>` and `<name>Total`, the pool mods' names.
     pool_mods: [String; 2],
     mods: Box<[ModName]>,
@@ -54,7 +54,7 @@ pub(super) struct Resource {
 
 impl Resource {
     pub(super) fn all() -> [Self; 6] {
-        RESOURCES.map(|(name, mods, output)| {
+        RESOURCES.map(|(name, mods, defence)| {
             let to = |verb: &str| -> Box<[ModName]> {
                 let targets = RESOURCES.iter().map(|(target, ..)| target);
                 targets
@@ -62,7 +62,7 @@ impl Resource {
                     .collect()
             };
             Self {
-                output,
+                defence,
                 pool_mods: [format!("Extra{name}"), format!("{name}Total")],
                 mods: mods.iter().map(|name| ModName::from_pob(name)).collect(),
                 total: ModName::from_pob(&format!("{name}Total")),
@@ -73,9 +73,14 @@ impl Resource {
         })
     }
 
-    /// The defence output, or `None` for life and mana.
+    /// The defence, or `None` for life and mana.
+    pub(super) fn defence(&self) -> Option<Defence> {
+        self.defence
+    }
+
+    /// The defence's output, or `None` for life and mana.
     pub(super) fn output(&self) -> Option<OutStat> {
-        self.output
+        self.defence.map(Defence::output)
     }
 
     /// The names its base, override and increases are read from.
@@ -91,10 +96,12 @@ impl Resource {
     }
 }
 
-/// A resource's base after the conversion: the global base its increases scale, and the
-/// `…Total` base added after them.
+/// A resource's base after the conversion: each armour slot's base and the global base, which
+/// its increases scale, and the `…Total` base added after them.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Base {
+    /// By slot, in [`ArmourSlot::ALL`] order. Only a defence has slot bases.
+    pub(super) slots: [f64; 5],
     pub(super) global: f64,
     pub(super) total: f64,
 }
@@ -136,39 +143,44 @@ fn rates(ctx: &mut StageCtx<'_>, db: Db, resource: &Resource) -> Result<Rates, C
     Ok(rates)
 }
 
-/// Runs the conversion in PoB's order. Each defence's output starts at 0 first. A resource's
-/// global base is its `BASE` sum (or override) plus what earlier resources gave it; it gives
-/// each other resource its rate plus gain of that base, and of its `…Total` base, rounded when
-/// it is life or mana; a defence then keeps what it did not convert. What a later resource
-/// gives an earlier one is added after the earlier one's own share is fixed.
+/// Runs the conversion in PoB's order. Each defence's output starts at 0 first, and its slot
+/// bases are what its armour pieces have of it. A resource's global base is its `BASE` sum (or
+/// override) plus what earlier resources gave it; it gives each other resource its rate plus
+/// gain of that base, and of its `…Total` base, rounded when it is life or mana. A defence first
+/// gives the same share of each slot base, to that slot of a defence or to the global base of
+/// life or mana, and keeps what it did not convert of the slot base for each resource it gives
+/// to, so a second recipient takes its share of what the first left. A defence then keeps what
+/// it did not convert of its global and `…Total` bases. What a later resource gives an earlier
+/// one is added after the earlier one's own share is fixed.
 pub(super) fn convert(
     ctx: &mut StageCtx<'_>,
     db: Db,
     resources: &[Resource; 6],
+    armour: &Armour,
 ) -> Result<Totals, CalcError> {
     let mut bases = [Base::default(); 6];
     let mut all_rates = [Rates::default(); 6];
     for ((resource, base), rates_of) in resources.iter().zip(&mut bases).zip(&mut all_rates) {
-        if let Some(out) = resource.output {
+        if let Some(out) = resource.output() {
             ctx.set_stat(db.actor, out, 0.0)?;
         }
         *rates_of = rates(ctx, db, resource)?;
+        if let Some(defence) = resource.defence {
+            base.slots = slot_bases(ctx, db, defence, armour)?;
+        }
         base.total = db.sum_names(ctx, ModKind::Base, slice::from_ref(&resource.total))?;
     }
     for (index, (resource, rates)) in resources.iter().zip(&all_rates).enumerate() {
         let own = bases.get(index).copied().unwrap_or_default();
+        let mut own_slots = own.slots;
         let sum = db.sum_names(ctx, ModKind::Base, &resource.mods)?;
         let global = match db.override_number_names(ctx, &resource.mods)? {
             Some(global) => global,
             None => sum + own.global,
         };
         let total = own.total;
-        for (target, ((rate, gain), base)) in rates
-            .to
-            .iter()
-            .zip(resource.gain_as.iter())
-            .zip(bases.iter_mut())
-            .enumerate()
+        let targets = resources.iter().zip(&rates.to).zip(resource.gain_as.iter());
+        for (target, (((receiver, rate), gain), base)) in targets.zip(bases.iter_mut()).enumerate()
         {
             if target == index {
                 continue;
@@ -177,25 +189,72 @@ pub(super) fn convert(
             let rate = rate + gain;
             if rate > 0.0 {
                 let share = |value: f64| value * rate / 100.0;
-                let (global, total) = match resource.output {
-                    Some(_) => (share(global), share(total)),
+                let (global, total) = match resource.defence {
+                    Some(_) => {
+                        give_slots(&mut own_slots, receiver, base, rate, rates.total);
+                        (share(global), share(total))
+                    }
                     None => (helpers::round(share(global)), helpers::round(share(total))),
                 };
                 base.global += global;
                 base.total += total;
             }
         }
-        if resource.output.is_some()
+        if resource.defence.is_some()
             && let Some(base) = bases.get_mut(index)
         {
             let kept = |value: f64| value * (100.0 - rates.total) / 100.0;
             *base = Base {
+                slots: own_slots,
                 global: kept(global),
                 total: kept(total),
             };
         }
     }
     Ok(Totals(bases))
+}
+
+/// What each armour slot's piece has of `defence`; a body armour's ward is doubled under
+/// `DoubleBodyArmourDefence`.
+fn slot_bases(
+    ctx: &mut StageCtx<'_>,
+    db: Db,
+    defence: Defence,
+    armour: &Armour,
+) -> Result<[f64; 5], CalcError> {
+    let mut slots = [0.0; 5];
+    for (slot, base) in ArmourSlot::ALL.into_iter().zip(&mut slots) {
+        let Some(piece) = armour.get(slot) else {
+            continue;
+        };
+        *base = piece.defence(defence);
+        if defence == Defence::Ward
+            && slot == ArmourSlot::BodyArmour
+            && db.flag(ctx, "DoubleBodyArmourDefence")?
+        {
+            *base *= 2.0;
+        }
+    }
+    Ok(slots)
+}
+
+/// A defence's gift of `rate` percent of each positive slot base in `own` to `receiver`: to the
+/// same slot when the receiver is a defence, else to its global base. Each such slot base then
+/// keeps what the giver does not convert (`converted` percent in all), once per receiver, as
+/// PoB does.
+fn give_slots(own: &mut [f64; 5], receiver: &Resource, base: &mut Base, rate: f64, converted: f64) {
+    let Base { slots, global, .. } = base;
+    for (base, given) in own.iter_mut().zip(slots.iter_mut()) {
+        if *base > 0.0 {
+            let share = *base * rate / 100.0;
+            if receiver.defence.is_some() {
+                *given += share;
+            } else {
+                *global += share;
+            }
+            *base = *base * (100.0 - converted) / 100.0;
+        }
+    }
 }
 
 /// The source of the pool mods [`add_pool_mods`] adds.
@@ -212,7 +271,7 @@ pub(super) fn add_pool_mods(
 ) -> Result<bool, CalcError> {
     let mut nonzero = false;
     for (resource, base) in resources.iter().zip(totals.iter()) {
-        if resource.output.is_some() {
+        if resource.defence.is_some() {
             continue;
         }
         let [extra, total] = &resource.pool_mods;
