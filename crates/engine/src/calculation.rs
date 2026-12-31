@@ -49,7 +49,8 @@ impl Calculation {
         self.envs.main().diagnostics()
     }
 
-    /// The harvest of each Full DPS round, in round order.
+    /// The harvest of each Full DPS round, in round order. A Living Lightning bolt runs no round,
+    /// and no harvest has a minion actor; both are reported in the diagnostics.
     #[must_use]
     pub fn full_dps(&self) -> &[FullDpsPass] {
         &self.full_dps

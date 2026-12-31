@@ -32,7 +32,8 @@ pub struct GemInstance<'d> {
     pub enabled: bool,
     /// Whether the gem's first and second skills apply their global effects.
     pub enable_global: [bool; 2],
-    /// The number of copies, PoB2's `count`.
+    /// The number of copies, PoB2's `count`. If the group has no count,
+    /// Full DPS takes it from the first gem that grants the skill.
     pub count: f64,
     /// Whether the gem is corrupted.
     pub corrupted: bool,

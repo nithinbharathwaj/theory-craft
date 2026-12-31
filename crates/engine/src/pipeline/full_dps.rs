@@ -71,6 +71,8 @@ impl<'s> FullDpsRounds<'s> {
         passes.suspend(budget)?;
         let env = new_state(data, EnvSetup::FULL_DPS, budget)?;
         passes.envs_mut().set_full_dps(env);
+        // This setup parses the custom lines again and charges `ParsedLines` for them, as it is
+        // real work; the default limit still fits 32k custom lines, far beyond any real build.
         let setup = self.setup;
         let push_setup = |schedule: &mut _, budget: &mut _| setup.push(schedule, budget);
         passes.open(PassKind::FullDps, PassEnv::FullDps, push_setup, budget)?;
@@ -357,6 +359,7 @@ fn captured(value: impl Fn(&str) -> Option<f64>, truthy: impl Fn(&str) -> bool) 
 /// reported: the rebuild runs setup stages again, and the cached ones run in both envs.
 fn import_diagnostics(envs: &mut Envs, budget: &mut RequestBudget) -> Result<(), CalcError> {
     let (main, full) = (envs.main().diagnostics(), full_dps(envs)?.diagnostics());
+    // Linear in both envs' diagnostics: one pass over each, matched through a set of kinds.
     budget.charge_iter(Counter::Iterations, main.len().saturating_add(full.len()))?;
     let mut reported: HashMap<&DiagnosticKind, ()> = HashMap::new();
     reserve_map(&mut reported, main.len(), budget)?;

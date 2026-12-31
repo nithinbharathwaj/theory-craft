@@ -156,7 +156,8 @@ pub struct Group<'d> {
     pub weapon_sets: [bool; 3],
     /// The index of the group's main skill among its active skills, from 1.
     pub main_active_skill: f64,
-    /// The group's count, PoB2's `groupCount`, if it has one.
+    /// The group's count, PoB2's `groupCount`, if it has one. In Full DPS it overrides the
+    /// gems' counts.
     pub count: Option<f64>,
     /// Whether the group's skills take no supports.
     pub no_supports: bool,

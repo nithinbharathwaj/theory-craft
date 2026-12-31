@@ -280,11 +280,20 @@ resource table orders nothing we write.
 
 | Mechanic | When | Until |
 |---|---|---|
-| `fulldps.living_lightning` | a Living Lightning skill in the plan | `m5-18b` (note 0029) |
+| `fulldps.minion` | a skill in the plan has a minion: its round runs and harvests the player only | M5-16 (note 0028) |
+| `fulldps.living_lightning` | a Living Lightning bolt in the plan (its gem's granted effect is a Living Lightning support): no round runs | `m5-18b` (note 0029) |
 
 Each joins `MECHANIC_MESSAGES`. A diagnostic of a round or a `skill` pass is reported in the main
 state with its own invocation id (pass `fulldps` or `skill`), so the gate's no-`Unsupported` rule
 sees it.
+
+Both are reported by the stage `fulldps.unmodelled`, scoped to the skill. A skill that is both
+reports `fulldps.living_lightning` only.
+
+Until later stages land, harvest fields are `None`:
+
+- `TotalDPS` and `CullMultiplier`: until `PerformCall` pushes offence.
+- DoT outputs: until the DoT stages write them, adding the `OutStat`s that are missing.
 
 ## 9. Checkpoint map
 
