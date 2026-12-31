@@ -1435,6 +1435,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tc-core",
+ "tc-crosscheck",
  "tc-data",
  "tc-luapat",
  "thiserror",
@@ -1446,6 +1447,7 @@ name = "tc-wasm"
 version = "0.0.0"
 dependencies = [
  "js-sys",
+ "jsonschema",
  "serde_json",
  "tc-build",
  "tc-core",
