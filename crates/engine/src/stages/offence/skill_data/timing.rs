@@ -6,7 +6,7 @@
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::skill_time::{Duration, Recovery, round_up_to_tick, uptime};
 
-use super::{Run, SKILL_TYPE, mod_names, unsupported};
+use super::{Run, SKILL_TYPE, lua_number, mod_names, unsupported};
 use crate::{ActorRef, CalcError, OutStat, StageCtx};
 
 /// One of the skill's durations: its skill data base, the mod names added to that base, its
@@ -119,10 +119,7 @@ pub(super) fn run(
         skill_uptime(run, ctx, cooldown.unwrap_or(0.0), &uptimes)?;
     }
     detonation(run, ctx)?;
-    if run.sum(ctx, &["CorruptedBlood"])? > 0.0 {
-        unsupported(ctx, SKILL_TYPE)?;
-    }
-    Ok(())
+    corrupted_blood(run, ctx)
 }
 
 /// `calcLib.mod` of `Duration`, `names` and, when `mine`, `MineDuration`.
@@ -205,7 +202,32 @@ fn detonation(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
     let (increased, more) = run.mods(ctx, &["DetonationTime"])?;
     run.set(ctx, OutStat::DetonationTime, base * increased * more)?;
     if run.truthy(ctx, "hitRateLimitedByDetonation")? {
-        unsupported(ctx, SKILL_TYPE)?;
+        let limit = run.sum(ctx, &["ActiveEarthquakeLimit"])? + run.sum(ctx, &["SkillLimit"])?;
+        run.set(ctx, OutStat::ActiveEarthquakeLimit, lua::floor(limit))?;
     }
     Ok(())
+}
+
+fn corrupted_blood(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
+    let base = run.sum(ctx, &["CorruptedBlood"])?;
+    let Some(base) = Some(base).filter(|base| *base > 0.0) else {
+        return Ok(());
+    };
+    let (increased, more) = run.mods(ctx, &["CorruptedBlood"])?;
+    let mut blood = base * increased * more;
+    if run.flag(ctx, "CorruptedBloodMultiplyByMonsterPower")? {
+        let Some(power) = monster_power(run, ctx)? else {
+            return unsupported(ctx, SKILL_TYPE);
+        };
+        blood *= power;
+    }
+    run.set(ctx, OutStat::CorruptedBlood, blood)
+}
+
+fn monster_power(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<Option<f64>, CalcError> {
+    let names = mod_names(&["MonsterPower"]);
+    match run.list.override_value(ctx, run.cfg(), &names)? {
+        Some(value) => Ok(lua_number(&value)),
+        None => run.sum(ctx, &["MonsterPower"]).map(Some),
+    }
 }
