@@ -725,7 +725,9 @@ id = "keystones.pain_attunement"
 description = "Pain Attunement's damage buff on Low Life after a recent hit"
 task = "M5-21"
 cases = [
-  { fixture = "port-defence-pain-attunement-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-defence-pain-attunement-not-hit-warrior-l50", control = "port-defence-pain-attunement-warrior-l50" },
+  { fixture = "port-defence-pain-attunement-not-low-life-warrior-l50", control = "port-defence-pain-attunement-warrior-l50" },
+  { fixture = "port-defence-pain-attunement-warrior-l50", control = "port-defence-pain-attunement-not-hit-warrior-l50" },
 ]
 
 [[mechanic]]

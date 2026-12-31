@@ -1,16 +1,20 @@
-# Port: the test's last case, Pain Attunement on Low Life after being hit recently, so the
-# damage buff applies, against enemy critical hits with reduced critical damage. The cases
-# without one of the conditions are left out.
-# Control: empty-warrior-l50.
+# Port: the test's last case, Pain Attunement on Low Life after being hit recently, so its 20% more
+# Damage applies, against enemy critical hits with reduced critical damage. The test reads the
+# player's More Damage; the fixture carries it into Fireball's hit, the main skill, which the test
+# leaves out.
+# Control: port-defence-pain-attunement-not-hit-warrior-l50.
 schema = "fixture-l4.v1"
 id = "port-defence-pain-attunement-warrior-l50"
-description = "Level 50 Warrior with Pain Attunement on Low Life, hit recently, against enemy critical hits"
+description = "Level 50 Warrior with Fireball and Pain Attunement on Low Life, hit recently, against enemy critical hits"
 mechanics = ["keystones.pain_attunement"]
 attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestDefence_spec.lua, \"requires both Low Life and a recent hit for Pain Attunement's damage buff\", at 60e8e7c4b"
 character = { class = "Warrior", ascendancy = "", level = 50 }
 tree = { nodes = [] }
-skills = []
 items = []
+
+[[skills]]
+paste = "Fireball 1/0  1"
+main = true
 
 [config]
 custom_mods = """
