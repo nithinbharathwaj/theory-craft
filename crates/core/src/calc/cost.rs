@@ -2,10 +2,11 @@
 //! (design note 0010 §1, stage `offence.costs`).
 //!
 //! PoB walks its resources twice, in `costs.order`. The first pass builds each base cost and moves
-//! costs between resources (mana to life or energy shield, mana and life to ward, souls to rage);
-//! the second scales each base cost by the increases, the More multipliers and the cost
-//! efficiency, rounding after each step. The two passes and their order are part of the result,
-//! so [`costs`] is one block; the stage queries the sums it takes.
+//! costs between resources (mana to life or energy shield, mana and life to ward, souls to rage;
+//! Mysticism moves a spell's whole mana cost to energy shield). The second scales each base cost by
+//! the increases, the More multipliers and the cost efficiency, rounding after each step. The two
+//! passes and their order are part of the result, so [`costs`] is one block; the stage queries the
+//! sums it takes.
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § calculate costs (lines 2344-2546);
 // Data/Costs.lua (each resource's Divisor) @ 868135ae; costs.order with ESPercent (lines
@@ -294,7 +295,8 @@ pub struct CostSums {
     pub ward_of_mana: f64,
     /// `CostLifeInsteadOfMana`.
     pub life_instead_of_mana: bool,
-    /// `SpellCostESInsteadOfMana`, on a spell.
+    /// `SpellCostESInsteadOfMana` (Mysticism), set only for a spell: energy shield resources take
+    /// the cost of their mana resources, leaving mana none, in `costs.order`.
     pub es_instead_of_mana: bool,
     /// `CostRageInsteadOfSouls`.
     pub rage_instead_of_souls: bool,

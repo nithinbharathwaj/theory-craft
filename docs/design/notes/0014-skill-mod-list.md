@@ -55,6 +55,7 @@ in PoB.
 | `skills.instance_stats` | (note 0013) also for a support whose instance stats PoB cannot build |
 | `skills.empower` | an `Empowered` skill with `ExtraEmpowerMod` mods, which are not applied |
 | `skills.minion_buff_name` | a buff whose name PoB completes with the name of the skill's minion |
+| `skills.buffs` | an enabled active skill has `GlobalEffect` buffs, which are not applied yet (until M5-02) |
 
 ## 6. Tests
 
