@@ -14,7 +14,7 @@ use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
 use tc_core::canon::{CanonValue, TypedPath};
 use tc_crosscheck::attribution::{Instance, parse_instances, parse_trace_captures};
-use tc_engine::{Calculation, PassKind, calculate, instances_json};
+use tc_engine::{Calculation, DiagnosticKind, PassKind, calculate, instances_json};
 
 use common::DATA;
 
@@ -154,4 +154,84 @@ fn calculate_full_dps_rounds_name_and_count_the_golden_skill_dps_entries_in_orde
             .collect();
         assert_eq!(ours, entries, "{id}");
     }
+}
+
+/// A build of 9,000 custom lines the mod source cannot parse: both envs report each line, and
+/// the Full DPS pass drops every repeat within the default budget.
+#[test]
+fn calculate_full_dps_drops_thousands_of_repeated_line_diagnostics_within_the_default_budget() {
+    let lines: String = (0..9000).map(|n| format!("no such mod {n}\n")).collect();
+    let xml = format!(
+        concat!(
+            r#"<PathOfBuilding2><Build level="1" targetVersion="0_1"/><Tree activeSpec="1">"#,
+            r#"<Spec treeVersion="1_0" {} nodes=""/></Tree>"#,
+            r#"<Config activeConfigSet="1"><ConfigSet id="1">"#,
+            r#"<CustomModifierBlock enabled="true" title="T">{}</CustomModifierBlock>"#,
+            r#"</ConfigSet></Config></PathOfBuilding2>"#,
+        ),
+        common::WITCH,
+        lines
+    );
+    let budget = &mut RequestBudget::default();
+    let build = Build::from_xml(xml.as_bytes(), &Limits::default(), budget).unwrap();
+    let calculation = calculate(&build, &DATA, DATA.oracle(), budget).unwrap();
+    let diagnostics = calculation.diagnostics();
+    assert_eq!(diagnostics.len(), 9000);
+    let in_main = |diagnostic: &tc_engine::Diagnostic| diagnostic.invocation.pass == PassKind::Main;
+    assert!(diagnostics.iter().all(in_main));
+}
+
+/// Arc with Living Lightning I, then Spark, all in Full DPS: the support's bolts are planned
+/// after Arc and report `fulldps.living_lightning`; their rounds do not run and no rebuild follows
+/// them, while Arc's round runs and is rebuilt after, as later skills follow it.
+#[test]
+fn calculate_full_dps_skips_living_lightning_bolt_rounds_and_their_rebuilds() {
+    let rest = concat!(
+        r#"<Skills><SkillSet id="1">"#,
+        r#"<Skill enabled="true" includeInFullDPS="true"><Gem skillId="ArcPlayer" level="1"/>"#,
+        r#"<Gem skillId="SupportLivingLightningPlayer" level="1"/></Skill>"#,
+        r#"<Skill enabled="true" includeInFullDPS="true"><Gem skillId="SparkPlayer" level="1"/>"#,
+        r#"</Skill></SkillSet></Skills>"#,
+    );
+    let spec = format!(r#"{} nodes="""#, common::WITCH);
+    let build = common::Xml {
+        spec: &spec,
+        rest,
+        ..common::Xml::default()
+    }
+    .build();
+    let budget = &mut RequestBudget::default();
+    let calculation = calculate(&build, &DATA, DATA.oracle(), budget).unwrap();
+    let rounds: Vec<&str> = (calculation.full_dps().iter())
+        .map(|round| round.player.name.as_str())
+        .collect();
+    assert_eq!(rounds, ["Arc", "Spark"]);
+    let bolts: Vec<String> = (calculation.diagnostics().iter())
+        .filter(|diagnostic| {
+            diagnostic.kind
+                == (DiagnosticKind::Unsupported {
+                    mechanic: "fulldps.living_lightning",
+                })
+        })
+        .map(|diagnostic| diagnostic.invocation.to_string())
+        .collect();
+    assert!(!bolts.is_empty());
+    assert!(
+        bolts.iter().all(|id| !id.contains("|ArcPlayer|")),
+        "{bolts:?}"
+    );
+    let steps: Vec<String> = (calculation.captures().iter())
+        .map(|capture| capture.instance.to_string())
+        .filter(|id| id.contains("|player|") && id.contains("|fulldps|"))
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            "SetupModDb|player|-|-|fulldps|1",
+            "AfterDefence|player|ArcPlayer|-|fulldps|1",
+            "RebuiltModDb|player|-|-|fulldps|1",
+            "AfterDefence|player|SparkPlayer|-|fulldps|1",
+        ],
+        "{bolts:?}"
+    );
 }

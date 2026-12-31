@@ -12,7 +12,7 @@ pub struct Diagnostic {
 }
 
 /// What a [`Diagnostic`] reports.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum DiagnosticKind {
     /// The build uses a mechanic the engine does not calculate, named as the stage's design note
@@ -56,7 +56,7 @@ impl DiagnosticKind {
 }
 
 /// Where a [`DiagnosticKind::ModLine`] line comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum LineOrigin {
     /// A custom modifier block, by its index in the config set.
@@ -77,7 +77,7 @@ pub enum LineOrigin {
 }
 
 /// Why a [`DiagnosticKind::ModLine`] line gave no mods.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum LineProblem {
     /// The mod source has no answer for the line, so the engine cannot know PoB's.

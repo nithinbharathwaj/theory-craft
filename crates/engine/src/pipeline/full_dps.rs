@@ -7,8 +7,10 @@
 // calcs.getActiveSkillDisplayName (lines 282-297); Modules/CalcTriggers.lua
 // calcs.isLivingLightningSkill (lines 719-723) @ 60e8e7c4b
 
+use std::collections::HashMap;
+
 use tc_core::RequestBudget;
-use tc_core::budget::{Counter, reserve_vec};
+use tc_core::budget::{Counter, reserve_map, reserve_vec};
 use tc_core::calc::full_dps::{
     DotStacking, FullDpsActor, FullDpsPass, Harvest, HarvestedPoison, PoisonKind,
 };
@@ -301,7 +303,7 @@ fn harvest(
     let contributed =
         (minion.as_ref().and_then(|minion| minion.harvest.total_dps)).is_some_and(|dps| dps > 0.0);
     let part = if contributed {
-        skill.info_message
+        skill.info_message.or(skill.skill_part)
     } else {
         skill.skill_part
     };
@@ -355,10 +357,13 @@ fn captured(value: impl Fn(&str) -> Option<f64>, truthy: impl Fn(&str) -> bool) 
 /// reported: the rebuild runs setup stages again, and the cached ones run in both envs.
 fn import_diagnostics(envs: &mut Envs, budget: &mut RequestBudget) -> Result<(), CalcError> {
     let (main, full) = (envs.main().diagnostics(), full_dps(envs)?.diagnostics());
-    budget.charge_iter(Counter::Iterations, main.len().saturating_mul(full.len()))?;
+    budget.charge_iter(Counter::Iterations, main.len().saturating_add(full.len()))?;
+    let mut reported: HashMap<&DiagnosticKind, ()> = HashMap::new();
+    reserve_map(&mut reported, main.len(), budget)?;
+    reported.extend(main.iter().map(|diagnostic| (&diagnostic.kind, ())));
     let mut new: Vec<Diagnostic> = Vec::new();
     for diagnostic in full {
-        if main.iter().any(|reported| reported.kind == diagnostic.kind) {
+        if reported.contains_key(&diagnostic.kind) {
             continue;
         }
         reserve_vec(&mut new, 1, budget)?;
@@ -437,6 +442,65 @@ mod tests {
                 Some(actor("Raised Zombie: Basic Attack", minion_dps))
             );
         }
+    }
+
+    #[test]
+    fn harvest_minion_with_dps_and_no_info_message_leaves_the_player_its_skill_part() {
+        let skill = RoundSkill {
+            info_message: None,
+            ..ZOMBIE
+        };
+        let minion = RoundMinion {
+            name: "Raised Zombie",
+            harvest: dps(Some(5.0)),
+        };
+        let budget = &mut RequestBudget::default();
+        let pass = harvest(&skill, dps(Some(2.0)), Some(minion), budget).unwrap();
+        assert_eq!(pass.player, actor("Basic Attack", Some(2.0)));
+    }
+
+    /// An env with the player and `lines` diagnostics, one per mod line, in pass `pass`.
+    fn reporting(pass: PassKind, lines: std::ops::Range<u32>) -> State {
+        let budget = &mut RequestBudget::default();
+        let mut state = State::new(tc_moddb::Precision::new(2).unwrap());
+        state.add_actor(ActorRef::Player, budget).unwrap();
+        for line in lines {
+            let invocation = InvocationId {
+                stage: StageId::new("setup.custom_mods"),
+                actor: ActorRef::Player,
+                skill: None,
+                hand: None,
+                pass,
+                occurrence: std::num::NonZeroU32::MIN,
+            };
+            let kind = DiagnosticKind::ModLine {
+                origin: crate::LineOrigin::Custom { block: 0 },
+                line: line.to_string().into(),
+                problem: crate::LineProblem::NotInSource,
+            };
+            state
+                .report(Diagnostic { invocation, kind }, budget)
+                .unwrap();
+        }
+        state
+    }
+
+    #[test]
+    fn import_diagnostics_charges_one_iteration_per_diagnostic_and_adds_only_new_kinds() {
+        let mut envs = Envs::new(reporting(PassKind::Main, 0..300));
+        envs.set_full_dps(reporting(PassKind::FullDps, 100..400));
+        let budget = &mut RequestBudget::default();
+        import_diagnostics(&mut envs, budget).unwrap();
+        assert_eq!(budget.used(Counter::Iterations), 600);
+        let imported: Vec<_> = (envs.main().diagnostics().iter())
+            .filter(|diagnostic| diagnostic.invocation.pass == PassKind::FullDps)
+            .map(|diagnostic| diagnostic.kind.clone())
+            .collect();
+        let new = reporting(PassKind::FullDps, 300..400);
+        let want: Vec<_> = (new.diagnostics().iter())
+            .map(|diagnostic| diagnostic.kind.clone())
+            .collect();
+        assert_eq!(imported, want);
     }
 
     #[test]
