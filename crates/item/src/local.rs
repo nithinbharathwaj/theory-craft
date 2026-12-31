@@ -475,6 +475,22 @@ pub(crate) fn scaled_rune_mods(
     Ok(scaled)
 }
 
+pub(crate) fn weapon_data(
+    base: &ItemBase,
+    name: &str,
+    quality: f64,
+    lines: &[ModLine],
+    precision: &Precision,
+    slot: f64,
+) -> Result<Option<WeaponData>, ItemError> {
+    let Some(weapon_base) = &base.weapon else {
+        return Ok(None);
+    };
+    let scaled = scaled_rune_mods(lines, precision)?;
+    let slot = SlotMods::of(lines, &scaled, Some(slot));
+    Ok(Some(weapon(&slot, weapon_base, &base.kind, name, quality)))
+}
+
 /// The weapon and armour data of an item named `name` on `base`, with `quality` and `lines`,
 /// its rune lines' mods counted once more at their effect, rounded with `precision`.
 ///
@@ -488,14 +504,11 @@ pub(crate) fn local_data(
     lines: &[ModLine],
     precision: &Precision,
 ) -> Result<(Option<WeaponData>, Option<ArmourData>), ItemError> {
-    let scaled = scaled_rune_mods(lines, precision)?;
-    if let Some(weapon_base) = &base.weapon {
-        let slot = SlotMods::of(lines, &scaled, Some(1.0));
-        return Ok((
-            Some(weapon(&slot, weapon_base, &base.kind, name, quality)),
-            None,
-        ));
+    if base.weapon.is_some() {
+        let weapon = weapon_data(base, name, quality, lines, precision, 1.0)?;
+        return Ok((weapon, None));
     }
+    let scaled = scaled_rune_mods(lines, precision)?;
     let slot = SlotMods::of(lines, &scaled, None);
     let armour = base.armour.as_ref().map(|armour_base| {
         let mut data = armour(&slot, armour_base, quality);

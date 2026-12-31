@@ -459,10 +459,11 @@ fn expand(template: &str, dimensions: &BTreeMap<String, Vec<String>>) -> Result<
 fn key(pob: &str) -> Result<String> {
     ensure!(
         pob.starts_with(|c: char| c.is_ascii_alphabetic())
-            && pob
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "_:".contains(c)),
-        "{pob:?} is not a letter followed by letters, digits, `_` or `:`"
+            && pob.split(' ').all(|word| !word.is_empty()
+                && word
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "_:".contains(c))),
+        "{pob:?} is not a letter followed by letters, digits, `_`, `:` or single inner spaces"
     );
     Ok(pob.to_owned())
 }
@@ -553,7 +554,7 @@ vars = ["FullLife"]
 [[family]]
 name = "Resists"
 scope = "actor"
-numbers = ["{element}Resist", "Gear:Armour"]
+numbers = ["{element}Resist", "Gear:Armour", "OnWeapon 2"]
 flags = ["LifeHasOverride"]
 labels = ["ChainMaxString"]
 [[family]]
@@ -597,6 +598,7 @@ closed = true
                 ("FireResist", "FireResist", Kind::Number),
                 ("ColdResist", "ColdResist", Kind::Number),
                 ("Gear:Armour", "GearArmour", Kind::Number),
+                ("OnWeapon 2", "OnWeapon2", Kind::Number),
                 ("LifeHasOverride", "LifeHasOverride", Kind::Bool),
                 ("ChainMaxString", "ChainMaxString", Kind::Label),
             ]
@@ -652,6 +654,9 @@ closed = true
         ("\"Gear:Armour\"", "\"{element}{element}\"", "more than one placeholder"),
         ("\"Gear:Armour\"", "\"Gear{Armour\"", "unclosed"),
         ("\"Gear:Armour\"", "\"Gear/Armour\"", "not a letter followed by"),
+        ("\"Gear:Armour\"", "\"Gear Armour \"", "not a letter followed by"),
+        ("\"Gear:Armour\"", "\"Gear  Armour\"", "not a letter followed by"),
+        ("\"Gear:Armour\"", "\"GearArmour1\", \"GearArmour 1\"", "declared twice"),
         ("\"Gear:Armour\"", "\"FireResist\"", "declared twice"),
         ("\"Gear:Armour\"", "\"Gear_Armour\", \"GearArmour\"", "declared twice"),
         ("\"Gear:Armour\"", "\"Self\"", "reserved identifier"),

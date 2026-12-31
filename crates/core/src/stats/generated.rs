@@ -12,6 +12,8 @@ pub enum OutFamily {
     Charms,
     /// The `Attributes` family of `outputs.toml`.
     Attributes,
+    /// The `WeaponBaseStats` family of `outputs.toml`.
+    WeaponBaseStats,
     /// The `Warcry` family of `outputs.toml`.
     Warcry,
     /// The `MiscBuffs` family of `outputs.toml`.
@@ -46,9 +48,10 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Charms,
         Self::Attributes,
+        Self::WeaponBaseStats,
         Self::Warcry,
         Self::MiscBuffs,
         Self::Charges,
@@ -72,6 +75,7 @@ impl OutFamily {
         match self {
             Self::Charms => "Charms",
             Self::Attributes => "Attributes",
+            Self::WeaponBaseStats => "WeaponBaseStats",
             Self::Warcry => "Warcry",
             Self::MiscBuffs => "MiscBuffs",
             Self::Charges => "Charges",
@@ -122,6 +126,50 @@ pub enum OutStat {
     SurroundedRadiusMetres,
     /// PoB's `SurroundedMod`, in family `Attributes`.
     SurroundedMod,
+    /// PoB's `PhysicalMinOnWeapon 1`, in family `WeaponBaseStats`.
+    PhysicalMinOnWeapon1,
+    /// PoB's `LightningMinOnWeapon 1`, in family `WeaponBaseStats`.
+    LightningMinOnWeapon1,
+    /// PoB's `ColdMinOnWeapon 1`, in family `WeaponBaseStats`.
+    ColdMinOnWeapon1,
+    /// PoB's `FireMinOnWeapon 1`, in family `WeaponBaseStats`.
+    FireMinOnWeapon1,
+    /// PoB's `ChaosMinOnWeapon 1`, in family `WeaponBaseStats`.
+    ChaosMinOnWeapon1,
+    /// PoB's `PhysicalMaxOnWeapon 1`, in family `WeaponBaseStats`.
+    PhysicalMaxOnWeapon1,
+    /// PoB's `LightningMaxOnWeapon 1`, in family `WeaponBaseStats`.
+    LightningMaxOnWeapon1,
+    /// PoB's `ColdMaxOnWeapon 1`, in family `WeaponBaseStats`.
+    ColdMaxOnWeapon1,
+    /// PoB's `FireMaxOnWeapon 1`, in family `WeaponBaseStats`.
+    FireMaxOnWeapon1,
+    /// PoB's `ChaosMaxOnWeapon 1`, in family `WeaponBaseStats`.
+    ChaosMaxOnWeapon1,
+    /// PoB's `AccuracyOnWeapon 1`, in family `WeaponBaseStats`.
+    AccuracyOnWeapon1,
+    /// PoB's `PhysicalMinOnWeapon 2`, in family `WeaponBaseStats`.
+    PhysicalMinOnWeapon2,
+    /// PoB's `LightningMinOnWeapon 2`, in family `WeaponBaseStats`.
+    LightningMinOnWeapon2,
+    /// PoB's `ColdMinOnWeapon 2`, in family `WeaponBaseStats`.
+    ColdMinOnWeapon2,
+    /// PoB's `FireMinOnWeapon 2`, in family `WeaponBaseStats`.
+    FireMinOnWeapon2,
+    /// PoB's `ChaosMinOnWeapon 2`, in family `WeaponBaseStats`.
+    ChaosMinOnWeapon2,
+    /// PoB's `PhysicalMaxOnWeapon 2`, in family `WeaponBaseStats`.
+    PhysicalMaxOnWeapon2,
+    /// PoB's `LightningMaxOnWeapon 2`, in family `WeaponBaseStats`.
+    LightningMaxOnWeapon2,
+    /// PoB's `ColdMaxOnWeapon 2`, in family `WeaponBaseStats`.
+    ColdMaxOnWeapon2,
+    /// PoB's `FireMaxOnWeapon 2`, in family `WeaponBaseStats`.
+    FireMaxOnWeapon2,
+    /// PoB's `ChaosMaxOnWeapon 2`, in family `WeaponBaseStats`.
+    ChaosMaxOnWeapon2,
+    /// PoB's `AccuracyOnWeapon 2`, in family `WeaponBaseStats`.
+    AccuracyOnWeapon2,
     /// PoB's `WarcryPower`, in family `Warcry`.
     WarcryPower,
     /// PoB's `FortificationStacks`, in family `MiscBuffs`.
@@ -1148,7 +1196,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 525] = [
+    pub const ALL: [Self; 547] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1163,6 +1211,28 @@ impl OutStat {
         Self::SurroundedRadius,
         Self::SurroundedRadiusMetres,
         Self::SurroundedMod,
+        Self::PhysicalMinOnWeapon1,
+        Self::LightningMinOnWeapon1,
+        Self::ColdMinOnWeapon1,
+        Self::FireMinOnWeapon1,
+        Self::ChaosMinOnWeapon1,
+        Self::PhysicalMaxOnWeapon1,
+        Self::LightningMaxOnWeapon1,
+        Self::ColdMaxOnWeapon1,
+        Self::FireMaxOnWeapon1,
+        Self::ChaosMaxOnWeapon1,
+        Self::AccuracyOnWeapon1,
+        Self::PhysicalMinOnWeapon2,
+        Self::LightningMinOnWeapon2,
+        Self::ColdMinOnWeapon2,
+        Self::FireMinOnWeapon2,
+        Self::ChaosMinOnWeapon2,
+        Self::PhysicalMaxOnWeapon2,
+        Self::LightningMaxOnWeapon2,
+        Self::ColdMaxOnWeapon2,
+        Self::FireMaxOnWeapon2,
+        Self::ChaosMaxOnWeapon2,
+        Self::AccuracyOnWeapon2,
         Self::WarcryPower,
         Self::FortificationStacks,
         Self::ElusiveEffectMod,
@@ -1694,6 +1764,28 @@ impl OutStat {
             Self::SurroundedRadius => "SurroundedRadius",
             Self::SurroundedRadiusMetres => "SurroundedRadiusMetres",
             Self::SurroundedMod => "SurroundedMod",
+            Self::PhysicalMinOnWeapon1 => "PhysicalMinOnWeapon 1",
+            Self::LightningMinOnWeapon1 => "LightningMinOnWeapon 1",
+            Self::ColdMinOnWeapon1 => "ColdMinOnWeapon 1",
+            Self::FireMinOnWeapon1 => "FireMinOnWeapon 1",
+            Self::ChaosMinOnWeapon1 => "ChaosMinOnWeapon 1",
+            Self::PhysicalMaxOnWeapon1 => "PhysicalMaxOnWeapon 1",
+            Self::LightningMaxOnWeapon1 => "LightningMaxOnWeapon 1",
+            Self::ColdMaxOnWeapon1 => "ColdMaxOnWeapon 1",
+            Self::FireMaxOnWeapon1 => "FireMaxOnWeapon 1",
+            Self::ChaosMaxOnWeapon1 => "ChaosMaxOnWeapon 1",
+            Self::AccuracyOnWeapon1 => "AccuracyOnWeapon 1",
+            Self::PhysicalMinOnWeapon2 => "PhysicalMinOnWeapon 2",
+            Self::LightningMinOnWeapon2 => "LightningMinOnWeapon 2",
+            Self::ColdMinOnWeapon2 => "ColdMinOnWeapon 2",
+            Self::FireMinOnWeapon2 => "FireMinOnWeapon 2",
+            Self::ChaosMinOnWeapon2 => "ChaosMinOnWeapon 2",
+            Self::PhysicalMaxOnWeapon2 => "PhysicalMaxOnWeapon 2",
+            Self::LightningMaxOnWeapon2 => "LightningMaxOnWeapon 2",
+            Self::ColdMaxOnWeapon2 => "ColdMaxOnWeapon 2",
+            Self::FireMaxOnWeapon2 => "FireMaxOnWeapon 2",
+            Self::ChaosMaxOnWeapon2 => "ChaosMaxOnWeapon 2",
+            Self::AccuracyOnWeapon2 => "AccuracyOnWeapon 2",
             Self::WarcryPower => "WarcryPower",
             Self::FortificationStacks => "FortificationStacks",
             Self::ElusiveEffectMod => "ElusiveEffectMod",
@@ -2226,6 +2318,28 @@ impl OutStat {
             Self::SurroundedRadius => OutFamily::Attributes,
             Self::SurroundedRadiusMetres => OutFamily::Attributes,
             Self::SurroundedMod => OutFamily::Attributes,
+            Self::PhysicalMinOnWeapon1 => OutFamily::WeaponBaseStats,
+            Self::LightningMinOnWeapon1 => OutFamily::WeaponBaseStats,
+            Self::ColdMinOnWeapon1 => OutFamily::WeaponBaseStats,
+            Self::FireMinOnWeapon1 => OutFamily::WeaponBaseStats,
+            Self::ChaosMinOnWeapon1 => OutFamily::WeaponBaseStats,
+            Self::PhysicalMaxOnWeapon1 => OutFamily::WeaponBaseStats,
+            Self::LightningMaxOnWeapon1 => OutFamily::WeaponBaseStats,
+            Self::ColdMaxOnWeapon1 => OutFamily::WeaponBaseStats,
+            Self::FireMaxOnWeapon1 => OutFamily::WeaponBaseStats,
+            Self::ChaosMaxOnWeapon1 => OutFamily::WeaponBaseStats,
+            Self::AccuracyOnWeapon1 => OutFamily::WeaponBaseStats,
+            Self::PhysicalMinOnWeapon2 => OutFamily::WeaponBaseStats,
+            Self::LightningMinOnWeapon2 => OutFamily::WeaponBaseStats,
+            Self::ColdMinOnWeapon2 => OutFamily::WeaponBaseStats,
+            Self::FireMinOnWeapon2 => OutFamily::WeaponBaseStats,
+            Self::ChaosMinOnWeapon2 => OutFamily::WeaponBaseStats,
+            Self::PhysicalMaxOnWeapon2 => OutFamily::WeaponBaseStats,
+            Self::LightningMaxOnWeapon2 => OutFamily::WeaponBaseStats,
+            Self::ColdMaxOnWeapon2 => OutFamily::WeaponBaseStats,
+            Self::FireMaxOnWeapon2 => OutFamily::WeaponBaseStats,
+            Self::ChaosMaxOnWeapon2 => OutFamily::WeaponBaseStats,
+            Self::AccuracyOnWeapon2 => OutFamily::WeaponBaseStats,
             Self::WarcryPower => OutFamily::Warcry,
             Self::FortificationStacks => OutFamily::MiscBuffs,
             Self::ElusiveEffectMod => OutFamily::MiscBuffs,
@@ -2758,6 +2872,28 @@ impl OutStat {
             Self::SurroundedRadius => ValueKind::Number,
             Self::SurroundedRadiusMetres => ValueKind::Number,
             Self::SurroundedMod => ValueKind::Number,
+            Self::PhysicalMinOnWeapon1 => ValueKind::Number,
+            Self::LightningMinOnWeapon1 => ValueKind::Number,
+            Self::ColdMinOnWeapon1 => ValueKind::Number,
+            Self::FireMinOnWeapon1 => ValueKind::Number,
+            Self::ChaosMinOnWeapon1 => ValueKind::Number,
+            Self::PhysicalMaxOnWeapon1 => ValueKind::Number,
+            Self::LightningMaxOnWeapon1 => ValueKind::Number,
+            Self::ColdMaxOnWeapon1 => ValueKind::Number,
+            Self::FireMaxOnWeapon1 => ValueKind::Number,
+            Self::ChaosMaxOnWeapon1 => ValueKind::Number,
+            Self::AccuracyOnWeapon1 => ValueKind::Number,
+            Self::PhysicalMinOnWeapon2 => ValueKind::Number,
+            Self::LightningMinOnWeapon2 => ValueKind::Number,
+            Self::ColdMinOnWeapon2 => ValueKind::Number,
+            Self::FireMinOnWeapon2 => ValueKind::Number,
+            Self::ChaosMinOnWeapon2 => ValueKind::Number,
+            Self::PhysicalMaxOnWeapon2 => ValueKind::Number,
+            Self::LightningMaxOnWeapon2 => ValueKind::Number,
+            Self::ColdMaxOnWeapon2 => ValueKind::Number,
+            Self::FireMaxOnWeapon2 => ValueKind::Number,
+            Self::ChaosMaxOnWeapon2 => ValueKind::Number,
+            Self::AccuracyOnWeapon2 => ValueKind::Number,
             Self::WarcryPower => ValueKind::Number,
             Self::FortificationStacks => ValueKind::Number,
             Self::ElusiveEffectMod => ValueKind::Number,
@@ -3283,13 +3419,15 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 547] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
     ("Accuracy", OutStat::Accuracy),
     ("AccuracyHitChance", OutStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", OutStat::AccuracyHitChanceUncapped),
+    ("AccuracyOnWeapon 1", OutStat::AccuracyOnWeapon1),
+    ("AccuracyOnWeapon 2", OutStat::AccuracyOnWeapon2),
     ("ActiveMineLimit", OutStat::ActiveMineLimit),
     ("ActiveMinionLimit", OutStat::ActiveMinionLimit),
     ("ActiveTrapLimit", OutStat::ActiveTrapLimit),
@@ -3350,8 +3488,12 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
     ("ChaosInoculation", OutStat::ChaosInoculation),
     ("ChaosMax", OutStat::ChaosMax),
     ("ChaosMaxBase", OutStat::ChaosMaxBase),
+    ("ChaosMaxOnWeapon 1", OutStat::ChaosMaxOnWeapon1),
+    ("ChaosMaxOnWeapon 2", OutStat::ChaosMaxOnWeapon2),
     ("ChaosMin", OutStat::ChaosMin),
     ("ChaosMinBase", OutStat::ChaosMinBase),
+    ("ChaosMinOnWeapon 1", OutStat::ChaosMinOnWeapon1),
+    ("ChaosMinOnWeapon 2", OutStat::ChaosMinOnWeapon2),
     ("ChaosPoisonChance", OutStat::ChaosPoisonChance),
     ("ChaosResist", OutStat::ChaosResist),
     ("ChaosResistOver75", OutStat::ChaosResistOver75),
@@ -3376,8 +3518,12 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
     ("ColdHitAverage", OutStat::ColdHitAverage),
     ("ColdMax", OutStat::ColdMax),
     ("ColdMaxBase", OutStat::ColdMaxBase),
+    ("ColdMaxOnWeapon 1", OutStat::ColdMaxOnWeapon1),
+    ("ColdMaxOnWeapon 2", OutStat::ColdMaxOnWeapon2),
     ("ColdMin", OutStat::ColdMin),
     ("ColdMinBase", OutStat::ColdMinBase),
+    ("ColdMinOnWeapon 1", OutStat::ColdMinOnWeapon1),
+    ("ColdMinOnWeapon 2", OutStat::ColdMinOnWeapon2),
     ("ColdResist", OutStat::ColdResist),
     ("ColdResistOver75", OutStat::ColdResistOver75),
     ("ColdResistOverCap", OutStat::ColdResistOverCap),
@@ -3476,8 +3622,12 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
     ("FireHitAverage", OutStat::FireHitAverage),
     ("FireMax", OutStat::FireMax),
     ("FireMaxBase", OutStat::FireMaxBase),
+    ("FireMaxOnWeapon 1", OutStat::FireMaxOnWeapon1),
+    ("FireMaxOnWeapon 2", OutStat::FireMaxOnWeapon2),
     ("FireMin", OutStat::FireMin),
     ("FireMinBase", OutStat::FireMinBase),
+    ("FireMinOnWeapon 1", OutStat::FireMinOnWeapon1),
+    ("FireMinOnWeapon 2", OutStat::FireMinOnWeapon2),
     ("FireResist", OutStat::FireResist),
     ("FireResistOver75", OutStat::FireResistOver75),
     ("FireResistOverCap", OutStat::FireResistOverCap),
@@ -3589,8 +3739,12 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
     ("LightningHitAverage", OutStat::LightningHitAverage),
     ("LightningMax", OutStat::LightningMax),
     ("LightningMaxBase", OutStat::LightningMaxBase),
+    ("LightningMaxOnWeapon 1", OutStat::LightningMaxOnWeapon1),
+    ("LightningMaxOnWeapon 2", OutStat::LightningMaxOnWeapon2),
     ("LightningMin", OutStat::LightningMin),
     ("LightningMinBase", OutStat::LightningMinBase),
+    ("LightningMinOnWeapon 1", OutStat::LightningMinOnWeapon1),
+    ("LightningMinOnWeapon 2", OutStat::LightningMinOnWeapon2),
     ("LightningResist", OutStat::LightningResist),
     ("LightningResistOver75", OutStat::LightningResistOver75),
     ("LightningResistOverCap", OutStat::LightningResistOverCap),
@@ -3678,8 +3832,12 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
     ("PhysicalHitAverage", OutStat::PhysicalHitAverage),
     ("PhysicalMax", OutStat::PhysicalMax),
     ("PhysicalMaxBase", OutStat::PhysicalMaxBase),
+    ("PhysicalMaxOnWeapon 1", OutStat::PhysicalMaxOnWeapon1),
+    ("PhysicalMaxOnWeapon 2", OutStat::PhysicalMaxOnWeapon2),
     ("PhysicalMin", OutStat::PhysicalMin),
     ("PhysicalMinBase", OutStat::PhysicalMinBase),
+    ("PhysicalMinOnWeapon 1", OutStat::PhysicalMinOnWeapon1),
+    ("PhysicalMinOnWeapon 2", OutStat::PhysicalMinOnWeapon2),
     ("PhysicalResist", OutStat::PhysicalResist),
     ("PhysicalStoredCombinedAvg", OutStat::PhysicalStoredCombinedAvg),
     ("PhysicalStoredCritAvg", OutStat::PhysicalStoredCritAvg),
@@ -3812,7 +3970,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 525] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 547] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -3827,6 +3985,28 @@ pub(crate) static OUT_STAT_NAMES: [&str; 525] = [
     "SurroundedRadius",
     "SurroundedRadiusMetres",
     "SurroundedMod",
+    "PhysicalMinOnWeapon 1",
+    "LightningMinOnWeapon 1",
+    "ColdMinOnWeapon 1",
+    "FireMinOnWeapon 1",
+    "ChaosMinOnWeapon 1",
+    "PhysicalMaxOnWeapon 1",
+    "LightningMaxOnWeapon 1",
+    "ColdMaxOnWeapon 1",
+    "FireMaxOnWeapon 1",
+    "ChaosMaxOnWeapon 1",
+    "AccuracyOnWeapon 1",
+    "PhysicalMinOnWeapon 2",
+    "LightningMinOnWeapon 2",
+    "ColdMinOnWeapon 2",
+    "FireMinOnWeapon 2",
+    "ChaosMinOnWeapon 2",
+    "PhysicalMaxOnWeapon 2",
+    "LightningMaxOnWeapon 2",
+    "ColdMaxOnWeapon 2",
+    "FireMaxOnWeapon 2",
+    "ChaosMaxOnWeapon 2",
+    "AccuracyOnWeapon 2",
     "WarcryPower",
     "FortificationStacks",
     "ElusiveEffectMod",

@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use tc_build::{Element, Node as XmlNode};
+use tc_core::calc::damage::{DamageType, DamageTypeMap};
 use tc_core::calc::pob_math::lua::tostring;
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, Source, TableKey, TagKind, VarId};
 use tc_core::{ModSource, RequestBudget};
@@ -20,7 +21,8 @@ use tc_moddb::QueryCfg;
 use super::Setup;
 use super::new_mod::NewMod;
 use super::tree::{active_item_set, attr, key, lua_number};
-use crate::loadout::{Held, Loadout, WeaponTraits, Worn};
+use crate::loadout::{Held, Loadout, WeaponBaseStats, WeaponTraits, Worn, base_accuracy};
+use crate::weapon::HitRange;
 use crate::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, LineOrigin, LineProblem, OutFamily, Stage,
     StageCtx, StageId,
@@ -158,7 +160,8 @@ impl Stage for Gear<'_> {
         match self.phase {
             Phase::Items => {
                 let equipped = self.equip(ctx, items, data, Report::Diagnose)?;
-                ctx.set_loadout(actor, loadout(&equipped))?;
+                let loadout = loadout(ctx, data, &equipped)?;
+                ctx.set_loadout(actor, loadout)?;
                 self.add_items(ctx, actor, data, &equipped)
             }
             Phase::Bonuses => {
@@ -341,37 +344,93 @@ impl<'d> Gear<'d> {
     }
 }
 
-fn loadout(equipped: &[Equipped<'_>]) -> Loadout {
+fn loadout(
+    ctx: &mut StageCtx<'_>,
+    data: &ItemData<'_>,
+    equipped: &[Equipped<'_>],
+) -> Result<Loadout, CalcError> {
     let in_slot = |slot: &str| {
         equipped
             .iter()
             .find(|equipped| equipped.slot.base_name == slot)
     };
-    let held = |slot: &str| {
-        in_slot(slot).map(|equipped| Held {
-            kind: equipped.base.kind.clone(),
-            weapon: equipped.item.weapon.as_ref().map(|weapon| {
-                let truthy = |key: &str| {
-                    weapon
-                        .extra
-                        .get(key)
-                        .is_some_and(|value| !matches!(value, ModValue::Bool(false)))
-                };
-                WeaponTraits {
-                    counts_as_all_1h: truthy("countsAsAll1H"),
-                    counts_as_dual_wielding: truthy("countsAsDualWielding"),
-                }
-            }),
-        })
-    };
-    Loadout {
-        main_hand: held("Weapon 1"),
-        off_hand: held("Weapon 2"),
+    let main = in_slot("Weapon 1");
+    let main_hand = main
+        .map(|main| held(ctx, data, main, main, 1))
+        .transpose()?;
+    let dual = main_hand
+        .as_ref()
+        .and_then(|held| held.weapon)
+        .is_some_and(|weapon| weapon.counts_as_dual_wielding);
+    let off_hand = in_slot("Weapon 2")
+        .map(|off| held(ctx, data, off, main.filter(|_| dual).unwrap_or(off), 2))
+        .transpose()?;
+    Ok(Loadout {
+        main_hand,
+        off_hand,
         worn: Worn::ALL
             .into_iter()
             .filter(|worn| in_slot(worn.slot()).is_some())
             .collect(),
+    })
+}
+
+fn held(
+    ctx: &mut StageCtx<'_>,
+    data: &ItemData<'_>,
+    equipped: &Equipped<'_>,
+    weapon_data: &Equipped<'_>,
+    hand: u32,
+) -> Result<Held, CalcError> {
+    let weapon = equipped.item.weapon.as_ref().map(|weapon| {
+        let truthy = |key: &str| {
+            weapon
+                .extra
+                .get(key)
+                .is_some_and(|value| !matches!(value, ModValue::Bool(false)))
+        };
+        WeaponTraits {
+            counts_as_all_1h: truthy("countsAsAll1H"),
+            counts_as_dual_wielding: truthy("countsAsDualWielding"),
+        }
+    });
+    let base_stats = match weapon {
+        Some(_) => base_stats(ctx, data, equipped, weapon_data, hand)?,
+        None => None,
+    };
+    Ok(Held {
+        kind: equipped.base.kind.clone(),
+        weapon,
+        base_stats,
+    })
+}
+
+fn base_stats(
+    ctx: &mut StageCtx<'_>,
+    data: &ItemData<'_>,
+    equipped: &Equipped<'_>,
+    weapon_data: &Equipped<'_>,
+    hand: u32,
+) -> Result<Option<WeaponBaseStats>, CalcError> {
+    let lines = equipped.item.lines.len();
+    ctx.charge_iter(lines.saturating_add(weapon_data.item.lines.len()))?;
+    let weapon = match hand {
+        1 => weapon_data.item.weapon.clone(),
+        _ => weapon_data.item.weapon_in_slot(data, hand).ok().flatten(),
+    };
+    let mods = equipped.item.base_mods(data, &equipped.source).ok();
+    let accuracy = mods.as_deref().and_then(base_accuracy);
+    let (Some(weapon), Some(accuracy)) = (weapon, accuracy) else {
+        return Ok(None);
+    };
+    let mut damage = DamageTypeMap::<HitRange>::default();
+    for (kind, hit) in DamageType::ALL.into_iter().zip(weapon.damage) {
+        damage[kind] = HitRange {
+            min: hit.min,
+            max: hit.max,
+        };
     }
+    Ok(Some(WeaponBaseStats { damage, accuracy }))
 }
 
 fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static str> {

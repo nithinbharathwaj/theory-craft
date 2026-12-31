@@ -275,3 +275,51 @@ fn an_item_that_allows_duplicate_variants_adds_a_line_once_per_selected_variant(
         assert_eq!(names, vec!["Life"; copies], "{allow:?}");
     }
 }
+
+#[test]
+fn weapon_in_slot_keeps_slot_tagged_local_damage_to_its_slot() {
+    let main = r##"{"#1":{"num":1,"type":"InSlot"},"flags":0,"keywordFlags":0,"name":"PhysicalDamage","type":"INC","value":50}"##;
+    let off = r##"{"#1":{"num":2,"type":"InSlot"},"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":4}"##;
+    let text = "Rarity: Rare\nName\nWooden Club\nImplicits: 0\nmain\noff";
+    with_data(|data| {
+        let item = parse(data, text, &[("main", main), ("off", off)]);
+        let hit = |slot| {
+            let physical = item.weapon_in_slot(data, slot).unwrap().unwrap().damage[0];
+            (physical.min, physical.max)
+        };
+        assert_eq!(hit(1), (Some(9.0), Some(15.0)));
+        assert_eq!(item.weapon_in_slot(data, 1).unwrap(), item.weapon);
+        assert_eq!(hit(2), (Some(6.0), Some(14.0)));
+    });
+}
+
+#[test]
+fn weapon_in_slot_is_none_for_an_item_that_is_no_weapon() {
+    with_data(|data| {
+        let item = parse(data, "Rarity: Rare\nName\nIron Ring\nImplicits: 0", &[]);
+        assert_eq!(item.weapon_in_slot(data, 2).unwrap(), None);
+    });
+}
+
+#[test]
+fn base_mods_keep_every_slot_s_mods_untied_to_a_hand() {
+    let accuracy = r#"{"flags":0,"keywordFlags":0,"name":"Accuracy","type":"BASE","value":30}"#;
+    let off = r##"{"#1":{"num":2,"type":"InSlot"},"flags":0,"keywordFlags":0,"name":"Accuracy","type":"BASE","value":5}"##;
+    let text = "Rarity: Rare\nName\nWooden Club\nImplicits: 0\naccuracy\noff";
+    with_data(|data| {
+        let item = parse(data, text, &[("accuracy", accuracy), ("off", off)]);
+        let mods: Vec<String> = item
+            .base_mods(data, "Item:7:Test")
+            .unwrap()
+            .iter()
+            .map(|m| canon::encode(&m.into()))
+            .collect();
+        assert_eq!(
+            mods,
+            [
+                r#"{"flags":0,"keywordFlags":0,"name":"Accuracy","source":"Item:7:Test","type":"BASE","value":30}"#,
+                r##"{"#1":{"num":2,"type":"InSlot"},"flags":0,"keywordFlags":0,"name":"Accuracy","source":"Item:7:Test","type":"BASE","value":5}"##,
+            ]
+        );
+    });
+}

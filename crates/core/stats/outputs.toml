@@ -59,6 +59,15 @@ numbers = [
   "SurroundedRadius", "SurroundedRadiusMetres", "SurroundedMod",
 ]
 
+# Behaviour reference: CalcPerform.lua addWeaponBaseStats (lines 361-380) @ 60e8e7c4b
+[[family]]
+name = "WeaponBaseStats"
+scope = "actor"
+numbers = [
+  "{damage}MinOnWeapon 1", "{damage}MaxOnWeapon 1", "AccuracyOnWeapon 1",
+  "{damage}MinOnWeapon 2", "{damage}MaxOnWeapon 2", "AccuracyOnWeapon 2",
+]
+
 # Behaviour reference: CalcPerform.lua calcs.perform § warcry power (lines 1458-1466) @ 868135ae
 [[family]]
 name = "Warcry"

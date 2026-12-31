@@ -416,13 +416,13 @@ fn names(vars: &VarSet) -> &[VarId] {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::num::NonZeroU32;
 
     use tc_core::RequestBudget;
 
     use super::*;
-    use crate::loadout::WeaponTraits;
+    use crate::loadout::{WeaponBaseStats, WeaponTraits};
     use crate::perform::Attributes;
     use crate::setup::new_state;
     use crate::test_data::DATA;
@@ -432,6 +432,7 @@ mod tests {
         Some(Held {
             kind: kind.into(),
             weapon: None,
+            base_stats: None,
         })
     }
 
@@ -439,6 +440,7 @@ mod tests {
         Some(Held {
             kind: kind.into(),
             weapon: Some(traits),
+            base_stats: Some(WeaponBaseStats::default()),
         })
     }
 
@@ -683,7 +685,7 @@ mod tests {
         assert!(missing.is_empty(), "{missing:?}");
     }
 
-    fn run_stage(loadout: Loadout, hollow_palm: bool) -> crate::State {
+    pub(in super::super) fn run_stage(loadout: Loadout, hollow_palm: bool) -> crate::State {
         let mut budget = RequestBudget::default();
         let mut state = new_state(&DATA, &mut budget).unwrap();
         state

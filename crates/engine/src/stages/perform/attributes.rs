@@ -6,6 +6,7 @@
 // calculateAttributes (lines 233-262), calcBuffRadius (lines 203-232) @ 0ed218c5
 
 mod conditions;
+mod weapon_stats;
 
 use std::f64::consts::PI;
 
@@ -98,7 +99,12 @@ impl Stage for Attributes<'_> {
     }
 
     fn writes(&self) -> &'static [OutFamily] {
-        &[OutFamily::Warcry, OutFamily::Charms, OutFamily::Attributes]
+        &[
+            OutFamily::Warcry,
+            OutFamily::Charms,
+            OutFamily::Attributes,
+            OutFamily::WeaponBaseStats,
+        ]
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
@@ -109,6 +115,7 @@ impl Stage for Attributes<'_> {
         charms::empty_charms(ctx, db)?;
         unmodelled::report_reads(ctx, db, &READS)?;
         let undecided = conditions::before_attributes(ctx, db, self.data)?;
+        weapon_stats::write(ctx, db)?;
         let mut attributes = Values::default();
         for _ in 0..ATTRIBUTE_EVALUATIONS {
             attributes = evaluate(ctx, db)?;

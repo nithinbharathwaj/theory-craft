@@ -45,6 +45,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "perform.main_skill_conditions":
       "Effects that depend on your main skill aren't calculated yet.",
     "perform.shrines": "Shrine effects aren't calculated yet.",
+    "perform.weapon_base_stats":
+      "Weapon damage and accuracy that some modifiers count aren't calculated for this weapon yet.",
     "skill.embedded_function":
       "Some skill effects that PoB computes with its own code aren't calculated yet.",
     "skills.empower": "Effects added to empowered skills aren't calculated yet.",

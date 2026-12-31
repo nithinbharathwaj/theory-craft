@@ -10,7 +10,7 @@ use tc_core::model::{
 };
 use tc_data::ItemBase;
 
-use crate::local::{NO_ENERGY_SHIELD, scaled_rune_mods, slot_tag};
+use crate::local::{NO_ENERGY_SHIELD, WeaponData, scaled_rune_mods, slot_tag, weapon_data};
 use crate::model::{Item, LineFlag};
 use crate::{ItemData, ItemError};
 
@@ -355,6 +355,39 @@ impl Item {
         };
         let base_list = self.base_list(data, source)?;
         Ok(Some(self.for_slot(base, base_list, slot, source)))
+    }
+
+    /// The item's mods before they are split by slot, with `source` as their source.
+    ///
+    /// # Errors
+    ///
+    /// [`ItemError::UnscalableRuneMod`] when a rune line's mod cannot be scaled.
+    pub fn base_mods(&self, data: &ItemData<'_>, source: &str) -> Result<Vec<Modifier>, ItemError> {
+        self.base_list(data, source)
+    }
+
+    /// The weapon's stats in slot `slot`; none for an item that is no weapon.
+    ///
+    /// # Errors
+    ///
+    /// [`ItemError::NoBase`] when `data` has no base of the item's id and
+    /// [`ItemError::UnscalableRuneMod`] when a rune line's mod cannot be scaled.
+    pub fn weapon_in_slot(
+        &self,
+        data: &ItemData<'_>,
+        slot: u32,
+    ) -> Result<Option<WeaponData>, ItemError> {
+        let base = data.bases.by_id(&self.base).ok_or(ItemError::NoBase)?;
+        let quality = self.quality.unwrap_or(0.0);
+        let precision = data.precision.scaling();
+        weapon_data(
+            base,
+            &self.name,
+            quality,
+            &self.lines,
+            precision,
+            f64::from(slot),
+        )
     }
 
     fn base_list(&self, data: &ItemData<'_>, source: &str) -> Result<Vec<Modifier>, ItemError> {

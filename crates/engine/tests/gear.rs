@@ -12,7 +12,9 @@ use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::setup::{SetupStages, new_state, resolve};
-use tc_engine::{ActorRef, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv, State};
+use tc_engine::{
+    ActorRef, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv, State, calculate,
+};
 
 use common::{DATA, WITCH, Xml};
 
@@ -50,6 +52,16 @@ impl ModSource for Lines {
             format!(
                 r#"{{"flags":0,"keywordFlags":0,"name":"GrantedPassive","type":"LIST","value":"{name}"}}"#
             )
+        } else if let Some(n) = line
+            .strip_prefix('+')
+            .and_then(|rest| rest.strip_suffix(" to Accuracy Rating"))
+            .filter(number)
+        {
+            base("Accuracy", n)
+        } else if line == "+4 to maximum physical damage in off hand" {
+            r##"{"#1":{"num":2,"type":"InSlot"},"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":4}"##.into()
+        } else if line == "counts as dual wielding" {
+            r#"{"flags":0,"keywordFlags":0,"name":"WeaponData","type":"LIST","value":{"key":"countsAsDualWielding","value":true}}"#.into()
         } else if line == "50% increased amulet bonuses" {
             r#"{"flags":0,"keywordFlags":0,"name":"EffectOfBonusesFromAmulet","type":"INC","value":50}"#.into()
         } else {
@@ -470,4 +482,38 @@ fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
     if let Err(drift) = known.check("gear.off_hand").unwrap().verify(&diverging) {
         panic!("{drift}");
     }
+}
+
+#[test]
+fn each_hand_writes_its_weapon_data_in_its_slot_and_its_own_items_accuracy() {
+    let output = |main_lines: &str| {
+        let main = rare("M", "Wooden Club", main_lines);
+        let off = rare("O", "Wooden Club", "+7 to Accuracy Rating");
+        let items = [(1, main.as_str()), (2, off.as_str())];
+        let build = build(&items, &[("Weapon 1", 1), ("Weapon 2", 2)], "", "");
+        let budget = &mut RequestBudget::default();
+        let result = calculate(&build, &DATA, &Lines, budget).unwrap();
+        let names = [
+            "PhysicalMinOnWeapon 1",
+            "PhysicalMaxOnWeapon 1",
+            "AccuracyOnWeapon 1",
+            "PhysicalMinOnWeapon 2",
+            "PhysicalMaxOnWeapon 2",
+            "AccuracyOnWeapon 2",
+        ];
+        names.map(|name| match result.output() {
+            CanonValue::Object(table) => table.get(&CanonKey::Str(name.into())).cloned(),
+            _ => None,
+        })
+    };
+    let numbers = |values: [f64; 6]| values.map(|value| Some(CanonValue::Number(value)));
+    let off_hand_line = "+30 to Accuracy Rating\n+4 to maximum physical damage in off hand";
+    assert_eq!(
+        output(off_hand_line),
+        numbers([6.0, 10.0, 30.0, 6.0, 10.0, 7.0])
+    );
+    assert_eq!(
+        output(&format!("{off_hand_line}\ncounts as dual wielding")),
+        numbers([6.0, 10.0, 30.0, 6.0, 14.0, 7.0])
+    );
 }
