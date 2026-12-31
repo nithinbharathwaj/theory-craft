@@ -1,7 +1,7 @@
 //! `tc diff`, run as the binary in a checkout: its report, errors and exit codes.
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
 
@@ -59,8 +59,22 @@ fn diff_in(change: impl FnOnce(&Path), code: i32) -> String {
     stdout(&out).to_owned() + &stderr(&out).replace(root, "<checkout>")
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn tc_diff_matching_fixture_reports_no_divergence_and_succeeds() {
+    at_pin(
+        "tc_diff_matching_fixture_reports_no_divergence_and_succeeds",
+        tc_diff_matching_fixture_reports_no_divergence_and_succeeds_at_pin,
+    );
+}
+
+fn tc_diff_matching_fixture_reports_no_divergence_and_succeeds_at_pin() {
     let out = tc(&repo(), &["diff", FIXTURE]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     insta::assert_snapshot!("diff_empty_warrior_l1", stdout(&out));
@@ -68,6 +82,13 @@ fn tc_diff_matching_fixture_reports_no_divergence_and_succeeds() {
 
 #[test]
 fn tc_diff_diverging_fixture_names_candidate_stages_values_and_pob_writers() {
+    at_pin(
+        "tc_diff_diverging_fixture_names_candidate_stages_values_and_pob_writers",
+        tc_diff_diverging_fixture_names_candidate_stages_values_and_pob_writers_at_pin,
+    );
+}
+
+fn tc_diff_diverging_fixture_names_candidate_stages_values_and_pob_writers_at_pin() {
     let report = diff_in(
         |root| {
             let golden = format!("{GOLDEN}/golden.json");
@@ -87,6 +108,13 @@ fn tc_diff_diverging_fixture_names_candidate_stages_values_and_pob_writers() {
 
 #[test]
 fn tc_diff_divergence_only_at_a_checkpoint_still_diverges() {
+    at_pin(
+        "tc_diff_divergence_only_at_a_checkpoint_still_diverges",
+        tc_diff_divergence_only_at_a_checkpoint_still_diverges_at_pin,
+    );
+}
+
+fn tc_diff_divergence_only_at_a_checkpoint_still_diverges_at_pin() {
     let report = diff_in(
         |root| {
             edit(

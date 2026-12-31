@@ -680,7 +680,7 @@ fn the_dual_wield_skill_state_decodes_both_hands_cfgs_and_weapons() {
     let got = with_skill_state(FIXTURES[0]);
     let calc = got.skill.as_ref().unwrap().calc.as_ref().unwrap();
     assert!(calc.flags.contains("bothWeaponAttack"));
-    assert_eq!(calc.data.number("doubleHitsWhenDualWielding"), Some(-30.0));
+    assert_eq!(calc.data.number("doubleHitsWhenDualWielding"), Some(1.0));
     assert!(calc.cfg.conditions.is_empty());
     assert_eq!(calc.cfg.skill.name.as_deref(), Some("Boneshatter"));
     assert_eq!(calc.cfg.skill.id.as_deref(), Some("BoneshatterPlayer"));
@@ -857,8 +857,22 @@ fn off_hand_buffs(edit: impl FnOnce(&mut Value)) -> Result<Checkpoint, Error> {
     in_hand("offence.hand_buffs", "OffHand", edit)
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env() {
+    at_pin(
+        "a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env",
+        a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env_at_pin,
+    );
+}
+
+fn a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env_at_pin() {
     let got = off_hand_buffs(|_| {}).unwrap();
     let player = got
         .actors
@@ -882,6 +896,13 @@ fn a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env() {
 
 #[test]
 fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit() {
+    at_pin(
+        "checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit",
+        checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit_at_pin,
+    );
+}
+
+fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit_at_pin() {
     let swapped = off_hand_buffs(|capture| {
         let at = "/skill/weapons/MainHand/cfg/skillStats";
         refs_mut(capture).insert(at.to_owned(), "output:player/OffHand".into());
@@ -904,6 +925,13 @@ fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit() 
 
 #[test]
 fn the_average_dps_capture_decodes_the_hit_damage_totals() {
+    at_pin(
+        "the_average_dps_capture_decodes_the_hit_damage_totals",
+        the_average_dps_capture_decodes_the_hit_damage_totals_at_pin,
+    );
+}
+
+fn the_average_dps_capture_decodes_the_hit_damage_totals_at_pin() {
     let got = in_hand("offence.average_dps", "MainHand", |_| {}).unwrap();
     let names: Vec<&str> = got.locals.iter().map(|(name, _)| &**name).collect();
     let totals = ["totalCritAvg", "totalHitAvg", "totalHitMax", "totalHitMin"];

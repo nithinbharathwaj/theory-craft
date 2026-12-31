@@ -328,8 +328,22 @@ fn replay(ctx: &mut StageCtx<'_>, output: &BTreeMap<String, CanonValue>) -> Resu
     Ok(())
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn projection_round_trips_every_golden_player_output_through_the_typed_stores() {
+    at_pin(
+        "projection_round_trips_every_golden_player_output_through_the_typed_stores",
+        projection_round_trips_every_golden_player_output_through_the_typed_stores_at_pin,
+    );
+}
+
+fn projection_round_trips_every_golden_player_output_through_the_typed_stores_at_pin() {
     let (mut multi_entry, mut missing_field) = (false, false);
     let (mut main_hand, mut off_hand) = (false, false);
     for id in golden_fixtures() {

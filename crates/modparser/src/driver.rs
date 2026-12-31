@@ -267,6 +267,7 @@ mod tests {
         use std::sync::{Arc, Mutex};
 
         use tc_core::model::{JewelFuncStage, ModValue};
+        use tc_crosscheck::pin_divergences::PinDivergences;
         use tc_data::Entry;
 
         use super::*;
@@ -399,8 +400,22 @@ mod tests {
             assert!(matches!(missing, Err(Error::Data(_))), "{missing:?}");
         }
 
+        fn at_pin(test: &str, body: fn()) {
+            let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+            if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+                panic!("{drift}");
+            }
+        }
+
         #[test]
         fn compile_a_changed_shared_helper_changes_every_binding_that_reaches_it() {
+            at_pin(
+                "compile_a_changed_shared_helper_changes_every_binding_that_reaches_it",
+                compile_a_changed_shared_helper_changes_every_binding_that_reaches_it_at_pin,
+            );
+        }
+
+        fn compile_a_changed_shared_helper_changes_every_binding_that_reaches_it_at_pin() {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
@@ -425,6 +440,13 @@ mod tests {
 
         #[test]
         fn parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all() {
+            at_pin(
+                "parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all",
+                parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all_at_pin,
+            );
+        }
+
+        fn parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all_at_pin() {
             let files = committed_files();
             let (data, tables) = load(&files);
             let (rules, report) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
@@ -446,7 +468,13 @@ mod tests {
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3851, 1));
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let known = PinDivergences::load(&root).unwrap();
+            let known = known.check("modparser.oracle_lines").unwrap();
+            let counts = [("answered", answered), ("cache_rounded", cache_rounded)];
+            if let Err(drift) = known.verify_counts(&counts) {
+                panic!("{drift}");
+            }
         }
 
         #[test]

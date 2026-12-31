@@ -460,8 +460,22 @@ fn resolve_pruned_variant_node_takes_its_requirement_nodes_and_its_variant() {
     assert_eq!(variants(&setup), []);
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn resolve_with_an_alternate_class_start_variant_reports_it_unsupported() {
+    at_pin(
+        "resolve_with_an_alternate_class_start_variant_reports_it_unsupported",
+        resolve_with_an_alternate_class_start_variant_reports_it_unsupported_at_pin,
+    );
+}
+
+fn resolve_with_an_alternate_class_start_variant_reports_it_unsupported_at_pin() {
     // Pathfinder: Passive Points (12183), then Path Seeker (16433), whose Path of the
     // Sorceress (12795) allocates from the Sorceress's start.
     let spec = r#"classInternalId="2" ascendancyInternalId="Ranger3" nodes="12183,16433""#;

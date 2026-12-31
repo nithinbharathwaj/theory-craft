@@ -97,6 +97,7 @@ const POB_MOD_FLAGS: [(&str, u64); 34] = [
     ("CROSSBOW", 0x0000000004000000),
     ("FLAIL", 0x0000000008000000),
     ("SPEAR", 0x0000000010000000),
+    ("WARSTAFF", 0x0000000020000000),
     ("QUARTERSTAFF", 0x0000000020000000),
     ("TALISMAN", 0x0000000040000000),
     ("TRAP", 0x0000000080000000),
@@ -162,7 +163,7 @@ fn flag_constants_are_pobs_values() {
 #[test]
 fn flag_masks_are_the_union_of_their_members() {
     assert_eq!(ModFlags::SOURCE_MASK, ModFlags::AREA | ModFlags::PROJECTILE);
-    // PoB's mask leaves out QUARTERSTAFF.
+    // PoB's mask leaves out WARSTAFF.
     let weapon_types = ModFlags::AXE
         | ModFlags::BOW
         | ModFlags::CLAW

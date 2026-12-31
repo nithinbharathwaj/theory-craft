@@ -187,8 +187,22 @@ fn compare_family(theirs: &BTreeMap<TypedPath, CanonValue>, ours: &CanonValue) -
         .collect()
 }
 
+fn at_pin(test: &str, body: fn()) {
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
+        panic!("{drift}");
+    }
+}
+
 #[test]
 fn injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture() {
+    at_pin(
+        "injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture",
+        injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture_at_pin,
+    );
+}
+
+fn injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture_at_pin() {
     let mut passed = BTreeMap::new();
     let mut failures = Vec::new();
     for (id, bytes) in fixtures() {
