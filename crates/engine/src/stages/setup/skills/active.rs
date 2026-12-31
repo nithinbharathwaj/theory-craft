@@ -182,6 +182,7 @@ pub(super) fn activate(
     Ok(active)
 }
 
+/// `calcs.resolveStatSetIndex`: the saved index if the skill has a stat set there, else 1.
 fn stat_set_index(skill: &Skill, saved: Option<f64>) -> f64 {
     let count = u32::try_from(skill.stat_sets.len()).map_or(f64::MAX, f64::from);
     saved

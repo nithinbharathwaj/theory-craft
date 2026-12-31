@@ -71,6 +71,10 @@ schedule, with no ModDb work, as note 0003 §4 does for the tree. It yields `Ski
 - `mote_counts`: the virtuous mote counts by attribute.
 - `unsupported`: the mechanics the build uses that M3-04 does not model (§5).
 
+**Stat set.** An effect's `stat_set` is the index its gem saved for that skill, if the skill has a
+stat set there, else 1 (`calcs.resolveStatSetIndex`, `CalcActiveSkill.lua:142-150`, applied at
+`CalcSetup.lua:2489-2493` @ 60e8e7c4b). A saved index can outlive the stat set it named.
+
 **Granted groups.** In MAIN mode, PoB first collects the granted skills: the default attacks of
 each weapon set, then the `ExtraSkill` mods of the allocated nodes, in the `pairs` order that
 `setup.tree` already replays with `lua_table` (note 0003 §3.3). The resolver reads them before

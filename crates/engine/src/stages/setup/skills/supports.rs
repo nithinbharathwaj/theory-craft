@@ -1,7 +1,7 @@
 //! A group's best supports, the supports an active skill takes, and the support contexts
 //! (design note 0012 §3).
 
-// Behaviour reference: src/Modules/CalcSetup.lua addBestSupport (lines 583-625),
+// Behaviour reference: src/Modules/CalcSetup.lua addBestSupport (lines 607-649) @ 60e8e7c4;
 // processGrantedEffect (line 657), calcs.initEnv (lines 2436-2485);
 // src/Modules/CalcActiveSkill.lua calcs.createActiveSkill (lines 184-234);
 // src/Modules/CalcTools.lua doesTypeExpressionMatch and canGrantedEffectSupportActiveSkill
