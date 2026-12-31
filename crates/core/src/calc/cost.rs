@@ -8,7 +8,8 @@
 //! so [`costs`] is one block; the stage queries the sums it takes.
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § calculate costs (lines 2344-2546);
-// Data/Costs.lua (each resource's Divisor) @ 868135ae
+// Data/Costs.lua (each resource's Divisor) @ 868135ae; costs.order with ESPercent (lines
+// 2406-2426) @ 60e8e7c4b
 
 use std::ops::{Index, IndexMut};
 
@@ -32,24 +33,26 @@ pub enum Resource {
     Rage,
     /// `ManaPercent`.
     ManaPercent,
+    /// `ESPercent`.
+    EsPercent,
     /// `LifePercent`.
     LifePercent,
     /// `WardPercent`.
     WardPercent,
     /// `ManaPerMinute`.
     ManaPerMinute,
+    /// `ESPerMinute`.
+    EsPerMinute,
     /// `LifePerMinute`.
     LifePerMinute,
     /// `WardPerMinute`.
     WardPerMinute,
     /// `ManaPercentPerMinute`.
     ManaPercentPerMinute,
-    /// `LifePercentPerMinute`.
-    LifePercentPerMinute,
-    /// `ESPerMinute`.
-    EsPerMinute,
     /// `ESPercentPerMinute`.
     EsPercentPerMinute,
+    /// `LifePercentPerMinute`.
+    LifePercentPerMinute,
 }
 
 /// What a cost is paid from, PoB's `type`.
@@ -71,7 +74,7 @@ pub enum CostPool {
 
 impl Resource {
     /// Every resource, in PoB's `costs.order`.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Mana,
         Self::Life,
         Self::Es,
@@ -79,15 +82,16 @@ impl Resource {
         Self::Soul,
         Self::Rage,
         Self::ManaPercent,
+        Self::EsPercent,
         Self::LifePercent,
         Self::WardPercent,
         Self::ManaPerMinute,
+        Self::EsPerMinute,
         Self::LifePerMinute,
         Self::WardPerMinute,
         Self::ManaPercentPerMinute,
-        Self::LifePercentPerMinute,
-        Self::EsPerMinute,
         Self::EsPercentPerMinute,
+        Self::LifePercentPerMinute,
     ];
 
     /// The resource's name in PoB's cost tables and mod names, such as `ESPerMinute`.
@@ -101,6 +105,7 @@ impl Resource {
             Self::Soul => "Soul",
             Self::Rage => "Rage",
             Self::ManaPercent => "ManaPercent",
+            Self::EsPercent => "ESPercent",
             Self::LifePercent => "LifePercent",
             Self::WardPercent => "WardPercent",
             Self::ManaPerMinute => "ManaPerMinute",
@@ -123,7 +128,9 @@ impl Resource {
             Self::Life | Self::LifePercent | Self::LifePerMinute | Self::LifePercentPerMinute => {
                 CostPool::Life
             }
-            Self::Es | Self::EsPerMinute | Self::EsPercentPerMinute => CostPool::Es,
+            Self::Es | Self::EsPercent | Self::EsPerMinute | Self::EsPercentPerMinute => {
+                CostPool::Es
+            }
             Self::Ward | Self::WardPercent | Self::WardPerMinute => CostPool::Ward,
             Self::Soul => CostPool::Soul,
             Self::Rage => CostPool::Rage,
@@ -151,6 +158,7 @@ impl Resource {
         matches!(
             self,
             Self::ManaPercent
+                | Self::EsPercent
                 | Self::LifePercent
                 | Self::WardPercent
                 | Self::ManaPercentPerMinute
@@ -176,7 +184,7 @@ impl Resource {
     pub const fn mana(self) -> Self {
         match self {
             Self::Life | Self::Es => Self::Mana,
-            Self::LifePercent => Self::ManaPercent,
+            Self::LifePercent | Self::EsPercent => Self::ManaPercent,
             Self::LifePerMinute | Self::EsPerMinute => Self::ManaPerMinute,
             Self::LifePercentPerMinute | Self::EsPercentPerMinute => Self::ManaPercentPerMinute,
             other => other,
@@ -191,7 +199,7 @@ impl Resource {
 
 /// One `T` per [`Resource`], iterated in PoB's `costs.order`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct ResourceMap<T>([T; 16]);
+pub struct ResourceMap<T>([T; 17]);
 
 impl<T> ResourceMap<T> {
     /// The map holding `value(resource)` for each resource, calling `value` in PoB's order.
@@ -210,10 +218,10 @@ impl<T> Index<Resource> for ResourceMap<T> {
 
     #[expect(
         clippy::indexing_slicing,
-        reason = "a resource's position is below 16, the array's length"
+        reason = "a resource's position is below 17, the array's length"
     )]
     fn index(&self, resource: Resource) -> &T {
-        // INVARIANT: `Resource` has 16 variants, so its position is at most 15.
+        // INVARIANT: `Resource` has 17 variants, so its position is at most 16.
         &self.0[resource.position()]
     }
 }
@@ -221,10 +229,10 @@ impl<T> Index<Resource> for ResourceMap<T> {
 impl<T> IndexMut<Resource> for ResourceMap<T> {
     #[expect(
         clippy::indexing_slicing,
-        reason = "a resource's position is below 16, the array's length"
+        reason = "a resource's position is below 17, the array's length"
     )]
     fn index_mut(&mut self, resource: Resource) -> &mut T {
-        // INVARIANT: `Resource` has 16 variants, so its position is at most 15.
+        // INVARIANT: `Resource` has 17 variants, so its position is at most 16.
         &mut self.0[resource.position()]
     }
 }

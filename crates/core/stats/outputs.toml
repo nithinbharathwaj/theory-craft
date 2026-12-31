@@ -160,7 +160,7 @@ numbers = [
   "AncestralCallDamageEffect", "AncestralEmpowermentDamageEffect",
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
-  "{damage}EffMult", "DpsMultiplier", "AftershockChance", "AftershockEffect", "Repeats", "AverageBurstHits", "Speed", "CastRate", "Time",
+  "{damage}EffMult", "DpsMultiplier", "AftershockChance", "AftershockEffect", "Repeats", "Speed", "CastRate", "Time",
   "Cooldown", "AccuracyHitChanceUncapped", "TriggerTime", "HitTime", "HitSpeed", "BrandTicks",
   "ChannelTime", "ChannelSpeed", "TotemActionSpeed", "FiringRate", "BoltCount",
   "EffectiveBoltCount", "ChanceToNotConsumeAmmo", "ChanceToReloadInstantly", "TotalFiringTime",
@@ -212,7 +212,7 @@ numbers = [
   "AncestralCallDamageEffect", "AncestralEmpowermentDamageEffect",
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
-  "{damage}EffMult", "DpsMultiplier", "AftershockChance", "AftershockEffect", "Repeats", "AverageBurstHits", "Speed", "CastRate", "Time",
+  "{damage}EffMult", "DpsMultiplier", "AftershockChance", "AftershockEffect", "Repeats", "Speed", "CastRate", "Time",
   "Cooldown", "AccuracyHitChanceUncapped", "TriggerTime", "HitTime", "HitSpeed", "BrandTicks",
   "ChannelTime", "ChannelSpeed", "TotemActionSpeed", "FiringRate", "BoltCount",
   "EffectiveBoltCount", "ChanceToNotConsumeAmmo", "ChanceToReloadInstantly", "TotalFiringTime",
@@ -293,6 +293,13 @@ numbers = ["ReservationDpsMultiplier"]
 name = "OffenceDamageEffects"
 scope = "actor"
 numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § burst damage after the combine
+# (lines 5185-5190) @ 60e8e7c4b
+[[family]]
+name = "OffenceCombineDps"
+scope = "actor"
+numbers = ["AverageBurstHits"]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § poison, the Gas Cloud and Necrotic stack
 # rules (lines 5738-5746) @ 60e8e7c4b

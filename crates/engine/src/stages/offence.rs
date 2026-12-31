@@ -10,6 +10,7 @@
 // (lines 2666-2750), the per-pass loops (lines 2845, 3581) and the hand combination
 // (lines 3327, 4962) @ 868135ae
 
+pub mod combine_dps;
 pub mod conversion;
 pub mod costs;
 pub mod crit;

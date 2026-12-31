@@ -38,6 +38,8 @@ pub enum OutFamily {
     OffenceHitDamage,
     /// The `OffenceDamageEffects` family of `outputs.toml`.
     OffenceDamageEffects,
+    /// The `OffenceCombineDps` family of `outputs.toml`.
+    OffenceCombineDps,
     /// The `OffenceAilments` family of `outputs.toml`.
     OffenceAilments,
     /// The `TriggerPlagueBearer` family of `outputs.toml`.
@@ -48,7 +50,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -64,6 +66,7 @@ impl OutFamily {
         Self::OffenceSpeed,
         Self::OffenceHitDamage,
         Self::OffenceDamageEffects,
+        Self::OffenceCombineDps,
         Self::OffenceAilments,
         Self::TriggerPlagueBearer,
         Self::SkillDps,
@@ -88,6 +91,7 @@ impl OutFamily {
             Self::OffenceSpeed => "OffenceSpeed",
             Self::OffenceHitDamage => "OffenceHitDamage",
             Self::OffenceDamageEffects => "OffenceDamageEffects",
+            Self::OffenceCombineDps => "OffenceCombineDps",
             Self::OffenceAilments => "OffenceAilments",
             Self::TriggerPlagueBearer => "TriggerPlagueBearer",
             Self::SkillDps => "SkillDps",
@@ -772,8 +776,6 @@ pub enum OutStat {
     AftershockEffect,
     /// PoB's `Repeats`, in family `Offence`.
     Repeats,
-    /// PoB's `AverageBurstHits`, in family `Offence`.
-    AverageBurstHits,
     /// PoB's `Speed`, in family `Offence`.
     Speed,
     /// PoB's `CastRate`, in family `Offence`.
@@ -1134,6 +1136,8 @@ pub enum OutStat {
     CullPercent,
     /// PoB's `CullMultiplier`, in family `OffenceDamageEffects`.
     CullMultiplier,
+    /// PoB's `AverageBurstHits`, in family `OffenceCombineDps`.
+    AverageBurstHits,
     /// PoB's `GasCloudPoison`, in family `OffenceAilments`.
     GasCloudPoison,
     /// PoB's `NecroticPoison`, in family `OffenceAilments`.
@@ -1486,7 +1490,6 @@ impl OutStat {
         Self::AftershockChance,
         Self::AftershockEffect,
         Self::Repeats,
-        Self::AverageBurstHits,
         Self::Speed,
         Self::CastRate,
         Self::Time,
@@ -1667,6 +1670,7 @@ impl OutStat {
         Self::TriggerOverlaps,
         Self::CullPercent,
         Self::CullMultiplier,
+        Self::AverageBurstHits,
         Self::GasCloudPoison,
         Self::NecroticPoison,
         Self::PlagueBearerStored,
@@ -2015,7 +2019,6 @@ impl OutStat {
             Self::AftershockChance => "AftershockChance",
             Self::AftershockEffect => "AftershockEffect",
             Self::Repeats => "Repeats",
-            Self::AverageBurstHits => "AverageBurstHits",
             Self::Speed => "Speed",
             Self::CastRate => "CastRate",
             Self::Time => "Time",
@@ -2196,6 +2199,7 @@ impl OutStat {
             Self::TriggerOverlaps => "TriggerOverlaps",
             Self::CullPercent => "CullPercent",
             Self::CullMultiplier => "CullMultiplier",
+            Self::AverageBurstHits => "AverageBurstHits",
             Self::GasCloudPoison => "GasCloudPoison",
             Self::NecroticPoison => "NecroticPoison",
             Self::PlagueBearerStored => "PlagueBearerStored",
@@ -2545,7 +2549,6 @@ impl OutStat {
             Self::AftershockChance => OutFamily::Offence,
             Self::AftershockEffect => OutFamily::Offence,
             Self::Repeats => OutFamily::Offence,
-            Self::AverageBurstHits => OutFamily::Offence,
             Self::Speed => OutFamily::Offence,
             Self::CastRate => OutFamily::Offence,
             Self::Time => OutFamily::Offence,
@@ -2726,6 +2729,7 @@ impl OutStat {
             Self::TriggerOverlaps => OutFamily::OffenceDamageEffects,
             Self::CullPercent => OutFamily::OffenceDamageEffects,
             Self::CullMultiplier => OutFamily::OffenceDamageEffects,
+            Self::AverageBurstHits => OutFamily::OffenceCombineDps,
             Self::GasCloudPoison => OutFamily::OffenceAilments,
             Self::NecroticPoison => OutFamily::OffenceAilments,
             Self::PlagueBearerStored => OutFamily::TriggerPlagueBearer,
@@ -3075,7 +3079,6 @@ impl OutStat {
             Self::AftershockChance => ValueKind::Number,
             Self::AftershockEffect => ValueKind::Number,
             Self::Repeats => ValueKind::Number,
-            Self::AverageBurstHits => ValueKind::Number,
             Self::Speed => ValueKind::Number,
             Self::CastRate => ValueKind::Number,
             Self::Time => ValueKind::Number,
@@ -3256,6 +3259,7 @@ impl OutStat {
             Self::TriggerOverlaps => ValueKind::Number,
             Self::CullPercent => ValueKind::Number,
             Self::CullMultiplier => ValueKind::Number,
+            Self::AverageBurstHits => ValueKind::Number,
             Self::GasCloudPoison => ValueKind::Bool,
             Self::NecroticPoison => ValueKind::Bool,
             Self::PlagueBearerStored => ValueKind::Number,
@@ -4140,7 +4144,6 @@ pub(crate) static OUT_STAT_NAMES: [&str; 523] = [
     "AftershockChance",
     "AftershockEffect",
     "Repeats",
-    "AverageBurstHits",
     "Speed",
     "CastRate",
     "Time",
@@ -4321,6 +4324,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 523] = [
     "TriggerOverlaps",
     "CullPercent",
     "CullMultiplier",
+    "AverageBurstHits",
     "GasCloudPoison",
     "NecroticPoison",
     "PlagueBearerStored",
@@ -4703,8 +4707,6 @@ pub enum HandStat {
     AftershockEffect,
     /// PoB's `Repeats`, in family `HandOffence`.
     Repeats,
-    /// PoB's `AverageBurstHits`, in family `HandOffence`.
-    AverageBurstHits,
     /// PoB's `Speed`, in family `HandOffence`.
     Speed,
     /// PoB's `CastRate`, in family `HandOffence`.
@@ -4859,7 +4861,7 @@ pub enum HandStat {
 
 impl HandStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 262] = [
+    pub const ALL: [Self; 261] = [
         Self::PhysicalCritAverage,
         Self::LightningCritAverage,
         Self::ColdCritAverage,
@@ -5046,7 +5048,6 @@ impl HandStat {
         Self::AftershockChance,
         Self::AftershockEffect,
         Self::Repeats,
-        Self::AverageBurstHits,
         Self::Speed,
         Self::CastRate,
         Self::Time,
@@ -5314,7 +5315,6 @@ impl HandStat {
             Self::AftershockChance => "AftershockChance",
             Self::AftershockEffect => "AftershockEffect",
             Self::Repeats => "Repeats",
-            Self::AverageBurstHits => "AverageBurstHits",
             Self::Speed => "Speed",
             Self::CastRate => "CastRate",
             Self::Time => "Time",
@@ -5583,7 +5583,6 @@ impl HandStat {
             Self::AftershockChance => OutFamily::HandOffence,
             Self::AftershockEffect => OutFamily::HandOffence,
             Self::Repeats => OutFamily::HandOffence,
-            Self::AverageBurstHits => OutFamily::HandOffence,
             Self::Speed => OutFamily::HandOffence,
             Self::CastRate => OutFamily::HandOffence,
             Self::Time => OutFamily::HandOffence,
@@ -5852,7 +5851,6 @@ impl HandStat {
             Self::AftershockChance => ValueKind::Number,
             Self::AftershockEffect => ValueKind::Number,
             Self::Repeats => ValueKind::Number,
-            Self::AverageBurstHits => ValueKind::Number,
             Self::Speed => ValueKind::Number,
             Self::CastRate => ValueKind::Number,
             Self::Time => ValueKind::Number,
@@ -5942,7 +5940,7 @@ impl HandStat {
 }
 
 /// Every `HandStat` by its PoB output key, in byte order.
-const HAND_STAT_BY_NAME: [(&str, HandStat); 262] = [
+const HAND_STAT_BY_NAME: [(&str, HandStat); 261] = [
     ("Accuracy", HandStat::Accuracy),
     ("AccuracyHitChance", HandStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", HandStat::AccuracyHitChanceUncapped),
@@ -5951,7 +5949,6 @@ const HAND_STAT_BY_NAME: [(&str, HandStat); 262] = [
     ("AncestralCallDamageEffect", HandStat::AncestralCallDamageEffect),
     ("AncestralEmpowermentCombinedDamageEffect", HandStat::AncestralEmpowermentCombinedDamageEffect),
     ("AncestralEmpowermentDamageEffect", HandStat::AncestralEmpowermentDamageEffect),
-    ("AverageBurstHits", HandStat::AverageBurstHits),
     ("AverageDamage", HandStat::AverageDamage),
     ("AverageHit", HandStat::AverageHit),
     ("BleedChanceOnCrit", HandStat::BleedChanceOnCrit),
