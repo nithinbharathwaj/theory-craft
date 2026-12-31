@@ -2,8 +2,9 @@
 //! form, and the path a hovered node would allocate.
 
 use tc_build::pathing::{Paths, dealloc, set_variant};
-use tc_build::{EffectId, NodeId, Op, Tree};
-use tc_core::RequestBudget;
+use tc_build::{Build, EffectId, NodeId, Op, Tree};
+use tc_core::{ModSource, RequestBudget};
+use tc_data::GameData;
 
 use crate::{BuildInput, Error, read_build};
 
@@ -30,12 +31,14 @@ pub enum TreeEdit {
 ///
 /// [`Error::Build`] when the build is rejected, the edit is refused, or the budget runs out.
 pub fn edit_json(
+    data: &GameData,
+    mods: &dyn ModSource,
     tree: &Tree,
     input: BuildInput<'_>,
     edit: TreeEdit,
     budget: &mut RequestBudget,
 ) -> Result<String, Error> {
-    let build = read_build(input, budget)?;
+    let build = read_with_items(input, data, mods, budget)?;
     let ops = match edit {
         TreeEdit::Alloc(node) => Paths::new(&build, tree, budget)?.alloc(NodeId(node)),
         TreeEdit::Dealloc(node) => dealloc(&build, tree, NodeId(node), budget),
@@ -55,12 +58,14 @@ pub fn edit_json(
 /// [`Error::Build`] when the build is rejected, its allocation is one pathing does not model, or
 /// the budget runs out.
 pub fn path_json(
+    data: &GameData,
+    mods: &dyn ModSource,
     tree: &Tree,
     input: BuildInput<'_>,
     node: u32,
     budget: &mut RequestBudget,
 ) -> Result<String, Error> {
-    let build = read_build(input, budget)?;
+    let build = read_with_items(input, data, mods, budget)?;
     let path = Paths::new(&build, tree, budget)?.path(NodeId(node));
     let path = path.map_or_else(
         || "null".to_owned(),
@@ -70,6 +75,17 @@ pub fn path_json(
         },
     );
     Ok(format!("{{\"path\":{path}}}"))
+}
+
+fn read_with_items(
+    input: BuildInput<'_>,
+    data: &GameData,
+    mods: &dyn ModSource,
+    budget: &mut RequestBudget,
+) -> Result<Build, Error> {
+    let mut build = read_build(input, budget)?;
+    build.read_items(data, mods, budget).map_err(Error::Build)?;
+    Ok(build)
 }
 
 fn op_json(op: &Op) -> String {

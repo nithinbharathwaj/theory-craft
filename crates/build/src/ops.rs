@@ -354,12 +354,18 @@ impl Build {
         budget: &mut RequestBudget,
     ) -> Result<(), BuildError> {
         match op {
-            Op::Alloc(node) => self.edit_tree(tree, budget, |build, budget| {
-                build.alloc(*node, tree, budget)
-            }),
-            Op::Dealloc(node) => self.edit_tree(tree, budget, |build, budget| {
-                build.passive_spec.dealloc(*node, tree, budget)
-            }),
+            Op::Alloc(node) => {
+                self.items_modelled()?;
+                self.edit_tree(tree, budget, |build, budget| {
+                    build.alloc(*node, tree, budget)
+                })
+            }
+            Op::Dealloc(node) => {
+                self.items_modelled()?;
+                self.edit_tree(tree, budget, |build, budget| {
+                    build.passive_spec.dealloc(*node, tree, budget)
+                })
+            }
             Op::AddMod(line) => self.add_mod(line, budget),
             Op::SetConfig { key, value } => self.set_config(key, value, budget),
             Op::SetLevel(level) => {

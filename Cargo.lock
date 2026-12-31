@@ -1254,6 +1254,7 @@ dependencies = [
  "serde",
  "tc-core",
  "tc-data",
+ "tc-item",
  "thiserror",
  "toml",
  "wasm-bindgen-test",

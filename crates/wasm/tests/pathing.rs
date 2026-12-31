@@ -17,6 +17,8 @@ use common::{DATA, build_xml};
 fn edit(xml: &str, edit: TreeEdit) -> Result<Value, String> {
     let tree = Tree::new(&DATA);
     edit_json(
+        &DATA,
+        DATA.oracle(),
         &tree,
         BuildInput::Xml(xml),
         edit,
@@ -31,8 +33,18 @@ fn edit_json_writes_the_path_ops_and_path_json_the_path() {
     let xml = build_xml("tree-life-witch-l90");
     let tree = Tree::new(&DATA);
     let budget = &mut RequestBudget::default();
-    let path: Value =
-        serde_json::from_str(&path_json(&tree, BuildInput::Xml(&xml), 4, budget).unwrap()).unwrap();
+    let path: Value = serde_json::from_str(
+        &path_json(
+            &DATA,
+            DATA.oracle(),
+            &tree,
+            BuildInput::Xml(&xml),
+            4,
+            budget,
+        )
+        .unwrap(),
+    )
+    .unwrap();
     let path: Vec<u64> = path["path"]
         .as_array()
         .unwrap()
@@ -60,5 +72,28 @@ fn edit_json_of_a_refused_edit_is_an_invalid_op_payload() {
     assert_eq!(
         edit(&xml, unknown).unwrap_err(),
         r#"{"source":"build","error":{"kind":"InvalidOp","fault":"UnknownVariant"}}"#
+    );
+}
+
+#[test]
+fn edit_json_refuses_a_build_whose_items_grant_jewel_sockets() {
+    let voices = "Rarity: UNIQUE
+Voices
+Sapphire
+Variant: 2 Sinister Sockets
+Variant: 3 Sinister Sockets
+Selected Variant: 1
+Limited to: 1
+{variant:1}Allocates 2 Sinister Jewel sockets
+{variant:2}Allocates 3 Sinister Jewel sockets
+Corrupted";
+    let xml = build_xml("tree-life-witch-l90").replacen(
+        "<ItemSet ",
+        &format!(r#"<Item id="1">{voices}</Item><ItemSet "#),
+        1,
+    );
+    assert_eq!(
+        edit(&xml, TreeEdit::Alloc(4)).unwrap_err(),
+        r#"{"source":"build","error":{"kind":"InvalidOp","fault":"Unmodelled"}}"#
     );
 }

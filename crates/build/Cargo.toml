@@ -17,6 +17,7 @@ base64 = "0.22"
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 tc-core.workspace = true
 tc-data.workspace = true
+tc-item.workspace = true
 serde = { workspace = true, optional = true }
 thiserror = "2"
 toml = { workspace = true, optional = true }

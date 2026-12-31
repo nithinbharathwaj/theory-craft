@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 
 use tc_build::pathing::{Paths, dealloc, set_variant};
 use tc_build::{Build, BuildError, EffectId, Limits, NodeId, Op, OpFault, Tree};
-use tc_core::RequestBudget;
+use tc_core::model::Modifier;
+use tc_core::{ModSource, ParseResult, RequestBudget, canon};
 use tc_data::{GameData, Manifest, NodeOptions};
 
 fn repo() -> PathBuf {
@@ -42,7 +43,15 @@ fn game_data() -> GameData {
     GameData::load(&manifest, |path| files.get(path).map(Vec::as_slice)).unwrap()
 }
 
-fn fixtures() -> Vec<(String, Build)> {
+/// `build` with its items read through `mods`.
+fn read(mut build: Build, data: &GameData, mods: &dyn ModSource) -> Build {
+    build
+        .read_items(data, mods, &mut RequestBudget::default())
+        .unwrap();
+    build
+}
+
+fn fixtures(data: &GameData) -> Vec<(String, Build)> {
     let dir = repo().join("tests/crosscheck/golden/L4");
     let mut out: Vec<(String, Build)> = fs::read_dir(dir)
         .unwrap()
@@ -53,7 +62,7 @@ fn fixtures() -> Vec<(String, Build)> {
                 Build::from_xml(&xml, &Limits::default(), &mut RequestBudget::default()).unwrap();
             (
                 path.file_name().unwrap().to_str().unwrap().to_owned(),
-                build,
+                read(build, data, data.oracle()),
             )
         })
         .collect();
@@ -78,7 +87,7 @@ fn alloc_of_each_reachable_node_applies_and_adds_its_distance_in_nodes() {
     let data = game_data();
     let tree = Tree::new(&data);
     let mut allocated = 0;
-    for (id, build) in fixtures() {
+    for (id, build) in fixtures(&data) {
         let Ok(paths) = Paths::new(&build, &tree, &mut RequestBudget::default()) else {
             continue;
         };
@@ -118,7 +127,7 @@ fn dealloc_of_each_allocated_node_applies() {
     let data = game_data();
     let tree = Tree::new(&data);
     let mut removed = 0;
-    for (id, build) in fixtures() {
+    for (id, build) in fixtures(&data) {
         for &node in &build.passive_spec.nodes {
             match dealloc(&build, &tree, node, &mut RequestBudget::default()) {
                 Ok(ops) => {
@@ -191,7 +200,7 @@ fn alloc_of_each_detached_quest_reward_node_is_the_node_alone() {
         .map(|node| NodeId(node.id.get()))
         .collect();
     assert_eq!(detached.len(), 19);
-    for (id, build) in fixtures() {
+    for (id, build) in fixtures(&data) {
         let Ok(paths) = Paths::new(&build, &tree, &mut RequestBudget::default()) else {
             continue;
         };
@@ -251,4 +260,225 @@ fn paths_step_from_an_imported_path_of_the_sorceress() {
     assert_eq!(grown[0].passive_spec.nodes, nodes);
     assert!(grown[0].passive_spec.variant_overrides.is_empty());
     assert_eq!(grown[0], grown[1]);
+}
+
+/// `tree-life-witch-l90` holding the item `text`, unequipped.
+fn witch_with_item(text: &str) -> Build {
+    let path = repo().join("tests/crosscheck/golden/L4/tree-life-witch-l90/build.xml");
+    let xml = fs::read_to_string(path).unwrap().replacen(
+        "<ItemSet ",
+        &format!(r#"<Item id="1">{text}</Item><ItemSet "#),
+        1,
+    );
+    Build::from_xml(
+        xml.as_bytes(),
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )
+    .unwrap()
+}
+
+const VOICES: &str = "Rarity: UNIQUE
+Voices
+Sapphire
+Variant: 2 Sinister Sockets
+Variant: 3 Sinister Sockets
+Variant: 4 Sinister Sockets
+Selected Variant: 3
+League: Runes of Aldur
+Limited to: 1
+{variant:1}Allocates 2 Sinister Jewel sockets
+{variant:2}Allocates 3 Sinister Jewel sockets
+{variant:3}Allocates 4 Sinister Jewel sockets
+Corrupted";
+
+const SPLIT_PERSONALITY: &str = "Rarity: UNIQUE
+Split Personality
+Ruby
+Variant: Mercenary
+Variant: Ranger
+Selected Variant: 2
+League: Runes of Aldur
+Limited to: 1
+{variant:2}Can Allocate Passive Skills from the Ranger's starting point
+{variant:1}Can Allocate Passive Skills from the Mercenary's starting point
+Corrupted";
+
+const CONTROLLED_METAMORPHOSIS: &str = "Rarity: UNIQUE
+Controlled Metamorphosis
+Diamond
+Limited to: 1
+Radius: Variable
+Only affects Passives in Medium Ring
+Passives in Radius can be Allocated without being connected to your tree";
+
+const FROM_NOTHING: &str = "Rarity: UNIQUE
+From Nothing
+Diamond
+Limited to: 1
+Radius: Small
+Passives in radius of Oasis can be Allocated without being connected to your tree
+Corrupted";
+
+/// A Gold Amulet anointed with `{variant:1}` "Allocates Zarokh's Gift", a jewel socket, and
+/// `{variant:2}` "Allocates Lust for Power", a notable, with variant `selected`.
+fn anointed_amulet(selected: u32) -> String {
+    format!(
+        "Rarity: RARE
+Doom Choker
+Gold Amulet
+Variant: Socket
+Variant: Notable
+Selected Variant: {selected}
+Implicits: 2
+{{variant:1}}{{enchant}}Allocates Zarokh's Gift
+{{variant:2}}{{enchant}}Allocates Lust for Power"
+    )
+}
+
+/// The oracle, and for each line it has no answer for, PoB2's parse of the forms the items here
+/// use: ModParser.lua "allocates (%d+) sinister jewel sockets?", "allocates (.+)", "can allocate
+/// passive skills from the (%a+)'s starting point" and "passives in radius can be allocated
+/// without being connected to your tree"; no mods for any other line.
+struct Pob<'m>(&'m dyn ModSource);
+
+impl ModSource for Pob<'_> {
+    fn parse(
+        &self,
+        line: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        if let Some(answer) = self.0.parse(line, budget)? {
+            return Ok(Some(answer));
+        }
+        let lower = line.to_lowercase();
+        let (name, value) = if let Some(passive) = lower.strip_prefix("allocates ") {
+            let sinister = (passive.split_once(' '))
+                .filter(|(_, rest)| rest.starts_with("sinister jewel socket"))
+                .and_then(|(count, _)| count.parse::<u32>().ok());
+            match sinister {
+                Some(count) => (
+                    "GrantedPassive",
+                    format!(r#"{{"count":{count},"type":"SinisterJewelSockets"}}"#),
+                ),
+                None => ("GrantedPassive", format!(r#""{passive}""#)),
+            }
+        } else if let Some(class) = (lower.strip_prefix("can allocate passive skills from the "))
+            .and_then(|rest| rest.strip_suffix("'s starting point"))
+        {
+            let mut letters = class.chars();
+            let class: String = letters
+                .next()
+                .into_iter()
+                .flat_map(char::to_uppercase)
+                .chain(letters)
+                .collect();
+            ("AlternateClassStart", format!(r#""{class}""#))
+        } else if lower
+            == "passives in radius can be allocated without being connected to your tree"
+        {
+            (
+                "JewelData",
+                r#"{"key":"intuitiveLeapLike","value":true}"#.to_owned(),
+            )
+        } else {
+            return Ok(Some(ParseResult {
+                mods: None,
+                extra: Some(line.into()),
+            }));
+        };
+        let json = format!(
+            r#"{{"flags":0,"keywordFlags":0,"name":"{name}","type":"LIST","value":{value}}}"#
+        );
+        let modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+        Ok(Some(ParseResult {
+            mods: Some(vec![modifier]),
+            extra: None,
+        }))
+    }
+}
+
+fn assert_unmodelled<T: std::fmt::Debug>(result: Result<T, BuildError>, what: &str) {
+    match result {
+        Err(BuildError::InvalidOp(OpFault::Unmodelled)) => {}
+        other => panic!("{what}: {:?}", other.map(|_| ())),
+    }
+}
+
+/// Asserts every tree edit and path query refuses `build` as unmodelled.
+fn assert_all_unmodelled(build: &Build, tree: &Tree, what: &str) {
+    let budget = &mut RequestBudget::default();
+    let allocated = build.passive_spec.nodes[0];
+    assert_unmodelled(Paths::new(build, tree, budget), what);
+    assert_unmodelled(dealloc(build, tree, allocated, budget), what);
+    let switch = set_variant(build, tree, NodeId(635), EffectId(20051), budget);
+    assert_unmodelled(switch, what);
+    for op in [Op::Alloc(NodeId(4)), Op::Dealloc(allocated)] {
+        let mut edited = build.clone();
+        assert_unmodelled(edited.apply(&op, tree, budget), what);
+        assert_eq!(&edited, build, "{what}");
+    }
+}
+
+#[test]
+fn tree_edits_refuse_a_build_whose_items_grant_sockets_or_change_roots() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let items = [
+        ("Voices", VOICES.to_owned()),
+        ("Split Personality", SPLIT_PERSONALITY.to_owned()),
+        (
+            "Controlled Metamorphosis",
+            CONTROLLED_METAMORPHOSIS.to_owned(),
+        ),
+        ("From Nothing", FROM_NOTHING.to_owned()),
+        ("Zarokh's Gift", anointed_amulet(1)),
+    ];
+    for (what, text) in items {
+        let build = read(witch_with_item(&text), &data, &Pob(data.oracle()));
+        assert_all_unmodelled(&build, &tree, what);
+    }
+}
+
+#[test]
+fn an_item_granting_a_notable_or_an_unselected_socket_leaves_paths_modelled() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let build = read(
+        witch_with_item(&anointed_amulet(2)),
+        &data,
+        &Pob(data.oracle()),
+    );
+    let paths = Paths::new(&build, &tree, &mut RequestBudget::default()).unwrap();
+    let ops = paths.alloc(NodeId(4)).unwrap();
+    assert_eq!(
+        ops.len(),
+        usize::try_from(paths.distance(NodeId(4)).unwrap()).unwrap()
+    );
+    assert!(
+        applied(&build, &ops, &tree)
+            .passive_spec
+            .nodes
+            .contains(&NodeId(4))
+    );
+}
+
+#[test]
+fn tree_edits_refuse_a_build_with_items_until_they_are_read() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let path = repo().join("tests/crosscheck/golden/L4/gear-armour-body-warrior-l50/build.xml");
+    let xml = fs::read(path).unwrap();
+    let unread = Build::from_xml(&xml, &Limits::default(), &mut RequestBudget::default()).unwrap();
+    assert_all_unmodelled(&unread, &tree, "unread");
+    let build = read(unread, &data, data.oracle());
+    assert!(Paths::new(&build, &tree, &mut RequestBudget::default()).is_ok());
+}
+
+#[test]
+fn tree_edits_refuse_a_build_with_an_item_line_the_mod_source_cannot_answer() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let build = witch_with_item(CONTROLLED_METAMORPHOSIS);
+    assert_all_unmodelled(&read(build, &data, data.oracle()), &tree, "unanswered");
 }

@@ -22,6 +22,7 @@ pub use config::{ConfigSet, ConfigValue, CustomModBlock};
 pub use inactive::{InactiveSpecClass, LegacyId};
 pub use skills::{RemovedKey, SavedGem, Skills, SocketGroup};
 
+use crate::items::ItemRoots;
 use crate::{BuildError, Element, Limits, Node, parse};
 
 mod config;
@@ -54,6 +55,7 @@ pub struct Build {
     /// Whether the `Party` section imports buffs PoB applies: an `ImportedBuffs` element that
     /// PoB reads by its name, with text. Not yet typed.
     pub party_buffs: bool,
+    pub(crate) item_roots: ItemRoots,
 }
 
 impl Build {
@@ -142,6 +144,7 @@ impl Build {
             inactive_spec_classes,
             skills,
             main_socket_group,
+            item_roots: ItemRoots::of(items.as_ref()),
             items,
             party_buffs,
         })

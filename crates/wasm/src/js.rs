@@ -178,7 +178,8 @@ impl Engine {
     /// As `allocPath`.
     pub fn path(&self, xml: &str, node: u32) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
-        match path_json(&self.tree, BuildInput::Xml(xml), node, budget) {
+        let (data, mods) = (&self.data, self.data.oracle());
+        match path_json(data, mods, &self.tree, BuildInput::Xml(xml), node, budget) {
             Ok(json) => JSON::parse(&json),
             Err(error) => Err(payload(&error)),
         }
@@ -188,7 +189,8 @@ impl Engine {
 impl Engine {
     fn edit(&self, xml: &str, edit: TreeEdit) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
-        match edit_json(&self.tree, BuildInput::Xml(xml), edit, budget) {
+        let (data, mods) = (&self.data, self.data.oracle());
+        match edit_json(data, mods, &self.tree, BuildInput::Xml(xml), edit, budget) {
             Ok(json) => JSON::parse(&json),
             Err(error) => Err(payload(&error)),
         }

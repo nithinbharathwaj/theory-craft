@@ -42,15 +42,18 @@ fn game_data() -> GameData {
     GameData::load(&manifest, |path| files.get(path).map(Vec::as_slice)).unwrap()
 }
 
-fn fixtures() -> Vec<(String, Build)> {
+fn fixtures(data: &GameData) -> Vec<(String, Build)> {
     let dir = repo().join("tests/crosscheck/golden/L4");
     let mut out: Vec<(String, Build)> = fs::read_dir(dir)
         .unwrap()
         .map(|entry| {
             let path = entry.unwrap().path();
             let xml = fs::read(path.join("build.xml")).unwrap();
-            let build =
+            let mut build =
                 Build::from_xml(&xml, &Limits::default(), &mut RequestBudget::default()).unwrap();
+            build
+                .read_items(data, data.oracle(), &mut RequestBudget::default())
+                .unwrap();
             (
                 path.file_name().unwrap().to_str().unwrap().to_owned(),
                 build,
@@ -72,7 +75,7 @@ fn alloc_then_dealloc_of_each_node_next_to_a_fixture_tree_restores_it() {
     let data = game_data();
     let tree = Tree::new(&data);
     let mut round_trips = 0;
-    for (id, build) in fixtures() {
+    for (id, build) in fixtures(&data) {
         let allocated = &build.passive_spec.nodes;
         let mut candidates: Vec<NodeId> = allocated
             .iter()
@@ -103,7 +106,7 @@ fn dealloc_of_a_fixture_node_succeeds_or_finds_dependents() {
     let data = game_data();
     let tree = Tree::new(&data);
     let (mut removed, mut kept) = (0, 0);
-    for (id, build) in fixtures() {
+    for (id, build) in fixtures(&data) {
         for &node in &build.passive_spec.nodes {
             match apply(&build, &Op::Dealloc(node), &tree) {
                 Ok(_) => removed += 1,
@@ -120,7 +123,7 @@ fn dealloc_of_a_fixture_node_succeeds_or_finds_dependents() {
 fn alloc_of_a_master_at_arms_weapon_mastery_is_refused_outside_weapon_sets() {
     let data = game_data();
     let tree = Tree::new(&data);
-    let (_, mut build) = fixtures()
+    let (_, mut build) = fixtures(&data)
         .into_iter()
         .find(|(id, _)| id == "tree-variant-inferred-duelist-l50")
         .unwrap();

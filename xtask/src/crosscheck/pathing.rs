@@ -118,7 +118,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let (seed, steps) = parse_args(args)?;
     let data = load_data(root)?;
     let tree = Tree::new(&data);
-    let committed = bases(root)?;
+    let committed = bases(root, &data)?;
     let variant_bases: Vec<usize> = (0..committed.len())
         .filter(|&at| offers_variant(&committed[at].build, &tree, &data))
         .collect();
@@ -134,7 +134,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             .context("there is no active L4 fixture")?;
         let base = match loaded.entry(at) {
             Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => match resave(&mut oracle, &committed[at]) {
+            Entry::Vacant(entry) => match resave(&mut oracle, &committed[at], &data) {
                 Ok(base) => entry.insert(base),
                 Err(verdict) => {
                     println!("walk {walk} ({}, base): {verdict}", committed[at].id);
@@ -403,7 +403,7 @@ mod tests {
     fn walks_draw_every_kind_of_edit_and_their_ops_apply() {
         let data = load_data(root()).unwrap();
         let tree = Tree::new(&data);
-        let bases = bases(root()).unwrap();
+        let bases = bases(root(), &data).unwrap();
         let variant_bases: Vec<usize> = (0..bases.len())
             .filter(|&at| offers_variant(&bases[at].build, &tree, &data))
             .collect();

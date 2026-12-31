@@ -9,6 +9,7 @@
 
 mod choices;
 mod code;
+mod items;
 mod limits;
 mod model;
 mod ops;
@@ -138,6 +139,9 @@ pub enum BuildError {
     /// An op cannot be applied to the build.
     #[error("build op cannot be applied")]
     InvalidOp(#[source] OpFault),
+    /// The mod source failed while reading the build's items.
+    #[error("reading the build's items")]
+    ModSource(#[source] tc_core::Error),
     /// The request ran out of budget while reading the build, in stage `import.code`,
     /// `import.xml` or `import.model`, or while applying an op, in stage `build.ops`.
     #[error(transparent)]

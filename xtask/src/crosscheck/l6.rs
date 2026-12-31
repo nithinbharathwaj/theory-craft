@@ -71,7 +71,7 @@ impl fmt::Display for Verdict {
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let (seed, variants) = parse_args(args)?;
     let data = load_data(root)?;
-    let committed = bases(root)?;
+    let committed = bases(root, &data)?;
     let pools = Pools::new(&data, fixture_config(root, &committed)?);
     let mut oracle = Oracle::start(root)?;
     let mut loaded = BTreeMap::new();
@@ -83,7 +83,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         let id = committed.get(at).map_or("", |base| base.id.as_str());
         let base = match loaded.entry(at) {
             Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => match resave(&mut oracle, &committed[at]) {
+            Entry::Vacant(entry) => match resave(&mut oracle, &committed[at], &data) {
                 Ok(base) => entry.insert(base),
                 Err(verdict) => {
                     println!("variant {index} ({id}, base): {}", printable(&verdict));
@@ -234,14 +234,14 @@ pub(crate) fn printable(verdict: &Verdict) -> String {
 
 /// `base` as PoB loads and saves it again. A saved build can hold what the load drops, such as
 /// nodes it prunes (crosscheck.md §4), so the variants start from the build PoB holds.
-pub(crate) fn resave(oracle: &mut Oracle, base: &Base) -> Result<Base, Verdict> {
+pub(crate) fn resave(oracle: &mut Oracle, base: &Base, data: &GameData) -> Result<Base, Verdict> {
     let xml = match oracle.build(&base.xml, &Value::Array(Vec::new())) {
         Ok(Answer::Served(saved)) => saved.build_xml,
         Ok(Answer::Refused(err)) => return Err(Verdict::Refused(err)),
         Err(err) => return Err(Verdict::Failed(format!("{err:#}"))),
     };
-    let build =
-        read_build(&xml).map_err(|err| Verdict::Refused(format!("the saved build: {err:#}")))?;
+    let build = read_base(&xml, data)
+        .map_err(|err| Verdict::Refused(format!("the saved build: {err:#}")))?;
     Ok(Base {
         id: base.id.clone(),
         xml,
@@ -275,7 +275,7 @@ pub(crate) fn load_data(root: &Path) -> Result<GameData> {
 }
 
 /// Every active L4 fixture's committed build, in id order.
-pub(crate) fn bases(root: &Path) -> Result<Vec<Base>> {
+pub(crate) fn bases(root: &Path, data: &GameData) -> Result<Vec<Base>> {
     let inventory = Inventory::load(root)?;
     inventory
         .active_l4()
@@ -284,7 +284,8 @@ pub(crate) fn bases(root: &Path) -> Result<Vec<Base>> {
             let path = root.join(GOLDEN_DIR).join("L4").join(id).join("build.xml");
             let xml =
                 fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-            let build = read_build(&xml).with_context(|| format!("reading {}", path.display()))?;
+            let build =
+                read_base(&xml, data).with_context(|| format!("reading {}", path.display()))?;
             Ok(Base {
                 id: id.to_owned(),
                 xml,
@@ -292,6 +293,13 @@ pub(crate) fn bases(root: &Path) -> Result<Vec<Base>> {
             })
         })
         .collect()
+}
+
+/// The build of `xml` with its items read through `data`'s oracle, so tree ops apply to it.
+fn read_base(xml: &str, data: &GameData) -> Result<Build> {
+    let mut build = read_build(xml)?;
+    build.read_items(data, data.oracle(), &mut RequestBudget::default())?;
+    Ok(build)
 }
 
 pub(crate) fn read_build(xml: &str) -> Result<Build> {
@@ -509,7 +517,7 @@ mod tests {
     #[test]
     fn variants_are_reproducible_apply_to_their_base_and_use_every_kind_of_op() {
         let data = load_data(root()).unwrap();
-        let bases = bases(root()).unwrap();
+        let bases = bases(root(), &data).unwrap();
         let pools = Pools::new(&data, fixture_config(root(), &bases).unwrap());
         let (mut seen, mut refused_faults) = (BTreeSet::new(), BTreeSet::new());
         let mut coverage = Coverage::default();
@@ -578,7 +586,7 @@ mod tests {
     fn alloc_of_a_weapon_mastery_outside_weapon_sets_is_a_refusal_pob_shares() {
         let data = load_data(root()).unwrap();
         let tree = Tree::new(&data);
-        let base = bases(root()).unwrap().into_iter();
+        let base = bases(root(), &data).unwrap().into_iter();
         let mut build = base
             .map(|base| base.build)
             .find(|build| build.passive_spec.nodes.contains(&NodeId(62386)))
@@ -615,7 +623,7 @@ mod tests {
     #[test]
     fn states_compare_equal_until_an_op_changes_a_part() {
         let data = load_data(root()).unwrap();
-        let bases = bases(root()).unwrap();
+        let bases = bases(root(), &data).unwrap();
         let base = &bases
             .iter()
             .find(|b| b.id == "armour-warrior-l90")
@@ -639,7 +647,7 @@ mod tests {
     #[test]
     fn config_inputs_equal_to_their_default_state_are_left_out() {
         let data = load_data(root()).unwrap();
-        let bases = bases(root()).unwrap();
+        let bases = bases(root(), &data).unwrap();
         let base = &bases
             .iter()
             .find(|b| b.id == "armour-warrior-l90")

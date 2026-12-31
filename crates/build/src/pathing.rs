@@ -54,6 +54,7 @@ impl<'t> Paths<'t> {
         budget: &mut RequestBudget,
     ) -> Result<Self, BuildError> {
         staged(budget, |budget| {
+            build.items_modelled()?;
             let spec = build.passive_spec.as_loaded(tree, budget)?;
             Self::search(&spec, tree, budget)
         })
@@ -263,6 +264,7 @@ pub fn dealloc(
     budget: &mut RequestBudget,
 ) -> Result<Vec<Op>, BuildError> {
     staged(budget, |budget| {
+        build.items_modelled()?;
         let spec = &*build.passive_spec.as_loaded(tree, budget)?;
         tree.allocatable(node)?;
         if !spec.nodes.contains(&node) {
@@ -318,6 +320,7 @@ pub fn set_variant(
         let mut choices = tree.choices(&spec.variant_overrides);
         choices.insert(node, effect);
         modelled(tree, &modes, &choices)?;
+        build.items_modelled()?;
         let kept = settle(tree, modes, &choices, budget)?;
         let mut ops = deallocs(spec, tree, node, &kept, budget)?;
         reserve_items(&mut ops, 1, budget)?;
