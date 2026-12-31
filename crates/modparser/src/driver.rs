@@ -446,7 +446,7 @@ mod tests {
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3874, 1));
+            assert_eq!((answered, cache_rounded), (3917, 1));
         }
 
         #[test]
