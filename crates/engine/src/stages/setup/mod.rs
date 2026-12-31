@@ -6,6 +6,7 @@ mod character;
 mod config;
 mod custom_mods;
 mod gear;
+mod item_list;
 pub(in crate::stages) mod new_mod;
 mod prune;
 mod rebuild;

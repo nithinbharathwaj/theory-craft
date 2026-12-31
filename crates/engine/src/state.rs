@@ -532,6 +532,11 @@ impl State {
         self.actors.iter().map(|entry| entry.actor)
     }
 
+    pub(crate) fn set_items(&mut self, actor: ActorRef, items: ItemList) -> Result<(), CalcError> {
+        let id = self.actor_id(actor)?;
+        request(self.world.set_items(id, items))
+    }
+
     pub(crate) fn world_mut(&mut self) -> &mut World {
         &mut self.world
     }
