@@ -169,7 +169,10 @@ mod tests {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    #[test]
+    tc_crosscheck::at_pin!(
+        functions_of_the_committed_tables_are_every_special_fragment_and_called_jewel_function
+    );
+    #[cfg(not(target_arch = "wasm32"))]
     fn functions_of_the_committed_tables_are_every_special_fragment_and_called_jewel_function() {
         use crate::testing::{committed_files, load};
 
