@@ -145,6 +145,7 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="ruthlessSupportMode" string="MAX"/>"##,
         r##"<Input name="EEIgnoreHitDamage" boolean="true"/>"##,
         r##"<Input name="ChanceToIgnoreEnemyPhysicalDamageReductionMode" string="MAX"/>"##,
+        r##"<Input name="PvpScaling" boolean="true"/>"##,
         r##"<Input name="repeatMode" string="AVERAGE"/>"##,
         r##"<Placeholder name="enemyLevel" number="1"/>"##,
     ];
