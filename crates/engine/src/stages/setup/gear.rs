@@ -20,6 +20,7 @@ use tc_moddb::QueryCfg;
 use super::Setup;
 use super::new_mod::NewMod;
 use super::tree::{active_item_set, attr, key, lua_number};
+use crate::loadout::{Held, Loadout, WeaponTraits, Worn};
 use crate::{
     ActorRef, CalcError, DiagnosticKind, InvocationId, LineOrigin, LineProblem, OutFamily, Stage,
     StageCtx, StageId,
@@ -157,6 +158,7 @@ impl Stage for Gear<'_> {
         match self.phase {
             Phase::Items => {
                 let equipped = self.equip(ctx, items, data, Report::Diagnose)?;
+                ctx.set_loadout(actor, loadout(&equipped))?;
                 self.add_items(ctx, actor, data, &equipped)
             }
             Phase::Bonuses => {
@@ -336,6 +338,39 @@ impl<'d> Gear<'d> {
             }
         }
         set_counts(ctx, actor, data, equipped)
+    }
+}
+
+fn loadout(equipped: &[Equipped<'_>]) -> Loadout {
+    let in_slot = |slot: &str| {
+        equipped
+            .iter()
+            .find(|equipped| equipped.slot.base_name == slot)
+    };
+    let held = |slot: &str| {
+        in_slot(slot).map(|equipped| Held {
+            kind: equipped.base.kind.clone(),
+            weapon: equipped.item.weapon.as_ref().map(|weapon| {
+                let truthy = |key: &str| {
+                    weapon
+                        .extra
+                        .get(key)
+                        .is_some_and(|value| !matches!(value, ModValue::Bool(false)))
+                };
+                WeaponTraits {
+                    counts_as_all_1h: truthy("countsAsAll1H"),
+                    counts_as_dual_wielding: truthy("countsAsDualWielding"),
+                }
+            }),
+        })
+    };
+    Loadout {
+        main_hand: held("Weapon 1"),
+        off_hand: held("Weapon 2"),
+        worn: Worn::ALL
+            .into_iter()
+            .filter(|worn| in_slot(worn.slot()).is_some())
+            .collect(),
     }
 }
 
