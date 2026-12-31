@@ -1,0 +1,22 @@
+{
+  "name": "Round <Trip> & \"Plan\"",
+  "ascendancy": "Duelist1",
+  "passives": [
+    "projectiles18",
+    { "id": "dexterity26", "weapon_set": 1, "additional_text": "<rgb(162, 207, 251)>{Intelligence}\nline two" },
+    "armour_and_evasion2",
+    { "id": "strength34", "weapon_set": 2 },
+    "AscendancyDuelist1Style1Choice1Small1",
+    "AscendancyDuelist1StyleSelection2",
+    "AscendancyDuelist1Style2Choice3Notable1_",
+    { "id": "intelligence21", "additional_text": "<rgb(134, 189, 163)>{Dex} & <more>" },
+    "nope"
+  ],
+  "skills": [
+    {
+      "id": "Metadata/Items/Gems/SkillGemArc",
+      "support_skills": ["Metadata/Items/Gems/SupportGemElementalFocus", "nosupport"]
+    },
+    "Metadata/Items/Gems/SkillGemEarthquake"
+  ]
+}

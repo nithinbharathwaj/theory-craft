@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { describeImportFailure } from "../features/import/importErrors.ts";
 import { toCalcResult } from "./adapt.ts";
-import { CalcResultSchema, type NumericOutputKey } from "./contract.ts";
+import { CalcResultSchema, type NumericOutputKey, PlannerImportSchema } from "./contract.ts";
 import { MECHANIC_MESSAGES } from "./mechanics.ts";
 import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 
@@ -66,11 +66,13 @@ describe("engine contract samples", () => {
     if (name.startsWith("result-")) {
       const raw = RawCalculationSchema.parse(sample(name));
       expect(CalcResultSchema.safeParse(toCalcResult(raw, 1)).success).toBe(true);
+    } else if (name.startsWith("planner-import-")) {
+      expect(PlannerImportSchema.safeParse(sample(name)).success).toBe(true);
     } else if (name.startsWith("error-")) {
       const failure = RawEngineErrorSchema.parse(sample(name));
       expect(describeImportFailure(failure, "xml", "0_5")).not.toBe("");
     } else {
-      throw new Error(`${name} is neither result-*.json nor error-*.json; classify it`);
+      throw new Error(`${name} is not result-*, planner-import-* or error-*.json; classify it`);
     }
   });
 
@@ -86,8 +88,17 @@ describe("engine contract samples", () => {
     ["an error", "error-build.json", ["error"]],
     ["a nested build error", "error-invalid-build.json", ["error", "build"]],
     ["a data error", "error-data.json", ["error"]],
+    ["a planner fault", "error-planner.json", ["error", "fault"]],
+    ["a planner import", "planner-import-duelist.json", []],
+    ["a planner gem", "planner-import-duelist.json", ["groups", 0, "gems", 0]],
+    ["planner warnings", "planner-import-duelist.json", ["warnings"]],
+    ["a disconnected node", "planner-import-duelist.json", ["warnings", "disconnected", 0]],
   ])("rejects a field the contract does not name on %s", (_, name, path) => {
-    const schema = name.startsWith("result-") ? RawCalculationSchema : RawEngineErrorSchema;
+    const schema = name.startsWith("result-")
+      ? RawCalculationSchema
+      : name.startsWith("planner-import-")
+        ? PlannerImportSchema
+        : RawEngineErrorSchema;
     expect(schema.safeParse(sample(name)).success).toBe(true);
     expect(schema.safeParse(withField(sample(name), path)).success).toBe(false);
   });

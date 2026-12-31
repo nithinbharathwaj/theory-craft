@@ -120,13 +120,15 @@ fn draft_without_a_known_ascendancy_infers_the_class_of_a_new_build() {
             "unknown ascendancy",
             r#""ascendancy": "Witch9", "passives": ["energy_shield15"]"#,
             1,
-            AscendancyWarning::Unknown,
+            AscendancyWarning::Unknown {
+                id: "Witch9".to_owned(),
+            },
         ),
         (
             "number ascendancy",
             r#""ascendancy": 1, "passives": ["energy_shield15"]"#,
             1,
-            AscendancyWarning::Unknown,
+            AscendancyWarning::Unknown { id: "1".to_owned() },
         ),
         (
             "a start whose first name has no class",

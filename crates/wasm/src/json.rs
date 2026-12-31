@@ -6,7 +6,7 @@
 
 use std::fmt;
 
-use tc_build::BuildError;
+use tc_build::{BuildError, PlannerFault};
 use tc_core::budget::BudgetExceeded;
 use tc_core::canon::{self, CanonValue};
 use tc_data::{GameData, NodeId};
@@ -134,7 +134,7 @@ impl Object {
 }
 
 /// `value` as a JSON string.
-fn text(value: &str) -> String {
+pub(crate) fn text(value: &str) -> String {
     canon::encode(&CanonValue::Str(value.to_owned()))
 }
 
@@ -212,7 +212,25 @@ fn build(error: &BuildError) -> String {
         E::InvalidOp(fault) => Object::kind("InvalidOp")
             .text("fault", &format!("{fault:?}"))
             .finish(),
+        E::InvalidPlanner(fault) => Object::kind("InvalidPlanner")
+            .raw("fault", &planner_fault(fault))
+            .finish(),
         error => other(error),
+    }
+}
+
+fn planner_fault(fault: &PlannerFault) -> String {
+    use PlannerFault as F;
+    let limit = |kind, max: &usize| Object::kind(kind).int("max", max).finish();
+    match fault {
+        F::TooLarge { max } => limit("TooLarge", max),
+        F::NotJson => Object::kind("NotJson").finish(),
+        F::NotABuild => Object::kind("NotABuild").finish(),
+        F::TooDeep { max } => limit("TooDeep", max),
+        F::TooManyEntries { max } => limit("TooManyEntries", max),
+        F::TextTooLarge { max } => limit("TextTooLarge", max),
+        F::WeaponSet => Object::kind("WeaponSet").finish(),
+        fault => other(fault),
     }
 }
 
@@ -332,6 +350,16 @@ mod tests {
             (
                 Error::Build(BuildError::InvalidOp(OpFault::NoPath)),
                 r#"{"source":"build","error":{"kind":"InvalidOp","fault":"NoPath"}}"#,
+            ),
+            (
+                Error::Build(BuildError::InvalidPlanner(PlannerFault::TooDeep {
+                    max: 64,
+                })),
+                r#"{"source":"build","error":{"kind":"InvalidPlanner","fault":{"kind":"TooDeep","max":64}}}"#,
+            ),
+            (
+                Error::Build(BuildError::InvalidPlanner(PlannerFault::WeaponSet)),
+                r#"{"source":"build","error":{"kind":"InvalidPlanner","fault":{"kind":"WeaponSet"}}}"#,
             ),
             (
                 Error::Build(BuildError::Xml(XmlFault::Unclosed)),

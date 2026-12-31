@@ -11,6 +11,8 @@ import {
   type EngineImpl,
   type EngineInfo,
   type NumericOutputKey,
+  type PlannerImport,
+  PlannerImportSchema,
   type Reply,
 } from "../contract.ts";
 import { DEFAULT_LOAD_TIMEOUT_MS } from "../client.ts";
@@ -27,6 +29,7 @@ export interface WasmCalculator {
   calculateCode(code: string): unknown;
   explainXml(xml: string, stat: string): unknown;
   explainCode(code: string, stat: string): unknown;
+  importPlanner(bytes: Uint8Array): unknown;
 }
 
 export type DataFiles = ReadonlyMap<string, Uint8Array>;
@@ -315,6 +318,17 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
       return breakdown.success
         ? { ok: true, value: breakdown.data }
         : violation("breakdown", breakdown.error);
+    },
+    async importPlanner(bytes: Uint8Array): Promise<Reply<PlannerImport>> {
+      const reply = await loaded();
+      if (!reply.ok) return reply;
+      const { engine } = reply.value;
+      const ran = run(() => engine.importPlanner(bytes));
+      if (!ran.ok) return ran;
+      const imported = PlannerImportSchema.safeParse(ran.value);
+      return imported.success
+        ? { ok: true, value: imported.data }
+        : violation("planner import", imported.error);
     },
   };
 }

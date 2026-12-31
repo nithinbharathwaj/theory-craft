@@ -5,7 +5,7 @@ import { ENGINE_DATA_FAILED, describeImportFailure } from "../features/import/im
 import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import { type WorkerHandle, createEngineClient } from "./client.ts";
-import { CONFIG_SECTIONS, WITCH } from "../test/fakeEngine.ts";
+import { CONFIG_SECTIONS, PLANNER_IMPORT, WITCH } from "../test/fakeEngine.ts";
 import type {
   Breakdown,
   BuildText,
@@ -69,6 +69,8 @@ function harness(behaviours: readonly Calculate[], loadBehaviours: readonly Load
       classes: () => Promise.resolve({ ok: true, value: [WITCH] }),
       configOptions: () => Promise.resolve({ ok: true, value: CONFIG_SECTIONS }),
       explain: () => Promise.resolve({ ok: true, value: BREAKDOWN }),
+      importPlanner: (bytes: Uint8Array) =>
+        Promise.resolve({ ok: true, value: { ...PLANNER_IMPORT, file_passives: bytes.length } }),
     };
     expose(impl, port1);
     workers.push(worker);
@@ -150,6 +152,16 @@ describe("createEngineClient", () => {
     client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
 
     await expect(client.explain(BUILD, "Life")).resolves.toEqual(BREAKDOWN);
+  });
+
+  it("importPlanner sends the file's bytes and returns the parsed import", async () => {
+    const { spawn } = harness([answers({ ok: true, value: RESULT })]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.importPlanner(new Uint8Array([123, 125]))).resolves.toEqual({
+      ...PLANNER_IMPORT,
+      file_passives: 2,
+    });
   });
 
   it("calculate drops output keys outside the contract", async () => {

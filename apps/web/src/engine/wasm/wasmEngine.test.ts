@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { PLANNER_IMPORT } from "../../test/fakeEngine.ts";
 import { DEFAULT_LOAD_TIMEOUT_MS } from "../client.ts";
 import type { BuildText, Reply } from "../contract.ts";
 import {
@@ -88,6 +89,7 @@ class FakeCalculator implements WasmCalculator {
   readonly calls: string[] = [];
   answer: () => unknown = () => RAW_CALCULATION;
   explanation: () => unknown = () => RAW_BREAKDOWN;
+  planner: () => unknown = () => PLANNER_IMPORT;
 
   calculateXml(xml: string): unknown {
     this.calls.push(`xml:${xml}`);
@@ -107,6 +109,11 @@ class FakeCalculator implements WasmCalculator {
   explainCode(code: string, stat: string): unknown {
     this.calls.push(`explain code:${code}:${stat}`);
     return this.explanation();
+  }
+
+  importPlanner(bytes: Uint8Array): unknown {
+    this.calls.push(`planner:${bytes.join(",")}`);
+    return this.planner();
   }
 }
 
@@ -551,6 +558,37 @@ describe("createWasmEngine", () => {
       ok: false,
       error: BUILD_ERROR,
     });
+  });
+
+  it("importPlanner sends the file's bytes to its entry point and returns the import", async () => {
+    const { impl, calculator } = setup();
+
+    await expect(impl.importPlanner(new Uint8Array([123, 125]))).resolves.toEqual({
+      ok: true,
+      value: PLANNER_IMPORT,
+    });
+    expect(calculator.calls).toEqual(["planner:123,125"]);
+  });
+
+  it("importPlanner returns the engine's thrown planner fault", async () => {
+    const { impl, calculator } = setup();
+    const fault = {
+      source: "build",
+      error: { kind: "InvalidPlanner", fault: { kind: "TooDeep", max: 64 } },
+    } as const;
+    calculator.planner = () => throwPayload(fault);
+
+    await expect(impl.importPlanner(new Uint8Array())).resolves.toEqual({
+      ok: false,
+      error: fault,
+    });
+  });
+
+  it("importPlanner reports an import outside the contract as a violation", async () => {
+    const { impl, calculator } = setup();
+    calculator.planner = () => ({ ...PLANNER_IMPORT, nodes: ["1"] });
+
+    expect(violation(await impl.importPlanner(new Uint8Array()))).toMatch(/^planner import: /);
   });
 
   it("explain reports a contribution of an unknown kind as a violation", async () => {

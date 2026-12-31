@@ -84,12 +84,16 @@ pub struct Warnings {
 }
 
 /// Why an import inferred the class.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AscendancyWarning {
     /// The file has no ascendancy.
     Missing,
     /// The file's ascendancy is not one of the tree's.
-    Unknown,
+    Unknown {
+        /// The file's ascendancy, as for [`Warnings::unknown_passives`].
+        id: String,
+    },
 }
 
 /// Resolves `file` against `data` as PoB2's tree and skill import into a new build does, as
@@ -121,7 +125,7 @@ fn draft_in<'d>(
     let ids = StringIds::new(data, budget)?;
     let passives = Passives::read(file, &ids, &mut text, budget)?;
     let (class, ascendancy, ascendancy_warning) =
-        class(&file.ascendancy, &passives.nodes, data, budget)?;
+        class(&file.ascendancy, &passives.nodes, data, &mut text, budget)?;
     let (notes, colours) = notes(&passives.notes, &mut text, budget)?;
     let (groups, unknown_gems) = groups(file, data, &mut text, budget)?;
     Ok(Draft {
@@ -356,6 +360,7 @@ fn class(
     ascendancy: &Value,
     nodes: &[NodeId],
     data: &GameData,
+    text: &mut Text,
     budget: &mut RequestBudget,
 ) -> Result<(ClassId, Option<AscendancyId>, Option<AscendancyWarning>), BuildError> {
     if let Value::String(wanted) = ascendancy {
@@ -371,7 +376,9 @@ fn class(
     }
     let warning = match ascendancy {
         Value::Nil | Value::Boolean(false) => AscendancyWarning::Missing,
-        _ => AscendancyWarning::Unknown,
+        id => AscendancyWarning::Unknown {
+            id: text.lua_tostring(id, budget)?,
+        },
     };
     Ok((
         ClassId(infer_class(nodes, data, budget)?),

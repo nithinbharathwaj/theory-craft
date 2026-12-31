@@ -27,6 +27,7 @@ mod geometry;
 mod js;
 mod json;
 mod pathing;
+mod planner;
 
 pub use error::Error;
 pub use geometry::tree_geometry_json;
@@ -34,6 +35,7 @@ pub use geometry::tree_geometry_json;
 pub use js::Engine;
 pub use json::{calculation_json, explanation_json};
 pub use pathing::{TreeEdit, edit_json, path_json};
+pub use planner::{ImportedPlanner, import_planner, planner_import_json};
 pub use tc_modparser::{Rules, RustModParser};
 
 use tc_build::{Build, Limits, decode};

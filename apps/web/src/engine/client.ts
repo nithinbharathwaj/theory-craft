@@ -18,6 +18,8 @@ import {
   EngineInfoSchema,
   ErrorPayloadSchema,
   type NumericOutputKey,
+  type PlannerImport,
+  PlannerImportSchema,
 } from "./contract.ts";
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
@@ -160,6 +162,11 @@ export function createEngineClient({
       const gen = generation();
       await loaded(gen);
       return call(gen, (api) => api.explain(build, stat), BreakdownSchema);
+    },
+    async importPlanner(bytes: Uint8Array): Promise<PlannerImport> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.importPlanner(bytes), PlannerImportSchema);
     },
     dispose() {
       if (current === undefined) return;

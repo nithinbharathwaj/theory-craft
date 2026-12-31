@@ -11,7 +11,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{
     BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, explain, explanation_json,
-    path_json, tree_geometry_json,
+    import_planner, path_json, planner_import_json, tree_geometry_json,
 };
 
 #[wasm_bindgen]
@@ -136,6 +136,20 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
+    /// Imports a BuildPlanner `.build` file into a new build, as `planner-import.v1` JSON.
+    ///
+    /// # Errors
+    ///
+    /// Throws `{source: "build" | "calc", error: {kind, …}}`; a rejected file is `InvalidPlanner`
+    /// with its `fault`.
+    #[wasm_bindgen(js_name = importPlanner)]
+    pub fn import_planner(&self, bytes: &[u8]) -> Result<JsValue, JsValue> {
+        match self.import_planner_json(bytes) {
+            Ok(json) => JSON::parse(&json),
+            Err(error) => Err(payload(&error)),
+        }
+    }
+
     /// The ops that allocate `node` on build XML along its path, nearest the tree first:
     /// `{ops: [{op: "alloc", node_id}]}` (`l6-ops.v1`). Apply them in order; `xml` is unchanged.
     ///
@@ -186,6 +200,12 @@ impl Engine {
 }
 
 impl Engine {
+    fn import_planner_json(&self, bytes: &[u8]) -> Result<String, Error> {
+        let budget = &mut RequestBudget::default();
+        let imported = import_planner(&self.data, bytes, budget)?;
+        planner_import_json(&imported, &self.data, budget)
+    }
+
     fn edit(&self, xml: &str, edit: TreeEdit) -> Result<JsValue, JsValue> {
         let budget = &mut RequestBudget::default();
         match edit_json(&self.tree, BuildInput::Xml(xml), edit, budget) {

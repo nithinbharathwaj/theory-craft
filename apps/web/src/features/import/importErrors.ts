@@ -108,6 +108,7 @@ function describeBuildError(
     case "TextTooLarge":
     case "TreeTooLarge":
     case "NotABuild":
+    case "InvalidPlanner":
     case "Other":
       return format === "code" ? NOT_DECODABLE : NOT_READABLE_XML;
   }

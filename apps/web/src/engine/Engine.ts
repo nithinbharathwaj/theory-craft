@@ -6,6 +6,7 @@ import type {
   ConfigSection,
   EngineInfo,
   NumericOutputKey,
+  PlannerImport,
 } from "./contract.ts";
 
 export interface Engine {
@@ -14,6 +15,7 @@ export interface Engine {
   configOptions(): Promise<readonly ConfigSection[]>;
   calculate(build: BuildText): Promise<CalcResult>;
   explain(build: BuildText, stat: NumericOutputKey): Promise<Breakdown>;
+  importPlanner(bytes: Uint8Array): Promise<PlannerImport>;
 }
 
 export interface EngineClient extends Engine {

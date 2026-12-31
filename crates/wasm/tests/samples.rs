@@ -11,7 +11,9 @@ mod common;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_data::GameData;
-use tc_wasm::{BuildInput, Error, calculate, calculation_json};
+use tc_wasm::{
+    BuildInput, Error, calculate, calculation_json, import_planner, planner_import_json,
+};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -35,6 +37,13 @@ fn reply(input: BuildInput<'_>, budget: &mut RequestBudget) -> String {
         Ok(calculation) => calculation_json(&calculation),
         Err(error) => error.to_json(),
     }
+}
+
+fn planner_reply(bytes: &[u8]) -> String {
+    let budget = &mut RequestBudget::default();
+    import_planner(&DATA, bytes, budget)
+        .and_then(|imported| planner_import_json(&imported, &DATA, budget))
+        .unwrap_or_else(|error| error.to_json())
 }
 
 fn xml_reply(xml: &str) -> String {
@@ -62,6 +71,11 @@ fn samples() -> Vec<(&'static str, String)> {
         ("error-invalid-build.json", xml_reply(&xml(5, ""))),
         ("error-build.json", xml_reply("<PathOfBuilding2>")),
         ("error-data.json", Error::Data(data_error).to_json()),
+        (
+            "planner-import-duelist.json",
+            planner_reply(&read(&path("planner-duelist.build"))),
+        ),
+        ("error-planner.json", planner_reply(b"{")),
         (
             "error-budget-exceeded.json",
             reply(

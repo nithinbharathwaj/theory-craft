@@ -4,6 +4,7 @@ export type BuildFormat = "code" | "xml";
 
 export const MAX_CODE_BYTES = 2 * 1024 * 1024;
 export const MAX_XML_BYTES = 16 * 1024 * 1024;
+export const MAX_PLANNER_BYTES = 16 * 1024 * 1024;
 
 export interface BuildText {
   readonly format: BuildFormat;
@@ -408,6 +409,19 @@ const budgetExceeded = z.strictObject({
 });
 const other = z.strictObject({ kind: z.literal("Other"), message: z.string() });
 
+const PlannerFaultSchema = z.discriminatedUnion("kind", [
+  limit.extend({ kind: z.literal("TooLarge") }),
+  z.strictObject({ kind: z.literal("NotJson") }),
+  z.strictObject({ kind: z.literal("NotABuild") }),
+  limit.extend({ kind: z.literal("TooDeep") }),
+  limit.extend({ kind: z.literal("TooManyEntries") }),
+  limit.extend({ kind: z.literal("TextTooLarge") }),
+  z.strictObject({ kind: z.literal("WeaponSet") }),
+  other,
+]);
+
+export type PlannerFault = z.infer<typeof PlannerFaultSchema>;
+
 export const BuildErrorSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("CodeTooLarge"), len: z.number(), max: z.number() }),
   z.strictObject({ kind: z.literal("Corrupt") }),
@@ -431,6 +445,7 @@ export const BuildErrorSchema = z.discriminatedUnion("kind", [
   field.extend({ kind: z.literal("InvalidField") }),
   z.strictObject({ kind: z.literal("UnsupportedTreeVersion") }),
   z.strictObject({ kind: z.literal("Unsupported"), feature: z.string() }),
+  z.strictObject({ kind: z.literal("InvalidPlanner"), fault: PlannerFaultSchema }),
   budgetExceeded,
   other,
 ]);
@@ -511,6 +526,83 @@ export const ErrorPayloadSchema = errorPayloadSchema(z.union([DataErrorSchema, F
 
 export type ErrorPayload = z.infer<typeof ErrorPayloadSchema>;
 
+const PlannerNodeSchema = z.strictObject({ node_id: nodeId });
+
+const PlannerGemSchema = z
+  .strictObject({
+    gem_id: z.string(),
+    variant_id: z.string(),
+    skill_id: z.string(),
+    name_spec: z.string(),
+    level: z.number().int().nonnegative(),
+    quality: z.number().int().nonnegative(),
+  })
+  .readonly();
+
+export const PLANNER_NODE_KINDS = [
+  "small",
+  "notable",
+  "keystone",
+  "attribute",
+  "ascendancy",
+  "jewel_socket",
+  "class_start",
+  "ascendancy_start",
+  "image_only",
+] as const;
+
+export const PlannerImportSchema = z
+  .strictObject({
+    name: z.string().nullable(),
+    class: z.number().int().nonnegative(),
+    ascendancy: z.string().min(1).nullable(),
+    file_passives: z.number().int().nonnegative(),
+    nodes: z.array(nodeId).readonly(),
+    weapon_sets: z
+      .array(PlannerNodeSchema.extend({ weapon_set: z.literal([1, 2, 3]) }).readonly())
+      .readonly(),
+    attribute_overrides: z
+      .array(
+        PlannerNodeSchema.extend({
+          attribute: z.enum(["Strength", "Dexterity", "Intelligence"]),
+        }).readonly(),
+      )
+      .readonly(),
+    variant_overrides: z
+      .array(PlannerNodeSchema.extend({ effect_id: nodeId }).readonly())
+      .readonly(),
+    notes: z.array(PlannerNodeSchema.extend({ text: z.string() }).readonly()).readonly(),
+    groups: z
+      .array(z.strictObject({ gems: z.array(PlannerGemSchema).min(1).readonly() }).readonly())
+      .readonly(),
+    warnings: z
+      .strictObject({
+        unknown_passives: z.array(z.string()).readonly(),
+        unknown_gems: z.array(z.string()).readonly(),
+        ascendancy: z
+          .discriminatedUnion("kind", [
+            z.strictObject({ kind: z.literal("missing") }),
+            z.strictObject({ kind: z.literal("unknown"), id: z.string() }),
+          ])
+          .nullable(),
+        disconnected: z
+          .array(
+            PlannerNodeSchema.extend({
+              name: z.string().nullable(),
+              kind: z.enum(PLANNER_NODE_KINDS).nullable(),
+              string_id: z.string().nullable(),
+            }).readonly(),
+          )
+          .readonly(),
+        unsupported: z.array(z.string()).readonly(),
+        replaced_invalid_utf8: z.boolean(),
+      })
+      .readonly(),
+  })
+  .readonly();
+
+export type PlannerImport = z.infer<typeof PlannerImportSchema>;
+
 export type Reply<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: ErrorPayload }
@@ -522,4 +614,5 @@ export interface EngineImpl {
   configOptions(): Promise<Reply<readonly ConfigSection[]>>;
   calculate(build: BuildText): Promise<Reply<CalcResult>>;
   explain(build: BuildText, stat: NumericOutputKey): Promise<Reply<Breakdown>>;
+  importPlanner(bytes: Uint8Array): Promise<Reply<PlannerImport>>;
 }
