@@ -4,6 +4,8 @@ import { cx } from "../../ui/cx.ts";
 import styles from "./ImportPage.module.css";
 
 export const IMPORT_STEPS = ["Decoding", "Reading build", "Calculating"] as const;
+export const PLANNER_STEPS = ["Reading file", "Matching passives and gems"] as const;
+export const OPEN_PLANNER_STEPS = ["Writing build", "Calculating"] as const;
 
 export type ImportProgress = "loading-engine" | "working" | "done";
 
@@ -19,14 +21,19 @@ function Step({ label, done }: { readonly label: string; readonly done: boolean 
   );
 }
 
-export function ImportSteps({ progress }: { readonly progress: ImportProgress }) {
+interface ImportStepsProps {
+  readonly progress: ImportProgress;
+  readonly steps?: readonly string[];
+}
+
+export function ImportSteps({ progress, steps = IMPORT_STEPS }: ImportStepsProps) {
   const busy = progress !== "done";
   return (
     <ol className={styles.steps} aria-label="Import progress" aria-busy={busy}>
       {progress === "loading-engine" ? (
         <Step label="Loading engine" done={false} />
       ) : (
-        IMPORT_STEPS.map((step) => <Step key={step} label={step} done={!busy} />)
+        steps.map((step) => <Step key={step} label={step} done={!busy} />)
       )}
     </ol>
   );

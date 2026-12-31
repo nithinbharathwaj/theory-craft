@@ -108,12 +108,33 @@ function Summary({
   );
 }
 
-export function DetailsStep({ nameRef, levelRef, ...props }: DetailsStepProps) {
+export interface DetailsFieldsProps {
+  readonly name: string;
+  readonly levelText: string;
+  readonly errors: DetailsErrors;
+  readonly busy: boolean;
+  readonly nameHint?: string;
+  readonly levelHint?: string;
+  readonly nameRef: RefObject<HTMLInputElement | null>;
+  readonly levelRef: RefObject<HTMLInputElement | null>;
+  readonly onName: (name: string) => void;
+  readonly onLevel: (text: string) => void;
+}
+
+function Hint({ id, text }: { readonly id: string; readonly text: string | undefined }) {
+  return text === undefined ? undefined : (
+    <p id={id} className={styles.hint}>
+      {text}
+    </p>
+  );
+}
+
+export function DetailsFields({ nameRef, levelRef, ...props }: DetailsFieldsProps) {
   const nameId = useId();
   const levelId = useId();
   const level = parseLevel(props.levelText);
-  const describe = (id: string, error: string | undefined, hint?: string) =>
-    [error === undefined ? undefined : `${id}-error`, hint]
+  const describe = (id: string, error: string | undefined, hint: string | undefined) =>
+    [error === undefined ? undefined : `${id}-error`, hint === undefined ? undefined : `${id}-hint`]
       .filter((x) => x !== undefined)
       .join(" ") || undefined;
   const onLevelKey = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -122,6 +143,92 @@ export function DetailsStep({ nameRef, levelRef, ...props }: DetailsStepProps) {
     event.preventDefault();
     props.onLevel(String(clamp(step(level ?? 1, event.shiftKey))));
   };
+  return (
+    <>
+      <Field
+        id={nameId}
+        label="Build name"
+        error={props.errors.name}
+        hint={<Hint id={`${nameId}-hint`} text={props.nameHint} />}
+      >
+        <input
+          ref={nameRef}
+          id={nameId}
+          className={styles.input}
+          value={props.name}
+          readOnly={props.busy}
+          aria-invalid={props.errors.name !== undefined || undefined}
+          aria-describedby={describe(nameId, props.errors.name, props.nameHint)}
+          onFocus={(event) => {
+            event.currentTarget.select();
+          }}
+          onChange={(event) => {
+            props.onName(event.target.value);
+          }}
+        />
+      </Field>
+      <Field
+        id={levelId}
+        label="Character level"
+        error={props.errors.level}
+        hint={<Hint id={`${levelId}-hint`} text={props.levelHint} />}
+      >
+        <div className={styles.levelRow}>
+          <span className={styles.number}>
+            <button
+              type="button"
+              aria-label="Lower level"
+              disabled={props.busy}
+              onClick={() => {
+                props.onLevel(String(clamp((level ?? 1) - 1)));
+              }}
+            >
+              <Minus size={16} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+            <input
+              ref={levelRef}
+              id={levelId}
+              inputMode="numeric"
+              value={props.levelText}
+              readOnly={props.busy}
+              aria-invalid={props.errors.level !== undefined || undefined}
+              aria-describedby={describe(levelId, props.errors.level, props.levelHint)}
+              onKeyDown={onLevelKey}
+              onChange={(event) => {
+                props.onLevel(event.target.value);
+              }}
+            />
+            <button
+              type="button"
+              aria-label="Raise level"
+              disabled={props.busy}
+              onClick={() => {
+                props.onLevel(String(clamp((level ?? 0) + 1)));
+              }}
+            >
+              <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </span>
+          {PICKS.map((pick) => (
+            <Chip
+              key={pick}
+              kind="pick"
+              selected={level === pick}
+              disabled={props.busy}
+              onClick={() => {
+                props.onLevel(String(pick));
+              }}
+            >
+              {pick}
+            </Chip>
+          ))}
+        </div>
+      </Field>
+    </>
+  );
+}
+
+export function DetailsStep({ nameRef, levelRef, ...props }: DetailsStepProps) {
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     props.onSubmit();
@@ -136,84 +243,17 @@ export function DetailsStep({ nameRef, levelRef, ...props }: DetailsStepProps) {
           onSubmit={submit}
           noValidate
         >
-          <Field
-            id={nameId}
-            label="Build name"
-            error={props.errors.name}
-            hint={
-              <p id={`${nameId}-hint`} className={styles.hint}>
-                Leave it as is, or call it something you&apos;ll recognise.
-              </p>
-            }
-          >
-            <input
-              ref={nameRef}
-              id={nameId}
-              className={styles.input}
-              value={props.name}
-              readOnly={props.busy}
-              aria-invalid={props.errors.name !== undefined || undefined}
-              aria-describedby={describe(nameId, props.errors.name, `${nameId}-hint`)}
-              onFocus={(event) => {
-                event.currentTarget.select();
-              }}
-              onChange={(event) => {
-                props.onName(event.target.value);
-              }}
-            />
-          </Field>
-          <Field id={levelId} label="Character level" error={props.errors.level}>
-            <div className={styles.levelRow}>
-              <span className={styles.number}>
-                <button
-                  type="button"
-                  aria-label="Lower level"
-                  disabled={props.busy}
-                  onClick={() => {
-                    props.onLevel(String(clamp((level ?? 1) - 1)));
-                  }}
-                >
-                  <Minus size={16} strokeWidth={1.5} aria-hidden="true" />
-                </button>
-                <input
-                  ref={levelRef}
-                  id={levelId}
-                  inputMode="numeric"
-                  value={props.levelText}
-                  readOnly={props.busy}
-                  aria-invalid={props.errors.level !== undefined || undefined}
-                  aria-describedby={describe(levelId, props.errors.level)}
-                  onKeyDown={onLevelKey}
-                  onChange={(event) => {
-                    props.onLevel(event.target.value);
-                  }}
-                />
-                <button
-                  type="button"
-                  aria-label="Raise level"
-                  disabled={props.busy}
-                  onClick={() => {
-                    props.onLevel(String(clamp((level ?? 0) + 1)));
-                  }}
-                >
-                  <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
-                </button>
-              </span>
-              {PICKS.map((pick) => (
-                <Chip
-                  key={pick}
-                  kind="pick"
-                  selected={level === pick}
-                  disabled={props.busy}
-                  onClick={() => {
-                    props.onLevel(String(pick));
-                  }}
-                >
-                  {pick}
-                </Chip>
-              ))}
-            </div>
-          </Field>
+          <DetailsFields
+            name={props.name}
+            levelText={props.levelText}
+            errors={props.errors}
+            busy={props.busy}
+            nameHint="Leave it as is, or call it something you'll recognise."
+            nameRef={nameRef}
+            levelRef={levelRef}
+            onName={props.onName}
+            onLevel={props.onLevel}
+          />
         </form>
       </div>
       <Summary

@@ -5,6 +5,7 @@ import { BuildPage } from "../features/build/BuildPage.tsx";
 import { ComingLaterPage } from "../features/build/ComingLaterPage.tsx";
 import { CalcsPage } from "../features/calcs/CalcsPage.tsx";
 import { ImportPage } from "../features/import/ImportPage.tsx";
+import { PlannerReviewPage } from "../features/import/PlannerReviewPage.tsx";
 import { NewBuildFlow } from "../features/new-build/NewBuildFlow.tsx";
 import { ScoreboardPage } from "../features/scoreboard/ScoreboardPage.tsx";
 import { StartPage } from "../features/start/StartPage.tsx";
@@ -17,6 +18,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<StartPage />} />
         <Route path="/import" element={<ImportPage />} />
+        <Route path="/import/planner" element={<PlannerReviewPage />} />
         <Route path="/new" element={<Navigate to="/new/class" replace />} />
         <Route path="/new/:step" element={<NewBuildFlow />} />
         <Route path="/b/:buildId/:section" element={<ComingLaterPage />} />
