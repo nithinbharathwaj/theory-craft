@@ -5698,6 +5698,8 @@ oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/Minion	PASS
 oracle	L4	gear-spirit-sceptre-sorceress-l50	player	setup-mods	FAIL
 oracle	L4	gear-ward-body-witch-l50	player	/Minion	PASS
 oracle	L4	gear-ward-body-witch-l50	player	setup-mods	FAIL
+oracle	L4	gear-wildwood-charms-warrior-l50	player	/Minion	PASS
+oracle	L4	gear-wildwood-charms-warrior-l50	player	setup-mods	FAIL
 oracle	L4	int-mana-sorceress-l50	player	/Armour	PASS
 oracle	L4	int-mana-sorceress-l50	player	/ArmourDefense	PASS
 oracle	L4	int-mana-sorceress-l50	player	/CappingES	PASS

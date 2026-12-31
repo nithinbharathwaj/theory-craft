@@ -5,8 +5,9 @@
 -- Files (each one canon document; a .jsonl file has one per line):
 --   constants.json               data.misc, every table of Data/Misc.lua, data.weaponTypeInfo,
 --                                data.unarmedWeaponData, data.costs, the ailment tables of
---                                Modules/Data.lua and data.characterMeleeSkills (each gem by id,
---                                or false), each under its data.* name
+--                                Modules/Data.lua, data.characterMeleeSkills (each gem by id,
+--                                or false) and data.charmEmpowerments (from 0.28.1), each under
+--                                its data.* name
 --   enums.json                   ModFlag, KeywordFlag, SkillType
 --   classes.json                 {"classes": tree.classes} after PoB's processing (by integerId)
 --   high_precision_mods.json     data.highPrecisionMods, data.defaultHighPrecision and
@@ -164,6 +165,10 @@ for _, name in ipairs({
 }) do
 	constants[name] = data[name]
 end
+-- Each charm base or unique charm name, lower-cased, with its Wildwood empowerment lines; absent
+-- before 0.28.1.
+-- Behaviour reference: Modules/Data.lua (data.charmEmpowerments, line 750) @ 60e8e7c4
+constants.charmEmpowerments = data.charmEmpowerments
 -- Each default attack names its resolved gem by id, or is false where Data.lua found none.
 -- Behaviour reference: Modules/Data.lua (data.characterMeleeSkills, lines 1130-1140) @ 868135ae
 local melee = {}

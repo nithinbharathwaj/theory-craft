@@ -17,7 +17,7 @@ pub(crate) const CORPUS: &str = "gen_l1/parse.jsonl";
 /// The origins of the lines the oracle answers: the tree's node lines, the fixtures' custom mods,
 /// the hand-picked form lines and the lines for the bound parser functions (ADR-0002 §5). A line
 /// of several is recorded under the first in this order.
-const ORACLE_ORIGINS: [&str; 4] = ["tree", "fixture", "forms", "bindings"];
+const ORACLE_ORIGINS: [&str; 5] = ["tree", "fixture", "forms", "bindings", "empowerment"];
 
 /// The fields of an `l1-parse.v1` record the oracle keeps: PoB's answer for `line`.
 #[derive(Deserialize)]
@@ -126,7 +126,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_file_answers_only_tree_fixture_forms_and_bindings_lines() {
+    fn parse_file_answers_only_tree_fixture_forms_bindings_and_empowerment_lines() {
         let with_origin =
             |line: &str, origin: &str| record(line, "null", "null").replace(r#"["tree"]"#, origin);
         let (text, count) = generated(&[
@@ -138,6 +138,8 @@ mod tests {
             with_origin("g", r#"["fixture","forms"]"#),
             with_origin("h", r#"["itemmod","bindings"]"#),
             with_origin("i", r#"["forms","bindings"]"#),
+            with_origin("j", r#"["modcache","empowerment"]"#),
+            with_origin("k", r#"["bindings","empowerment"]"#),
             // Left out before its mods are checked: they are not canonical.
             record("d", "[{ }]", "null").replace(r#"["tree"]"#, r#"["itemmod"]"#),
         ])
@@ -150,10 +152,12 @@ mod tests {
             ("g", "fixture"),
             ("h", "bindings"),
             ("i", "forms"),
+            ("j", "empowerment"),
+            ("k", "bindings"),
         ];
         let want = want.map(|(line, origin)| format!(r#"{{"line":"{line}","origin":"{origin}"}}"#));
         assert_eq!(text, format!("{}\n", want.join("\n")));
-        assert_eq!(count, 7);
+        assert_eq!(count, 9);
     }
 
     #[test]

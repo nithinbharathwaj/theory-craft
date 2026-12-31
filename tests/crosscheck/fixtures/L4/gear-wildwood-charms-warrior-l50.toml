@@ -1,0 +1,39 @@
+# A body armour granting Wildwood empowerments, two Ruby Charms and the unique Arakaali's Gift
+# on an Antidote Charm. Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "gear-wildwood-charms-warrior-l50"
+description = "Level 50 Warrior with Wildwood empowerments from two Ruby Charms and Arakaali's Gift"
+mechanics = ["gear.wildwood_empowerments"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: RARE
+Wild Shell
+Maji Platemail
+Implicits: 0
+Grants Wildwood Empowerment Bonuses based on your Charms
+"""
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Ruby Charm
+"""
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Ruby Charm
+"""
+
+[[items]]
+raw = """
+Rarity: UNIQUE
+Arakaali's Gift
+Antidote Charm
+"""

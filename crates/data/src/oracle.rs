@@ -58,6 +58,8 @@ pub enum OracleOrigin {
     Forms,
     /// A line the L1 corpus holds for a bound parser function.
     Bindings,
+    /// A Wildwood empowerment line of a charm.
+    Empowerment,
     /// A line PoB's `Item` class handed `parseMod` while the L3 corpus built its items.
     Item,
 }
@@ -70,6 +72,7 @@ impl OracleOrigin {
             "fixture" => Some(Self::Fixture),
             "forms" => Some(Self::Forms),
             "bindings" => Some(Self::Bindings),
+            "empowerment" => Some(Self::Empowerment),
             _ => None,
         }
     }
@@ -301,6 +304,11 @@ mod tests {
                 r#"{"line":"x","origin":"bindings"}"#.to_owned(),
                 answer(None, None),
                 OracleOrigin::Bindings,
+            ),
+            (
+                r#"{"line":"x","origin":"empowerment"}"#.to_owned(),
+                answer(None, None),
+                OracleOrigin::Empowerment,
             ),
         ];
         for (text, want, origin) in cases {

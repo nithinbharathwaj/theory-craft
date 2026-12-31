@@ -138,7 +138,7 @@ diverging = [
   { id = "wrong: Banners also grant +25% to all Elemental Resistances for affected targets", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
   { id = "wrong: Banners also grant 10% increased Damage", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
 ]
-counts = { answered = 3456, cache_rounded = 0 }
+counts = { answered = 3483, cache_rounded = 0 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
@@ -146,7 +146,7 @@ counts = { answered = 3456, cache_rounded = 0 }
 name = "l4.oracle"
 owner = "crates/cli/tests/l4_oracle.rs"
 diverging = [
-  { id = "setup-mods: FAIL", count = 117, catch_up = ["C1", "C11", "C2", "config"], reason = "AilmentThreshold reads LifeBeforeChaosInoculation (CalcSetup.lua:70), Condition:Poisoned PoisonStacks (CalcSetup.lua:81), Soul Eater gives Speed 1 and WarcrySpeed (CalcSetup.lua:1018-1020), new config defaults (ConfigOptions.lua:50-51, 784-791), quest rewards as tree nodes (CalcSetup.lua:394/401)" },
+  { id = "setup-mods: FAIL", count = 118, catch_up = ["C1", "C11", "C2", "config"], reason = "AilmentThreshold reads LifeBeforeChaosInoculation (CalcSetup.lua:70), Condition:Poisoned PoisonStacks (CalcSetup.lua:81), Soul Eater gives Speed 1 and WarcrySpeed (CalcSetup.lua:1018-1020), new config defaults (ConfigOptions.lua:50-51, 784-791), quest rewards as tree nodes (CalcSetup.lua:394/401)" },
   { id = "/Spirit: FAIL", count = 75, catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)" },
   { id = "/SpiritUnreserved: FAIL", count = 75, catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)" },
 ]

@@ -20,6 +20,23 @@ use common::{DATA, WITCH, Xml};
 /// Resistances`, `Allocates <name>` and the amulet bonus line.
 struct Lines;
 
+const WILDWOOD: &str = "Grants Wildwood Empowerment Bonuses based on your Charms";
+
+const CHARM_LINES: [(&str, &str); 3] = [
+    (
+        WILDWOOD,
+        r#"{"flags":0,"keywordFlags":0,"name":"WildwoodEmpowermentsFromCharms","type":"FLAG","value":true}"#,
+    ),
+    (
+        "35% less Damage over Time taken while Poisoned",
+        r#"{"flags":0,"keywordFlags":0,"name":"DamageTakenOverTime","type":"MORE","value":-35}"#,
+    ),
+    (
+        "75% reduced Poison Duration on you",
+        r#"{"flags":0,"keywordFlags":0,"name":"SelfPoisonDuration","type":"INC","value":-75}"#,
+    ),
+];
+
 impl ModSource for Lines {
     fn parse(
         &self,
@@ -29,6 +46,15 @@ impl ModSource for Lines {
         let base = |name: &str, n: &str| {
             format!(r#"{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{n}}}"#)
         };
+        if line == "5% less Fire Damage taken" {
+            let json =
+                r#"{"flags":0,"keywordFlags":0,"name":"FireDamageTaken","type":"MORE","value":-5}"#;
+            let modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+            return Ok(Some(ParseResult {
+                mods: Some(vec![modifier]),
+                extra: Some("Fire".into()),
+            }));
+        }
         let number = |n: &&str| n.parse::<u32>().is_ok();
         let resist = line
             .strip_prefix('+')
@@ -52,6 +78,8 @@ impl ModSource for Lines {
             )
         } else if line == "50% increased amulet bonuses" {
             r#"{"flags":0,"keywordFlags":0,"name":"EffectOfBonusesFromAmulet","type":"INC","value":50}"#.into()
+        } else if let Some((_, json)) = CHARM_LINES.iter().find(|(known, _)| *known == line) {
+            (*json).into()
         } else {
             return Ok(None);
         };
@@ -108,6 +136,10 @@ fn set_up(build: &Build) -> Envs {
 
 /// The player's mods named `name` whose source starts with `Item` or `Many`, in canon.
 fn item_mods(state: &State, name: &str) -> Vec<String> {
+    mods_from(state, name, &["Item", "Many"])
+}
+
+fn mods_from(state: &State, name: &str, sources: &[&str]) -> Vec<String> {
     let snapshot = state.mods_snapshot(ActorRef::Player).unwrap();
     let field = |value: &CanonValue, key: &str| match value {
         CanonValue::Object(fields) => fields.get(&CanonKey::Str(key.into())).cloned(),
@@ -121,7 +153,7 @@ fn item_mods(state: &State, name: &str) -> Vec<String> {
     };
     mods.iter()
         .filter(|m| {
-            matches!(field(m, "source"), Some(CanonValue::Str(s)) if s.starts_with("Item") || s.starts_with("Many"))
+            matches!(field(m, "source"), Some(CanonValue::Str(s)) if sources.iter().any(|from| s.starts_with(from)))
         })
         .map(canon::encode)
         .collect()
@@ -469,5 +501,91 @@ fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
     let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
     if let Err(drift) = known.check("gear.off_hand").unwrap().verify(&diverging) {
         panic!("{drift}");
+    }
+}
+
+fn mod_lines(state: &State) -> Vec<DiagnosticKind> {
+    state
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.kind.clone())
+        .filter(|kind| matches!(kind, DiagnosticKind::ModLine { .. }))
+        .collect()
+}
+
+fn sourced(name: &str, kind: &str, value: i32, source: &str) -> String {
+    format!(
+        r#"{{"flags":0,"keywordFlags":0,"name":"{name}","source":"{source}","type":"{kind}","value":{value}}}"#
+    )
+}
+
+#[test]
+fn each_equipped_charm_name_grants_its_empowerments_once_from_the_wildwood_item() {
+    let ruby = "Rarity: NORMAL\nRuby Charm";
+    let gift = "Rarity: UNIQUE\nArakaali's Gift\nAntidote Charm";
+    let slots = [
+        ("Body Armour", 1),
+        ("Charm 1", 2),
+        ("Charm 2", 3),
+        ("Charm 3", 4),
+    ];
+    let source = "Item:1:W, Maji Platemail";
+    for (lines, granted) in [(WILDWOOD, true), ("+10 to maximum Life", false)] {
+        let body = rare("W", "Maji Platemail", lines);
+        let items = [(1, body.as_str()), (2, ruby), (3, gift), (4, ruby)];
+        let envs = set_up(&build(&items, &slots, "", ""));
+        let state = envs.get(PassEnv::Main);
+        let want = |line: String| if granted { vec![line] } else { Vec::new() };
+        assert_eq!(
+            item_mods(state, "FireResist"),
+            want(sourced("FireResist", "BASE", 20, source)),
+            "{lines}"
+        );
+        assert_eq!(
+            item_mods(state, "DamageTakenOverTime"),
+            want(sourced("DamageTakenOverTime", "MORE", -35, source)),
+            "{lines}"
+        );
+        for unused in ["SelfPoisonDuration", "FireDamageTaken"] {
+            assert_eq!(item_mods(state, unused), Vec::<String>::new(), "{unused}");
+        }
+        assert_eq!(mod_lines(state), Vec::<DiagnosticKind>::new(), "{lines}");
+    }
+}
+
+#[test]
+fn empowerments_take_the_flag_items_source_else_the_other_flags() {
+    let sapphire = "Rarity: NORMAL\nSapphire Charm";
+    let config = format!(
+        concat!(
+            r#"<Config activeConfigSet="1"><ConfigSet id="1">"#,
+            r#"<CustomModifierBlock enabled="true" title="A">{}</CustomModifierBlock>"#,
+            r#"</ConfigSet></Config>"#,
+        ),
+        WILDWOOD
+    );
+    let body = rare("W", "Maji Platemail", WILDWOOD);
+    let with_body = [(1, sapphire), (2, body.as_str())];
+    for (items, source) in [
+        (&with_body[..], "Item:2:W, Maji Platemail"),
+        (&with_body[..1], "Custom:A"),
+    ] {
+        let slots = [("Charm 1", 1), ("Body Armour", 2)];
+        let envs = set_up(&build(items, &slots[..items.len()], "", &config));
+        let state = envs.get(PassEnv::Main);
+        assert_eq!(
+            mods_from(state, "ColdResist", &["Item", "Custom"]),
+            [sourced("ColdResist", "BASE", 20, source)],
+            "{source}"
+        );
+        assert_eq!(
+            mod_lines(state),
+            [DiagnosticKind::ModLine {
+                origin: LineOrigin::Item { slot: "Charm 1" },
+                line: "5% less Cold Damage taken".into(),
+                problem: LineProblem::NotInSource,
+            }],
+            "{source}"
+        );
     }
 }

@@ -129,6 +129,11 @@ fn item_lines(data: &GameData, source: &dyn ModSource) -> BTreeSet<String> {
                     matches!(parsed, Ok(_) | Err(tc_item::ItemError::NoBase)),
                     "{id}"
                 );
+                let base = parsed.ok().and_then(|item| items.bases.by_id(&item.base));
+                let usable = base.into_iter().flat_map(|base| [&base.flask, &base.charm]);
+                for line in usable.flatten().flat_map(|usable| &usable.buff) {
+                    recording.parse(line, budget).unwrap();
+                }
             }
         }
     }
