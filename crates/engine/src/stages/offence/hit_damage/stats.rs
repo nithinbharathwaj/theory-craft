@@ -13,6 +13,7 @@ pub(super) struct TypeStats {
     pub(super) stored_combined: HandStat,
     pub(super) stored_crit: RangeStats,
     pub(super) stored_hit: RangeStats,
+    pub(super) eff_mult: HandStat,
     pub(super) crit: RangeStats,
     pub(super) hit: RangeStats,
 }
@@ -52,6 +53,7 @@ const PHYSICAL: TypeStats = TypeStats {
         max: HandStat::PhysicalStoredHitMax,
         average: HandStat::PhysicalStoredHitAvg,
     },
+    eff_mult: HandStat::PhysicalEffMult,
     crit: RangeStats {
         min: HandStat::PhysicalCritMin,
         max: HandStat::PhysicalCritMax,
@@ -80,6 +82,7 @@ const LIGHTNING: TypeStats = TypeStats {
         max: HandStat::LightningStoredHitMax,
         average: HandStat::LightningStoredHitAvg,
     },
+    eff_mult: HandStat::LightningEffMult,
     crit: RangeStats {
         min: HandStat::LightningCritMin,
         max: HandStat::LightningCritMax,
@@ -108,6 +111,7 @@ const COLD: TypeStats = TypeStats {
         max: HandStat::ColdStoredHitMax,
         average: HandStat::ColdStoredHitAvg,
     },
+    eff_mult: HandStat::ColdEffMult,
     crit: RangeStats {
         min: HandStat::ColdCritMin,
         max: HandStat::ColdCritMax,
@@ -136,6 +140,7 @@ const FIRE: TypeStats = TypeStats {
         max: HandStat::FireStoredHitMax,
         average: HandStat::FireStoredHitAvg,
     },
+    eff_mult: HandStat::FireEffMult,
     crit: RangeStats {
         min: HandStat::FireCritMin,
         max: HandStat::FireCritMax,
@@ -164,6 +169,7 @@ const CHAOS: TypeStats = TypeStats {
         max: HandStat::ChaosStoredHitMax,
         average: HandStat::ChaosStoredHitAvg,
     },
+    eff_mult: HandStat::ChaosEffMult,
     crit: RangeStats {
         min: HandStat::ChaosCritMin,
         max: HandStat::ChaosCritMax,
