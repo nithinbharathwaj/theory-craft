@@ -127,6 +127,42 @@ impl WeaponSource {
     }
 }
 
+impl From<&tc_item::WeaponData> for WeaponSource {
+    /// An item's `weaponData[slot]`: its typed stats, and its name, range bonus, reload speed,
+    /// damage per second and `WeaponData` mod keys as extra keys.
+    fn from(item: &tc_item::WeaponData) -> Self {
+        let mut extra = item.extra.clone();
+        let mut number = |key: &str, value: Option<f64>| {
+            if let Some(value) = value {
+                extra.insert(key.into(), ModValue::Number(value));
+            }
+        };
+        number("rangeBonus", item.range_bonus);
+        number("ReloadSpeedInc", item.reload_speed_inc);
+        number("ElementalDPS", item.elemental_dps);
+        number("TotalDPS", Some(item.total_dps));
+        let mut damage = DamageTypeMap::<HitRange>::default();
+        for (kind, hit) in DamageType::ALL.into_iter().zip(&item.damage) {
+            damage[kind] = HitRange {
+                min: hit.min,
+                max: hit.max,
+            };
+            number(&format!("{}DPS", kind.name()), hit.dps);
+        }
+        extra.insert("name".into(), ModValue::Str(item.name.clone()));
+        Self {
+            weapon_type: Some(item.kind.clone()),
+            attack_rate: item.attack_rate,
+            attack_speed_inc: item.attack_speed_inc,
+            crit_chance: item.crit_chance.map(ModValue::Number),
+            damage,
+            reload_time: item.reload_time,
+            range: item.range,
+            extra,
+        }
+    }
+}
+
 /// What one offence pass reads its base values from.
 #[derive(Clone, Copy, Debug)]
 pub enum PassSource<'a> {
