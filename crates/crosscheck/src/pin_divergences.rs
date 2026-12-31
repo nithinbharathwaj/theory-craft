@@ -397,6 +397,9 @@ impl Items {
                         return Err(invalid(&fixture));
                     }
                 }
+                if fixtures.is_empty() {
+                    return Err(invalid("slices"));
+                }
                 Ok(fixtures)
             }
         }
@@ -528,7 +531,6 @@ mod tests {
 
     const HEAD: &str = "schema = \"pin-divergences.v1\"\npob_commit = \"0123\"\n";
 
-    /// The slices `S` (fixtures a and b) and `T` (b and c); every other path is missing.
     fn read(path: &str) -> Result<String, Error> {
         match path.strip_prefix("tests/crosscheck/fixtures-inventory/slices/") {
             Some("S.toml") => Ok("name = \"S\"\nfixtures = [\"a\", \"b\"]\n".into()),
@@ -660,6 +662,7 @@ mod tests {
             "{ id = \"k\", reason = \"r\", items = { slices = [\"U\"] } }",
             "{ id = \"k\", reason = \"r\", items = { slices = [\"../S\"] } }",
             "{ id = \"k\", reason = \"r\", items = { slices = [\"S\"], except = [\"c\"] } }",
+            "{ id = \"k\", reason = \"r\", items = { slices = [\"S\"], except = [\"a\", \"b\"] } }",
             "{ id = \"k\", reason = \"r\", items = [\"a\"] }, \
              { id = \"k\", reason = \"r\", items = { slices = [\"S\"] } }",
             "{ id = \"a k\", reason = \"r\" }, { id = \"k\", reason = \"r\", items = [\"a\"] }",
