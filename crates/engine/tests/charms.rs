@@ -1,5 +1,5 @@
-//! The empty charm slots the attribute stage counts first, and a pool that reads them
-//! (design note 0004 §6).
+//! The charm limit and empty charm slots the attribute stage writes before the attributes, and
+//! pools that read them (design note 0004 §6).
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]

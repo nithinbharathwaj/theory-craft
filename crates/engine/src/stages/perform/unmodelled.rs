@@ -111,8 +111,8 @@ const CHARGE_MULTIPLIERS: [Rule; 20] = [
 /// The outputs those steps write, which `PerStat`, `PercentStat` and `StatThreshold` tags read
 /// through `GetStat`: loot, flask and charm values, every `…Limit` (totems, hex doom, minions,
 /// charms, the enemy's curses and marks), the chill and shock values, and the attribute
-/// requirements (`Req<attr>…`, `<attr>RequirementsOn<slot>`). `EmptyCharms` is modelled
-/// (`perform::charms`); the early `Spirit` is the pool stage's own output.
+/// requirements (`Req<attr>…`, `<attr>RequirementsOn<slot>`). The `Charms` family (`CharmLimit`,
+/// `EmptyCharms`) is modelled (`perform::charms`), so [`is_output`] excludes it; the early `Spirit` is the pool stage's own output.
 const OUTPUTS: [Rule; 24] = [
     Rule::Exact("EffectiveLootRarityMod"),
     Rule::Exact("LootQuantityNormalEnemies"),
@@ -298,7 +298,8 @@ fn report_reads_also(
     Ok(())
 }
 
-/// Whether `name` is an output of [`OUTPUTS`], which a step before `calcs.defence` writes.
+/// Whether `name` is an output of [`OUTPUTS`], which a step before `calcs.defence` writes, and is
+/// not of the modelled `Charms` family.
 pub(super) fn is_output(name: &str) -> bool {
     let modelled = OutStat::from_pob(name).is_some_and(|stat| stat.family() == OutFamily::Charms);
     !modelled && matches(name, &OUTPUTS)

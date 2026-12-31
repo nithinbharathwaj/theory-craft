@@ -24,7 +24,8 @@ One stage, `perform.attributes` (`perform::Attributes`), in `PerformStages`' att
 `perform.keystones` (design note 0018). It
 declares `OutFamily::Attributes` and `OutFamily::Charms` and writes, in PoB's order:
 
-0. `WarcryPower` (note 0021), then `EmptyCharms`, which `calcs.perform` writes just before (§6);
+0. `WarcryPower` (note 0021), then `CharmLimit` and `EmptyCharms`, which `calcs.perform` writes just
+   before (§6);
 1. conditions `OffHandIsEmpty`, `Unarmed` and `Unencumbered` (§3);
 2. **two evaluations** of the attributes (`ATTRIBUTE_EVALUATIONS`): each writes `Str`, `Dex` and
    `Int` (`max(round(calcLib.val), 0)`), each before the next is read, so `PerStat` tags see it;
@@ -92,7 +93,7 @@ function. An `OVERRIDE` that is not a number or a numeral string is
 
 Behaviour reference (PoB @ 0ed218c5): `CalcDefence.lua` `calcs.doActorLifeManaSpirit`
 (`:74-125`) and `calcs.doActorLifeManaSpiritReservation` (`:177-345`); `CalcPerform.lua`
-`calcs.perform` § `charmLimit` and `mergeCharms` (`:1775-1857`).
+`calcs.perform` § `charmLimit` and `mergeCharms` (`:2019-2104` @ 60e8e7c4b).
 
 **One evaluation.** PoB evaluates the pools four times (`CalcPerform.lua:3314`,
 `CalcDefence.lua:1000`, `:1203`, `:1648`) and the reservations twice; the outputs are the last
@@ -113,11 +114,12 @@ the inputs of the last call equal the stage's. Three things break that, and each
 When a later stage adds pool mods inside `calcs.defence`, the schedule runs the pool block again
 at that point (decided in review) rather than this stage growing a special case.
 
-**Empty charm slots.** Just before the attributes, in combat (`mode_combat`, the `Combat`
-condition), PoB writes `EmptyCharms`: the `CharmLimit` override or `BASE` sum, at most 3, less
-one per charm equipped. M1 equips none (setup reports `items`), so it is the limit;
-`perform::charms` writes it (family `Charms`) as the attribute stage's first step, because no
-PoB call separates it from the attributes and the `AfterDefence` row lists the stages. A Shaman
+**Charm slots.** Just before the attributes, PoB writes `CharmLimit`: the `CharmLimit` override
+or `BASE` sum, at most 6. In combat (`mode_combat`, the `Combat` condition) it also writes
+`EmptyCharms`: the limit less one per charm equipped, at least 0. M1 equips none (setup reports
+`items`), so it is the limit, or 0 for a negative one. `perform::charms` writes both (family
+`Charms`) before the attributes, because no PoB call separates them from the attributes and the
+`AfterDefence` row lists the stages. A Shaman
 with Hunter's Talisman and Sacred Flow (`+40 Spirit per empty Charm slot`) has Spirit 140, as
 PoB computes in a one-off golden run of that tree.
 
@@ -150,7 +152,7 @@ PoB computes in a one-off golden run of that tree.
   `Multiplier` or `MultiplierThreshold` tag (nested mods included) that reads one of those
   variables, or a `PerStat`, `PercentStat` or `StatThreshold` tag that reads (through
   `GetStat`) an output those steps write (the charge counts, `Rage`, the chill and shock values,
-  the attribute requirements, every `…Limit`), it reports `perform.charges_misc_buffs` once. Tags
+  the attribute requirements, every `…Limit` but the modelled `CharmLimit`), it reports `perform.charges_misc_buffs` once. Tags
   read multipliers also as `divVar`, `limitVar`, `thresholdVar`, `percentVar` and
   `thresholdPercentVar`. The list, with prefix and suffix rules for the names PoB builds from a
   buff's or a flask's name, is `perform::unmodelled`, shared with the attribute stage (which
