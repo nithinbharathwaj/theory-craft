@@ -1,0 +1,23 @@
+# offence-fakehit-ignite-incinerate-sorceress-l50 with leech and Life gained per hit: a fakeHit
+# skill neither leeches nor gains on hit (CalcOffence.lua:4760-4762, 4901).
+# Control: port-leech-gas-arrow-ranger-l50.
+schema = "fixture-l4.v1"
+id = "offence-fakehit-leech-incinerate-sorceress-l50"
+description = "Level 50 Sorceress with Incinerate, leech and Life gained per hit"
+mechanics = ["offence.leech"]
+attribution = ""
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+items = []
+
+[config]
+custom_mods = """
+Leech 5% of Fire Damage as Life
+Leech 5% of Fire Damage as Mana
+Gain 10 Life per Enemy Hit
+"""
+input = {}
+
+[[skills]]
+paste = "Incinerate 20/0  1"
+main = true

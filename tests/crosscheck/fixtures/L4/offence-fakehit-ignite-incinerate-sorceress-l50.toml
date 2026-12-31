@@ -1,0 +1,16 @@
+# Incinerate, whose first stat set has the fakeHit flag of PoB 0.28.1: it deals no hit and its
+# fake hit can only Ignite (CalcActiveSkill.lua:189-196, CalcOffence.lua:5495-5510).
+# Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "offence-fakehit-ignite-incinerate-sorceress-l50"
+description = "Level 50 Sorceress with Incinerate"
+mechanics = ["ailments.ignite"]
+attribution = ""
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+items = []
+
+[[skills]]
+paste = "Incinerate 20/0  1"
+main = true

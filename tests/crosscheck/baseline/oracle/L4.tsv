@@ -5692,6 +5692,12 @@ oracle	L4	gear-shield-block-mods-warrior-l50	player	/Minion	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	setup-mods	FAIL
 oracle	L4	gear-shield-block-warrior-l50	player	/Minion	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	setup-mods	FAIL
+oracle	L4	gear-shield-buckler-ranger-l50	player	/Minion	PASS
+oracle	L4	gear-shield-buckler-ranger-l50	player	setup-mods	FAIL
+oracle	L4	gear-shield-crest-witch-l50	player	/Minion	PASS
+oracle	L4	gear-shield-crest-witch-l50	player	setup-mods	FAIL
+oracle	L4	gear-shield-targe-mercenary-l50	player	/Minion	PASS
+oracle	L4	gear-shield-targe-mercenary-l50	player	setup-mods	FAIL
 oracle	L4	gear-spell-block-warrior-l50	player	/Minion	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	setup-mods	FAIL
 oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/Minion	PASS

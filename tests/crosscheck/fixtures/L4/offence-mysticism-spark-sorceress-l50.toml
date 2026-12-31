@@ -1,0 +1,23 @@
+# Spark beside Archmage supported by Mysticism I, on full Energy Shield: Mysticism gives Spells
+# 15% more Damage and makes their Mana cost Energy Shield (CalcPerform.lua:867-871,
+# CalcOffence.lua:2487-2500).
+# Control: empty-sorceress-l50.
+schema = "fixture-l4.v1"
+id = "offence-mysticism-spark-sorceress-l50"
+description = "Level 50 Sorceress with Spark and Archmage supported by Mysticism I, on full Energy Shield"
+mechanics = ["offence.mysticism"]
+attribution = ""
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = { conditionFullEnergyShield = true } }
+items = []
+
+[[skills]]
+paste = "Spark 20/0  1"
+main = true
+
+[[skills]]
+paste = """
+Archmage 20/0  1
+Mysticism I 1/0  1
+"""

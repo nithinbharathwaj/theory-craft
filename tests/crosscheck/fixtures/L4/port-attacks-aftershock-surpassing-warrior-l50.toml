@@ -1,0 +1,28 @@
+# Port: Leap Slam from a Wooden Club with a 25% Surpassing Aftershock chance, which scales its DPS
+# (CalcOffence.lua:4338-4347, 5077-5078) but not its average hit.
+# Control: port-attacks-aftershock-leap-slam-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-attacks-aftershock-surpassing-warrior-l50"
+description = "Level 50 Warrior with Leap Slam and a Wooden Club and 25% chance to cause an Aftershock"
+mechanics = ["offence.aftershock"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAftershock_spec.lua, \"Earthbreaker gives slam skills a chance to cause an additional aftershock, scaling DPS but not average hit\", at 60e8e7c4b"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+25% Surpassing chance for Slam Skills you use yourself to cause an Aftershock
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Wooden Club
+"""
+
+[[skills]]
+paste = """
+Leap Slam 20/0  1
+"""
+main = true

@@ -8,9 +8,10 @@ schema = "slice.v1"
 name = "M3-12-off-hand"
 mode = ["injected"]
 fixtures = [
-  "pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-alternating-warrior-l50",
-  "port-attacks-dual-wield-double-warrior-l50", "port-attacks-dual-wield-mace-strike-warrior-l50",
-  "port-attacks-eviscerate-burst-mercenary-l50", "port-leech-dual-wield-wide-maces-warrior-l50",
+  "offence-shield-charge-targe-warrior-l50", "pass-dual-wield-maces-warrior-l50",
+  "port-attacks-dual-wield-alternating-warrior-l50", "port-attacks-dual-wield-double-warrior-l50",
+  "port-attacks-dual-wield-mace-strike-warrior-l50", "port-attacks-eviscerate-burst-mercenary-l50",
+  "port-leech-dual-wield-wide-maces-warrior-l50",
 ]
 actors = ["player"]
 keys = [

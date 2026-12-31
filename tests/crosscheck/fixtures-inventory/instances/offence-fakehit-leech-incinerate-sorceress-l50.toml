@@ -1,0 +1,27 @@
+# The main pass for Incinerate, the only skill.
+schema = "instances.v1"
+fixture = "offence-fakehit-leech-incinerate-sorceress-l50"
+keys = [
+  "defence.entry|player|IncineratePlayer|-|main|1",
+  "defence.exit|player|IncineratePlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|IncineratePlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|IncineratePlayer|-|main|1",
+  "triggers.entry|player|IncineratePlayer|-|main|1",
+  "triggers.exit|player|IncineratePlayer|-|main|1",
+  "offence.entry|player|IncineratePlayer|-|main|1",
+  "offence.costs|player|IncineratePlayer|-|main|1",
+  "offence.pass_list|player|IncineratePlayer|-|main|1",
+  "offence.hit_chance_speed|player|IncineratePlayer|-|main|1",
+  "offence.combine_speed|player|IncineratePlayer|-|main|1",
+  "offence.hand_buffs|player|IncineratePlayer|-|main|1",
+  "offence.crit|player|IncineratePlayer|-|main|1",
+  "offence.damage_effects|player|IncineratePlayer|-|main|1",
+  "offence.hit_damage|player|IncineratePlayer|-|main|1",
+  "offence.leech|player|IncineratePlayer|-|main|1",
+  "offence.average_dps|player|IncineratePlayer|-|main|1",
+  "offence.combine_dps|player|IncineratePlayer|-|main|1",
+  "offence.combine_leech|player|IncineratePlayer|-|main|1",
+  "offence.exit|player|IncineratePlayer|-|main|1",
+  "perform.exit|player|IncineratePlayer|-|main|1",
+  "perform.exit|enemy|IncineratePlayer|-|main|1",
+]

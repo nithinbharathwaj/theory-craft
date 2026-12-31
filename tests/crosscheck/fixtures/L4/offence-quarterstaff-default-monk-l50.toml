@@ -1,0 +1,18 @@
+# A normal Wrapped Quarterstaff, PoB 0.28.1's base type for the former Staff and Warstaff
+# weapons, and no skill, so the main skill is the quarterstaff's default attack.
+# Control: empty-monk-l50.
+schema = "fixture-l4.v1"
+id = "offence-quarterstaff-default-monk-l50"
+description = "Level 50 Monk with a normal Wrapped Quarterstaff and its default attack"
+mechanics = ["offence.hit_damage", "offence.speed"]
+attribution = ""
+character = { class = "Monk", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Wrapped Quarterstaff
+"""
