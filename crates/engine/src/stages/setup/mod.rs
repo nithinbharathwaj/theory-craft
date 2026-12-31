@@ -99,7 +99,6 @@ impl<'d> SetupStages<'d> {
         source: &'d dyn ModSource,
     ) -> Self {
         let tables = Tables::new(data);
-        let defaults = data.config_defaults();
         Self {
             class_attributes: ClassAttributes {
                 class: setup.class(),
@@ -119,8 +118,8 @@ impl<'d> SetupStages<'d> {
                 tables,
             },
             config: Config {
-                saved: &build.config,
-                defaults,
+                tab: setup.config(),
+                defaults: data.config_defaults(),
             },
             custom_mods: CustomMods {
                 blocks: &build.config.custom_mods,

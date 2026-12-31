@@ -327,7 +327,7 @@ mod tests {
         let env = CalcEnv {
             buffs: BuffMode::Effective,
             class_id: 1,
-            enemy_level: 82.0,
+            enemy_level: 82,
             offence: OffenceConfig::from_inputs(|_| None),
         };
         let offence = Offence::new(&DATA, &env).unwrap();
