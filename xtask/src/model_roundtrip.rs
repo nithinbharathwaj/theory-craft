@@ -343,8 +343,8 @@ fn check_flags(enums: &CanonValue) -> Result<BTreeMap<&'static str, usize>> {
             .get(&CanonKey::Str(name.to_owned()))
             .with_context(|| format!("{ENUMS} has no {name}"))
     };
-    let mod_flags = same_flags::<ModFlags>("ModFlag", table("ModFlag")?)?;
-    let keyword_flags = same_flags::<KeywordFlags>("KeywordFlag", table("KeywordFlag")?)?;
+    let mod_flags = same_flags::<ModFlags>("ModFlag", table("ModFlag")?, &ModFlags::RENAMED)?;
+    let keyword_flags = same_flags::<KeywordFlags>("KeywordFlag", table("KeywordFlag")?, &[])?;
     Ok(BTreeMap::from([
         ("ModFlag", mod_flags),
         ("KeywordFlag", keyword_flags),
@@ -353,7 +353,11 @@ fn check_flags(enums: &CanonValue) -> Result<BTreeMap<&'static str, usize>> {
 
 /// Fails unless the PoB table `dumped` has exactly the constants of `F`, name for name and value
 /// for value. Returns the number of constants in `dumped`.
-fn same_flags<F: Flags<Bits = u64>>(name: &str, dumped: &CanonValue) -> Result<usize> {
+fn same_flags<F: Flags<Bits = u64>>(
+    name: &str,
+    dumped: &CanonValue,
+    renamed: &[(&str, &str)],
+) -> Result<usize> {
     let CanonValue::Object(entries) = dumped else {
         bail!("{ENUMS} {name} is not a table");
     };
@@ -371,10 +375,13 @@ fn same_flags<F: Flags<Bits = u64>>(name: &str, dumped: &CanonValue) -> Result<u
         );
         pob.insert(constant, bits);
     }
-    let ours: BTreeMap<String, u64> = F::FLAGS
+    let mut ours: BTreeMap<String, u64> = F::FLAGS
         .iter()
         .map(|flag| (flag.name().to_owned(), flag.value().bits()))
         .collect();
+    for &(old, new) in renamed {
+        ours.remove(if pob.contains_key(new) { old } else { new });
+    }
     let differ: BTreeSet<&str> = pob
         .keys()
         .chain(ours.keys())
@@ -616,6 +623,22 @@ mod tests {
     }
 
     #[test]
+    fn check_flag_tables_holding_the_new_name_of_a_renamed_flag_pass() {
+        let renamed = edited(ENUMS, r#""Warstaff":536870912,"#, "");
+        let path = renamed.path().join(ENUMS);
+        let text = fs::read_to_string(&path).unwrap();
+        let text = text.replacen(
+            r#""Projectile":1024,"#,
+            r#""Projectile":1024,"Quarterstaff":536870912,"#,
+            1,
+        );
+        fs::write(&path, text).unwrap();
+        let report = check(&root(), renamed.path()).unwrap();
+        let want = BTreeMap::from([("KeywordFlag", 30), ("ModFlag", 34)]);
+        assert_eq!((report.flags, report.failures), (want, Vec::new()));
+    }
+
+    #[test]
     fn check_flag_tables_unlike_the_model_are_an_error() {
         let cases = [
             (
@@ -637,6 +660,18 @@ mod tests {
                 r#""Trap":4096,"#,
                 "",
                 "KeywordFlag differs from PoB's table at TRAP",
+            ),
+            (
+                ENUMS,
+                r#""Projectile":1024,"#,
+                r#""Projectile":1024,"Quarterstaff":536870912,"#,
+                "ModFlag differs from PoB's table at WARSTAFF",
+            ),
+            (
+                ENUMS,
+                r#""Warstaff":536870912,"#,
+                "",
+                "ModFlag differs from PoB's table at WARSTAFF",
             ),
             (ENUMS, r#""Aura":1"#, r#""Aura":-1"#, "Aura"),
             (
