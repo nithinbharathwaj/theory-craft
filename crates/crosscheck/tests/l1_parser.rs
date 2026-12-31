@@ -124,7 +124,7 @@ fn score_fails_an_oracle_only_line_and_the_fallback_is_compiled_out() {
     assert_eq!(scores.wrong, [line]);
 }
 
-#[test]
+tc_crosscheck::at_pin!(score_groups_by_origin_form_special_and_case);
 fn score_groups_by_origin_form_special_and_case() {
     let ring = json!([{"flags": 0, "keywordFlags": 0, "name": "AdditionalRingSlot",
         "type": "FLAG", "value": true}]);
