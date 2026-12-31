@@ -196,7 +196,7 @@ fn run(injected: &mut Injected, stage: &dyn Stage, actor: ActorRef, hand: Option
         .unwrap_or_else(|err| panic!("{}: {err}", stage.id().name()));
 }
 
-fn failures(injected: &Injected, actor: ActorRef, expected: &Instance) -> Vec<String> {
+fn failures(injected: &Injected, actor: ActorRef, expected: &Instance) -> Vec<(String, String)> {
     let mut budget = RequestBudget::default();
     let ours = injected
         .state()
@@ -240,7 +240,8 @@ fn failures(injected: &Injected, actor: ActorRef, expected: &Instance) -> Vec<St
         .filter(|(_, verdict)| **verdict != Verdict::Pass)
         .map(|(path, verdict)| {
             let (ours, pob) = (actual.get(path), expected.get(path));
-            format!("{path}: {verdict:?}, ours {ours:?}, PoB {pob:?}")
+            let why = format!("{verdict:?}, ours {ours:?}, PoB {pob:?}");
+            (path.to_string(), why)
         })
         .collect()
 }
@@ -248,7 +249,7 @@ fn failures(injected: &Injected, actor: ActorRef, expected: &Instance) -> Vec<St
 enum Outcome {
     Skipped,
     Undecodable(String),
-    Ran(Vec<String>),
+    Ran(Vec<(String, String)>),
 }
 
 fn run_call(bytes: &[u8], call: &Call, pass_list: &ConfigurePasses<'_>) -> Outcome {
@@ -278,7 +279,7 @@ fn run_loops(
     pass_list: &ConfigurePasses<'_>,
     combine_at: &Instance,
     exit_at: &Instance,
-) -> Vec<String> {
+) -> Vec<(String, String)> {
     let actor = actor_of(call.entry.actor.as_str());
     run(&mut injected, pass_list, actor, None);
     let hit_chance_speed = HitChanceSpeed::new(&DATA, BuffMode::Effective);
@@ -293,9 +294,9 @@ fn run_loops(
         };
         run(&mut injected, &hit_chance_speed, actor, hand);
     }
-    let mut found: Vec<String> = failures(&injected, actor, combine_at)
+    let mut found: Vec<(String, String)> = failures(&injected, actor, combine_at)
         .into_iter()
-        .map(|f| format!("loop A {f}"))
+        .map(|(path, why)| (format!("loop A {path}"), why))
         .collect();
     run(
         &mut injected,
@@ -306,7 +307,7 @@ fn run_loops(
     found.extend(
         failures(&injected, actor, exit_at)
             .into_iter()
-            .map(|f| format!("combine A at {} {f}", exit_at.key.point)),
+            .map(|(path, why)| (format!("combine A at {} {path}", exit_at.key.point), why)),
     );
     found
 }
@@ -341,10 +342,15 @@ fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a() {
                     let label = format!("{id} {}", call.label());
                     if found.is_empty() {
                         passed += 1;
-                    } else {
-                        details.push(format!("{label}: {found:?}"));
-                        diverging.push(label);
+                        continue;
                     }
+                    let stats: Vec<&str> = found.iter().map(|(stat, _)| stat.as_str()).collect();
+                    diverging.push(format!("{label}: {}", stats.join(", ")));
+                    details.extend(
+                        found
+                            .iter()
+                            .map(|(stat, why)| format!("{label} {stat}: {why}")),
+                    );
                 }
             }
         }
