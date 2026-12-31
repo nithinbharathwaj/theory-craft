@@ -222,6 +222,33 @@ impl PinDivergences {
             && compact.contains(&format!("tc_crosscheck::at_pin!({test});"))
     }
 
+    /// Whether the body of `fn <test>() {` in `source` holds at most one assertion macro (a name
+    /// holding `assert`, or `panic`, `unreachable`, `todo` or `unimplemented`, called with `!`),
+    /// none in a loop or a closure, outside strings and comments. Called functions are not read.
+    #[must_use]
+    pub fn asserts_once(source: &str, test: &str) -> bool {
+        let tokens = tokens(source);
+        let signature = [
+            Token::Word("fn"),
+            Token::Word(test),
+            Token::Punct('('),
+            Token::Punct(')'),
+            Token::Punct('{'),
+        ];
+        let Some(start) = tokens.windows(5).position(|window| window == signature) else {
+            return false;
+        };
+        let mut scan = Scan::default();
+        for at in start + 4..tokens.len() {
+            let token = |at: Option<usize>| at.and_then(|at| tokens.get(at));
+            let (before, next) = (token(at.checked_sub(1)), token(Some(at + 1)));
+            if let Some(verdict) = token(Some(at)).and_then(|now| scan.step(before, now, next)) {
+                return verdict;
+            }
+        }
+        false
+    }
+
     /// The tests listed as failing, each as `<repository path>::<test function>`.
     pub fn failing_tests(&self) -> impl Iterator<Item = &str> {
         self.tests.keys().map(String::as_str)
@@ -288,6 +315,189 @@ pub fn digest<L: AsRef<str>>(lines: &[L]) -> String {
     let digest = hasher.finalize();
     let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
     format!("{} sha256={hex}", lines.len())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Token<'s> {
+    Word(&'s str),
+    Punct(char),
+}
+
+/// The state of [`PinDivergences::asserts_once`] in a function body.
+#[derive(Default)]
+struct Scan {
+    /// Each open `{`: whether its body may run more than once (a loop or a closure body).
+    blocks: Vec<bool>,
+    /// The open `(` and `[`.
+    depth: usize,
+    /// The `depth` of a `for`, `while` or `loop` whose body has not opened yet.
+    pending_loop: Option<usize>,
+    /// Inside the parameters of a closure.
+    in_params: bool,
+    /// The closure just closed its parameters with a `{` next: its body block repeats.
+    closure_block: bool,
+    /// Each open closure body without braces, as the `depth` and the number of `blocks` at it.
+    closures: Vec<(usize, usize)>,
+    assertions: usize,
+}
+
+impl Scan {
+    /// Takes `now`, between `before` and `next`; the verdict once the body closes or repeats an
+    /// assertion.
+    fn step(
+        &mut self,
+        before: Option<&Token<'_>>,
+        now: &Token<'_>,
+        next: Option<&Token<'_>>,
+    ) -> Option<bool> {
+        if self.in_params {
+            if *now == Token::Punct('|') {
+                self.in_params = false;
+                if next == Some(&Token::Punct('{')) {
+                    self.closure_block = true;
+                } else {
+                    self.closures.push((self.depth, self.blocks.len()));
+                }
+            }
+            return None;
+        }
+        match *now {
+            Token::Punct('(' | '[') => self.depth += 1,
+            Token::Punct(')' | ']') => {
+                self.depth = self.depth.saturating_sub(1);
+                self.close_closures();
+            }
+            Token::Punct(',' | ';') => {
+                let here = (self.depth, self.blocks.len());
+                while self.closures.last() == Some(&here) {
+                    self.closures.pop();
+                }
+            }
+            Token::Punct('{') => {
+                let looped = self.pending_loop == Some(self.depth);
+                if looped {
+                    self.pending_loop = None;
+                }
+                let repeats = looped || std::mem::take(&mut self.closure_block) || self.repeats();
+                self.blocks.push(repeats);
+            }
+            Token::Punct('}') => {
+                self.blocks.pop();
+                self.close_closures();
+                if self.blocks.is_empty() {
+                    return Some(self.assertions <= 1);
+                }
+            }
+            Token::Punct('|') if opens_closure(before) => self.in_params = true,
+            Token::Word("for" | "while" | "loop") => self.pending_loop = Some(self.depth),
+            Token::Word(word) if next == Some(&Token::Punct('!')) && asserts(word) => {
+                if self.repeats() || self.pending_loop.is_some() {
+                    return Some(false);
+                }
+                self.assertions += 1;
+            }
+            _ => {}
+        }
+        None
+    }
+
+    fn repeats(&self) -> bool {
+        self.blocks.last() == Some(&true) || !self.closures.is_empty()
+    }
+
+    fn close_closures(&mut self) {
+        while let Some(&(depth, blocks)) = self.closures.last() {
+            if depth <= self.depth && blocks <= self.blocks.len() {
+                break;
+            }
+            self.closures.pop();
+        }
+    }
+}
+
+/// Whether a `|` after `before` starts a closure's parameters rather than an `or`.
+fn opens_closure(before: Option<&Token<'_>>) -> bool {
+    matches!(
+        before,
+        None | Some(Token::Punct('(' | '[' | '{' | ',' | ';' | '=' | '!' | ':'))
+            | Some(Token::Word("move" | "return"))
+    )
+}
+
+fn asserts(word: &str) -> bool {
+    word.contains("assert") || matches!(word, "panic" | "unreachable" | "todo" | "unimplemented")
+}
+
+fn tokens(source: &str) -> Vec<Token<'_>> {
+    let mut tokens = Vec::new();
+    let mut rest = source;
+    while let Some(c) = rest.chars().next() {
+        let skipped = if rest.starts_with("//") {
+            rest.find('\n').unwrap_or(rest.len())
+        } else if rest.starts_with("/*") {
+            rest.find("*/").map_or(rest.len(), |end| end + 2)
+        } else if c == '"' {
+            quoted(rest)
+        } else if c == '\'' {
+            character(rest)
+        } else if c.is_alphabetic() || c == '_' {
+            let len = rest
+                .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .unwrap_or(rest.len());
+            let (word, after) = rest.split_at(len);
+            match (word, after.chars().next()) {
+                ("r" | "br", _) if after.trim_start_matches('#').starts_with('"') => {
+                    len + raw(after)
+                }
+                ("b", Some('"')) => len + quoted(after),
+                ("b", Some('\'')) => len + character(after),
+                _ => {
+                    tokens.push(Token::Word(word));
+                    len
+                }
+            }
+        } else {
+            if !c.is_whitespace() {
+                tokens.push(Token::Punct(c));
+            }
+            c.len_utf8()
+        };
+        rest = rest.get(skipped.max(1)..).unwrap_or_default();
+    }
+    tokens
+}
+
+fn quoted(text: &str) -> usize {
+    let mut escaped = false;
+    for (at, c) in text.char_indices().skip(1) {
+        match c {
+            '"' if !escaped => return at + 1,
+            '\\' => escaped = !escaped,
+            _ => escaped = false,
+        }
+    }
+    text.len()
+}
+
+fn raw(text: &str) -> usize {
+    let hashes = text.len() - text.trim_start_matches('#').len();
+    let close = format!("\"{}", "#".repeat(hashes));
+    let open = hashes + 1;
+    text.get(open..)
+        .and_then(|body| body.find(&close))
+        .map_or(text.len(), |end| open + end + close.len())
+}
+
+fn character(text: &str) -> usize {
+    let mut chars = text.char_indices().skip(1);
+    match (chars.next(), chars.next()) {
+        (Some((_, '\\')), _) => text
+            .get(3..)
+            .and_then(|after| after.find('\''))
+            .map_or(text.len(), |end| end + 4),
+        (Some(_), Some((at, '\''))) => at + 1,
+        _ => 1,
+    }
 }
 
 /// Defines the test `<test>::at_pin`, which runs `fn <test>()` (no `#[test]` of its own) through
@@ -813,6 +1023,58 @@ mod tests {
         assert_eq!(digest::<&str>(&[]), "0 sha256=e3b0c44298fc1c14");
         assert_eq!(digest(&["a"]), "1 sha256=87428fc522803d31");
         assert_ne!(digest(&["a", "b"]), digest(&["b", "a"]));
+    }
+
+    #[test]
+    fn asserts_once_accepts_one_assertion_or_none_outside_a_loop() {
+        let once = "fn t() {\n    let x = f().unwrap();\n    assert_eq!(x, 1);\n}\n";
+        assert!(PinDivergences::asserts_once(once, "t"));
+        assert!(PinDivergences::asserts_once(
+            "fn t() { f().unwrap(); }",
+            "t"
+        ));
+        let blocks = "fn t() { let x = { g() }; if x { h() } insta::assert_snapshot!(x); }";
+        assert!(PinDivergences::asserts_once(blocks, "t"));
+        let around =
+            "fn t() { let v: Vec<_> = xs.iter().map(|x| x | 1).collect(); assert!(a || b); }";
+        assert!(PinDivergences::asserts_once(around, "t"));
+    }
+
+    #[test]
+    fn asserts_once_rejects_a_second_assertion_or_one_in_a_loop() {
+        for source in [
+            "fn t() { assert!(a); assert_eq!(b, c); }",
+            "fn t() { assert!(a); panic!(\"b\"); }",
+            "fn t() { for x in xs { assert!(x); } }",
+            "fn t() { while go() { if x { debug_assert!(x); } } }",
+            "fn t() { xs.iter().for_each(|x| assert!(x)); }",
+            "fn t() { for x in [0; 3] { assert!(x) } }",
+            "fn t() { for x in xs.iter().filter(|x| { p(x) }) { assert!(x) } }",
+            "fn t() { xs.iter().map(|x| assert!(x)).count(); }",
+            "fn t() { let check = |x| assert_eq!(x, 1); check(a); }",
+            "fn t() { let check = move || { assert!(a) }; check(); }",
+            "fn t() { loop { unreachable!() } }",
+            "fn u() {}",
+        ] {
+            assert!(!PinDivergences::asserts_once(source, "t"), "{source}");
+        }
+    }
+
+    #[test]
+    fn asserts_once_reads_only_the_function_and_skips_literals_and_comments() {
+        let source = concat!(
+            "fn t() {\n",
+            "    // assert!(a); for x in xs {\n",
+            "    /* panic!() */ let s = \"assert!(b) for { \\\" }\";\n",
+            "    let r = r#\"panic!(\"c\")\"#;\n",
+            "    let (c, d, e) = ('{', '\\'', b'}');\n",
+            "    let l: &'static str = s;\n",
+            "    assert!(l.is_empty());\n",
+            "}\n",
+            "fn u() { assert!(a); assert!(b); }\n",
+        );
+        assert!(PinDivergences::asserts_once(source, "t"));
+        assert!(!PinDivergences::asserts_once(source, "u"));
     }
 
     #[test]
