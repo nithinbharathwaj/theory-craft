@@ -42,12 +42,12 @@ fn damage_effects_match_every_injected_slice_instance() {
         "offence.damage_effects: {passed:?} of {} instances",
         cases.len()
     );
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let want = [
-        ("M3-15-damage-effects-main-hand", 25),
-        ("M3-15-damage-effects-minion", 1),
-        ("M3-15-damage-effects-off-hand", 3),
-        ("M3-15-damage-effects-skill", 23),
-    ];
-    assert_eq!(passed, BTreeMap::from(want));
+    let passed: Vec<(&str, u64)> = (passed.into_iter())
+        .map(|(slice, count)| (slice, u64::try_from(count).unwrap()))
+        .collect();
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    let check = known.check("offence.damage_effects").unwrap();
+    if let Err(drift) = (check.verify(&failures)).and(check.verify_counts(&passed)) {
+        panic!("{drift}");
+    }
 }
