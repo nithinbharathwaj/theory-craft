@@ -10,6 +10,7 @@ use crate::config::ConfigDefaults;
 use crate::config_option::ConfigEntry;
 use crate::cost::Cost;
 use crate::error::{Counted, Error, RecordProblem};
+use crate::frame::{NodeFrame, TreeFrames};
 use crate::geometry::{Layout, NodeLinks, TreeGeometry};
 use crate::item::{ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
 use crate::manifest::{FileName, Manifest};
@@ -37,6 +38,7 @@ pub struct GameData {
     config_options: Box<[ConfigEntry]>,
     nodes: Box<[Node]>,
     geometry: TreeGeometry,
+    frames: TreeFrames,
     oracle: OracleModSource,
     item_bases: Box<[ItemBase]>,
     uniques: Box<[UniqueItem]>,
@@ -75,7 +77,7 @@ impl GameData {
         let high_precision_mods = single(FileName::HighPrecisionMods)?;
         let mod_scalability = read_scalability(&high_precision_mods)?;
         let tree = single(FileName::Tree)?;
-        check_tree_version(&tree, &manifest.tree_version)?;
+        let (layout, frames) = read_tree(&tree, &manifest)?;
         let classes = Class::read_all(&At::root(&single(FileName::Classes)?))
             .map_err(in_record(FileName::Classes, 1))?;
         let tables = ConstantTables::read(&constants)?;
@@ -83,7 +85,6 @@ impl GameData {
             .map_err(in_record(FileName::ConfigDefaults, 1))?;
         let config_options =
             read_all(&manifest, FileName::ConfigOptions, &file, ConfigEntry::read)?;
-        let layout = Layout::read(&At::root(&tree)).map_err(in_record(FileName::Tree, 1))?;
         let (nodes, geometry) = read_nodes(&records(&manifest, FileName::Nodes, &file)?, &layout)?;
         let oracle =
             OracleModSource::from_records(&records(&manifest, FileName::OracleParse, &file)?)?;
@@ -116,6 +117,7 @@ impl GameData {
             config_options,
             nodes,
             geometry,
+            frames,
             oracle,
             item_bases,
             uniques,
@@ -294,6 +296,12 @@ impl GameData {
     #[must_use]
     pub fn tree_geometry(&self) -> &TreeGeometry {
         &self.geometry
+    }
+
+    /// The frame PoB draws around `node`; `None` where it draws none.
+    #[must_use]
+    pub fn node_frame<'a>(&'a self, node: &'a Node) -> Option<NodeFrame<'a>> {
+        self.frames.of(node)
     }
 
     /// The oracle parse table: PoB's answer for every mod line the data covers.
@@ -649,6 +657,13 @@ fn read_keyed<'a, T>(
 }
 
 /// Reads the node records, which must ascend by id, and places them in `layout`.
+fn read_tree(tree: &CanonValue, manifest: &Manifest) -> Result<(Layout, TreeFrames), Error> {
+    check_tree_version(tree, &manifest.tree_version)?;
+    let tree = At::root(tree);
+    let read = || Ok((Layout::read(&tree)?, TreeFrames::read(&tree)?));
+    read().map_err(in_record(FileName::Tree, 1))
+}
+
 fn read_nodes(
     records: &[CanonValue],
     layout: &Layout,
@@ -681,7 +696,7 @@ mod tests {
     const CLASSES: &str = r##"{"classes":[{"ascendancies":{"#0":{"name":"None"}},"base_dex":7,"base_int":7,"base_str":15,"integerId":1,"name":"Warrior","startNodeId":1}]}"##;
     const NODES: &str = r#"{"id":1,"linkedId":[2],"modList":{"$t":"empty"},"sd":{"$t":"empty"},"tree":{"name":"Warrior"},"type":"ClassStart"}
 {"id":2,"linkedId":[1],"modList":{"$t":"empty"},"sd":["+5 to Strength"],"tree":{"name":"Strength"},"type":"Normal"}"#;
-    const TREE: &str = r#"{"constants":{"orbitAnglesByOrbit":[[0]],"orbitRadii":[0]},"groups":{"$t":"empty"},"scaleImage":1,"treeVersion":"0_5"}"#;
+    const TREE: &str = r#"{"constants":{"orbitAnglesByOrbit":[[0]],"orbitRadii":[0]},"groups":{"$t":"empty"},"nodeOverlay":{"$t":"empty"},"scaleImage":1,"treeVersion":"0_5"}"#;
     const CONFIG: &str = r#"{"enemy":{"$t":"empty"},"enemyLevel":82,"inputs":{"$t":"empty"},"placeholders":{"$t":"empty"},"player":[{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":1}]}"#;
     const ORACLE: &str = r#"{"line":"+5 to Strength","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":5}],"origin":"tree"}
 {"extra":"Rage ","line":"Rage","origin":"forms"}"#;

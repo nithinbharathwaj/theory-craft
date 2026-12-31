@@ -58,7 +58,6 @@ impl fmt::Display for EffectId {
 
 /// What a node is, PoB's `node.type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum NodeKind {
     /// A small passive (`Normal`).
     Normal,
@@ -140,6 +139,36 @@ pub struct Node {
     /// The variant choice the node is shown for, the tree's `variantRequirement`; `None` for a
     /// node that is always shown.
     pub variant_requirement: Option<VariantRequirement>,
+    /// The art the tree draws for the node.
+    pub art: NodeArt,
+    /// The classes that start at the node, the tree's `classesStart`, in the tree's order.
+    pub starting_classes: Box<[Box<str>]>,
+    /// Whether the node holds a jewel socket, the tree's `containJewelSocket`.
+    pub contains_jewel_socket: bool,
+}
+
+/// The art of a node, as the tree names it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct NodeArt {
+    /// The node's icon, the tree's `icon`; `None` when the tree's is empty.
+    pub icon: Option<Box<str>>,
+    /// The node's own frames, the tree's `nodeOverlay`; `None` for the tree's frames of its kind.
+    pub overlay: Option<NodeOverlay>,
+    /// The pattern drawn under the node, the tree's `activeEffectImage`; `None` when the tree's is
+    /// empty.
+    pub effect_image: Option<Box<str>>,
+}
+
+/// A node's frames by allocation state, the tree's `nodeOverlay`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NodeOverlay {
+    /// When the node is allocated, `alloc`.
+    pub allocated: Box<str>,
+    /// When the node can be allocated, `path`.
+    pub path: Box<str>,
+    /// When the node is not allocated, `unalloc`.
+    pub unallocated: Box<str>,
 }
 
 /// The variant choice a node needs to be shown and stay allocated, the tree's
@@ -241,6 +270,12 @@ impl Node {
                 Some(requirement) => Some(VariantRequirement::read(&requirement)?),
                 None => None,
             },
+            art: NodeArt::read(&tree)?,
+            starting_classes: match tree.opt_field("classesStart")? {
+                Some(classes) => classes.list(At::text)?,
+                None => Box::default(),
+            },
+            contains_jewel_socket: flag("containJewelSocket")?,
         })
     }
 
@@ -255,6 +290,43 @@ impl Node {
             .iter()
             .find(|(id, _)| *id == effect)
             .map(|(_, option)| option)
+    }
+}
+
+impl NodeArt {
+    fn read(tree: &At<'_>) -> Result<Self, Problem> {
+        let text = |name| -> Result<Option<Box<str>>, Problem> {
+            let value = tree
+                .opt_field(name)?
+                .map(|field| field.text())
+                .transpose()?;
+            Ok(value.filter(|text| !text.is_empty()))
+        };
+        Ok(Self {
+            icon: text("icon")?,
+            overlay: tree
+                .opt_field("nodeOverlay")?
+                .map(|overlay| NodeOverlay::read(&overlay))
+                .transpose()?,
+            effect_image: text("activeEffectImage")?,
+        })
+    }
+}
+
+impl NodeOverlay {
+    pub(crate) fn read(overlay: &At<'_>) -> Result<Self, Problem> {
+        let name = |state| {
+            let field = overlay.field(state)?;
+            match field.text()? {
+                name if name.is_empty() => field.fail(RecordProblem::EmptyArtName),
+                name => Ok(name),
+            }
+        };
+        Ok(Self {
+            allocated: name("alloc")?,
+            path: name("path")?,
+            unallocated: name("unalloc")?,
+        })
     }
 }
 
@@ -460,6 +532,9 @@ mod tests {
             multiple_choice_option: false,
             unlock_constraint: Box::default(),
             variant_requirement: None,
+            art: NodeArt::default(),
+            starting_classes: Box::default(),
+            contains_jewel_socket: false,
         };
         assert_eq!(node, want);
         let tree = r#"{"isFreeAllocate":true,"isMultipleChoiceOption":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
@@ -467,7 +542,55 @@ mod tests {
         let node = read(&text).unwrap();
         assert!(node.free_allocate);
         assert!(node.multiple_choice_option);
+        let socket = record("").replace(
+            r#"{"name":"Iron Reflexes"}"#,
+            r#"{"containJewelSocket":true,"name":"Iron Reflexes"}"#,
+        );
+        assert!(read(&socket).unwrap().contains_jewel_socket);
         assert_eq!(*node.unlock_constraint, [NodeId::new(9), NodeId::new(4)]);
+    }
+
+    #[test]
+    fn read_art_and_starting_classes_keeps_the_trees_names() {
+        let tree = r#"{"activeEffectImage":"Art/fx.png","classesStart":["Shadow","Monk"],"icon":"Art/i.png","name":"Iron Reflexes","nodeOverlay":{"alloc":"A","path":"P","unalloc":"U"}}"#;
+        let node = read(&with_tree("", tree)).unwrap();
+        let want = NodeArt {
+            icon: Some("Art/i.png".into()),
+            overlay: Some(NodeOverlay {
+                allocated: "A".into(),
+                path: "P".into(),
+                unallocated: "U".into(),
+            }),
+            effect_image: Some("Art/fx.png".into()),
+        };
+        assert_eq!(node.art, want);
+        assert_eq!(*node.starting_classes, ["Shadow".into(), "Monk".into()]);
+    }
+
+    #[test]
+    fn read_art_with_empty_names_has_none() {
+        let tree = r#"{"activeEffectImage":"","icon":"","name":"Iron Reflexes"}"#;
+        let node = read(&with_tree("", tree)).unwrap();
+        assert_eq!(node.art, NodeArt::default());
+    }
+
+    #[test]
+    fn read_overlay_without_a_state_or_with_an_empty_one_is_a_problem() {
+        let cases = [
+            (
+                r#"{"alloc":"A","path":"P"}"#,
+                "/tree/nodeOverlay/unalloc missing field",
+            ),
+            (
+                r#"{"alloc":"A","path":"","unalloc":"U"}"#,
+                "/tree/nodeOverlay/path empty art name",
+            ),
+        ];
+        for (overlay, want) in cases {
+            let tree = format!(r#"{{"name":"Iron Reflexes","nodeOverlay":{overlay}}}"#);
+            let Problem { path, problem } = read(&with_tree("", &tree)).unwrap_err();
+            assert_eq!(format!("{path} {problem}"), want);
+        }
     }
 
     fn with_tree(fields: &str, tree: &str) -> String {

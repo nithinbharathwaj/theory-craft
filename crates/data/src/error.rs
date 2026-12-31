@@ -151,6 +151,9 @@ pub enum RecordProblem {
     /// A record that lacks a field its file's type reads, or holds it with the wrong type.
     #[error("record does not have the shape of its file")]
     Shape(#[source] serde_json::Error),
+    /// A frame whose art name is empty.
+    #[error("empty art name")]
+    EmptyArtName,
 }
 
 /// An item count of [`Counts`](crate::Counts).

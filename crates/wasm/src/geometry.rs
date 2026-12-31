@@ -1,6 +1,6 @@
 //! The tree geometry as JSON, for the tree renderer (PLAN M4-02).
 
-use tc_data::{EdgeShape, TreeGeometry};
+use tc_data::{Edge, EdgeShape, TreeGeometry};
 
 /// `geometry` as `{"nodes":[…],"edges":[…]}`.
 ///
@@ -21,8 +21,16 @@ pub fn tree_geometry_json(geometry: &TreeGeometry) -> String {
             number(position.angle),
         ));
     }
-    out.push_str("],\"edges\":[");
-    for (i, edge) in geometry.edges().iter().enumerate() {
+    out.push_str("],\"edges\":");
+    push_edges(&mut out, geometry.edges());
+    out.push('}');
+    out
+}
+
+/// `edges` as a JSON list, each edge as [`tree_geometry_json`] writes it.
+pub(crate) fn push_edges(out: &mut String, edges: &[Edge]) {
+    out.push('[');
+    for (i, edge) in edges.iter().enumerate() {
         out.push_str(&format!(
             "{}{{\"from\":{},\"to\":{},",
             separator(i),
@@ -43,17 +51,16 @@ pub fn tree_geometry_json(geometry: &TreeGeometry) -> String {
             ),
         });
     }
-    out.push_str("]}");
-    out
+    out.push(']');
 }
 
-fn separator(i: usize) -> &'static str {
+pub(crate) fn separator(i: usize) -> &'static str {
     if i == 0 { "" } else { "," }
 }
 
 /// `x` as a JSON number: the shortest text that reads back as `x`, or `null` when `x` is not
 /// finite, which JSON cannot hold.
-fn number(x: f64) -> String {
+pub(crate) fn number(x: f64) -> String {
     if x.is_finite() {
         x.to_string()
     } else {

@@ -208,6 +208,8 @@ write_json("tree.json", plain({
 	constants = raw.constants,
 	groups = raw.groups,
 	jewelSlots = raw.jewelSlots,
+	nodeOverlay = raw.nodeOverlay,
+	secondaryAscendNameMap = tree.secondaryAscendNameMap,
 }, "tree"))
 
 local ids = sorted_keys(tree.nodes)
