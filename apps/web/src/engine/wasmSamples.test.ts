@@ -24,7 +24,6 @@ const IN_EVERY_BUILD: readonly NumericOutputKey[] = [
   "ManaUnreservedPercent",
   "Spirit",
   "SpiritUnreserved",
-  "SpiritUnreservedPercent",
   "EnergyShield",
   "Evasion",
   "Armour",
@@ -85,6 +84,14 @@ describe("engine contract samples", () => {
     const result = toCalcResult(raw, 1);
     expect(typeof result.output.MainHandAccuracy).toBe("number");
     expect(result.output.OffHandAccuracy).toBeUndefined();
+  });
+
+  it("result-clean has SpiritUnreservedPercent only when it has Spirit", () => {
+    const raw = RawCalculationSchema.parse(sample("result-clean.json"));
+    const spirit = raw.output.Spirit;
+    expect(typeof raw.output.SpiritUnreservedPercent === "number").toBe(
+      typeof spirit === "number" && spirit > 0,
+    );
   });
 
   it.each<[string, string, readonly (string | number)[]]>([
