@@ -7,7 +7,9 @@ schema = "slice.v1"
 name = "M3-05"
 mode = ["parser"]
 fixtures = [
-  "port-attacks-garukhan-bifurcated-monk-l50",
+  "offence-corrupted-blood-cry-warrior-l50", "offence-corrupted-blood-infernal-cry-warrior-l50",
+  "offence-detonation-base-limit-earthquake-warrior-l50",
+  "offence-detonation-limit-earthquake-warrior-l50", "port-attacks-garukhan-bifurcated-monk-l50",
   "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
   "port-attacks-integrated-efficiency-damage-mercenary-l50",
   "port-attacks-integrated-efficiency-speed-mercenary-l50",

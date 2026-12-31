@@ -212,6 +212,19 @@ check(group_fields, set_up and build.itemsTab.activeItemSet.weaponSet == 2,
 	"the loaded weapon set is " .. tostring(set_up and build.itemsTab.activeItemSet.weaponSet))
 check(group_fields, build.mainSocketGroup == 2, "the loaded main group is " .. tostring(build.mainSocketGroup))
 
+run = run + 1
+local stat_set_built, stat_set_xml = pcall(scenario.build_loaded, fixture(function(f)
+	f.id = "stat-set"
+	f.items = { { raw = "Rarity: NORMAL\nFelled Greatclub" } }
+	f.skills = { { paste = "Earthquake 1/0  1", main = true, stat_set = 2 } }
+end))
+local quake = stat_set_built and build.skillsTab.socketGroupList[1].gemList[1]
+check("a stat set reaches the saved XML and the loaded gem's main and calcs stat sets",
+	quake and tostring(stat_set_xml):find('<StatSetIndex grantedEffect="EarthquakePlayer" index="2"/>', 1, true)
+	and tostring(stat_set_xml):find('<StatSetCalcsIndex grantedEffect="EarthquakePlayer" index="2"/>', 1, true)
+	and quake.statSet.EarthquakePlayer == 2 and quake.statSetCalcs.EarthquakePlayer == 2,
+	stat_set_built and "the loaded gem keeps no stat set 2" or ("raised " .. tostring(stat_set_xml)))
+
 -- A Ranger Deadeye with 42416 switched to Point Blank.
 local function deadeye(f)
 	f.character = { class = "Ranger", ascendancy = "Deadeye", level = 50 }
@@ -260,6 +273,7 @@ local rejected = {
 		f.character = { class = "Duelist", ascendancy = "Master at Arms", level = 50 }
 		f.tree = { nodes = { 42459, 635, 52449 }, variants = { { node = 635, effect = 20051 } } }
 	end, "a listed tree node is not allocated" },
+	{ "a stat set the first gem lacks", function(f) f.skills = { { paste = "Earthquake 1/0  1", stat_set = 3 } } end, "skill 1: its first gem has no stat set 3" },
 	{ "two main skills", function(f) f.skills = { { paste = "Spark 20/0  1", main = true }, { paste = "Fireball 20/0  1", main = true } } end, "more than one skill is main" },
 }
 for _, case in ipairs(rejected) do

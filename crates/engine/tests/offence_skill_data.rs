@@ -145,7 +145,7 @@ fn run_pair(bytes: &[u8], doc: &Value, entry: &InstanceKey, exit: &InstanceKey) 
     let actual: serde_json::Map<String, Value> = ours
         .stats
         .iter()
-        .map(|(name, value)| (format!("/{}", name.pob_name()), Value::from(*value)))
+        .map(|(name, value)| (format!("/{}", name.pob_name()), canon_number(*value)))
         .collect();
     let before = numbers(output(doc, entry));
     let expected = numbers(output(doc, exit));
@@ -163,6 +163,11 @@ fn run_pair(bytes: &[u8], doc: &Value, entry: &InstanceKey, exit: &InstanceKey) 
     let applicable = Applicable::new(&[], &written, &absent).unwrap();
     problems.extend(verdicts(&applicable, &expected, &actual));
     problems
+}
+
+/// `value` as its canon leaf, so the infinities and NaN keep their `$f` markers.
+fn canon_number(value: f64) -> Value {
+    serde_json::from_str(&canon::encode(&CanonValue::Number(value))).unwrap()
 }
 
 /// The failed verdicts of `applicable` comparing `actual` with `expected`, exactly.

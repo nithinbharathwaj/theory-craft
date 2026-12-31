@@ -280,6 +280,27 @@ local function check_gems(pasted)
 	end
 end
 
+-- Spec: crosscheck.md §4. `stat_set` picks the stat set of the group's first gem, for the main
+-- calculation and the calcs tab alike.
+-- Behaviour reference: Modules/Build.lua buildMode:Init (statSet dropdown) and
+-- Classes/CalcsTab.lua (statSet dropdown) @ 60e8e7c4b
+local function select_stat_sets(skills, pasted)
+	for i, skill in ipairs(skills) do
+		if skill.stat_set then
+			local gem = pasted[i].gemList[1]
+			local effect = gem.gemData and gem.gemData.grantedEffect
+			if not (effect and effect.statSets[skill.stat_set]) then
+				error(format("skill %d: its first gem has no stat set %d", i, skill.stat_set))
+			end
+			gem.statSet = gem.statSet or {}
+			gem.statSet[effect.id] = skill.stat_set
+			gem.statSetCalcs = gem.statSetCalcs or {}
+			gem.statSetCalcs[effect.id] = skill.stat_set
+			build.buildFlag = true
+		end
+	end
+end
+
 local function index_of(list, value)
 	for i, entry in ipairs(list) do
 		if entry == value then
@@ -301,6 +322,7 @@ function scenario.build(fixture)
 	local pasted, main = paste_skills(fixture.skills)
 	runCallback("OnFrame")
 	check_gems(pasted)
+	select_stat_sets(fixture.skills, pasted)
 	if main then
 		build.mainSocketGroup = index_of(build.skillsTab.socketGroupList, main)
 		build.buildFlag = true

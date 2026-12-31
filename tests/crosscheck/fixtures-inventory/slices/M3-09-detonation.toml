@@ -1,0 +1,21 @@
+# Detonation limit (PLAN M3-09, design note 0010 §3): the limit of a skill whose hit rate its
+# detonation caps, base limit plus +N to Limit, on the skill data stage, from the offence entry to
+# the costs point.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-09-detonation"
+mode = ["injected"]
+fixtures = [
+  "offence-detonation-base-limit-earthquake-warrior-l50",
+  "offence-detonation-limit-earthquake-warrior-l50",
+]
+actors = ["player"]
+keys = ["/DetonationTime"]
+exact_keys = ["/ActiveEarthquakeLimit"]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.entry"
+exit = ["offence.costs"]
+pass = "main"

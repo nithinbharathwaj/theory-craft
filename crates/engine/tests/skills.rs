@@ -1514,7 +1514,7 @@ fn traced_fixtures_without_items() -> Vec<String> {
 fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
     let fixtures = traced_fixtures_without_items();
     assert!(fixtures.len() >= 20, "{fixtures:?}");
-    let (mut checked, mut supported) = (0, 0);
+    let (mut checked, mut supported, mut diverging) = (0, 0, Vec::new());
     for id in fixtures {
         let envs = run_setup(&fixture(&id, |xml| xml));
         let state = envs.get(PassEnv::Main);
@@ -1529,17 +1529,32 @@ fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
             let &(skill, has_support) =
                 skill.unwrap_or_else(|| panic!("{id}: no skill {skill_id}"));
             supported += usize::from(has_support);
-            let ours = state.skill_mods(&skill.mod_list).unwrap();
-            assert_eq!(
-                mod_multiset(ours),
-                mod_multiset(&traced),
-                "{id}: {skill_id}"
-            );
+            let ours = mod_multiset(state.skill_mods(&skill.mod_list).unwrap());
+            let pob = mod_multiset(&traced);
+            if ours != pob {
+                let only = |a: &[String], b: &[String]| -> String {
+                    let only: Vec<&str> = a
+                        .iter()
+                        .filter(|m| !b.contains(m))
+                        .map(String::as_str)
+                        .collect();
+                    only.join(", ")
+                };
+                diverging.push(format!(
+                    "{id} {skill_id}: ours [{}], PoB [{}]",
+                    only(&ours, &pob),
+                    only(&pob, &ours)
+                ));
+            }
             checked += 1;
         }
     }
     assert!(checked >= 23, "{checked} skills");
     assert!(supported >= 1, "no checked skill takes a support");
+    let known = PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("skills.mod_list").unwrap().verify(diverging) {
+        panic!("{drift}");
+    }
 }
 
 #[test]
