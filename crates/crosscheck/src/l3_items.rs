@@ -5,8 +5,8 @@
 //! answered in oracle mode, from the parse table gen_l3 records beside the corpus; mods are
 //! compared without their source, which names the item.
 //!
-//! The corpus (`.cache/harness/gen_l3/items.jsonl`) is not committed:
-//! `cargo xtask harness run gen_l3 L4 L3/paste.jsonl` generates it. [`check`] holds the scores to
+//! The corpus, the `.cache/harness/gen_l3/items/*.jsonl` parts read in name order, is not
+//! committed: `cargo xtask harness run gen_l3 L4 L3/paste.jsonl` generates it. [`check`] holds the scores to
 //! the committed [`Baseline`]: every item field at 100% unless the baseline lists its misses, and
 //! the line fields' share of matches never below the baseline's.
 

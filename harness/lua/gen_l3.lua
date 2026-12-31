@@ -1,6 +1,7 @@
 -- L3 item corpus v1 (PLAN M2-27; docs/design/crosscheck.md §8.3).
 -- `gen_l3.lua /in/L4.jsonl /in/L3/paste.jsonl` records how PoB parses item text and emits through lib/emit.lua under .cache/harness/gen_l3/:
---   items.jsonl    one record per item and variant selection, sorted by id
+--   items/NNN.jsonl  one record per item and variant selection, in id order, in parts of at most
+--                  32 MiB (PART_BYTES) that stay under the harness's 64 MiB per-file cap
 --   summary.json   counts of records by source, of lines by section, of unparsed lines and of
 --                  pasted texts without a base
 --   parse.jsonl    the oracle parse table of the records: PoB's answer for every line the Item

@@ -71,7 +71,7 @@ tests/crosscheck/
   golden/L0/{numerics,helpers,moddb,luapat}.jsonl
   golden/L1/{parse,synthetic}.jsonl
   golden/L2/nodes.jsonl
-  golden/L3/items.jsonl
+  golden/L3/items/NNN.jsonl
   golden/L4/<id>/{build.xml,golden.json,mods.json,trace.json}
   golden/L5/<id>/{golden.json,mods.json,trace.json}
   golden/geometry/edges.jsonl           # tree connectors PoB draws (M4-02); `gen_geometry` → `geometry install`
@@ -1608,7 +1608,7 @@ Its known limits:
 | `oracle/parse.<sha256-16>.jsonl` (committed data, ADR-0002 §5) | `{"extra":"…","line":"…","mods":[…],"origin":"tree|fixture|forms|bindings"}` for each `parse.jsonl` record of one of those origins, `mods` and `extra` left out when `null`; `origin` is the first of the record's origins in the order `tree`, `fixture`, `forms`, `bindings` |
 | `L1/synthetic.jsonl` | Same shape as `parse.jsonl` with `"origin":["synthetic"]`, plus `"case":"ambiguous|retry_order1|retry_order2|unmatched_suffix|no_match|tie_index|tie_end|tie_patlen|tie_full"` and `"candidates":[{"pattern":"…","start":1,"end":9}]` (§8.4) |
 | `L2/nodes.jsonl` | `{"id":"node:12345","stats":["…"],"mods":[…],"unparsed":["…"]}`; an option of a switchable, attribute or multiple-choice variant node is its own record, `node:12345/<option key>` |
-| `L3/items.jsonl` | `{"id":"unique:The Anvil, Bloodstone Amulet#v3","raw":"…","parsed":{…},"lines":[{"line":"…","section":"explicit","range":0.5,"mods":[…],"extra":null,…}],"armourData":{…}\|null,"weaponData":{…}\|null}` |
+| `L3/items/NNN.jsonl` | `{"id":"unique:The Anvil, Bloodstone Amulet#v3","raw":"…","parsed":{…},"lines":[{"line":"…","section":"explicit","range":0.5,"mods":[…],"extra":null,…}],"armourData":{…}\|null,"weaponData":{…}\|null}` |
 
 **L1 and L2 v0** (`gen_l1.lua`, `gen_l2.lua`, PLAN M1-12). They write `parse.jsonl` and
 `nodes.jsonl`, each with a `summary.json` of counts, under `.cache/harness/gen_l1/` and
@@ -1679,7 +1679,9 @@ Records match `l1-parse.v1` and `l2-nodes.v1`:
 {"id":"node:10100/1","mods":[{"flags":0,"keywordFlags":0,"name":"Str","source":"Tree:10100","type":"BASE","value":5}],"stats":["+5 to Strength"],"unparsed":[]}
 ```
 
-**L3 v1** (`gen_l3.lua`, PLAN M2-27). It writes `items.jsonl`, sorted by `id`, and a
+**L3 v1** (`gen_l3.lua`, PLAN M2-27). It writes the records, sorted by `id`, to
+`items/001.jsonl`, `items/002.jsonl`, …, parts of at most 32 MiB (`PART_BYTES`) that stay under the
+64 MiB per-file cap of §2, and a
 `summary.json` of counts (records by source, included lines by section, unparsed lines, pasted
 texts without a base) under `.cache/harness/gen_l3/`; the script takes the fixture set `L4` (§2)
 and the paste corpus: `cargo xtask harness run gen_l3 L4 L3/paste.jsonl`. Like L1 and L2, members are
