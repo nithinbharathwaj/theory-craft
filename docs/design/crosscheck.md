@@ -1209,7 +1209,7 @@ construct. A pass abstraction is not treated as reusable until all three fixture
 - **Finding (2026-12-25).** PoB adds part of a skill's ModList inside
   `for stat, statValue in pairs(stats)` (`CalcActiveSkill.lua:87`, `mergeStatSet`). It also adds
   part of each actor's ModDb inside `pairs()` loops over tables keyed by name
-  (`CalcPerform.lua:1678` items, `:3366` buffs, `:3380` debuffs). These keys are strings, so the
+  (`CalcPerform.lua:1710` items, `:3424` buffs, `:3438` debuffs, at 60e8e7c4b). These keys are strings, so the
   insertion order of those mods follows the per-process string-hash seed (§15). The nightly
   `repro` of 2026-12-25 found 69 differing paths: 34 of the 48 trace.v2 files, their installed
   copies, and `MANIFEST.json`. In each file the `/skill/modList` object was pooled under a
@@ -1225,7 +1225,7 @@ construct. A pass abstraction is not treated as reusable until all three fixture
   - `Override` returns the first match, so two different `OVERRIDE` mods of one name depend on
     order;
   - the order of a `List` or `Tabulate` result matters when its consumer depends on it.
-    `SkillData` is last write per key (`CalcActiveSkill.lua:933-938`), so the case is two
+    `SkillData` is last write per key (`CalcActiveSkill.lua:979-984`), so the case is two
     different values for one key;
   - floats are rounded left to right, so a `Sum` of three or more terms that are not all
     integers, or a `More` of three or more factors, can change. `More` then rounds to two places,
@@ -1239,15 +1239,17 @@ construct. A pass abstraction is not treated as reusable until all three fixture
   Outside these cases every query result depends only on the multiset of mods, so the canonical
   order computes what PoB's order computes.
 - **PoB itself is seed-dependent in some builds.** When one of these cases falls inside a
-  `pairs()` stretch, PoB's own result depends on the seed. Two examples at the pin:
-  - A Gemling (`GemlingQuality`, `CalcSetup.lua:1161`) with Spiral Volley or Lightning Spear gets
+  `pairs()` stretch, PoB's own result depends on the seed. An example at the pin:
+  - A Gemling (`GemlingQuality`, `CalcSetup.lua:1188`) with Spiral Volley or Lightning Spear gets
     the alternate quality stat `chance_%_to_double_effect_of_removing_charges`
-    (`Data/Skills/act_dex.lua:8152`, `:4515`). It adds `Multiplier:ConsumedFrenzyChargeEffect`
-    BASE (`SkillStatMap.lua:3184-3188`). The skill's charge-consumption mods scale by that
+    (`Data/Skills/act_dex.lua:8175`, `:4532`). It adds `Multiplier:ConsumedFrenzyChargeEffect`
+    BASE (`SkillStatMap.lua:3367-3371`). The skill's charge-consumption mods scale by that
     multiplier only if `pairs()` reaches that stat before them.
-  - `CalcPerform.lua:3343` keeps the first non-Vaal guard skill that `pairs()` reaches.
 
   Such a value is not a function of the build.
+- **Guard buffs.** Up to 868135ae, PoB kept the first non-Vaal guard skill that `pairs()` reached,
+  so the choice depended on the seed. From 0.28.1 it walks `guardOrder`, the order it collected the
+  guards in (`CalcPerform.lua:2294`, `:2466`, `:3400`), and the choice is deterministic.
 - **How each side treats it.**
   - *Goldens.* A golden holds only seed-independent values. `golden.json` and every capture's
     `output` are never sorted and stay under `repro`, so a seed-dependent value shows up as an
@@ -3063,8 +3065,8 @@ between runs of the same PoB:
   then a `repro` difference in a node's `mods` is investigated as a possible tie.
 - `mergeStatSet` (`Modules/CalcActiveSkill.lua:87`) adds a skill's stat mods in `pairs()` order
   over stat ids. `calcs.perform` adds items, buffs and debuffs to the actor ModDbs in `pairs()`
-  order over slot and buff names (`Modules/CalcPerform.lua:1678`, `:3366`, `:3380`). It also keeps
-  the first non-Vaal guard skill that `pairs()` reaches (`:3343`). Mod order inside those layers
+  order over slot and buff names (`Modules/CalcPerform.lua:1710`, `:3424`, `:3438` at 60e8e7c4b).
+  Mod order inside those layers
   therefore varies between processes, and a few builds get seed-dependent results. §7.6 gives the
   canonical order of state captures and the treatment of such results.
 
