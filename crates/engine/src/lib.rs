@@ -37,7 +37,7 @@ pub mod testkit;
 mod weapon;
 
 pub use active_skill::{ActiveSkill, DisableReason, SkillBuff, SkillFlags, gem_cfg};
-pub use calc_env::{CalcEnv, InputUse, InputValue, OFFENCE_INPUTS, OffenceConfig};
+pub use calc_env::{CalcEnv, InputValue, OFFENCE_INPUTS, OffenceConfig};
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
