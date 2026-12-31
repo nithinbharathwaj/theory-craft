@@ -10,8 +10,8 @@ use tc_core::calc::speed::{HitLimit, hit_speed, hit_time, time_of};
 use tc_core::model::{ModKind, VarId};
 use tc_data::GameData;
 
-use super::{SkillInputs, actor_number, has_type, names, skill_type};
-use crate::stages::offence::mods::{Mods, lua_number};
+use super::{SkillInputs, has_type, names, skill_type};
+use crate::stages::offence::mods::{Mods, actor_number, lua_number};
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{
