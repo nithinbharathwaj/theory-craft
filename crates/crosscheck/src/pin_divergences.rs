@@ -211,8 +211,9 @@ impl PinDivergences {
             return false;
         };
         let attribute = at.checked_sub(1).and_then(|before| lines.get(before));
+        let compact: String = source.split_whitespace().collect();
         attribute != Some(&"#[test]")
-            && source.contains(&format!("tc_crosscheck::at_pin!({test});"))
+            && compact.contains(&format!("tc_crosscheck::at_pin!({test});"))
     }
 
     /// The tests listed as failing, each as `<repository path>::<test function>`.
@@ -780,6 +781,8 @@ mod tests {
     fn runs_needs_the_macro_and_a_function_without_its_own_test_attribute() {
         let through = "fn t() {\n}\ntc_crosscheck::at_pin!(t);\n";
         assert!(PinDivergences::runs(through, "t"));
+        let wrapped = "tc_crosscheck::at_pin!(\n    t\n);\nfn t() {\n}\n";
+        assert!(PinDivergences::runs(wrapped, "t"));
         assert!(PinDivergences::runs(
             &format!("#[test]\nfn u() {{}}\n{through}"),
             "t"
