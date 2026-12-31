@@ -14,16 +14,15 @@ use tc_core::calc::pob_math::lua;
 use tc_data::{ConfigDefaults, ConfigEntry, ConfigInput, ConfigOption, Control, GameData};
 
 use super::super::tables::Tables;
-use crate::CalcError;
+use crate::{CalcError, OFFENCE_INPUTS};
 
-/// The inputs other stages read, which no option applies.
-const READ_INPUTS: [&str; 5] = [
-    "resistancePenalty",
-    "enemyLevel",
-    "ruthlessSupportMode",
-    "EEIgnoreHitDamage",
-    "ChanceToIgnoreEnemyPhysicalDamageReductionMode",
-];
+/// The inputs setup reads, which no option applies.
+const SETUP_INPUTS: [&str; 2] = ["resistancePenalty", "enemyLevel"];
+
+/// Whether a stage reads the input `name`: setup's, or one [`OFFENCE_INPUTS`] lists.
+fn read_by_stages(name: &str) -> bool {
+    SETUP_INPUTS.contains(&name) || OFFENCE_INPUTS.contains(&name)
+}
 
 /// The option whose value sets the enemy's boss placeholders.
 const BOSS_OPTION: &str = "enemyIsBoss";
@@ -61,7 +60,7 @@ fn walk<'d>(
 /// The applying options in PoB's order, the enemy level, and whether the build sets an input the
 /// engine does not read.
 #[derive(Clone, Debug)]
-pub(in crate::stages) struct ConfigTab<'d> {
+pub(crate) struct ConfigTab<'d> {
     applied: Box<[Applied<'d>]>,
     enemy_level: u32,
     unread: bool,
@@ -116,7 +115,7 @@ impl<'d> ConfigTab<'d> {
     }
 
     /// PoB's `configTab.enemyLevel`.
-    pub(in crate::stages) fn enemy_level(&self) -> u32 {
+    pub(crate) fn enemy_level(&self) -> u32 {
         self.enemy_level
     }
 
@@ -180,7 +179,7 @@ impl<'d> Set<'d> {
         saved
             .inputs
             .iter()
-            .filter(|(name, _)| !READ_INPUTS.contains(&name.as_str()) && !applied(name))
+            .filter(|(name, _)| !read_by_stages(name) && !applied(name))
             .any(|(name, value)| self.defaults.get(name.as_str()) != Some(&input(value)))
     }
 

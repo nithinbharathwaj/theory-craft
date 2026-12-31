@@ -104,6 +104,7 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 14])
         base_defences: base_defences.as_ref(),
         hit_avoidance: hit_avoidance.as_ref(),
         mitigation: mitigation.as_ref(),
+        speed: &Stub("defence.speed"),
         estimations: EstimationStages {
             damage_taken: damage_taken.as_ref(),
             taken_from_hit: taken_from_hit.as_ref(),

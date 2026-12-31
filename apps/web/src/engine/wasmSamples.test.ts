@@ -79,6 +79,14 @@ describe("engine contract samples", () => {
     expect(IN_EVERY_BUILD.filter((key) => typeof raw.output[key] !== "number")).toEqual([]);
   });
 
+  it("result-clean maps the default attack's main-hand accuracy and no off-hand row", () => {
+    const raw = RawCalculationSchema.parse(sample("result-clean.json"));
+    expect(raw.output.OffHand).toEqual({ $t: "empty" });
+    const result = toCalcResult(raw, 1);
+    expect(typeof result.output.MainHandAccuracy).toBe("number");
+    expect(result.output.OffHandAccuracy).toBeUndefined();
+  });
+
   it.each<[string, string, readonly (string | number)[]]>([
     ["a calculation", "result-clean.json", []],
     ["a diagnostic", "result-mod-line.json", ["diagnostics", 0]],

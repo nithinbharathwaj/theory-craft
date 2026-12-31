@@ -24,6 +24,7 @@ use super::item_list::{is_listed, report_searches, set_item_list};
 use super::new_mod::NewMod;
 use super::tree::{active_item_set, attr, key, lua_number};
 use super::{Setup, Setups};
+use crate::loadout::{Loadout, LoadoutItem};
 use crate::{
     ActorRef, ArmourPiece, ArmourSlot, CalcError, DiagnosticKind, InvocationId, LineOrigin,
     LineProblem, OutFamily, Stage, StageCtx, StageId,
@@ -165,6 +166,7 @@ impl Stage for Gear<'_> {
         match self.phase {
             Phase::Items => {
                 let equipped = self.equip(ctx, setup, items, data, Report::Diagnose)?;
+                ctx.set_loadout(actor, loadout(&equipped))?;
                 equip_armour(ctx, actor, self.level, &equipped)?;
                 let listed = (equipped.iter()).map(|e| (e.slot.base_name, &e.item, e.base));
                 set_item_list(ctx, actor, listed)?;
@@ -199,7 +201,36 @@ struct Equipped<'d> {
     mods: Option<SlotMods>,
 }
 
+/// An item in a hand slot of the active weapon set, PoB's `itemList["Weapon 1"]` or
+/// `itemList["Weapon 2"]`.
+#[derive(Debug)]
+pub(super) struct Held<'d> {
+    pub(super) item: Item,
+    pub(super) base: &'d ItemBase,
+}
+
 impl<'d> Gear<'d> {
+    /// The items in the main hand and the off hand slots, whatever the gear's phase.
+    pub(super) fn hands(&self, ctx: &mut StageCtx<'_>) -> Result<[Option<Held<'d>>; 2], CalcError> {
+        let (Some(items), Some(data)) = (self.items, &self.data) else {
+            return Ok([None, None]);
+        };
+        let setup = ctx.setup(self.setups)?;
+        let mut hands = [None, None];
+        for equipped in self.equip(ctx, setup, items, data, Report::Quiet)? {
+            let hand = match equipped.slot.base_name {
+                "Weapon 1" => &mut hands[0],
+                "Weapon 2" => &mut hands[1],
+                _ => continue,
+            };
+            *hand = Some(Held {
+                item: equipped.item,
+                base: equipped.base,
+            });
+        }
+        Ok(hands)
+    }
+
     fn equip(
         &self,
         ctx: &mut StageCtx<'_>,
@@ -353,6 +384,16 @@ impl<'d> Gear<'d> {
         }
         set_counts(ctx, actor, data, equipped)
     }
+}
+
+fn loadout(equipped: &[Equipped<'_>]) -> Loadout {
+    let items = equipped.iter().map(|equipped| LoadoutItem {
+        slot: equipped.slot.base_name,
+        kind: equipped.base.kind.clone(),
+        weapon: equipped.base.weapon.is_some(),
+        accuracy: (equipped.item.weapon.as_ref()).and_then(|weapon| weapon.base_accuracy),
+    });
+    Loadout::new(items.collect())
 }
 
 /// Gives `actor` the armour data of each item in a slot the defence stages read, at the
@@ -586,6 +627,10 @@ pub(super) fn slot_weapon_set(name: &str) -> Option<f64> {
         .iter()
         .find(|slot| slot.name == name)
         .and_then(|slot| slot.weapon_set)
+}
+
+pub(super) fn base_weapon_slot_name(name: &str) -> String {
+    name.replace(" Swap", "").replace(" Set 3", "")
 }
 
 /// What the weapon slots of each weapon set hold, as skill setup reads them.

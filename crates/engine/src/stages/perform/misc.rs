@@ -1,11 +1,12 @@
 // Behaviour reference: CalcPerform.lua doActorMisc (lines 784-1070), applyEnemyModifiers
-// (lines 765-782) @ 868135ae
+// (lines 765-782, called at 1055) @ 868135ae
 
 use tc_core::calc::pob_math::lua;
 use tc_core::model::{ActorLink, ModFlags, ModKind, ModName, TagKind, VarId};
 use tc_moddb::QueryCfg;
 
 use super::db::Db;
+use super::enemy_modifiers;
 use super::unmodelled;
 use crate::stages::setup::new_mod::{NewMod, condition, multiplier};
 use crate::{
@@ -106,7 +107,7 @@ impl Stage for MiscBuffs {
             rage(ctx, db)?;
             presences(ctx, db, enemy)?;
         }
-        Ok(())
+        enemy_modifiers::apply_again(ctx, db.actor)
     }
 }
 

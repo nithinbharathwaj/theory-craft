@@ -1,10 +1,15 @@
 //! One calculation's schedule, run in groups, with a stack of open passes
 //! (docs/design/notes/0030-full-dps-passes.md §5.1).
 
+use std::error::Error as _;
+
 use tc_core::RequestBudget;
 use tc_core::budget::BudgetedVec;
 
-use crate::{CalcError, Capture, Envs, PassEnv, PassKind, Progress, Schedule, ScheduleProblem};
+use crate::{
+    ActorRef, CalcError, Capture, Diagnostic, DiagnosticKind, Envs, InvocationId, OutFamily,
+    PassEnv, PassKind, Progress, Schedule, ScheduleProblem,
+};
 
 /// A finished run of a schedule: the schedule, the envs it ran on and its captures.
 #[derive(Debug)]
@@ -51,6 +56,15 @@ impl<'s> Passes<'s> {
     /// The envs, to add an env before a pass opens on it.
     pub fn envs_mut(&mut self) -> &mut Envs {
         &mut self.envs
+    }
+
+    /// The kind and env of the top pass.
+    ///
+    /// # Errors
+    ///
+    /// [`ScheduleProblem::NoSuspendedPass`] when no pass is open.
+    pub fn top(&self) -> Result<(PassKind, PassEnv), CalcError> {
+        (self.stack.last().copied()).ok_or(problem(ScheduleProblem::NoSuspendedPass))
     }
 
     /// Opens a pass of `kind` on `env` above the suspended top pass, if any, and runs the steps
@@ -102,7 +116,7 @@ impl<'s> Passes<'s> {
     /// [`ScheduleProblem::NoSuspendedPass`] when no pass is open;
     /// [`ScheduleProblem::NestedPass`] when the top pass runs; [`CalcError::BudgetExceeded`].
     pub fn resume(&mut self, budget: &mut RequestBudget) -> Result<(), CalcError> {
-        let &(kind, env) = (self.stack.last()).ok_or(problem(ScheduleProblem::NoSuspendedPass))?;
+        let (kind, env) = self.top()?;
         self.schedule.begin_pass(kind, env, budget)
     }
 
@@ -115,6 +129,39 @@ impl<'s> Passes<'s> {
         self.suspend(budget)?;
         self.stack.pop();
         Ok(())
+    }
+
+    /// Drops the player's values of `families` in the top pass's env and reports `err`, with
+    /// its sources, there as `invocation`'s [`DiagnosticKind::Failed`] `mechanic`.
+    ///
+    /// # Errors
+    ///
+    /// As [`top`](Self::top); [`ScheduleProblem::MissingEnv`] when the envs lack its env;
+    /// [`CalcError::BudgetExceeded`].
+    pub fn fail(
+        &mut self,
+        invocation: InvocationId,
+        mechanic: &'static str,
+        err: &CalcError,
+        families: &[OutFamily],
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let mut message = err.to_string();
+        let mut source = err.source();
+        while let Some(cause) = source {
+            message.push_str(": ");
+            message.push_str(&cause.to_string());
+            source = cause.source();
+        }
+        let kind = DiagnosticKind::Failed {
+            mechanic,
+            message: message.into(),
+        };
+        budget.reserve_bytes(kind.heap_bytes())?;
+        let (_, env) = self.top()?;
+        let state = self.envs.state_mut(env)?;
+        state.stats_mut(ActorRef::Player)?.drop_families(families);
+        state.report(Diagnostic { invocation, kind }, budget)
     }
 
     /// The finished run, once every pass closed.

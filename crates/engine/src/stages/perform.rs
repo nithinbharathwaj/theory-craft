@@ -1,6 +1,6 @@
 //! The `perform` part of the schedule: the attribute, charge, misc buff, pool, armour-item,
-//! resistance, block, base-defence, hit avoidance and mitigation stages for the player, then the `AfterDefence` checkpoint
-//! (design notes 0002 §9 and 0021).
+//! resistance, block, base-defence, hit avoidance, mitigation and speed stages for the player,
+//! then the `AfterDefence` checkpoint (design notes 0002 §9 and 0021).
 
 // Behaviour reference: CalcPerform.lua calcs.perform § doActorAttribsConditions (line 1863),
 // calcs.defence (line 3451); CalcSetup.lua calcs.initEnv § the default main skill
@@ -26,6 +26,7 @@ mod mitigation;
 mod pools;
 mod resistances;
 mod shift;
+mod speed;
 mod start;
 mod stun;
 mod taken_from_hit;
@@ -56,6 +57,7 @@ pub use self::misc::MiscBuffs;
 pub use self::mitigation::Mitigation;
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
+pub use self::speed::SpeedMods;
 pub use self::stun::Stun;
 
 use self::start::PerformStart;
@@ -119,6 +121,8 @@ pub struct PerformStages<'s> {
     pub hit_avoidance: &'s dyn Stage,
     /// Damage reduction, recovery on block and damage avoidance (`defence.mitigation`).
     pub mitigation: &'s dyn Stage,
+    /// Action and movement speed (`defence.speed`).
+    pub speed: &'s dyn Stage,
     /// The defence estimations, after [`AFTER_DEFENCE`].
     pub estimations: EstimationStages<'s>,
 }
@@ -150,7 +154,7 @@ pub struct EstimationStages<'s> {
 }
 
 impl<'s> EstimationStages<'s> {
-    fn in_order(&self) -> [&'s dyn Stage; 6] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 6] {
         [
             self.damage_taken,
             self.taken_from_hit,
@@ -194,7 +198,7 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE_ESTIMATIONS, scope, budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 12] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 13] {
         [
             self.keystones,
             self.attributes,
@@ -208,6 +212,7 @@ impl<'s> PerformStages<'s> {
             self.base_defences,
             self.hit_avoidance,
             self.mitigation,
+            self.speed,
         ]
     }
 }

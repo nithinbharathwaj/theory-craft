@@ -42,6 +42,14 @@ pub enum DiagnosticKind {
         /// an ascendancy node links to the main tree.
         nodes: Box<[u32]>,
     },
+    /// A part of the calculation failed, and its results were dropped: they are missing, not
+    /// PoB's.
+    Failed {
+        /// The part, as `<part>.error`.
+        mechanic: &'static str,
+        /// The error, with its sources.
+        message: Box<str>,
+    },
 }
 
 impl DiagnosticKind {
@@ -51,6 +59,7 @@ impl DiagnosticKind {
             Self::Unsupported { .. } => 0,
             Self::ModLine { line, .. } => line.len(),
             Self::PrunedNodes { nodes } => size_of_val::<[u32]>(nodes),
+            Self::Failed { message, .. } => message.len(),
         }
     }
 }

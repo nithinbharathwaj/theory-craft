@@ -311,7 +311,7 @@ numbers = [
   "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
-  "CritBifurcates",
+  "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
@@ -362,7 +362,7 @@ numbers = [
   "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
-  "CritBifurcates",
+  "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
@@ -377,6 +377,13 @@ numbers = [
   "EnemyStunDuration", "EnemyStunThresholdMod",
   "EnemyLifeRegen", "EnemyManaRegen", "EnemyEnergyShieldRegen",
 ]
+
+# Behaviour reference: CalcPerform.lua calcs.actionSpeedMod (lines 1231-1253); CalcDefence.lua
+# calcs.defence § Action Speed (line 801), § move speed (lines 1892-1897) @ 868135ae
+[[family]]
+name = "SpeedMods"
+scope = "actor"
+numbers = ["ActionSpeedMod", "MovementSpeedMod", "EffectiveMovementSpeedMod"]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § skill data (lines 670-2343) @ 868135ae
 [[family]]
@@ -393,12 +400,18 @@ numbers = [
   "AreaOfEffectRadiusSecondary", "AreaOfEffectRadiusSecondaryMetres",
   "AuraEffectMod", "SpiritReservedMod", "CurseEffectMod", "CurseDelayBase", "CurseDelay",
   "MarkEffectMod", "PerfectTiming", "LinkEffectMod", "IceCrystalLife",
-  "EffectiveCooldown", "StoredUses",
+  "EffectiveCooldown", "StoredUses", "WarcryCastTime",
   "DurationMod", "Duration", "DurationSecondary", "DurationTertiary", "AuraDuration",
   "ReserveDuration", "SoulGainPreventionDuration", "TotemDurationMod", "TotemDuration",
   "DurationUptime", "DurationSecondaryUptime", "DurationTertiaryUptime", "AuraDurationUptime",
   "DetonationTime",
 ]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § a disabled skill (lines 692-696) @ 868135ae
+[[family]]
+name = "CombinedDps"
+scope = "actor"
+numbers = ["CombinedDPS"]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § costs (lines 2344-2582) @ 868135ae
 [[family]]

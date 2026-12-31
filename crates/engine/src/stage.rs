@@ -6,12 +6,13 @@ pub use skill::OffenceAt;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_core::calc::full_dps::FullDpsPass;
-use tc_core::model::{Modifier, VarId};
+use tc_core::model::{Modifier, OutputName, VarId};
 use tc_core::{ModSource, ParseResult};
 use tc_data::AltQuality;
 use tc_moddb::{ItemList, Rounding, World};
 
 use crate::StageId;
+use crate::loadout::Loadout;
 use crate::setup::{Setup, Setups};
 use tc_core::stats::{Hand, HandStat, Label, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
@@ -461,6 +462,45 @@ impl<'a> StageCtx<'a> {
     /// [`CalcError::BudgetExceeded`].
     pub fn set_default_skill(&mut self, skill: ActiveSkill) -> Result<(), CalcError> {
         self.state.set_default_skill(skill, self.budget)
+    }
+
+    pub(crate) fn set_loadout(
+        &mut self,
+        actor: ActorRef,
+        loadout: Loadout,
+    ) -> Result<(), CalcError> {
+        self.state.set_loadout(actor, loadout, self.budget)
+    }
+
+    pub(crate) fn set_applied_enemy_modifiers(
+        &mut self,
+        actor: ActorRef,
+        applied: Vec<Modifier>,
+    ) -> Result<(), CalcError> {
+        self.state
+            .set_applied_enemy_modifiers(actor, applied, self.budget)
+    }
+
+    pub(crate) fn set_output(
+        &mut self,
+        actor: ActorRef,
+        name: OutputName,
+        value: f64,
+    ) -> Result<(), CalcError> {
+        let id = self.state.actor_id(actor)?;
+        let set = self
+            .state
+            .world_mut()
+            .set_stat(id, name, value, self.budget);
+        self.in_stage(set)
+    }
+
+    pub(crate) fn set_main_skill(
+        &mut self,
+        actor: ActorRef,
+        skill: SkillRef,
+    ) -> Result<(), CalcError> {
+        self.state.set_main_skill(actor, skill)
     }
 
     /// Reports a problem for this invocation; the calculation goes on.

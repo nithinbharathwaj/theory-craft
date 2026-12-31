@@ -22,6 +22,7 @@ stages = [
   "defence.base_defences",
   "defence.hit_avoidance",
   "defence.mitigation",
+  "defence.speed",
 ]
 boundary = "coupled"
 
@@ -44,6 +45,7 @@ stages = [
   "defence.base_defences",
   "defence.hit_avoidance",
   "defence.mitigation",
+  "defence.speed",
 ]
 boundary = "coupled"
 
@@ -73,3 +75,13 @@ pob = { point = "initEnv.exit", actor = "enemy", pass = "fulldps" }
 ours = { checkpoint = "RebuiltModDb", actor = "enemy", pass = "fulldps" }
 stages = ["setup.wipe", "setup.items", "setup.tree", "setup.item_bonuses", "setup.skill_data"]
 boundary = "coupled"
+
+[[map]]
+pob = { point = "offence.exit", actor = "player", pass = "main" }
+ours = { checkpoint = "AfterOffence", actor = "player", pass = "main" }
+stages = [
+  "offence.skill_data", "offence.costs", "offence.conversion", "offence.pass_list",
+  "offence.hit_chance_speed", "offence.combine_speed", "offence.hand_buffs", "offence.crit",
+  "offence.damage_effects", "offence.hit_damage", "offence.average_dps", "offence.combine_dps",
+]
+boundary = "reliable"

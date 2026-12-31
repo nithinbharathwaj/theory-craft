@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use tc_core::budget::RequestBudget;
-use tc_core::model::{Modifier, OutputName, TagKind};
+use tc_core::model::{Modifier, TagKind};
 use tc_moddb::{Precision, QueryCfg};
 
 use super::*;
@@ -360,10 +360,10 @@ fn trauma_adds_the_sustainable_stacks_and_counts_them_as_the_stacks() {
         .skill_mod(duration)
         .skill_mod(modifier("Accuracy", ModKind::Base, 1000.0, &[]))
         .hands(AttackHands::MainHand, [1.0, 1.0]);
-    let id = rig.state.actor_id(PLAYER).unwrap();
-    let name = OutputName::from_pob("ActionSpeedMod");
-    let world = rig.state.world_mut();
-    world.set_stat(id, name, 1.0, &mut rig.budget).unwrap();
+    let (state, budget) = (&mut rig.state, &mut rig.budget);
+    state
+        .set_stat(PLAYER, OutStat::ActionSpeedMod, 1.0, budget)
+        .unwrap();
     rig.run(&stage(), Some(Hand::MainHand)).unwrap();
     assert_eq!(
         rig.skill_sum("Multiplier:SustainableTraumaStacks", None),
@@ -497,9 +497,9 @@ fn a_skill_usable_while_moving_slows_movement_by_its_scaled_penalty() {
     );
     let (state, budget) = (&mut rig.state, &mut rig.budget);
     state.set_skill_calc(&rig.skill, calc, budget).unwrap();
-    let id = state.actor_id(PLAYER).unwrap();
-    let name = OutputName::from_pob("MovementSpeedMod");
-    state.world_mut().set_stat(id, name, 1.2, budget).unwrap();
+    state
+        .set_stat(PLAYER, OutStat::MovementSpeedMod, 1.2, budget)
+        .unwrap();
     let speed = modifier("SkillMovementSpeed", ModKind::More, -50.0, &[]);
     let penalty = modifier("MovementSpeedPenalty", ModKind::Inc, 50.0, &[]);
     rig.skill_mod(speed).skill_mod(penalty);
@@ -531,10 +531,10 @@ fn rate(rate: f64) -> WeaponSource {
 fn a_self_cast_channel_counts_action_speed_before_its_channel_time() {
     let data = [("channelTimeMultiplier", number(3.0))];
     let mut rig = Rig::new("FireballPlayer", &["selfCast"], &data);
-    let id = rig.state.actor_id(PLAYER).unwrap();
-    let name = OutputName::from_pob("ActionSpeedMod");
-    let world = rig.state.world_mut();
-    world.set_stat(id, name, 2.0, &mut rig.budget).unwrap();
+    let (state, budget) = (&mut rig.state, &mut rig.budget);
+    state
+        .set_stat(PLAYER, OutStat::ActionSpeedMod, 2.0, budget)
+        .unwrap();
     rig.run(&stage(), None).unwrap();
     let speed = 1.0 / 1.2 * 2.0;
     assert_eq!(rig.stat(OutStat::ChannelSpeed), Some(speed));

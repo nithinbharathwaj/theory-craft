@@ -14,6 +14,7 @@
 
 mod active_skill;
 mod armour;
+mod calc_env;
 mod calculation;
 mod capture;
 mod diagnostics;
@@ -22,6 +23,7 @@ mod env_setup;
 mod error;
 mod explain;
 mod ids;
+mod loadout;
 mod offence_call;
 mod pipeline;
 mod projection;
@@ -39,6 +41,7 @@ mod weapon;
 
 pub use active_skill::{ActiveSkill, DisableReason, SkillBuff, SkillFlags, gem_cfg};
 pub use armour::{Armour, ArmourPiece, ArmourSlot, Defence};
+pub use calc_env::{CalcEnv, InputValue, OFFENCE_INPUTS, OffenceConfig};
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
@@ -51,7 +54,7 @@ pub use ids::{
     SkillRef, StageId,
 };
 pub use offence_call::{OffenceCall, StoredAccuracy};
-pub use pipeline::{FullDpsRounds, Passes, PerformCall, ScheduleRun};
+pub use pipeline::{FullDpsRounds, Passes, PerformCall, Pipeline, ScheduleRun};
 pub use schedule::{Envs, Progress, Schedule, Scope, Step};
 pub use skill_calc::{CfgSel, SkillCalc, SkillData, SupportGem};
 pub use stage::{DbLayer, OffenceAt, Stage, StageCtx};

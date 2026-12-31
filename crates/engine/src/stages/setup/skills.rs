@@ -17,8 +17,10 @@ mod granted;
 mod instance_mods;
 mod mod_list;
 mod records;
+mod skill_data;
 mod stage;
 mod supports;
+mod weapons;
 
 use tc_build::{Build, SocketGroup};
 use tc_core::RequestBudget;
@@ -27,7 +29,7 @@ use tc_data::GameData;
 
 pub use active::{ActiveEffect, MoteCounts, SupportEffect};
 pub use gems::GemInstance;
-pub(super) use stage::{SkillsStage, set_mote_multipliers};
+pub(super) use stage::{SkillsStage, set_mote_multipliers, set_support_gems};
 
 use self::records::SkillRecords;
 use super::AllocatedNode;

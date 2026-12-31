@@ -54,6 +54,13 @@ const GRANTED_MAIN: [(&str, &str); 3] = [
 
 const RECOUPING: [&str; 1] = ["tree-life-witch-l90"];
 
+/// The main skill of each fixture whose active skills have buffs, which reports them as
+/// unsupported.
+const BUFFED_MAIN: [(&str, &str); 1] = [(
+    "tree-variant-option-stats-mercenary-l50",
+    "VirtuousBarrierPlayer",
+)];
+
 /// The diagnostics fixture `id` must have, as `calculation_json` writes them.
 fn diagnostics(id: &str) -> String {
     let find = |table: &[(&str, &'static str)]| {
@@ -62,6 +69,11 @@ fn diagnostics(id: &str) -> String {
     };
     let pruned = find(&PRUNED).map(|nodes| {
         format!(r#"{{"kind":"PrunedNodes","nodes":{nodes},"invocation":"setup.tree|player|-|-|main|1"}}"#)
+    });
+    let buffed = find(&BUFFED_MAIN).map(|skill| {
+        format!(
+            r#"{{"kind":"Unsupported","mechanic":"perform.charges_misc_buffs","invocation":"perform.attributes|player|{skill}|-|main|1"}}"#
+        )
     });
     let reserving = find(&GRANTED_MAIN).map(|skill| {
         format!(
@@ -74,7 +86,11 @@ fn diagnostics(id: &str) -> String {
             r#"{{"kind":"Unsupported","mechanic":"defence.recoup","invocation":"defence.hits_to_die|player|{skill}|-|main|1"}}"#
         )
     });
-    let json: Vec<String> = pruned.into_iter().chain(reserving).chain(recoup).collect();
+    let json: Vec<String> = (pruned.into_iter())
+        .chain(buffed)
+        .chain(reserving)
+        .chain(recoup)
+        .collect();
     format!("[{}]", json.join(","))
 }
 

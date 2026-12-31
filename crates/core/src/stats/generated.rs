@@ -48,8 +48,12 @@ pub enum OutFamily {
     HandOffence,
     /// The `Offence` family of `outputs.toml`.
     Offence,
+    /// The `SpeedMods` family of `outputs.toml`.
+    SpeedMods,
     /// The `OffenceSkill` family of `outputs.toml`.
     OffenceSkill,
+    /// The `CombinedDps` family of `outputs.toml`.
+    CombinedDps,
     /// The `OffenceCosts` family of `outputs.toml`.
     OffenceCosts,
     /// The `OffenceSpeed` family of `outputs.toml`.
@@ -72,7 +76,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 32] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -93,7 +97,9 @@ impl OutFamily {
         Self::Defences,
         Self::HandOffence,
         Self::Offence,
+        Self::SpeedMods,
         Self::OffenceSkill,
+        Self::CombinedDps,
         Self::OffenceCosts,
         Self::OffenceSpeed,
         Self::OffenceHitDamage,
@@ -129,7 +135,9 @@ impl OutFamily {
             Self::Defences => "Defences",
             Self::HandOffence => "HandOffence",
             Self::Offence => "Offence",
+            Self::SpeedMods => "SpeedMods",
             Self::OffenceSkill => "OffenceSkill",
+            Self::CombinedDps => "CombinedDps",
             Self::OffenceCosts => "OffenceCosts",
             Self::OffenceSpeed => "OffenceSpeed",
             Self::OffenceHitDamage => "OffenceHitDamage",
@@ -1506,6 +1514,10 @@ pub enum OutStat {
     PreBifurcateCritChance,
     /// PoB's `CritBifurcates`, in family `Offence`.
     CritBifurcates,
+    /// PoB's `PvpAverageDamage`, in family `Offence`.
+    PvpAverageDamage,
+    /// PoB's `PvpTotalDPS`, in family `Offence`.
+    PvpTotalDPS,
     /// PoB's `DoubleDamageChance`, in family `Offence`.
     DoubleDamageChance,
     /// PoB's `DoubleDamageChanceOnCrit`, in family `Offence`.
@@ -1596,6 +1608,12 @@ pub enum OutStat {
     EnemyManaRegen,
     /// PoB's `EnemyEnergyShieldRegen`, in family `Offence`.
     EnemyEnergyShieldRegen,
+    /// PoB's `ActionSpeedMod`, in family `SpeedMods`.
+    ActionSpeedMod,
+    /// PoB's `MovementSpeedMod`, in family `SpeedMods`.
+    MovementSpeedMod,
+    /// PoB's `EffectiveMovementSpeedMod`, in family `SpeedMods`.
+    EffectiveMovementSpeedMod,
     /// PoB's `AreaOfEffectMod`, in family `OffenceSkill`.
     AreaOfEffectMod,
     /// PoB's `ArmourBreakPerHit`, in family `OffenceSkill`.
@@ -1676,6 +1694,8 @@ pub enum OutStat {
     EffectiveCooldown,
     /// PoB's `StoredUses`, in family `OffenceSkill`.
     StoredUses,
+    /// PoB's `WarcryCastTime`, in family `OffenceSkill`.
+    WarcryCastTime,
     /// PoB's `DurationMod`, in family `OffenceSkill`.
     DurationMod,
     /// PoB's `Duration`, in family `OffenceSkill`.
@@ -1704,6 +1724,8 @@ pub enum OutStat {
     AuraDurationUptime,
     /// PoB's `DetonationTime`, in family `OffenceSkill`.
     DetonationTime,
+    /// PoB's `CombinedDPS`, in family `CombinedDps`.
+    CombinedDPS,
     /// PoB's `ManaCost`, in family `OffenceCosts`.
     ManaCost,
     /// PoB's `LifeCost`, in family `OffenceCosts`.
@@ -1856,7 +1878,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 853] = [
+    pub const ALL: [Self; 860] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -2537,6 +2559,8 @@ impl OutStat {
         Self::PreEffectiveCritMultiplier,
         Self::PreBifurcateCritChance,
         Self::CritBifurcates,
+        Self::PvpAverageDamage,
+        Self::PvpTotalDPS,
         Self::DoubleDamageChance,
         Self::DoubleDamageChanceOnCrit,
         Self::DoubleDamageEffect,
@@ -2582,6 +2606,9 @@ impl OutStat {
         Self::EnemyLifeRegen,
         Self::EnemyManaRegen,
         Self::EnemyEnergyShieldRegen,
+        Self::ActionSpeedMod,
+        Self::MovementSpeedMod,
+        Self::EffectiveMovementSpeedMod,
         Self::AreaOfEffectMod,
         Self::ArmourBreakPerHit,
         Self::ActiveTrapLimit,
@@ -2622,6 +2649,7 @@ impl OutStat {
         Self::IceCrystalLife,
         Self::EffectiveCooldown,
         Self::StoredUses,
+        Self::WarcryCastTime,
         Self::DurationMod,
         Self::Duration,
         Self::DurationSecondary,
@@ -2636,6 +2664,7 @@ impl OutStat {
         Self::DurationTertiaryUptime,
         Self::AuraDurationUptime,
         Self::DetonationTime,
+        Self::CombinedDPS,
         Self::ManaCost,
         Self::LifeCost,
         Self::ESCost,
@@ -3396,6 +3425,8 @@ impl OutStat {
             Self::PreEffectiveCritMultiplier => "PreEffectiveCritMultiplier",
             Self::PreBifurcateCritChance => "PreBifurcateCritChance",
             Self::CritBifurcates => "CritBifurcates",
+            Self::PvpAverageDamage => "PvpAverageDamage",
+            Self::PvpTotalDPS => "PvpTotalDPS",
             Self::DoubleDamageChance => "DoubleDamageChance",
             Self::DoubleDamageChanceOnCrit => "DoubleDamageChanceOnCrit",
             Self::DoubleDamageEffect => "DoubleDamageEffect",
@@ -3441,6 +3472,9 @@ impl OutStat {
             Self::EnemyLifeRegen => "EnemyLifeRegen",
             Self::EnemyManaRegen => "EnemyManaRegen",
             Self::EnemyEnergyShieldRegen => "EnemyEnergyShieldRegen",
+            Self::ActionSpeedMod => "ActionSpeedMod",
+            Self::MovementSpeedMod => "MovementSpeedMod",
+            Self::EffectiveMovementSpeedMod => "EffectiveMovementSpeedMod",
             Self::AreaOfEffectMod => "AreaOfEffectMod",
             Self::ArmourBreakPerHit => "ArmourBreakPerHit",
             Self::ActiveTrapLimit => "ActiveTrapLimit",
@@ -3481,6 +3515,7 @@ impl OutStat {
             Self::IceCrystalLife => "IceCrystalLife",
             Self::EffectiveCooldown => "EffectiveCooldown",
             Self::StoredUses => "StoredUses",
+            Self::WarcryCastTime => "WarcryCastTime",
             Self::DurationMod => "DurationMod",
             Self::Duration => "Duration",
             Self::DurationSecondary => "DurationSecondary",
@@ -3495,6 +3530,7 @@ impl OutStat {
             Self::DurationTertiaryUptime => "DurationTertiaryUptime",
             Self::AuraDurationUptime => "AuraDurationUptime",
             Self::DetonationTime => "DetonationTime",
+            Self::CombinedDPS => "CombinedDPS",
             Self::ManaCost => "ManaCost",
             Self::LifeCost => "LifeCost",
             Self::ESCost => "ESCost",
@@ -4256,6 +4292,8 @@ impl OutStat {
             Self::PreEffectiveCritMultiplier => OutFamily::Offence,
             Self::PreBifurcateCritChance => OutFamily::Offence,
             Self::CritBifurcates => OutFamily::Offence,
+            Self::PvpAverageDamage => OutFamily::Offence,
+            Self::PvpTotalDPS => OutFamily::Offence,
             Self::DoubleDamageChance => OutFamily::Offence,
             Self::DoubleDamageChanceOnCrit => OutFamily::Offence,
             Self::DoubleDamageEffect => OutFamily::Offence,
@@ -4301,6 +4339,9 @@ impl OutStat {
             Self::EnemyLifeRegen => OutFamily::Offence,
             Self::EnemyManaRegen => OutFamily::Offence,
             Self::EnemyEnergyShieldRegen => OutFamily::Offence,
+            Self::ActionSpeedMod => OutFamily::SpeedMods,
+            Self::MovementSpeedMod => OutFamily::SpeedMods,
+            Self::EffectiveMovementSpeedMod => OutFamily::SpeedMods,
             Self::AreaOfEffectMod => OutFamily::OffenceSkill,
             Self::ArmourBreakPerHit => OutFamily::OffenceSkill,
             Self::ActiveTrapLimit => OutFamily::OffenceSkill,
@@ -4341,6 +4382,7 @@ impl OutStat {
             Self::IceCrystalLife => OutFamily::OffenceSkill,
             Self::EffectiveCooldown => OutFamily::OffenceSkill,
             Self::StoredUses => OutFamily::OffenceSkill,
+            Self::WarcryCastTime => OutFamily::OffenceSkill,
             Self::DurationMod => OutFamily::OffenceSkill,
             Self::Duration => OutFamily::OffenceSkill,
             Self::DurationSecondary => OutFamily::OffenceSkill,
@@ -4355,6 +4397,7 @@ impl OutStat {
             Self::DurationTertiaryUptime => OutFamily::OffenceSkill,
             Self::AuraDurationUptime => OutFamily::OffenceSkill,
             Self::DetonationTime => OutFamily::OffenceSkill,
+            Self::CombinedDPS => OutFamily::CombinedDps,
             Self::ManaCost => OutFamily::OffenceCosts,
             Self::LifeCost => OutFamily::OffenceCosts,
             Self::ESCost => OutFamily::OffenceCosts,
@@ -5116,6 +5159,8 @@ impl OutStat {
             Self::PreEffectiveCritMultiplier => ValueKind::Number,
             Self::PreBifurcateCritChance => ValueKind::Number,
             Self::CritBifurcates => ValueKind::Number,
+            Self::PvpAverageDamage => ValueKind::Number,
+            Self::PvpTotalDPS => ValueKind::Number,
             Self::DoubleDamageChance => ValueKind::Number,
             Self::DoubleDamageChanceOnCrit => ValueKind::Number,
             Self::DoubleDamageEffect => ValueKind::Number,
@@ -5161,6 +5206,9 @@ impl OutStat {
             Self::EnemyLifeRegen => ValueKind::Number,
             Self::EnemyManaRegen => ValueKind::Number,
             Self::EnemyEnergyShieldRegen => ValueKind::Number,
+            Self::ActionSpeedMod => ValueKind::Number,
+            Self::MovementSpeedMod => ValueKind::Number,
+            Self::EffectiveMovementSpeedMod => ValueKind::Number,
             Self::AreaOfEffectMod => ValueKind::Number,
             Self::ArmourBreakPerHit => ValueKind::Number,
             Self::ActiveTrapLimit => ValueKind::Number,
@@ -5201,6 +5249,7 @@ impl OutStat {
             Self::IceCrystalLife => ValueKind::Number,
             Self::EffectiveCooldown => ValueKind::Number,
             Self::StoredUses => ValueKind::Number,
+            Self::WarcryCastTime => ValueKind::Number,
             Self::DurationMod => ValueKind::Number,
             Self::Duration => ValueKind::Number,
             Self::DurationSecondary => ValueKind::Number,
@@ -5215,6 +5264,7 @@ impl OutStat {
             Self::DurationTertiaryUptime => ValueKind::Number,
             Self::AuraDurationUptime => ValueKind::Number,
             Self::DetonationTime => ValueKind::Number,
+            Self::CombinedDPS => ValueKind::Number,
             Self::ManaCost => ValueKind::Number,
             Self::LifeCost => ValueKind::Number,
             Self::ESCost => ValueKind::Number,
@@ -5303,13 +5353,14 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-static OUT_STAT_BY_NAME: [(&str, OutStat); 853] = [
+static OUT_STAT_BY_NAME: [(&str, OutStat); 860] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
     ("Accuracy", OutStat::Accuracy),
     ("AccuracyHitChance", OutStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", OutStat::AccuracyHitChanceUncapped),
+    ("ActionSpeedMod", OutStat::ActionSpeedMod),
     ("ActiveMineLimit", OutStat::ActiveMineLimit),
     ("ActiveMinionLimit", OutStat::ActiveMinionLimit),
     ("ActiveTrapLimit", OutStat::ActiveTrapLimit),
@@ -5511,6 +5562,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 853] = [
     ("ColdTotalHitPool", OutStat::ColdTotalHitPool),
     ("ColdTotalPool", OutStat::ColdTotalPool),
     ("ColdtakenFlat", OutStat::ColdtakenFlat),
+    ("CombinedDPS", OutStat::CombinedDPS),
     ("CompanionAllyDamageMitigation", OutStat::CompanionAllyDamageMitigation),
     ("ConfiguredDamageChance", OutStat::ConfiguredDamageChance),
     ("ConfiguredEvadeChance", OutStat::ConfiguredEvadeChance),
@@ -5559,6 +5611,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 853] = [
     ("EffectiveBlockChance", OutStat::EffectiveBlockChance),
     ("EffectiveBoltCount", OutStat::EffectiveBoltCount),
     ("EffectiveCooldown", OutStat::EffectiveCooldown),
+    ("EffectiveMovementSpeedMod", OutStat::EffectiveMovementSpeedMod),
     ("EffectiveProjectileBlockChance", OutStat::EffectiveProjectileBlockChance),
     ("EffectiveReloadTime", OutStat::EffectiveReloadTime),
     ("EffectiveSpellBlockChance", OutStat::EffectiveSpellBlockChance),
@@ -5907,6 +5960,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 853] = [
     ("MissingTotemColdResist", OutStat::MissingTotemColdResist),
     ("MissingTotemFireResist", OutStat::MissingTotemFireResist),
     ("MissingTotemLightningResist", OutStat::MissingTotemLightningResist),
+    ("MovementSpeedMod", OutStat::MovementSpeedMod),
     ("MovementSpeedWhileUsingSkill", OutStat::MovementSpeedWhileUsingSkill),
     ("MovementSpeedWhileUsingSkillPercent", OutStat::MovementSpeedWhileUsingSkillPercent),
     ("NumberOfDamagingHits", OutStat::NumberOfDamagingHits),
@@ -5985,6 +6039,8 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 853] = [
     ("ProjectileEvasion", OutStat::ProjectileEvasion),
     ("ProjectileNotHitChance", OutStat::ProjectileNotHitChance),
     ("ProjectileSpeedMod", OutStat::ProjectileSpeedMod),
+    ("PvpAverageDamage", OutStat::PvpAverageDamage),
+    ("PvpTotalDPS", OutStat::PvpTotalDPS),
     ("QuantityMultiplier", OutStat::QuantityMultiplier),
     ("RadianceSentinelAllyDamageMitigation", OutStat::RadianceSentinelAllyDamageMitigation),
     ("Rage", OutStat::Rage),
@@ -6114,6 +6170,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 853] = [
     ("VaalArcticArmourLife", OutStat::VaalArcticArmourLife),
     ("VaalArcticArmourMitigation", OutStat::VaalArcticArmourMitigation),
     ("VaalRejuvenationTotemAllyDamageMitigation", OutStat::VaalRejuvenationTotemAllyDamageMitigation),
+    ("WarcryCastTime", OutStat::WarcryCastTime),
     ("WarcryPower", OutStat::WarcryPower),
     ("Ward", OutStat::Ward),
     ("WardCost", OutStat::WardCost),
@@ -6160,7 +6217,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 853] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 853] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 860] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -6841,6 +6898,8 @@ pub(crate) static OUT_STAT_NAMES: [&str; 853] = [
     "PreEffectiveCritMultiplier",
     "PreBifurcateCritChance",
     "CritBifurcates",
+    "PvpAverageDamage",
+    "PvpTotalDPS",
     "DoubleDamageChance",
     "DoubleDamageChanceOnCrit",
     "DoubleDamageEffect",
@@ -6886,6 +6945,9 @@ pub(crate) static OUT_STAT_NAMES: [&str; 853] = [
     "EnemyLifeRegen",
     "EnemyManaRegen",
     "EnemyEnergyShieldRegen",
+    "ActionSpeedMod",
+    "MovementSpeedMod",
+    "EffectiveMovementSpeedMod",
     "AreaOfEffectMod",
     "ArmourBreakPerHit",
     "ActiveTrapLimit",
@@ -6926,6 +6988,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 853] = [
     "IceCrystalLife",
     "EffectiveCooldown",
     "StoredUses",
+    "WarcryCastTime",
     "DurationMod",
     "Duration",
     "DurationSecondary",
@@ -6940,6 +7003,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 853] = [
     "DurationTertiaryUptime",
     "AuraDurationUptime",
     "DetonationTime",
+    "CombinedDPS",
     "ManaCost",
     "LifeCost",
     "ESCost",
@@ -7447,6 +7511,10 @@ pub enum HandStat {
     PreBifurcateCritChance,
     /// PoB's `CritBifurcates`, in family `HandOffence`.
     CritBifurcates,
+    /// PoB's `PvpAverageDamage`, in family `HandOffence`.
+    PvpAverageDamage,
+    /// PoB's `PvpTotalDPS`, in family `HandOffence`.
+    PvpTotalDPS,
     /// PoB's `DoubleDamageChance`, in family `HandOffence`.
     DoubleDamageChance,
     /// PoB's `DoubleDamageChanceOnCrit`, in family `HandOffence`.
@@ -7541,7 +7609,7 @@ pub enum HandStat {
 
 impl HandStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 259] = [
+    pub const ALL: [Self; 261] = [
         Self::PhysicalCritAverage,
         Self::LightningCritAverage,
         Self::ColdCritAverage,
@@ -7756,6 +7824,8 @@ impl HandStat {
         Self::PreEffectiveCritMultiplier,
         Self::PreBifurcateCritChance,
         Self::CritBifurcates,
+        Self::PvpAverageDamage,
+        Self::PvpTotalDPS,
         Self::DoubleDamageChance,
         Self::DoubleDamageChanceOnCrit,
         Self::DoubleDamageEffect,
@@ -8021,6 +8091,8 @@ impl HandStat {
             Self::PreEffectiveCritMultiplier => "PreEffectiveCritMultiplier",
             Self::PreBifurcateCritChance => "PreBifurcateCritChance",
             Self::CritBifurcates => "CritBifurcates",
+            Self::PvpAverageDamage => "PvpAverageDamage",
+            Self::PvpTotalDPS => "PvpTotalDPS",
             Self::DoubleDamageChance => "DoubleDamageChance",
             Self::DoubleDamageChanceOnCrit => "DoubleDamageChanceOnCrit",
             Self::DoubleDamageEffect => "DoubleDamageEffect",
@@ -8287,6 +8359,8 @@ impl HandStat {
             Self::PreEffectiveCritMultiplier => OutFamily::HandOffence,
             Self::PreBifurcateCritChance => OutFamily::HandOffence,
             Self::CritBifurcates => OutFamily::HandOffence,
+            Self::PvpAverageDamage => OutFamily::HandOffence,
+            Self::PvpTotalDPS => OutFamily::HandOffence,
             Self::DoubleDamageChance => OutFamily::HandOffence,
             Self::DoubleDamageChanceOnCrit => OutFamily::HandOffence,
             Self::DoubleDamageEffect => OutFamily::HandOffence,
@@ -8553,6 +8627,8 @@ impl HandStat {
             Self::PreEffectiveCritMultiplier => ValueKind::Number,
             Self::PreBifurcateCritChance => ValueKind::Number,
             Self::CritBifurcates => ValueKind::Number,
+            Self::PvpAverageDamage => ValueKind::Number,
+            Self::PvpTotalDPS => ValueKind::Number,
             Self::DoubleDamageChance => ValueKind::Number,
             Self::DoubleDamageChanceOnCrit => ValueKind::Number,
             Self::DoubleDamageEffect => ValueKind::Number,
@@ -8612,7 +8688,7 @@ impl HandStat {
 }
 
 /// Every `HandStat` by its PoB output key, in byte order.
-static HAND_STAT_BY_NAME: [(&str, HandStat); 259] = [
+static HAND_STAT_BY_NAME: [(&str, HandStat); 261] = [
     ("Accuracy", HandStat::Accuracy),
     ("AccuracyHitChance", HandStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", HandStat::AccuracyHitChanceUncapped),
@@ -8845,6 +8921,8 @@ static HAND_STAT_BY_NAME: [(&str, HandStat); 259] = [
     ("PreBifurcateCritChance", HandStat::PreBifurcateCritChance),
     ("PreEffectiveCritChance", HandStat::PreEffectiveCritChance),
     ("PreEffectiveCritMultiplier", HandStat::PreEffectiveCritMultiplier),
+    ("PvpAverageDamage", HandStat::PvpAverageDamage),
+    ("PvpTotalDPS", HandStat::PvpTotalDPS),
     ("ReloadRate", HandStat::ReloadRate),
     ("ReloadTime", HandStat::ReloadTime),
     ("Repeats", HandStat::Repeats),

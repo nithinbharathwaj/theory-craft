@@ -19,10 +19,13 @@ use tc_core::model::{ActorLink, KeywordFlags, ModFlags, Modifier, OutputName, Va
 use tc_core::stats::ValueKind;
 use tc_moddb::{Precision, QueryCfg, SkillCfg, StoreClass, StoreId};
 
-use crate::offence::PassList;
+use crate::calc_env::whole_u32;
+use crate::loadout::{Loadout, LoadoutItem};
+use crate::offence::{BuffMode, PassList};
 use crate::{
-    ActorRef, CalcError, Hand, HandStat, InvocationId, OutStat, SkillCalc, SkillData, SkillFlags,
-    SkillId, SkillRef, Stage, StageCtx, State, SupportGem, WeaponSource,
+    ActorRef, CalcEnv, CalcError, Hand, HandStat, InputValue, InvocationId, OffenceConfig, OutStat,
+    SkillCalc, SkillData, SkillFlags, SkillId, SkillRef, Stage, StageCtx, State, SupportGem,
+    WeaponSource,
 };
 
 /// The state at one capture instance, in the form the engine state holds.
@@ -254,6 +257,41 @@ pub enum CheckpointError {
     /// The state has more than one skill, so it is not an injected state.
     #[error("the state has {0} skills")]
     Skills(usize),
+    /// The env lacks an input, or holds one that is not a whole number where one is needed.
+    #[error("the env has no usable {0}")]
+    EnvInput(&'static str),
+}
+
+impl EnvCheckpoint {
+    /// The config input `name`, when set.
+    #[must_use]
+    pub fn input(&self, name: &str) -> Option<InputValue<'_>> {
+        let input = self.config.iter().find(|(key, _)| &**key == name);
+        input.map(|(_, value)| InputValue::from(value))
+    }
+}
+
+impl TryFrom<&EnvCheckpoint> for CalcEnv {
+    type Error = CheckpointError;
+
+    fn try_from(env: &EnvCheckpoint) -> Result<Self, CheckpointError> {
+        let buffs = match (env.mode_effective, env.mode_combat, env.mode_buffs) {
+            (true, _, _) => BuffMode::Effective,
+            (false, true, _) => BuffMode::Combat,
+            (false, false, true) => BuffMode::Buffed,
+            (false, false, false) => BuffMode::Unbuffed,
+        };
+        let class_id = env.class_id.and_then(whole_u32);
+        Ok(Self {
+            buffs,
+            class_id: class_id.ok_or(CheckpointError::EnvInput("classId"))?,
+            enemy_level: env
+                .enemy_level
+                .and_then(whole_u32)
+                .ok_or(CheckpointError::EnvInput("enemyLevel"))?,
+            offence: OffenceConfig::from_inputs(|name| env.input(name)),
+        })
+    }
 }
 
 /// A state built from a [`Checkpoint`], with the budget its stages charge.
@@ -264,6 +302,29 @@ pub struct Injected {
     skill: Option<SkillRef>,
     env: Option<EnvCheckpoint>,
     locals: Vec<(Box<str>, f64)>,
+}
+
+/// Gives `actor` the equipped items `items`, each its slot's base name (such as `Weapon 2`),
+/// its base's type, whether its base is a weapon and a weapon's base mods' accuracy, as gear
+/// setup does.
+///
+/// # Errors
+///
+/// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
+pub fn set_loadout(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    items: &[(&'static str, &str, bool, Option<f64>)],
+) -> Result<(), CalcError> {
+    let items = items
+        .iter()
+        .map(|&(slot, kind, weapon, accuracy)| LoadoutItem {
+            slot,
+            kind: kind.into(),
+            weapon,
+            accuracy,
+        });
+    ctx.set_loadout(actor, Loadout::new(items.collect()))
 }
 
 /// Builds the state of `checkpoint`, whose stores round with `precision`: each actor with its
@@ -1048,5 +1109,42 @@ mod tests {
         let injected = ctx_from_checkpoint(&none, precision()).unwrap();
         assert!(injected.skill().is_none());
         assert_eq!(injected.checkpoint().unwrap(), none.canonical());
+    }
+
+    #[test]
+    fn calc_env_from_an_env_checkpoint_reads_its_mode_class_level_and_inputs() {
+        let env = checkpoint().env.unwrap();
+        let mut offence = OffenceConfig::from_inputs(|_| None);
+        offence.crit_repeat = tc_core::calc::crit::RepeatMode::Average;
+        offence.speed_repeat = crate::offence::speed::RepeatMode::Average;
+        offence.pvp = crate::offence::average_dps::PvpScaling::On;
+        let (buffs, class_id, enemy_level) = (BuffMode::Effective, 6, 70);
+        let want = CalcEnv {
+            buffs,
+            class_id,
+            enemy_level,
+            offence,
+        };
+        assert_eq!(CalcEnv::try_from(&env).unwrap(), want);
+        let combat = EnvCheckpoint {
+            mode_effective: false,
+            ..env.clone()
+        };
+        assert_eq!(CalcEnv::try_from(&combat).unwrap().buffs, BuffMode::Combat);
+        let cases = [
+            (None, Some(70.0), "classId"),
+            (Some(6.5), Some(70.0), "classId"),
+            (Some(6.0), None, "enemyLevel"),
+            (Some(6.0), Some(70.5), "enemyLevel"),
+        ];
+        for (class_id, enemy_level, field) in cases {
+            let env = EnvCheckpoint {
+                class_id,
+                enemy_level,
+                ..env.clone()
+            };
+            let got = CalcEnv::try_from(&env);
+            assert!(matches!(got, Err(CheckpointError::EnvInput(name)) if name == field));
+        }
     }
 }

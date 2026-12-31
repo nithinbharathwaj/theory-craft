@@ -10,9 +10,8 @@ use tc_crosscheck::attribution::{InstanceKey, Name, parse_trace_captures};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
 use tc_crosscheck::injected::{InjectedPoints, SliceHand, checkpoint_with, instance_pairs};
 use tc_crosscheck::tolerance::{Level, Tolerance};
-use tc_engine::offence::BuffMode;
 use tc_engine::testkit::{Checkpoint, EnvCheckpoint, Injected, ctx_from_checkpoint};
-use tc_engine::{ActorRef, Hand, InvocationId, PassKind, Stage};
+use tc_engine::{ActorRef, CalcEnv, Hand, InvocationId, PassKind, Stage};
 use tc_moddb::Precision;
 
 use super::DATA;
@@ -92,14 +91,9 @@ fn slices(select: &impl Fn(&str) -> bool) -> Vec<Slice> {
     slices
 }
 
-pub fn buff_mode(env: Option<&EnvCheckpoint>) -> BuffMode {
-    match env {
-        Some(env) if env.mode_effective => BuffMode::Effective,
-        Some(env) if env.mode_combat => BuffMode::Combat,
-        Some(env) if env.mode_buffs => BuffMode::Buffed,
-        Some(_) => BuffMode::Unbuffed,
-        None => panic!("the entry state has no env"),
-    }
+/// The env of an entry state.
+pub fn calc_env(env: Option<&EnvCheckpoint>) -> CalcEnv {
+    CalcEnv::try_from(env.unwrap()).unwrap()
 }
 
 /// Runs one stage from each entry instance of the slices named with `prefix`.

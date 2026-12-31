@@ -8,7 +8,7 @@
 use tc_core::model::{ModName, ModValue, TableKey, VarId};
 
 use super::Setups;
-use super::skills::set_mote_multipliers;
+use super::skills::{set_mote_multipliers, set_support_gems};
 use crate::{
     ActorRef, CalcError, CfgSel, DiagnosticKind, InvocationId, OutFamily, SkillRef, Stage,
     StageCtx, StageId,
@@ -77,7 +77,8 @@ impl Stage for Wipe {
 
 /// `setup.skill_data`: re-derives the data of each skill of the actor from the `SkillData` mods
 /// of the actor's ModDb, then of the skill's current mod list, with the kept keys taken from
-/// the data it replaces; then sets the virtuous mote multipliers again.
+/// the data it replaces; then sets the virtuous mote multipliers and the support gem counts
+/// again.
 #[derive(Debug)]
 pub(super) struct SkillDataStage<'d> {
     /// The resolved setups, whose mote counts of the state's key the stage reads.
@@ -111,8 +112,9 @@ impl Stage for SkillDataStage<'_> {
             let mechanic = SKILL_DATA_ENTRY;
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }
-        let motes = ctx.setup(self.setups)?.skills().motes();
-        set_mote_multipliers(ctx, actor, motes)
+        let skills = ctx.setup(self.setups)?.skills();
+        set_mote_multipliers(ctx, actor, skills.motes())?;
+        set_support_gems(ctx, actor, skills)
     }
 }
 

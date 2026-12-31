@@ -356,6 +356,34 @@ fn setup_reports_config_options_and_party_buffs_it_does_not_read() {
 }
 
 #[test]
+fn setup_config_options_skips_inputs_only_offence_reads_and_reports_applied_ones() {
+    let reported: &[&str] = &["config.options"];
+    let cases = [
+        (
+            r#"<Input name="ruthlessSupportMode" string="MAX"/>"#,
+            &[][..],
+        ),
+        (r#"<Input name="EEIgnoreHitDamage" boolean="true"/>"#, &[]),
+        (
+            r#"<Input name="ChanceToIgnoreEnemyPhysicalDamageReductionMode" string="MAX"/>"#,
+            &[],
+        ),
+        (r#"<Input name="PvpScaling" boolean="true"/>"#, &[]),
+        (r#"<Input name="resistancePenalty" number="0"/>"#, &[]),
+        (r#"<Input name="repeatMode" string="FINAL"/>"#, reported),
+        (r#"<Input name="enemyFireResist" number="40"/>"#, &[]),
+        (r#"<Input name="enemyLevel" number="70"/>"#, &[]),
+    ];
+    for (input, want) in cases {
+        let config = format!(
+            r#"<Config activeConfigSet="1"><ConfigSet id="1">{input}</ConfigSet></Config>"#
+        );
+        let envs = set_up(&witch("", &config));
+        assert_eq!(unsupported(envs.main()), want, "{input}");
+    }
+}
+
+#[test]
 fn setup_conditions_buffed_combat_and_effective_hold_for_both_actors() {
     let envs = set_up(&witch("", ""));
     let state = envs.main();

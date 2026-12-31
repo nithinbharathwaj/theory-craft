@@ -13,7 +13,7 @@ mod rebuild;
 mod resolve;
 mod setups;
 mod skills;
-pub(in crate::stages) mod tables;
+pub(crate) mod tables;
 pub(in crate::stages) mod tree;
 mod variants;
 mod walk;
@@ -154,7 +154,19 @@ impl<'d> SetupStages<'d> {
                 Phase::Bonuses,
                 build.level.get(),
             ),
-            skills: SkillsStage { setups, data },
+            skills: SkillsStage {
+                setups,
+                data,
+                gear: Gear::new(
+                    build.items.as_ref(),
+                    data,
+                    setups,
+                    source,
+                    Phase::Items,
+                    build.level.get(),
+                ),
+                config: &build.config,
+            },
             wipe: Wipe,
             skill_data: SkillDataStage { setups },
         }
@@ -230,6 +242,24 @@ impl<'d> SetupStages<'d> {
             (&self.tree, player),
             (&self.item_bonuses, player),
             (&self.skills, player),
+        ]
+    }
+
+    pub(crate) fn in_order(&self) -> [&dyn Stage; 13] {
+        [
+            &self.class_attributes,
+            &self.base_mods,
+            &self.level,
+            &self.character,
+            &self.enemy,
+            &self.config,
+            &self.custom_mods,
+            &self.items,
+            &self.tree,
+            &self.item_bonuses,
+            &self.skills,
+            &self.wipe,
+            &self.skill_data,
         ]
     }
 
