@@ -1,11 +1,13 @@
 //! The "Explode mods" to "Legacy support" sections of `specialModList`
 //! (design note 0007 §7.4, M2-11).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 2324, 2333, 2342, 2354, 2360,
-// 2366, 2369, 2372, 2375, 2386, 2395, 2400, 2401, 2407, 2411, 2440, 2456, 2457, 2458, 2459, 2460,
-// 2493, 2502, 2503, 2550, 2577, 2593, 2608, 2611, 2615, 2633, 2641, 2644, 2651, 2652, 2653, 2672,
-// 2682, 2686, 2690, 2691, 2692, 2693), parseLeechRateMod (line 2310) @
-// 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 2324, 2327, 2330, 2333, 2336,
+// 2339, 2342, 2345, 2348, 2351, 2354, 2357, 2360, 2363, 2366, 2369, 2372, 2375, 2380, 2383, 2386,
+// 2389, 2392, 2395, 2400, 2401, 2402, 2407, 2411, 2412, 2417, 2440, 2441, 2442, 2456, 2457, 2458,
+// 2459, 2460, 2476, 2493, 2502, 2503, 2504, 2505, 2506, 2507, 2511, 2517, 2538, 2546, 2550, 2558,
+// 2561, 2577, 2593, 2601, 2602, 2606, 2608, 2611, 2615, 2623, 2633, 2638, 2639, 2640, 2641, 2642,
+// 2643, 2644, 2651, 2652, 2653, 2657, 2663, 2672, 2677, 2682, 2686, 2690, 2691, 2692, 2693, 2702),
+// explodeFunc (line 2290), parseLeechRateMod (line 2310) @ 868135ae
 
 use tc_core::ParseResult;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
@@ -14,11 +16,11 @@ use tc_core::model::{
 };
 
 use super::combinators::Field::{
-    self, Arg as Param, Bool, SkillTypeUpper, Str, Table, ToNumber, Upper,
+    self, Arg as Param, Bool, Quotient, SkillTypeUpper, Str, Strs, Table, ToNumber, Upper,
 };
 use super::combinators::Source::{self, Cap, First};
 use super::combinators::{
-    Mods, Num, Stat, StatName, TagLit, TagTable, cap, convert, field, flag, global, lit, num,
+    Mods, Num, Stat, StatName, TagLit, TagTable, cap, convert, field, flag, global, lit, num, per,
     skill_type, stat, stat_upper, table, while_,
 };
 use super::{Arg, Args, Binding, HandlerCx, HandlerError, SpecialHandler};
@@ -46,6 +48,133 @@ const ENEMY: (&str, Field) = ("actor", Str("enemy"));
 const NAMED_TYPE: TagLit = table(&[
     ("type", Str("SkillType")),
     ("skillType", SkillTypeUpper(Cap(1))),
+]);
+
+/// `{ type = "ActorCondition", actor = "enemy", var = "OnFungalGround" }`.
+const ON_FUNGAL_GROUND: TagLit = table(&[ACTOR, ENEMY, ("var", Str("OnFungalGround"))]);
+
+/// `{ type = "ActorCondition", actor = "enemy", var = "Taunted" }`.
+const TAUNTED: TagLit = table(&[ACTOR, ENEMY, ("var", Str("Taunted"))]);
+
+/// `{ type = "MultiplierThreshold", var = "NearbyCorpse", threshold = 1 }`.
+const NEAR_CORPSE: TagLit = table(&[
+    ("type", Str("MultiplierThreshold")),
+    ("var", Str("NearbyCorpse")),
+    ("threshold", Field::Num(1.0)),
+]);
+
+/// `{ type = "MultiplierThreshold", var = "GraspingVinesAffectingEnemy", threshold = num }`.
+const GRASPING_VINES: TagLit = table(&[
+    ("type", Str("MultiplierThreshold")),
+    ("var", Str("GraspingVinesAffectingEnemy")),
+    ("threshold", Param(First)),
+]);
+
+/// `{ type = "SkillType", skillType = SkillType.Aura, neg = true }`.
+const NOT_AURA: TagLit = table(&[
+    ("type", Str("SkillType")),
+    ("skillType", Field::SkillType("Aura")),
+    ("neg", Bool(true)),
+]);
+
+/// `{ type = "Condition", varList = { "HitByColdDamage", "HitByLightningDamage" } }`.
+const HIT_BY_COLD_OR_LIGHTNING: TagLit = table(&[
+    ("type", Str("Condition")),
+    (
+        "varList",
+        Strs(&["HitByColdDamage", "HitByLightningDamage"]),
+    ),
+]);
+
+/// `{ type = "Condition", varList = { "HitByFireDamage", "HitByLightningDamage" } }`.
+const HIT_BY_FIRE_OR_LIGHTNING: TagLit = table(&[
+    ("type", Str("Condition")),
+    (
+        "varList",
+        Strs(&["HitByFireDamage", "HitByLightningDamage"]),
+    ),
+]);
+
+/// `{ type = "Condition", varList = { "HitByFireDamage", "HitByColdDamage" } }`.
+const HIT_BY_FIRE_OR_COLD: TagLit = table(&[
+    ("type", Str("Condition")),
+    ("varList", Strs(&["HitByFireDamage", "HitByColdDamage"])),
+]);
+
+/// `{ type = "Condition", var = "HitByFireDamage", neg = true }`.
+const NOT_HIT_BY_FIRE: TagLit = table(&[
+    ("type", Str("Condition")),
+    ("var", Str("HitByFireDamage")),
+    ("neg", Bool(true)),
+]);
+
+/// `{ type = "Condition", var = "HitByColdDamage", neg = true }`.
+const NOT_HIT_BY_COLD: TagLit = table(&[
+    ("type", Str("Condition")),
+    ("var", Str("HitByColdDamage")),
+    ("neg", Bool(true)),
+]);
+
+/// `{ type = "Condition", var = "HitByLightningDamage", neg = true }`.
+const NOT_HIT_BY_LIGHTNING: TagLit = table(&[
+    ("type", Str("Condition")),
+    ("var", Str("HitByLightningDamage")),
+    ("neg", Bool(true)),
+]);
+
+/// `{ type = "Condition", var = "ArmourMax", neg = true }`.
+const NOT_ARMOUR_MAX: TagLit = table(&[
+    ("type", Str("Condition")),
+    ("var", Str("ArmourMax")),
+    ("neg", Bool(true)),
+]);
+
+/// `{ type = "Condition", var = "ArmourAvg", neg = true }`.
+const NOT_ARMOUR_AVG: TagLit = table(&[
+    ("type", Str("Condition")),
+    ("var", Str("ArmourAvg")),
+    ("neg", Bool(true)),
+]);
+
+/// `{ type = "SkillName", skillNameList = { "Volcanic Fissure", "Molten Strike" },
+/// includeTransfigured = true }`.
+const FISSURE_OR_MOLTEN_STRIKE: TagLit = table(&[
+    ("type", Str("SkillName")),
+    (
+        "skillNameList",
+        Strs(&["Volcanic Fissure", "Molten Strike"]),
+    ),
+    ("includeTransfigured", Bool(true)),
+]);
+
+/// `{ type = "Multiplier", var = "BeenHitRecently", limit = cap / numChance }`.
+const BEEN_HIT_RECENTLY: TagLit = per("BeenHitRecently").limit(Quotient(Cap(2), First)).tag();
+
+/// The two conditions of the one-handed martial weapon keystone.
+const ONE_HANDED_EMPTY_OFF_HAND: &[TagLit] =
+    &[while_("UsingOneHandedWeapon"), while_("OffHandIsEmpty")];
+
+/// `mod("EnemyModifier", "LIST", { mod = mod("BlindEffect", "INC", num) })`.
+const BLIND_EFFECT: Mods<1> = Mods([stat("BlindEffect").inc(num()).inside("EnemyModifier")]);
+
+/// `mod("Armour", "BASE", 1, { type = "PercentStat", stat = "StrRequirementsOn<slot>",
+/// percent = num })` for boots, gloves and helmet.
+const STRENGTH_REQUIREMENTS_AS_ARMOUR: Mods<3> = Mods([
+    stat("Armour").base(lit(1.0)).tag(table(&[
+        ("type", Str("PercentStat")),
+        ("stat", Str("StrRequirementsOnBoots")),
+        ("percent", Param(First)),
+    ])),
+    stat("Armour").base(lit(1.0)).tag(table(&[
+        ("type", Str("PercentStat")),
+        ("stat", Str("StrRequirementsOnGloves")),
+        ("percent", Param(First)),
+    ])),
+    stat("Armour").base(lit(1.0)).tag(table(&[
+        ("type", Str("PercentStat")),
+        ("stat", Str("StrRequirementsOnHelmet")),
+        ("percent", Param(First)),
+    ])),
 ]);
 
 pub(super) const BINDINGS: &[Binding] = &[
@@ -104,7 +233,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^(%d+)%% increased blind effect$",
         "fb35825d3b07cb57",
-        &Mods([stat("BlindEffect").inc(num()).inside("EnemyModifier")]),
+        &BLIND_EFFECT,
     ),
     Binding::special(
         "^%+?(%d+)%% of armour also applies to (%a+) damage$",
@@ -114,23 +243,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^gain armour equal to (%d+)%% of total strength requirements of equipped boots, gloves and helmet$",
         "81993890a9db49c8",
-        &Mods([
-            stat("Armour").base(lit(1.0)).tag(table(&[
-                ("type", Str("PercentStat")),
-                ("stat", Str("StrRequirementsOnBoots")),
-                ("percent", Param(First)),
-            ])),
-            stat("Armour").base(lit(1.0)).tag(table(&[
-                ("type", Str("PercentStat")),
-                ("stat", Str("StrRequirementsOnGloves")),
-                ("percent", Param(First)),
-            ])),
-            stat("Armour").base(lit(1.0)).tag(table(&[
-                ("type", Str("PercentStat")),
-                ("stat", Str("StrRequirementsOnHelmet")),
-                ("percent", Param(First)),
-            ])),
-        ]),
+        &STRENGTH_REQUIREMENTS_AS_ARMOUR,
     ),
     Binding::special(
         "^leech ([%a ]+) (%d+)%% faster$",
@@ -390,6 +503,328 @@ pub(super) const BINDINGS: &[Binding] = &[
         "c8ae973fb3879f2d",
         &base_duration,
     ),
+    Binding::special(
+        "^enemies you kill have ?a? ?(%d+)%% chance to explode, dealing (%d+)%% of their maximum life as (.+) damage$",
+        "f4eb5a489f507a76",
+        &by_chance(&[]),
+    ),
+    Binding::special(
+        "^enemies you or your totems kill have (%d+)%% chance to explode, dealing (%d+)%% of their maximum life as (.+) damage$",
+        "ac2d015911afba62",
+        &by_chance(&[]),
+    ),
+    Binding::special(
+        "^enemies you kill while using pride have (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$",
+        "be85d4296956317d",
+        &by_chance(&[while_("AffectedByPride")]),
+    ),
+    Binding::special(
+        "^enemies you kill during effect have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as damage of a random element$",
+        "728ef81113823246",
+        &random_element(&[while_("UsingFlask")]),
+    ),
+    Binding::special(
+        "^enemies you kill while affected by glorious madness have a (%d+)%% chance to explode, dealing a (.+) of their life as (.+) damage$",
+        "dcbeeb46ec1ad695",
+        &by_chance(&[while_("AffectedByGloriousMadness")]),
+    ),
+    Binding::special(
+        "^enemies killed with wand hits have a (%d+)%% chance to explode, dealing a (.+) of their life as (.+) damage$",
+        "b7966d72db50e769",
+        &by_chance(&[while_("UsingWand")]),
+    ),
+    Binding::special(
+        "^cursed enemies you or your minions kill have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$",
+        "b54605c18b0ba820",
+        &by_chance(&[CURSED]),
+    ),
+    Binding::special(
+        "^enemies you kill explode, dealing (%d+)%% of their life as (.+) damage$",
+        "0f662244bb64c0d9",
+        &always(&[]),
+    ),
+    Binding::special(
+        "^enemies on fungal ground you kill explode, dealing (%d+)%% of their life as (.+) damage$",
+        "152d3204d275d97d",
+        &always(&[ON_FUNGAL_GROUND]),
+    ),
+    Binding::special(
+        "^enemies killed near corpses affected by your curses explode, dealing (%d+)%% of their life as (.+) damage$",
+        "54184c9b4186a9f1",
+        &always(&[NEAR_CORPSE, CURSED]),
+    ),
+    Binding::special(
+        "^enemies taunted by your warcries explode on death, dealing (%d+)%% of their maximum life as (.+) damage$",
+        "883e9c4e4f556cb0",
+        &always(&[TAUNTED, while_("UsedWarcryRecently")]),
+    ),
+    Binding::special(
+        "^totems explode on death, dealing (%d+)%% of their life as (.+) damage$",
+        "05162a5454d99827",
+        &always(&[]),
+    ),
+    Binding::special(
+        "^nearby corpses explode when you warcry, dealing (%d+)%% of their life as (.+) damage$",
+        "0b562c4ec8456742",
+        &always(&[]),
+    ),
+    Binding::special(
+        "^(%d+)%% more skill speed while off hand is empty and you have a one%-handed martial weapon equipped in your main hand$",
+        "59a9f130ff4e662f",
+        &Mods([
+            stat("Speed").more(num()).tags(ONE_HANDED_EMPTY_OFF_HAND),
+            stat("WarcrySpeed")
+                .more(num())
+                .tags(ONE_HANDED_EMPTY_OFF_HAND),
+            stat("TotemPlacementSpeed")
+                .more(num())
+                .tags(ONE_HANDED_EMPTY_OFF_HAND),
+        ]),
+    ),
+    Binding::special(
+        "^(%w+) recovery from non%-instant leech is not applied$",
+        "bdca1916ce4e8cec",
+        &Mods([stat_upper("UnaffectedByNonInstant", Cap(1), "Leech").flag()]),
+    ),
+    Binding::special(
+        "^maximum chance to dodge spell hits is (%d+)%%$",
+        "43d6f596b3a529ea",
+        &Mods([stat("SpellDodgeChanceMax")
+            .override_(num())
+            .source("Acrobatics")]),
+    ),
+    Binding::special(
+        "^(%d+)%% increased effect of blind from melee weapons$",
+        "3becac69bb694685",
+        &BLIND_EFFECT,
+    ),
+    Binding::special(
+        "^%+(%d+)%% chance to block spell damage for each (%d+)%% overcapped chance to block attack damage$",
+        "c266e5aed38805ab",
+        &Mods([stat("SpellBlockChance").base(num()).tag(table(&[
+            ("type", Str("PerStat")),
+            ("stat", Str("BlockChanceOverCap")),
+            ("div", ToNumber(Cap(2))),
+        ]))]),
+    ),
+    Binding::special(
+        "^(%d+)%% of physical, cold and lightning damage converted to fire damage$",
+        "8b90f2ff2e1d43ad",
+        &Mods([
+            stat("PhysicalDamageConvertToFire").base(num()),
+            stat("LightningDamageConvertToFire").base(num()),
+            stat("ColdDamageConvertToFire").base(num()),
+        ]),
+    ),
+    Binding::special(
+        "^non%-aura vaal skills require (%d+)%% reduced souls per use during effect$",
+        "bbd4461b34c17201",
+        &Mods([stat("SoulCost").inc(num().neg()).tags(&[
+            while_("UsingFlask"),
+            NOT_AURA,
+            skill_type("Vaal"),
+        ])]),
+    ),
+    Binding::special(
+        "^non%-aura vaal skills require (%d+)%% reduced souls per use$",
+        "757f8bca3e5d482e",
+        &Mods([stat("SoulCost")
+            .inc(num().neg())
+            .tags(&[NOT_AURA, skill_type("Vaal")])]),
+    ),
+    Binding::special(
+        "^vaal skills used during effect have (%d+)%% reduced soul gain prevention duration$",
+        "dee38c4760f2e650",
+        &Mods([stat("SoulGainPreventionDuration")
+            .inc(num().neg())
+            .tags(&[while_("UsingFlask"), skill_type("Vaal")])]),
+    ),
+    Binding::special(
+        "^vaal volcanic fissure and vaal molten strike have (%d+)%% reduced soul gain prevention duration$",
+        "2d19b57f180dd8af",
+        &Mods([stat("SoulGainPreventionDuration")
+            .inc(num().neg())
+            .tags(&[FISSURE_OR_MOLTEN_STRIKE, skill_type("Vaal")])]),
+    ),
+    Binding::special(
+        "^hits that deal elemental damage remove exposure to those elements and inflict exposure to other elements exposure inflicted this way applies (%-%d+)%% to resistances$",
+        "e65ff62b85ebdecc",
+        &Mods([
+            flag("ElementalEquilibrium"),
+            stat("FireExposure")
+                .base(num())
+                .tag(HIT_BY_COLD_OR_LIGHTNING)
+                .inside("EnemyModifier"),
+            stat("ColdExposure")
+                .base(num())
+                .tag(HIT_BY_FIRE_OR_LIGHTNING)
+                .inside("EnemyModifier"),
+            stat("LightningExposure")
+                .base(num())
+                .tag(HIT_BY_FIRE_OR_COLD)
+                .inside("EnemyModifier"),
+        ]),
+    ),
+    Binding::special(
+        "^enemies you hit with elemental damage temporarily get (%+%d+)%% resistance to those elements and (%-%d+)%% resistance to other elements$",
+        "7650fad0df1bcfc1",
+        &Mods([
+            flag("ElementalEquilibrium"),
+            flag("ElementalEquilibriumLegacy"),
+            stat("FireResist")
+                .base(num())
+                .tag(while_("HitByFireDamage"))
+                .inside("EnemyModifier"),
+            stat("FireResist")
+                .base(field(ToNumber(Cap(2))))
+                .tags(&[NOT_HIT_BY_FIRE, HIT_BY_COLD_OR_LIGHTNING])
+                .inside("EnemyModifier"),
+            stat("ColdResist")
+                .base(num())
+                .tag(while_("HitByColdDamage"))
+                .inside("EnemyModifier"),
+            stat("ColdResist")
+                .base(field(ToNumber(Cap(2))))
+                .tags(&[NOT_HIT_BY_COLD, HIT_BY_FIRE_OR_LIGHTNING])
+                .inside("EnemyModifier"),
+            stat("LightningResist")
+                .base(num())
+                .tag(while_("HitByLightningDamage"))
+                .inside("EnemyModifier"),
+            stat("LightningResist")
+                .base(field(ToNumber(Cap(2))))
+                .tags(&[NOT_HIT_BY_LIGHTNING, HIT_BY_FIRE_OR_COLD])
+                .inside("EnemyModifier"),
+        ]),
+    ),
+    Binding::special(
+        "^modifiers to critical damage bonus also apply to damage over time multiplier for ailments from critical hits at (%d+)%% of their value$",
+        "a3cc4d5698cfd5bd",
+        &Mods([stat("CritMultiplierAppliesToDegen").base(num())]),
+    ),
+    Binding::special(
+        "^you can inflict bleeding on an enemy up to (%d+) times?$",
+        "bb394fbd7e576d0b",
+        &Mods([
+            stat("BleedStacksMax").override_(num()),
+            flag("Condition:HaveCrimsonDance"),
+        ]),
+    ),
+    Binding::special(
+        "^all damage inflicts poison against enemies affected by at least (%d+) grasping vines$",
+        "1b0c91726c1b285a",
+        &Mods([
+            stat("PoisonChance").base(lit(100.0)).tag(GRASPING_VINES),
+            flag("FireCanPoison").tag(GRASPING_VINES),
+            flag("ColdCanPoison").tag(GRASPING_VINES),
+            flag("LightningCanPoison").tag(GRASPING_VINES),
+        ]),
+    ),
+    Binding::special(
+        "^gain (%d+) grasping vines each second while stationary$",
+        "040321f56dbc26b0",
+        &Mods([stat("Multiplier:GraspingVinesCount").base(num()).tags(&[
+            per("StationarySeconds")
+                .limit(Field::Num(10.0))
+                .limit_total()
+                .tag(),
+            while_("Stationary"),
+        ])]),
+    ),
+    Binding::special(
+        "^auras from your skills have (%d+)%% more effect on you$",
+        "b4a4c049cb5aa4b7",
+        &Mods([stat("SkillAuraEffectOnSelf").more(num())]),
+    ),
+    Binding::special(
+        "^auras from your skills have (%d+)%% increased effect on you$",
+        "cde41b74e5c35e44",
+        &Mods([stat("SkillAuraEffectOnSelf").inc(num())]),
+    ),
+    Binding::special(
+        "^maximum energy shield is (%d+)$",
+        "67823081011394e7",
+        &Mods([stat("EnergyShield").override_(num())]),
+    ),
+    Binding::special(
+        "^(%d+)%% of armour applies to fire, cold and lightning damage taken from hits$",
+        "90daabbed1e78367",
+        &Mods([
+            stat("ArmourAppliesToFireDamageTaken").base(num()),
+            stat("ArmourAppliesToColdDamageTaken").base(num()),
+            stat("ArmourAppliesToLightningDamageTaken").base(num()),
+        ]),
+    ),
+    Binding::special(
+        "^armour also applies to (%a+) damage taken from hits$",
+        "d761800f97218a25",
+        &Mods([stat_upper("ArmourAppliesTo", Cap(1), "DamageTaken").base(lit(100.0))]),
+    ),
+    Binding::special(
+        "^armour also applies to (%a+) damage$",
+        "75cfaad4fbe0883c",
+        &Mods([stat_upper("ArmourAppliesTo", Cap(1), "DamageTaken").base(lit(100.0))]),
+    ),
+    Binding::special(
+        "^%+?(%d+)%% of armour also applies to (%a+) damage taken from hits$",
+        "b80cc4eebd117386",
+        &Mods([stat_upper("ArmourAppliesTo", Cap(2), "DamageTaken").base(num())]),
+    ),
+    Binding::special(
+        "^%+?(%d+)%% of armour also applies to (%a+) damage while on full energy shield$",
+        "6bab3c6395de80c0",
+        &Mods([stat_upper("ArmourAppliesTo", Cap(2), "DamageTaken")
+            .base(num())
+            .tag(while_("FullEnergyShield"))]),
+    ),
+    Binding::special(
+        "^maximum damage reduction for any damage type is (%d+)%%$",
+        "93a846751f92ed60",
+        &Mods([stat("DamageReductionMax").max(num())]),
+    ),
+    Binding::special(
+        "^(%d+)%% more attack damage if accuracy rating is higher than maximum life$",
+        "92c57b40a53a02c4",
+        &Mods([
+            stat("Damage")
+                .more(num())
+                .source("Damage")
+                .flags(ModFlags::ATTACK)
+                .tags(&[
+                    while_("MainHandAccRatingHigherThanMaxLife"),
+                    while_("MainHandAttack"),
+                ]),
+            stat("Damage")
+                .more(num())
+                .source("Damage")
+                .flags(ModFlags::ATTACK)
+                .tags(&[
+                    while_("OffHandAccRatingHigherThanMaxLife"),
+                    while_("OffHandAttack"),
+                ]),
+        ]),
+    ),
+    Binding::special(
+        "^(%d+)%% chance to defend with double your armour for each time you've been hit by an enemy recently, up to (%d+)%%$",
+        "395cd9eded6feeec",
+        &DoubleArmour {
+            average: &[while_("ArmourAvg"), BEEN_HIT_RECENTLY],
+            least: &[NOT_ARMOUR_MAX, NOT_ARMOUR_AVG, BEEN_HIT_RECENTLY],
+        },
+    ),
+    Binding::special(
+        "^(%d+)%% of strength requirements from boots, gloves and helmets also added to armour$",
+        "0f59a8ffefbd62ee",
+        &STRENGTH_REQUIREMENTS_AS_ARMOUR,
+    ),
+    Binding::special(
+        "^(%d+)%% chance to defend with double armour$",
+        "e2c0ba1907664964",
+        &DoubleArmour {
+            average: &[while_("ArmourAvg")],
+            least: &[NOT_ARMOUR_MAX, NOT_ARMOUR_AVG],
+        },
+    ),
 ];
 
 /// PoB's `explodeFunc(chance, amount, type, ...)`: `{ mod("ExplodeMod", "LIST", { type =
@@ -436,6 +871,22 @@ const fn always(tags: &'static [TagLit]) -> Explode {
     }
 }
 
+/// `function(chance, _, amount) return explodeFunc(chance, amount, "randomElement", ...) end`.
+const fn random_element(tags: &'static [TagLit]) -> Explode {
+    const FIELDS: TagTable = &[
+        ("type", Str("RandomElement")),
+        ("value", Param(First)),
+        ("keyOfScaledMod", Str("value")),
+    ];
+    Explode {
+        amount: Cap(2),
+        mods: Mods([
+            stat("ExplodeMod").list(field(Table(FIELDS))).tags(tags),
+            flag("CanExplode"),
+        ]),
+    }
+}
+
 impl SpecialHandler for Explode {
     fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
         let amount = match self.amount {
@@ -470,6 +921,40 @@ impl SpecialHandler for Explode {
         cx.budget
             .reserve_bytes(mod_bytes(explode).saturating_sub(before))?;
         Ok(got)
+    }
+}
+
+/// The three `ArmourDefense` mods of "defend with double armour": `MAX` 100 under `ArmourMax`,
+/// `min(numChance / 100, 1) * 100` with `average`, `min(floor(numChance / 100), 1) * 100` with
+/// `least`, each with its "Armour Mastery" source.
+#[derive(Debug)]
+struct DoubleArmour {
+    /// The tags of the average mod.
+    average: &'static [TagLit],
+    /// The tags of the minimum mod.
+    least: &'static [TagLit],
+}
+
+impl SpecialHandler for DoubleArmour {
+    fn apply(&self, args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
+        let chance = args.first().to_number().ok_or(HandlerError::Lua)? / 100.0;
+        let average = chance.min(1.0) * 100.0;
+        let least = chance.floor().min(1.0) * 100.0;
+        Mods([
+            stat("ArmourDefense")
+                .max(lit(100.0))
+                .source("Armour Mastery: Max Calc")
+                .tag(while_("ArmourMax")),
+            stat("ArmourDefense")
+                .max(lit(average))
+                .source("Armour Mastery: Average Calc")
+                .tags(self.average),
+            stat("ArmourDefense")
+                .max(lit(least))
+                .source("Armour Mastery: Min Calc")
+                .tags(self.least),
+        ])
+        .apply(args, cx)
     }
 }
 
@@ -705,5 +1190,50 @@ mod tests {
         assert_eq!(bleed, want);
         let poison = call(&base_duration, &["poison", "2"]).unwrap();
         assert_eq!(poison[0].name.to_pob(), "PoisonDurationBase");
+    }
+
+    #[test]
+    fn double_armour_scales_the_average_and_floors_the_minimum_by_the_chance() {
+        let double = bound_special(BINDINGS, "double armour");
+        let quarter = call(double, &["25"]);
+        let want = pob(
+            r##"[{"#1":{"type":"Condition","var":"ArmourMax"},"flags":0,"keywordFlags":0,
+            "name":"ArmourDefense","source":"Armour Mastery: Max Calc","type":"MAX","value":100},
+            {"#1":{"type":"Condition","var":"ArmourAvg"},"flags":0,"keywordFlags":0,
+            "name":"ArmourDefense","source":"Armour Mastery: Average Calc","type":"MAX",
+            "value":25},
+            {"#1":{"neg":true,"type":"Condition","var":"ArmourMax"},
+            "#2":{"neg":true,"type":"Condition","var":"ArmourAvg"},"flags":0,"keywordFlags":0,
+            "name":"ArmourDefense","source":"Armour Mastery: Min Calc","type":"MAX","value":0}]"##,
+        );
+        assert_eq!(quarter, want);
+        let certain = call(double, &["150"]).unwrap();
+        let values: Vec<_> = certain.iter().map(|m| m.value.clone()).collect();
+        assert_eq!(values, [const { ModValue::Number(100.0) }; 3]);
+        let recent = bound_special(BINDINGS, "double your armour");
+        let capped = call(recent, &["10", "50"]).unwrap();
+        let want = pob(
+            r##"[{"#1":{"neg":true,"type":"Condition","var":"ArmourMax"},
+            "#2":{"neg":true,"type":"Condition","var":"ArmourAvg"},
+            "#3":{"limit":5,"type":"Multiplier","var":"BeenHitRecently"},"flags":0,
+            "keywordFlags":0,"name":"ArmourDefense","source":"Armour Mastery: Min Calc",
+            "type":"MAX","value":0}]"##,
+        )
+        .unwrap();
+        assert_eq!(capped[2], want[0]);
+        assert_eq!(capped[1].tags.len(), 2);
+    }
+
+    #[test]
+    fn random_element_explode_names_its_type_and_reads_the_second_capture_as_amount() {
+        let random = bound_special(BINDINGS, "random element");
+        let got = call(random, &["20", "tenth"]);
+        let want = pob(
+            r##"[{"flags":0,"keywordFlags":0,"name":"ExplodeMod","type":"LIST",
+            "value":{"type":"RandomElement","value":20,"amount":10,"keyOfScaledMod":"value"},
+            "#1":{"type":"Condition","var":"UsingFlask"}},
+            {"flags":0,"keywordFlags":0,"name":"CanExplode","type":"FLAG","value":true}]"##,
+        );
+        assert_eq!(got, want);
     }
 }
