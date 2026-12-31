@@ -15,6 +15,7 @@ mod tests;
 
 use tc_core::calc::conversion::{GainDestination, GainSums, GainTable};
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
+use tc_core::calc::dps::HitAverages;
 use tc_core::calc::hit_damage::{
     DamageEffects, DamageMods, DamageRange, HitTotals, IgnoreChanceMode, ReductionCaps,
     lucky_chance,
@@ -350,6 +351,7 @@ impl HitDamage<'_> {
         can_hit: &DamageTypeMap<bool>,
     ) -> Result<DamageTypeMap<f64>, CalcError> {
         let mut averages = DamageTypeMap::default();
+        let mut hit_averages = HitAverages::default();
         for strike in [Strike::Crit, Strike::NonCrit] {
             let var = self.names.critical_strike;
             let crit = strike == Strike::Crit;
@@ -367,11 +369,15 @@ impl HitDamage<'_> {
                 totals.add(range, average);
                 averages[kind] = average;
             }
-            if !crit {
+            if crit {
+                hit_averages.crit = totals.average;
+            } else {
+                hit_averages.hit = totals.average;
                 pass.put(ctx, HandStat::TotalMin, totals.min)?;
                 pass.put(ctx, HandStat::TotalMax, totals.max)?;
             }
         }
+        ctx.set_hit_averages(pass.at.actor, hit_averages)?;
         Ok(averages)
     }
 
