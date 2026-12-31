@@ -2,12 +2,13 @@
 //! (M3-15; CalcOffence.lua lines 4199-4269).
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § double and triple damage, the DPS
-// multiplier, trigger overlaps and culling (lines 4199-4268) @ 868135ae
+// multiplier, trigger overlaps and culling (lines 4199-4268) @ 868135ae; the aftershock
+// (lines 4338-4347) @ 60e8e7c4b
 
 use tc_core::calc::damage_effects::{
     Cull, DamageChanceSums, DamageChances, Hits, Intimidating, cull_multiplier,
 };
-use tc_core::model::{ModKind, ModName, ModValue};
+use tc_core::model::{ModKind, ModName, ModValue, SkillTypeId};
 use tc_data::GameData;
 
 use super::BuffMode;
@@ -30,6 +31,7 @@ struct Names {
     enemy_double: [ModName; 1],
     double_on_crit: [ModName; 1],
     warcry_max_hit: [ModName; 1],
+    aftershock: [ModName; 1],
     dps: [ModName; 1],
     unique: [ModName; 1],
     rare_or_unique: [ModName; 1],
@@ -48,6 +50,7 @@ impl Names {
             enemy_double: names(["SelfDoubleDamageChance"]),
             double_on_crit: names(["DoubleDamageChanceOnCrit"]),
             warcry_max_hit: names(["Condition:WarcryMaxHit"]),
+            aftershock: names(["AftershockChance"]),
             dps: names(["DPS"]),
             unique: names(["Condition:Unique"]),
             rare_or_unique: names(["Condition:RareOrUnique"]),
@@ -71,6 +74,7 @@ struct CullThresholds {
 pub struct DamageEffects {
     mode: BuffMode,
     thresholds: CullThresholds,
+    slam: SkillTypeId,
     names: Names,
 }
 
@@ -79,10 +83,16 @@ impl DamageEffects {
     ///
     /// # Errors
     ///
-    /// [`CalcError::MissingData`] when the data lacks a culling strike threshold.
+    /// [`CalcError::MissingData`] when the data lacks a culling strike threshold or the `Slam`
+    /// skill type.
     pub fn new(data: &GameData, mode: BuffMode) -> Result<Self, CalcError> {
         let tables = Tables::new(data);
         let threshold = |key| tables.constant(GAME_CONSTANTS, key);
+        let slam = tables.constant("SkillType", "Slam")?;
+        let slam = SkillTypeId::from_pob(slam).ok_or(CalcError::MissingData {
+            table: "SkillType",
+            key: "Slam",
+        })?;
         Ok(Self {
             mode,
             thresholds: CullThresholds {
@@ -90,6 +100,7 @@ impl DamageEffects {
                 rare: threshold("CullingStrikeRareThreshold")?,
                 normal: threshold("CullingStrikeNormalThreshold")?,
             },
+            slam,
             names: Names::new(),
         })
     }
@@ -205,7 +216,23 @@ impl DamageEffects {
         Ok(())
     }
 
+    fn aftershock(&self, ctx: &mut StageCtx<'_>, pass: &Pass) -> Result<f64, CalcError> {
+        let calc = ctx.skill_calc(&pass.at.skill)?;
+        let slams = calc.cfg().skill.types.contains(&self.slam)
+            && !calc.data.truthy("cannotCauseAftershock");
+        let effect = if slams {
+            let chance = pass.sum(ctx, ModKind::Base, &self.names.aftershock)?;
+            pass.set(ctx, HandStat::AftershockChance, chance)?;
+            1.0 + chance / 100.0
+        } else {
+            1.0
+        };
+        pass.set(ctx, HandStat::AftershockEffect, effect)?;
+        Ok(effect)
+    }
+
     fn dps_multiplier(&self, ctx: &mut StageCtx<'_>, pass: &Pass) -> Result<f64, CalcError> {
+        let aftershock = self.aftershock(ctx, pass)?;
         let skill = &pass.at.skill;
         let data = &ctx.skill_calc(skill)?.data;
         let base = number_or_nil(data.get("dpsMultiplier"), "dpsMultiplier")?;
@@ -214,7 +241,7 @@ impl DamageEffects {
         let dps = pass
             .mods
             .modifier(ctx, CfgSel::Skill(skill), &self.names.dps)?;
-        let mut multiplier = base.unwrap_or(1.0) * dps;
+        let mut multiplier = base.unwrap_or(1.0) * dps * aftershock;
         if overlaps && let Some(duration) = actor_number(ctx, pass.at.actor, "Duration")? {
             let overlaps = rate.ok_or(not_a_number("triggerRate"))? * duration;
             ctx.set_stat(pass.at.actor, OutStat::TriggerOverlaps, overlaps)?;
