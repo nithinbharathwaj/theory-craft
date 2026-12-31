@@ -58,6 +58,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Some skills granted by passives aren't in the game data yet, so they're ignored.",
     "skills.instance_stats": "Some skill gem stats can't be worked out yet, so they're ignored.",
     "skills.item_granted": "Skills granted by items aren't calculated yet.",
+    "skills.legacy_default_attack":
+      "Older builds that saved a weapon's default attack twice aren't merged yet.",
     "skills.minion_buff_name":
       "Buffs named after the minion a skill creates aren't calculated yet.",
     "skills.stat_map":
