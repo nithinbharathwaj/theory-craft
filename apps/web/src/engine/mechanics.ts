@@ -19,6 +19,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "fulldps.living_lightning":
       "Living Lightning bolts aren't counted in Full DPS yet, as their triggers aren't calculated.",
     "fulldps.minion": "Minion damage isn't counted in Full DPS yet.",
+    "items.condition_search":
+      "Modifiers that depend on which modifiers your equipped items have aren't calculated yet.",
     "items.disablers": "Items that disable other item slots aren't calculated yet.",
     "items.explode": "Items that make enemies explode aren't calculated yet.",
     "items.extra_slots":
@@ -35,6 +37,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Passives that change which items you can equip or how they apply aren't calculated yet.",
     "offence.ancestral_boost":
       "Fist of War, Ancestral Call and other Ancestral Boost effects aren't calculated yet.",
+    "offence.armour_break_below_zero":
+      "Breaking enemy armour below zero to its lowest value isn't calculated yet.",
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "offence.corpse_explosion": "Corpse and enemy explosion damage isn't calculated yet.",
