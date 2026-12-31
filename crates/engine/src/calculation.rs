@@ -14,7 +14,7 @@ use crate::perform::{
 };
 use crate::setup::{SetupStages, new_state, resolve};
 use crate::{
-    ActorRef, CalcError, Capture, Diagnostic, EnvSetup, Envs, PassEnv, PassKind, Passes,
+    ActorRef, CalcEnv, CalcError, Capture, Diagnostic, EnvSetup, Envs, PassEnv, PassKind, Passes,
     PerformCall, ScheduleRun, SkillId, State,
 };
 
@@ -115,7 +115,8 @@ pub fn calculate_with(
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
     let resolved = resolve(build, data, source, budget)?;
-    let setup = SetupStages::new(build, data, &resolved, source);
+    let env = CalcEnv::new(build, data, &resolved);
+    let setup = SetupStages::new(build, data, &resolved, &env, source);
     let mut state = new_state(data, EnvSetup::MAIN, budget)?;
     let main_skill = resolved.skills().main_skill();
     let skill = SkillId::new(main_skill.map_or(DEFAULT_MAIN_SKILL, |effect| &effect.skill.id))?;

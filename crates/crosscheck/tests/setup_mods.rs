@@ -17,7 +17,7 @@ use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_crosscheck::setup_mods::{Difference, compare};
 use tc_data::GameData;
 use tc_engine::setup::{SetupStages, new_state, resolve};
-use tc_engine::{ActorRef, Diagnostic, DiagnosticKind, EnvSetup, Envs};
+use tc_engine::{ActorRef, CalcEnv, Diagnostic, DiagnosticKind, EnvSetup, Envs};
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -79,7 +79,8 @@ fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
     let mut budget = RequestBudget::default();
     let build = Build::from_xml(&xml, &Limits::default(), &mut budget).unwrap();
     let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
-    let stages = SetupStages::new(&build, &DATA, &setup, mod_source(&DATA));
+    let env = CalcEnv::new(&build, &DATA, &setup);
+    let stages = SetupStages::new(&build, &DATA, &setup, &env, mod_source(&DATA));
     let schedule = stages.schedule(&mut budget).unwrap();
     let state = new_state(&DATA, EnvSetup::MAIN, &mut budget).unwrap();
     let mut envs = Envs::new(state);
@@ -138,22 +139,22 @@ fn actor_entry<'g>(golden: &'g CanonValue, actor: &str) -> &'g CanonValue {
 /// The fixtures of slices `M1-17`, `M1-31` and `M2-30`, whose acceptance is these setup-mods
 /// records.
 fn slice_fixtures() -> Vec<String> {
-    ["M1-17", "M1-31", "M2-30"]
-        .into_iter()
-        .flat_map(|name| {
-            let path = repo().join(format!(
-                "tests/crosscheck/fixtures-inventory/slices/{name}.toml"
-            ));
-            let slice: toml::Table = toml::from_str(&fs::read_to_string(path).unwrap()).unwrap();
-            slice["fixtures"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|id| id.as_str().unwrap().to_owned())
-                .collect::<Vec<_>>()
-        })
-        .collect()
+    let slices = ["M1-17", "M1-31", "M2-30"].into_iter().flat_map(|name| {
+        let path = repo().join(format!(
+            "tests/crosscheck/fixtures-inventory/slices/{name}.toml"
+        ));
+        let slice: toml::Table = toml::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+        slice["fixtures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|id| id.as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    });
+    slices.chain(UNSLICED.map(str::to_owned)).collect()
 }
+
+const UNSLICED: [&str; 1] = ["tree-charms-shaman-l90"];
 
 #[test]
 fn setup_matches_every_slice_golden_byte_for_byte() {

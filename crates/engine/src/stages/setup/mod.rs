@@ -12,7 +12,7 @@ mod prune;
 mod resolve;
 mod setups;
 mod skills;
-pub(in crate::stages) mod tables;
+pub(crate) mod tables;
 pub(in crate::stages) mod tree;
 mod variants;
 mod walk;
@@ -36,7 +36,8 @@ use self::skills::SkillsStage;
 use self::tables::Tables;
 use self::tree::Tree;
 use crate::{
-    ActorRef, CalcError, CheckpointId, EnvSetup, PassEnv, PassKind, Schedule, Scope, Stage, State,
+    ActorRef, CalcEnv, CalcError, CheckpointId, EnvSetup, PassEnv, PassKind, Schedule, Scope,
+    Stage, State,
 };
 
 /// The checkpoint after setup, per actor: the ModDb `calcs.perform` starts from.
@@ -93,12 +94,14 @@ pub struct SetupStages<'d> {
 }
 
 impl<'d> SetupStages<'d> {
-    /// The stages for `build`, resolved as `setup`, on `data`, parsing mod lines with `source`.
+    /// The stages for `build`, resolved as `setup`, in `env`, on `data`, parsing mod lines with
+    /// `source`.
     #[must_use]
     pub fn new(
         build: &'d Build,
         data: &'d GameData,
         setup: &'d Setup<'d>,
+        env: &CalcEnv,
         source: &'d dyn ModSource,
     ) -> Self {
         let tables = Tables::new(data);
@@ -117,7 +120,7 @@ impl<'d> SetupStages<'d> {
                 tables,
             },
             enemy: Enemy {
-                level: setup.config().enemy_level(),
+                level: env.enemy_level,
                 tables,
             },
             config: Config {

@@ -11,7 +11,7 @@ use tc_core::RequestBudget;
 use tc_core::budget::BudgetLimits;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_engine::setup::{SetupStages, new_state, resolve};
-use tc_engine::{ActorRef, DiagnosticKind, EnvSetup, Envs, State};
+use tc_engine::{ActorRef, CalcEnv, DiagnosticKind, EnvSetup, Envs, State};
 
 use common::{DATA, WITCH, Xml};
 
@@ -28,7 +28,8 @@ fn set_up(inputs: &str) -> Envs {
     .build();
     let mut budget = RequestBudget::new(BudgetLimits::default());
     let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
-    let stages = SetupStages::new(&build, &DATA, &setup, DATA.oracle());
+    let env = CalcEnv::new(&build, &DATA, &setup);
+    let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, EnvSetup::MAIN, &mut budget).unwrap());
     schedule.run(&mut envs, &mut budget).unwrap();

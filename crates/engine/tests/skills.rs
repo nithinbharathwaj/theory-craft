@@ -18,7 +18,7 @@ use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
-use tc_engine::{ActiveSkill, CalcError, DisableReason, EnvSetup};
+use tc_engine::{ActiveSkill, CalcEnv, CalcError, DisableReason, EnvSetup};
 use tc_engine::{DiagnosticKind, Envs, StageId};
 
 use common::{DATA, WITCH, Xml};
@@ -629,23 +629,31 @@ fn skill_setup_granted_group_merges_into_the_players_own_group_of_a_tree_skill()
     assert_eq!(skills.main_socket_group(), 1.0);
 }
 
-tc_crosscheck::at_pin!(
-    skill_setup_granted_group_takes_no_player_group_at_another_level_or_of_a_gem_skill
-);
-fn skill_setup_granted_group_takes_no_player_group_at_another_level_or_of_a_gem_skill() {
+#[test]
+fn skill_setup_granted_group_takes_no_player_group_at_another_level() {
     let barrier = r#"<Skill><Gem skillId="VirtuousBarrierPlayer" level="1"/></Skill>"#;
-    let setup_barrier = setup(&with_skills(GRANTS_BARRIER, barrier, "1"));
+    let setup = setup(&with_skills(GRANTS_BARRIER, barrier, "1"));
+    assert_eq!(
+        group_skills(&setup),
+        [["VirtuousBarrierPlayer"], ["VirtuousBarrierPlayer"]]
+    );
+    assert_eq!(setup.skills().groups()[0].source, None);
+}
+
+tc_crosscheck::at_pin!(skill_setup_granted_group_takes_no_player_group_of_a_gem_skill);
+fn skill_setup_granted_group_takes_no_player_group_of_a_gem_skill() {
     let level = granted_level("BrinerotConduitPlayer");
     let brinerot =
         format!(r#"<Skill><Gem skillId="BrinerotConduitPlayer" level="{level}"/></Skill>"#);
-    let setup_brinerot = setup(&brinerot_with(&brinerot, "1"));
-    for (setup, skill) in [
-        (setup_barrier, "VirtuousBarrierPlayer"),
-        (setup_brinerot, "BrinerotConduitPlayer"),
-    ] {
-        assert_eq!(group_skills(&setup), [[skill], [skill]]);
-        assert_eq!(setup.skills().groups()[0].source, None);
-    }
+    let setup = setup(&brinerot_with(&brinerot, "1"));
+    let groups = vec![vec!["BrinerotConduitPlayer".to_owned()]; 2];
+    assert_eq!(
+        (
+            group_skills(&setup),
+            setup.skills().groups()[0].source.as_deref()
+        ),
+        (groups, None)
+    );
 }
 
 /// The skill ids of the active effects of a Witch with the groups `skills` and main group 1.
@@ -761,7 +769,8 @@ fn skill_setup_reports_only_supports_an_effect_takes_and_other_weapon_set_groups
 /// The mechanics `setup.skills` reports for `build`, parsing mod lines with `source`.
 fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
     let setup = resolve(build, &DATA, source, &mut RequestBudget::default()).unwrap();
-    let stages = SetupStages::new(build, &DATA, &setup, source);
+    let env = CalcEnv::new(build, &DATA, &setup);
+    let stages = SetupStages::new(build, &DATA, &setup, &env, source);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, EnvSetup::MAIN, &mut budget).unwrap());
@@ -807,7 +816,8 @@ fn run_setup(build: &Build) -> Envs {
 /// The envs after running the setup schedule of `build`, parsing mod lines with `source`.
 fn run_with(build: &Build, source: &dyn ModSource) -> Envs {
     let setup = setup(build);
-    let stages = SetupStages::new(build, &DATA, &setup, source);
+    let env = CalcEnv::new(build, &DATA, &setup);
+    let stages = SetupStages::new(build, &DATA, &setup, &env, source);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, EnvSetup::MAIN, &mut budget).unwrap());
@@ -1315,25 +1325,28 @@ fn active_skill_of_a_quarterstaff_attack_is_usable_unarmed_only_with_hollow_palm
     assert_eq!(hollow.weapon_flags, [ModFlags::UNARMED; 2]);
 }
 
-tc_crosscheck::at_pin!(
-    active_skill_without_a_usable_weapon_or_shield_is_disabled_with_only_the_disable_flag
-);
-fn active_skill_without_a_usable_weapon_or_shield_is_disabled_with_only_the_disable_flag() {
+#[test]
+fn active_skill_without_a_usable_weapon_is_disabled_with_only_the_disable_flag() {
     let boneshatter = one_skill("BoneshatterPlayer", "");
     assert_eq!(boneshatter.disabled, Some(DisableReason::MainHand));
     assert_eq!(flag_names(&boneshatter), ["disable"]);
+}
+
+tc_crosscheck::at_pin!(active_skill_without_a_shield_is_disabled_with_only_the_disable_flag);
+fn active_skill_without_a_shield_is_disabled_with_only_the_disable_flag() {
     let cry = r#"<Skill><Gem skillId="FortifyingCryPlayer" level="1" quality="0"/></Skill>"#;
     let (skills, _) = active_skills(cry, "");
-    assert_eq!(skills.len(), 2);
-    for skill in &skills {
-        assert_eq!(
-            skill.disabled,
-            Some(DisableReason::RequiresShield),
-            "{}",
-            skill.id
-        );
-        assert_eq!(flag_names(skill), ["disable"]);
-    }
+    let got: Vec<_> = (skills.iter())
+        .map(|skill| (&*skill.id, skill.disabled, flag_names(skill)))
+        .collect();
+    let disabled = |id| (id, Some(DisableReason::RequiresShield), vec!["disable"]);
+    assert_eq!(
+        got,
+        [
+            disabled("FortifyingCryPlayer"),
+            disabled("FortifyingCryShockwavePlayer")
+        ]
+    );
 }
 
 #[test]
