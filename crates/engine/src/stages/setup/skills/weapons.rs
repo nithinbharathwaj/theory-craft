@@ -64,7 +64,7 @@ pub(super) fn set_weapons<'d>(
         if has_keystone(ctx, store, "Hollow Palm Technique")? {
             let mut second = WeaponSource::unarmed(unarmed);
             for weapon in [&mut main, &mut second] {
-                use_as_though(weapon, "Staff");
+                use_as_though(weapon, data.quarterstaff_type());
             }
             off = Some(second);
             ctx.set_condition(actor, VarId::from_pob("HollowPalm"), true)?;
