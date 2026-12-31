@@ -2309,8 +2309,9 @@ since = "M0-10"
   (`crosscheck install --level L4`) validates the `golden` outputs and copies them into
   `tests/crosscheck/golden/L4/`, renaming `build.xml.txt` to `build.xml` (§5.4).
 - `gen_geometry` (`harness/lua/gen_geometry.lua`) writes `edges.jsonl` and `summary.json` under
-  `.cache/harness/gen_geometry/`: one record per connector PoB's `BuildConnector` draws, a `line`
-  or an `arc` with the arguments of its primary `BuildArc` call. The host producer
+  `.cache/harness/gen_geometry/`: one record per connector PoB's `BuildConnector` builds and its tree
+  view draws (none to or from an `isHideConnection` node, `PassiveTreeView.lua:811-817` at
+  60e8e7c4b), a `line` or an `arc` with the arguments of its primary `BuildArc` call. The host producer
   `geometry-install` (`geometry install`) checks the cache against the summary and copies
   `edges.jsonl` to `tests/crosscheck/golden/geometry/`; `crosscheck manifest` then records it.
 - Producers of uncommitted cache data under `.cache/harness/` that a later stage reads (for

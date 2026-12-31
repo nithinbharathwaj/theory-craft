@@ -28,7 +28,8 @@ change only how the view moves, never what a node looks like or where it is.
 ## 2. Scope
 
 M4-03 draws the tree: every node and drawn edge of `treeGeometry()` (note 0005, tree-style.md §4.1),
-in fallback mode and in asset mode, with the camera of tree-style.md §7 (pan, inertia, wheel and pinch
+in fallback mode and in asset mode (no edge goes to or from an `isHideConnection` node,
+`PassiveTreeView.lua:811-817` at 60e8e7c4b), with the camera of tree-style.md §7 (pan, inertia, wheel and pinch
 zoom, fit) and the LOD and culling of §6 and §8. Allocation state comes from the build; the path
 and removal previews come with pathing (M4-04) and interaction (M4-10). Search, the keyboard cursor
 and tooltips are M4-10.

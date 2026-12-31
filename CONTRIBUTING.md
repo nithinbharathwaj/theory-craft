@@ -129,7 +129,8 @@ cargo xtask crosscheck run --kind l0-helpers --target wasm32
 
 When touching the tree geometry (`crates/data/src/geometry.rs`, `crates/wasm/src/geometry.rs`) or
 `harness/lua/gen_geometry.lua`, regenerate the connector oracle in `tests/crosscheck/golden/geometry/`
-and its manifest:
+and its manifest. The oracle records only the connectors PoB draws, so none to or from an
+`isHideConnection` node:
 
 ```sh
 cargo xtask harness run gen_geometry && cargo xtask geometry install && cargo xtask crosscheck manifest
