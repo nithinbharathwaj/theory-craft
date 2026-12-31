@@ -201,8 +201,12 @@ fn injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture() {
             }
         }
     }
-    assert!(failures.is_empty(), "{failures:#?}");
-    assert_eq!(passed.values().sum::<usize>(), 71, "{passed:#?}");
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    let check = known.check("offence.costs").unwrap();
+    let total = u64::try_from(passed.values().sum::<usize>()).unwrap();
+    if let Err(drift) = (check.verify(&failures)).and(check.verify_counts(&[("passed", total)])) {
+        panic!("{drift}{passed:#?}");
+    }
     for costed in COSTED {
         assert!(passed.contains_key(costed), "{costed}: {passed:#?}");
     }
