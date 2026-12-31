@@ -1,0 +1,36 @@
+# Port: the test's first half, Gas Arrow's arrow (its first stat set, a real hit) from a Crude
+# Bow with added Physical Damage, leeching Life, Mana and Energy Shield and gaining Life per hit,
+# against a level 1 enemy. The Gas Cloud half selects the second stat set, which a fixture
+# cannot.
+# Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "port-leech-gas-arrow-ranger-l50"
+description = "Level 50 Ranger with Gas Arrow, a Crude Bow, leech and Life gained per hit"
+mechanics = ["offence.leech"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestLeech_spec.lua, \"disables leech and gain on hit for fakeHit skills\", at 60e8e7c4b"
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Nearby enemies have 100% less Armour
+Your hits can't be evaded
+Never deal Critical Hits
+Leech 5% of Physical Damage as Life
+Leech 5% of Physical Damage as Mana
+Leech 5% of Physical Damage as Energy Shield
+Gain 10 Life per Enemy Hit with Attacks
+"""
+input = { enemyLevel = 1 }
+
+[[items]]
+raw = """
+Test Bow
+Crude Bow
+Quality: 0
+Adds 200 to 200 Physical Damage
+"""
+
+[[skills]]
+paste = "Gas Arrow 10/0  1"
+main = true

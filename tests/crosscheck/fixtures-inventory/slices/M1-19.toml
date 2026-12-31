@@ -36,6 +36,7 @@ fixtures = [
   "empty-warrior-warbringer-l1", "empty-witch-abyssal-lich-l1",
   "empty-witch-blood-mage-l1", "empty-witch-infernalist-l1",
   "empty-witch-lich-l1",
+  "port-defence-scaled-life-warrior-l50",
 ]
 actors = ["player"]
 keys = [

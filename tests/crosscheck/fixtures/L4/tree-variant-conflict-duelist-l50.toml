@@ -2,12 +2,13 @@
 # 50986 and 42459 next to the ascendancy start 62386. The saved XML also lists 635 Lessons in
 # War with no VariantOverride, and two of its requirement nodes that want different options:
 # 9029 The Storm Lord wants Brinerot (20051), 52449 Forged in Pain wants Redblade (19007). The
-# load infers no option for 635, so both are deallocated, and 635 keeps its own stats.
+# load infers no option for 635, so both are deallocated, and 635 keeps its own stats, which
+# grant Redblade Forge, PoB's main skill here.
 # Control: empty-duelist-l50.
 schema = "fixture-l4.v1"
 id = "tree-variant-conflict-duelist-l50"
 description = "Level 50 Master at Arms whose saved requirement nodes want different variants"
-mechanics = ["tree.variant"]
+mechanics = ["tree.variant", "tree.granted_skills"]
 attribution = ""
 items = []
 skills = []

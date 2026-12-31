@@ -1,0 +1,23 @@
+# Pool stage (PLAN M1-19) under Chaos Inoculation: the pools and reservations of slice M1-19
+# for the fixtures with the keystone, which PoB writes ChaosInoculation for, so slice M1-19
+# cannot list them.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M1-19-chaos-inoculation"
+mode = ["oracle"]
+fixtures = ["port-defence-ci-reserved-life-warrior-l50", "port-defence-ci-thresholds-warrior-l50"]
+actors = ["player"]
+keys = [
+  "/LowLifePercentage", "/FullLifePercentage",
+  "/LifeUnreserved", "/LifeUnreservedPercent", "/LifeReserved", "/LifeReservedPercent",
+  "/LifeCancellableReservation", "/LifeUncancellableReservation",
+  "/ManaUnreserved", "/ManaUnreservedPercent", "/ManaReserved", "/ManaReservedPercent",
+  "/ManaCancellableReservation", "/ManaUncancellableReservation",
+  "/SpiritUnreserved", "/SpiritReserved",
+  "/SpiritCancellableReservation", "/SpiritUncancellableReservation",
+]
+exact_keys = [
+  "/Life", "/Mana", "/Spirit", "/LowestOfMaximumLifeAndMaximumMana",
+  "/LifeHasOverride", "/ManaHasOverride", "/SpiritHasOverride", "/ChaosInoculation",
+]
+absent_keys = ["/Minion"]

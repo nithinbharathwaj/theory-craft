@@ -1,0 +1,25 @@
+# Port: the Life of port-defence-scaled-life-warrior-l50 under Chaos Inoculation, with Energy
+# Shield added to the Ailment Threshold: Life is 1, the Stun Threshold keeps the scaled Life and
+# the Ailment Threshold adds half of it to 20% of the Energy Shield before 100% increased
+# (CalcDefence.lua:129-134, 2021-2047, 2814-2828).
+# Control: port-defence-scaled-life-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-defence-ci-thresholds-warrior-l50"
+description = "Level 50 Warrior with scaled Life, Chaos Inoculation and Energy Shield added to the Ailment Threshold"
+mechanics = ["defence.chaos_inoculation", "defence.thresholds"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestDefence_spec.lua, \"keeps scaled Life for both thresholds under Chaos Inoculation\", at 60e8e7c4b"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+items = []
+
+[config]
+custom_mods = """
++100 to maximum Life
+50% increased maximum Life
+Chaos Inoculation
++1000 to maximum Energy Shield
+Add 20% of maximum Energy Shield to your Ailment Threshold
+100% increased Ailment Threshold
+"""
+input = {}

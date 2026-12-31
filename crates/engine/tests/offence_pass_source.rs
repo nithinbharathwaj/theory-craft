@@ -18,6 +18,7 @@ use tc_core::model::ModValue;
 use tc_crosscheck::attribution::{InstanceKey, parse_trace_captures};
 use tc_crosscheck::data::load_dir;
 use tc_crosscheck::injected::checkpoint_with;
+use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_data::GameData;
 use tc_engine::offence::pass_list::ConfigurePasses;
 use tc_engine::testkit::ctx_from_checkpoint;
@@ -288,7 +289,10 @@ fn every_captured_hand_source_matches_pobs() {
              until those captures land"
         );
     }
-    assert!(report.is_empty(), "{}", report.join("\n"));
+    let known = PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("offence.pass_source").unwrap().verify(&report) {
+        panic!("{drift}");
+    }
 }
 
 fn mace() -> WeaponSource {

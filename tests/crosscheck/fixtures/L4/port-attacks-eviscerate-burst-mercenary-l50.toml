@@ -1,0 +1,28 @@
+# Port: a Kopis in the main hand and a Shortsword in the off hand with Eviscerate and Frenzy
+# Charges, so the average burst damage is the mean of both hands' average damage times the burst
+# hits (CalcOffence.lua:5185-5208).
+# Control: empty-mercenary-l50.
+schema = "fixture-l4.v1"
+id = "port-attacks-eviscerate-burst-mercenary-l50"
+description = "Level 50 Mercenary with Eviscerate, a Kopis and a Shortsword, and Frenzy Charges"
+mechanics = ["offence.dps_combine"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"uses both swords for Eviscerate's average burst damage\", at 60e8e7c4b"
+character = { class = "Mercenary", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = { useFrenzyCharges = true } }
+
+[[items]]
+raw = """
+New Item
+Kopis
+"""
+
+[[items]]
+raw = """
+New Item
+Shortsword
+"""
+
+[[skills]]
+paste = "Eviscerate 20/0  1"
+main = true

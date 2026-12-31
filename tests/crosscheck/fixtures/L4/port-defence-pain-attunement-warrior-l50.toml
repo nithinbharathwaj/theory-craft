@@ -1,0 +1,20 @@
+# Port: the test's last case, Pain Attunement on Low Life after being hit recently, so the
+# damage buff applies, against enemy critical hits with reduced critical damage. The cases
+# without one of the conditions are left out.
+# Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-defence-pain-attunement-warrior-l50"
+description = "Level 50 Warrior with Pain Attunement on Low Life, hit recently, against enemy critical hits"
+mechanics = ["keystones.pain_attunement"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestDefence_spec.lua, \"requires both Low Life and a recent hit for Pain Attunement's damage buff\", at 60e8e7c4b"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+items = []
+
+[config]
+custom_mods = """
+Pain Attunement
+Hits against you have 20% reduced Critical Damage Bonus
+"""
+input = { enemyCritChance = 100, enemyCritDamage = 100, conditionLowLife = true, conditionBeenHitRecently = true }

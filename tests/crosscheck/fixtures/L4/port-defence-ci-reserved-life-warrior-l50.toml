@@ -1,0 +1,19 @@
+# Port: Chaos Inoculation with 25% of Life reserved: the one Life is reserved, none is left
+# unreserved, and the build is not on Low Life (CalcDefence.lua:375-377).
+# Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-defence-ci-reserved-life-warrior-l50"
+description = "Level 50 Warrior with Chaos Inoculation and 25% of Life reserved"
+mechanics = ["defence.chaos_inoculation"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestDefence_spec.lua, \"keeps reserved Life without granting Low Life under Chaos Inoculation\", at 60e8e7c4b"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+items = []
+
+[config]
+custom_mods = """
+Chaos Inoculation
+Reserves 25% of Life
+"""
+input = {}

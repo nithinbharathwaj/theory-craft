@@ -8,7 +8,8 @@ name = "M3-14-off-hand"
 mode = ["injected"]
 fixtures = [
   "pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-alternating-warrior-l50",
-  "port-attacks-dual-wield-double-warrior-l50",
+  "port-attacks-dual-wield-double-warrior-l50", "port-attacks-dual-wield-mace-strike-warrior-l50",
+  "port-attacks-eviscerate-burst-mercenary-l50", "port-leech-dual-wield-wide-maces-warrior-l50",
 ]
 actors = ["player"]
 keys = [

@@ -1,17 +1,17 @@
 # Port: a slow, high-damage, high-crit Marauding Mace in the main hand and a fast, low-damage,
 # no-crit one in the off hand, against an enemy without armour that cannot evade, with
-# Boneshatter, which hits with both maces. One fixture serves the test's DPS and crit
-# chance checks.
-# The test pastes Mace Strike, which lost skill_double_hits_when_dual_wielding in PoB d6633d642:
-# at the pin it alternates, PoB gives it a DPS multiplier of 1 and the test fails. Boneshatter's
-# active_skill_damage_+%_final_while_dual_wielding sets doubleHitsWhenDualWielding at the pin
-# (Data/SkillStatMap.lua:1188-1191, CalcOffence.lua:1433), the path the test means.
+# Boneshatter, which hits with both maces. One fixture serves the test's crit chance check.
+# The test pastes Mace Strike, which alternates the maces at the pin; its DPS check is now
+# "correctly calculates dual wield DPS for alternating hits", ported as
+# port-attacks-dual-wield-mace-strike-warrior-l50. Boneshatter's
+# display_skill_hits_with_both_weapons_when_dual_wielding sets doubleHitsWhenDualWielding at
+# the pin (Data/SkillStatMap.lua:466-468, CalcOffence.lua:1458), the path the test means.
 # Control: port-attacks-dual-wield-alternating-warrior-l50.
 schema = "fixture-l4.v1"
 id = "port-attacks-dual-wield-double-warrior-l50"
 description = "Level 50 Warrior with Boneshatter and two Marauding Maces"
 mechanics = ["offence.dual_wield"]
-attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"correctly calculates dual wield DPS for double hits\" and \"correctly calculates dual wield crit chance for double hits\", at 868135ae"
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"correctly calculates dual wield crit chance for double hits\", at 60e8e7c4b"
 character = { class = "Warrior", ascendancy = "", level = 50 }
 tree = { nodes = [] }
 

@@ -1,0 +1,41 @@
+# Port: the test's second half, two equal wide-range leeching Marauding Maces with Mace Strike,
+# which alternates them, so the expected leech is one hand's (CalcOffence.lua:5320-5341),
+# against a level 1 enemy.
+# Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-leech-dual-wield-wide-maces-warrior-l50"
+description = "Level 50 Warrior with Mace Strike and two equal leeching Marauding Maces"
+mechanics = ["offence.leech"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestLeech_spec.lua, \"uses alternating weapon hits for dual-wield expected leech\", at 60e8e7c4b"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Nearby enemies have 100% less Armour
+Your hits can't be evaded
+Never deal Critical Hits
+"""
+input = { enemyLevel = 1 }
+
+[[items]]
+raw = """
+Wide Leech Mace
+Marauding Mace
+Quality: 0
+Adds 100 to 2000 Physical Damage
+Leeches 5% of Physical Damage as Life
+"""
+
+[[items]]
+raw = """
+Wide Leech Mace
+Marauding Mace
+Quality: 0
+Adds 100 to 2000 Physical Damage
+Leeches 5% of Physical Damage as Life
+"""
+
+[[skills]]
+paste = "skillId:MeleeMaceMacePlayer Mace Strike 20/0  1"
+main = true

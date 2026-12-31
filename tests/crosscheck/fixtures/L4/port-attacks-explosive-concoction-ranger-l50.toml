@@ -1,0 +1,31 @@
+# Port: Explosive Concoction replaces the unarmed attack with its own damage and attack time
+# (CalcActiveSkill.lua:568-575, CalcOffence.lua:2772-2779) and keeps the ring's added attack
+# damage; the unarmed added damage and attack speed do not apply.
+# Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "port-attacks-explosive-concoction-ranger-l50"
+description = "Level 50 Ranger with Explosive Concoction, a ring with added attack damage and unarmed mods"
+mechanics = ["offence.hit_damage", "offence.speed"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"uses Explosive Concoction's own damage and attack time while keeping added attack damage\", at 60e8e7c4b"
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Adds 100 to 200 Physical Damage to Unarmed Attacks
+100% increased Attack Speed with Unarmed Attacks
+"""
+input = {}
+
+[[items]]
+raw = """
+Rarity: Rare
+Test Ring
+Ruby Ring
+Adds 7 to 12 Physical Damage to Attacks
+Adds 3 to 5 Fire Damage to Attacks
+"""
+
+[[skills]]
+paste = "skillId:ExplosiveConcoctionPlayer Explosive Concoction 1/0  1"
+main = true

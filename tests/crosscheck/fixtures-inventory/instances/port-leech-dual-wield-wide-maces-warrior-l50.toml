@@ -1,0 +1,36 @@
+# One main pass: the pasted Mace Strike is the two maces' default attack, so no skill pass follows.
+# Call points carry no hand; the per-pass offence line points run for the main hand, then the off
+# hand.
+schema = "instances.v1"
+fixture = "port-leech-dual-wield-wide-maces-warrior-l50"
+keys = [
+  "defence.entry|player|MeleeMaceMacePlayer|-|main|1",
+  "defence.exit|player|MeleeMaceMacePlayer|-|main|1",
+  "buildDefenceEstimations.entry|player|MeleeMaceMacePlayer|-|main|1",
+  "buildDefenceEstimations.exit|player|MeleeMaceMacePlayer|-|main|1",
+  "triggers.entry|player|MeleeMaceMacePlayer|-|main|1",
+  "triggers.exit|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.entry|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.costs|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.pass_list|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.hit_chance_speed|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.hit_chance_speed|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.combine_speed|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.hand_buffs|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.crit|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.damage_effects|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.hit_damage|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.leech|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.average_dps|player|MeleeMaceMacePlayer|MainHand|main|1",
+  "offence.hand_buffs|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.crit|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.damage_effects|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.hit_damage|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.leech|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.average_dps|player|MeleeMaceMacePlayer|OffHand|main|1",
+  "offence.combine_dps|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.combine_leech|player|MeleeMaceMacePlayer|-|main|1",
+  "offence.exit|player|MeleeMaceMacePlayer|-|main|1",
+  "perform.exit|player|MeleeMaceMacePlayer|-|main|1",
+  "perform.exit|enemy|MeleeMaceMacePlayer|-|main|1",
+]

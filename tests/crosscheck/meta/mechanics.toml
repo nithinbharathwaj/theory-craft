@@ -171,6 +171,7 @@ cases = [
   { fixture = "life-inc-warrior-l50", control = "life-flat-warrior-l50" },
   { fixture = "life-more-warrior-l50", control = "life-inc-warrior-l50" },
   { fixture = "tree-life-witch-l90", control = "empty-witch-l90" },
+  { fixture = "port-defence-scaled-life-warrior-l50", control = "empty-warrior-l50" },
 ]
 
 [[mechanic]]
@@ -180,6 +181,7 @@ task = "M1-19"
 cases = [
   { fixture = "life-inc-warrior-l50", control = "life-flat-warrior-l50" },
   { fixture = "life-more-warrior-l50", control = "life-inc-warrior-l50" },
+  { fixture = "port-defence-scaled-life-warrior-l50", control = "empty-warrior-l50" },
 ]
 
 [[mechanic]]
@@ -402,6 +404,7 @@ id = "tree.granted_skills"
 description = "Skills a tree node grants (ExtraSkill), whose mods setup adds but whose skills it does not set up"
 task = "M3-04"
 cases = [
+  { fixture = "tree-variant-conflict-duelist-l50", control = "empty-duelist-l50" },
   { fixture = "tree-variant-inferred-duelist-l50", control = "empty-duelist-l50" },
   { fixture = "tree-variant-option-stats-mercenary-l50", control = "empty-mercenary-l50" },
   { fixture = "tree-variant-override-hides-duelist-l50", control = "empty-duelist-l50" },
@@ -614,6 +617,7 @@ cases = [
   { fixture = "port-skills-inverted-resist-lowest-sorceress-l50", control = "port-skills-inverted-resist-penetration-sorceress-l50" },
   { fixture = "port-skills-inverted-resist-penetration-sorceress-l50", control = "empty-sorceress-l50" },
   { fixture = "port-skills-pinnacle-of-power-sorceress-l50", control = "empty-sorceress-l50" },
+  { fixture = "port-attacks-explosive-concoction-ranger-l50", control = "empty-ranger-l50" },
 ]
 
 [[mechanic]]
@@ -652,6 +656,7 @@ cases = [
   { fixture = "port-attacks-integrated-efficiency-speed-mercenary-l50", control = "port-attacks-integrated-efficiency-damage-mercenary-l50" },
   { fixture = "port-skills-flame-breath-attack-speed-druid-l50", control = "empty-druid-l50" },
   { fixture = "port-skills-flicker-strike-power-charges-monk-l50", control = "empty-monk-l50" },
+  { fixture = "port-attacks-explosive-concoction-ranger-l50", control = "empty-ranger-l50" },
 ]
 
 [[mechanic]]
@@ -661,6 +666,7 @@ task = "M3-15"
 cases = [
   { fixture = "port-attacks-dual-wield-alternating-warrior-l50", control = "port-attacks-dual-wield-double-warrior-l50" },
   { fixture = "port-attacks-dual-wield-double-warrior-l50", control = "port-attacks-dual-wield-alternating-warrior-l50" },
+  { fixture = "port-attacks-dual-wield-mace-strike-warrior-l50", control = "port-attacks-dual-wield-double-warrior-l50" },
 ]
 
 [[mechanic]]
@@ -694,6 +700,41 @@ cases = [
   { fixture = "port-skills-barrage-ice-shot-ranger-l50", control = "empty-ranger-l50" },
   { fixture = "port-skills-barrage-spiral-volley-ranger-l50", control = "port-skills-barrage-ice-shot-ranger-l50" },
   { fixture = "port-skills-fractional-count-fulldps-sorceress-l50", control = "empty-sorceress-l50" },
+  { fixture = "port-attacks-eviscerate-burst-mercenary-l50", control = "empty-mercenary-l50" },
+]
+
+[[mechanic]]
+id = "defence.chaos_inoculation"
+description = "Chaos Inoculation: Life set to 1, with the thresholds and reservation that keep the scaled Life"
+task = "M1-19"
+cases = [
+  { fixture = "port-defence-ci-reserved-life-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-defence-ci-thresholds-warrior-l50", control = "port-defence-scaled-life-warrior-l50" },
+]
+
+[[mechanic]]
+id = "defence.thresholds"
+description = "The Stun and Ailment Thresholds and the Energy Shield added to them"
+task = "M5-13"
+cases = [
+  { fixture = "port-defence-ci-thresholds-warrior-l50", control = "port-defence-scaled-life-warrior-l50" },
+]
+
+[[mechanic]]
+id = "keystones.pain_attunement"
+description = "Pain Attunement's damage buff on Low Life after a recent hit"
+task = "M5-21"
+cases = [
+  { fixture = "port-defence-pain-attunement-warrior-l50", control = "empty-warrior-l50" },
+]
+
+[[mechanic]]
+id = "offence.leech"
+description = "Life, Mana and Energy Shield leech and gain on hit of the main skill"
+task = "M5-09"
+cases = [
+  { fixture = "port-leech-dual-wield-wide-maces-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "port-leech-gas-arrow-ranger-l50", control = "empty-ranger-l50" },
 ]
 
 # The mapping of tests/crosscheck/meta/mechanic_discovery.toml: each entry is matched by exactly

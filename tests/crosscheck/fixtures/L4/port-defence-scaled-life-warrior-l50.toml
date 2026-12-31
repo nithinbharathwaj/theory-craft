@@ -1,0 +1,19 @@
+# Port: the first half of the test, flat and increased Life without Chaos Inoculation, whose
+# Life the second half's thresholds keep.
+# Control: empty-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-defence-scaled-life-warrior-l50"
+description = "Level 50 Warrior with +100 and 50% increased maximum Life"
+mechanics = ["life.flat", "life.inc"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestDefence_spec.lua, \"keeps scaled Life for both thresholds under Chaos Inoculation\", at 60e8e7c4b"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+items = []
+
+[config]
+custom_mods = """
++100 to maximum Life
+50% increased maximum Life
+"""
+input = {}

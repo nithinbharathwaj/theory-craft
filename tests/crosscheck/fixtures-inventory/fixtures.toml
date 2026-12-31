@@ -424,6 +424,24 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "port-attacks-dual-wield-mace-strike-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-attacks-eviscerate-burst-mercenary-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-attacks-explosive-concoction-ranger-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "port-attacks-garukhan-bifurcated-monk-l50"
 level = "L4"
 status = "active"
@@ -508,12 +526,32 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "port-defence-ci-reserved-life-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-defence-ci-thresholds-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "port-defence-geofris-sanctuary-warrior-l50"
 level = "L4"
 status = "active"
 
 [[fixture]]
+id = "port-defence-pain-attunement-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "port-defence-resist-per-item-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "port-defence-scaled-life-warrior-l50"
 level = "L4"
 status = "active"
 
@@ -611,6 +649,18 @@ status = "active"
 id = "port-itemparse-rune-effect-sorceress-l50"
 level = "L4"
 status = "active"
+
+[[fixture]]
+id = "port-leech-dual-wield-wide-maces-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-leech-gas-arrow-ranger-l50"
+level = "L4"
+status = "active"
+trace_state = true
 
 [[fixture]]
 id = "port-offence-armour-break-fulldps-witch-l50"

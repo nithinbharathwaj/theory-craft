@@ -7,7 +7,7 @@ schema = "fixture-l4.v1"
 id = "port-attacks-dual-wield-alternating-warrior-l50"
 description = "Level 50 Warrior with Armour Breaker and two Marauding Maces"
 mechanics = ["offence.dual_wield"]
-attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"correctly calculates dual wield DPS for alternating hits\" and \"correctly calculates dual wield crit chance for alternating hits\", at 868135ae"
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAttacks_spec.lua, \"correctly calculates dual wield DPS for alternating hits\" and \"correctly calculates dual wield crit chance for alternating hits\" (Armour Breaker), at 60e8e7c4b"
 character = { class = "Warrior", ascendancy = "", level = 50 }
 tree = { nodes = [] }
 
