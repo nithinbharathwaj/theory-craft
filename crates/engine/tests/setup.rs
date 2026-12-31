@@ -47,7 +47,7 @@ fn run_on(
     source: &dyn ModSource,
 ) -> Result<Envs, CalcError> {
     let mut budget = RequestBudget::new(limits);
-    let setup = resolve(build, data, &mut budget)?;
+    let setup = resolve(build, data, source, &mut budget)?;
     let env = CalcEnv::new(build, data, &setup)?;
     let stages = SetupStages::new(build, data, &setup, &env, source);
     let schedule = stages.schedule(&mut budget)?;
@@ -737,7 +737,7 @@ fn tree_prunes_saved_nodes_no_allocated_path_connects_and_reports_them() {
 fn setup_pushes_into_the_open_pass_of_a_callers_schedule() {
     let build = witch("", "");
     let mut budget = RequestBudget::default();
-    let setup = resolve(&build, &DATA, &mut budget).unwrap();
+    let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
     let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
     let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
     let mut schedule = Schedule::new();
