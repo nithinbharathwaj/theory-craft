@@ -14,8 +14,8 @@ use super::{AttackHands, PassList};
 use crate::ids::by_hand_mut;
 use crate::weapon::HitRange;
 use crate::{
-    ActorRef, CalcError, CfgSel, Hand, InvocationId, OffenceAt, OutFamily, OutStat, SkillData,
-    Stage, StageCtx, StageId, WeaponSource,
+    ActorRef, CalcError, CfgSel, DiagnosticKind, Hand, InvocationId, OffenceAt, OutFamily, OutStat,
+    SkillData, Stage, StageCtx, StageId, WeaponSource,
 };
 
 const ID: StageId = StageId::new("offence.pass_list");
@@ -91,6 +91,11 @@ impl Stage for ConfigurePasses<'_> {
         let PassList::Attack(hands) = passes else {
             return ctx.set_passes(at.actor, &at.skill, passes, [None, None]);
         };
+        if ctx.skill_calc(&at.skill)?.flags.contains("replaceUnarmed") {
+            ctx.diagnose(DiagnosticKind::Unsupported {
+                mechanic: super::ATTACK_TIME_CHANGE,
+            })?;
+        }
         for &hand in passes.tables() {
             ctx.add_hand(at.actor, hand)?;
         }

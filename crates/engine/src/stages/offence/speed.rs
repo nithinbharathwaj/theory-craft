@@ -29,8 +29,8 @@ use super::mods::{Mods, lua_number};
 use crate::stages::setup::new_mod::{NewMod, condition};
 use crate::stages::setup::tables::{CHARACTER, Tables};
 use crate::{
-    ActorRef, CalcError, CfgSel, Hand, HandStat, InvocationId, OffenceAt, OffenceCall, OutFamily,
-    OutStat, SkillRef, Stage, StageCtx, StageId, StoredAccuracy,
+    ActorRef, CalcError, CfgSel, DiagnosticKind, Hand, HandStat, InvocationId, OffenceAt,
+    OffenceCall, OutFamily, OutStat, SkillRef, Stage, StageCtx, StageId, StoredAccuracy,
 };
 
 const TRAUMA_SOURCE: &str = "Maximum Sustainable Trauma Stacks";
@@ -377,6 +377,7 @@ struct SkillInputs {
     trigger_time: Option<f64>,
     trigger_rate: Option<f64>,
     attack_speed_multiplier: Option<f64>,
+    additional_attack_time: Option<f64>,
     channel_time_multiplier: Option<f64>,
     channel_time_override: Option<f64>,
     min_channel_time: Option<f64>,
@@ -414,6 +415,7 @@ impl SkillInputs {
             trigger_time: number("triggerTime"),
             trigger_rate: number("triggerRate"),
             attack_speed_multiplier: number("attackSpeedMultiplier"),
+            additional_attack_time: number("additionalAttackTime"),
             channel_time_multiplier: number("channelTimeMultiplier"),
             channel_time_override: number("channelTimeOverride"),
             min_channel_time: number("minChannelTime"),
@@ -556,6 +558,15 @@ impl Pass {
                 attack_speed_inc,
             }
             .seconds());
+        }
+        if self
+            .skill
+            .additional_attack_time
+            .is_some_and(|time| time != 0.0)
+        {
+            ctx.diagnose(DiagnosticKind::Unsupported {
+                mechanic: super::ATTACK_TIME_CHANGE,
+            })?;
         }
         let skill_cfg = CfgSel::Skill(&self.at.skill);
         let skill_attack_time = names(["SkillAttackTime"]);

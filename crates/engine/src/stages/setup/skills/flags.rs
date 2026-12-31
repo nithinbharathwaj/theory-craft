@@ -1,7 +1,8 @@
 //! An active skill's weapon flags, mod flags and keyword flags (design note 0013 §1).
 
 // Behaviour reference: src/Modules/CalcActiveSkill.lua checkAsThoughWeaponTypes and
-// getWeaponFlags (lines 307-357), calcs.buildActiveSkillModList (lines 592-668) @ 868135ae.
+// getWeaponFlags (lines 307-357), calcs.buildActiveSkillModList (lines 592-668) @ 868135ae;
+// calcs.buildActiveSkillModList (lines 704-707) @ 60e8e7c4, for the trap keyword of trap skills.
 // `KeywordFlag.Brand` has no bit in the engine's flags, and no skill at the pin sets `brand`.
 
 use tc_core::model::{KeywordFlags, ModFlags, SkillTypeId};
@@ -105,6 +106,8 @@ const KEYWORD_TYPES: [(f64, KeywordFlags); 10] = [
 /// PoB's `SkillType.Spell` and `SkillType.Triggered`.
 const SPELL: f64 = 2.0;
 const TRIGGERED: f64 = 37.0;
+/// PoB's `SkillType.ThrowsTrap` and `SkillType.TriggeredByTrap`.
+const TRAP_TYPES: [f64; 2] = [291.0, 33.0];
 
 /// The skill mod flags and keyword flags of a skill with the flags `flags` and the types
 /// `types`, whose main hand attacks with `weapon1` when it does. Sets `chaining` for a
@@ -159,6 +162,9 @@ pub(in crate::stages::setup) fn mod_flags(
         keywords |= KeywordFlags::MINE;
     } else if !has_type(types, TRIGGERED) {
         flags.set("selfCast");
+    }
+    if TRAP_TYPES.iter().any(|&value| has_type(types, value)) {
+        keywords |= KeywordFlags::TRAP;
     }
     if has_type(types, ATTACK) {
         keywords |= KeywordFlags::ATTACK;
@@ -269,6 +275,18 @@ mod tests {
         let got = mod_flags(&mut cast, &types(&[2.0, 37.0]), None);
         assert_eq!(got.1, KeywordFlags::empty());
         assert!(!cast.contains("chaining") && !cast.contains("selfCast"));
+    }
+
+    #[test]
+    fn mod_flags_of_a_skill_that_throws_or_is_triggered_by_a_trap_add_the_trap_keyword() {
+        let tables = crate::stages::setup::tables::Tables::new(&DATA);
+        for name in ["ThrowsTrap", "TriggeredByTrap"] {
+            let value = tables.constant("SkillType", name).unwrap();
+            let mut flags = skill_flags(&[]);
+            let got = mod_flags(&mut flags, &types(&[value]), None);
+            assert_eq!(got.1, KeywordFlags::TRAP, "{name}");
+            assert!(flags.contains("selfCast"), "{name}");
+        }
     }
 
     #[test]

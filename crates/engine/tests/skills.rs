@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
+use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, Source};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_data::AltQuality;
@@ -983,6 +983,15 @@ impl ModSource for Lines {
             "hollow palm" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"Keystone","type":"LIST","value":"Hollow Palm Technique"}"#
             }
+            "two projectiles" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"ProjectileCount","type":"BASE","value":2}"#
+            }
+            "doubled projectiles" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"ProjectileCount","type":"MORE","value":100}"#
+            }
+            "quarter stage per projectile" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"MaxStagesPerAdditionalProjectile","type":"BASE","value":0.25}"#
+            }
             _ => return Ok(None),
         };
         let modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
@@ -1253,7 +1262,7 @@ fn active_skill_without_a_usable_weapon_is_disabled_with_only_the_disable_flag()
     assert_eq!(flag_names(&boneshatter), ["disable"]);
 }
 
-tc_crosscheck::at_pin!(active_skill_without_a_shield_is_disabled_with_only_the_disable_flag);
+#[test]
 fn active_skill_without_a_shield_is_disabled_with_only_the_disable_flag() {
     let cry = r#"<Skill><Gem skillId="FortifyingCryPlayer" level="1" quality="0"/></Skill>"#;
     let (skills, _) = active_skills(cry, "");
@@ -1268,6 +1277,99 @@ fn active_skill_without_a_shield_is_disabled_with_only_the_disable_flag() {
             disabled("FortifyingCryShockwavePlayer")
         ]
     );
+}
+
+#[test]
+fn active_skill_of_a_concoction_replaces_the_unarmed_attack_with_its_own_attack_time() {
+    for lines in ["", "hollow palm"] {
+        let concoction = one_skill("ExplosiveConcoctionPlayer", lines);
+        assert_eq!(concoction.disabled, None, "{lines}");
+        let flags = flag_names(&concoction);
+        assert!(
+            flags.contains(&"replaceUnarmed") && flags.contains(&"weapon1Attack"),
+            "{lines}: {flags:?}"
+        );
+        assert!(!flags.contains(&"weapon2Attack"), "{lines}: {flags:?}");
+        assert_eq!(concoction.weapon_flags, [ModFlags::empty(); 2], "{lines}");
+        assert_eq!(concoction.attack_time, Some(714.0), "{lines}");
+    }
+    let palm = one_skill("CracklingPalmPlayer", "");
+    assert!(!flag_names(&palm).contains(&"replaceUnarmed"));
+    assert_eq!(palm.attack_time, None);
+}
+
+#[test]
+fn active_skill_fake_hit_ailment_of_its_stats_replaces_that_of_its_base_flags() {
+    let toxins = one_skill("ReleaseToxinsPlayer", "");
+    assert_eq!(toxins.disabled, None);
+    let flags = flag_names(&toxins);
+    assert!(
+        flags.contains(&"fakeHit") && flags.contains(&"gasCloudPoison"),
+        "{flags:?}"
+    );
+    assert_eq!(toxins.fake_hit_ailment.as_deref(), Some("Poison"));
+    let incinerate = one_skill("IncineratePlayer", "");
+    assert_eq!(incinerate.fake_hit_ailment.as_deref(), Some("Ignite"));
+    let fireball = one_skill("FireballPlayer", "");
+    assert_eq!(fireball.fake_hit_ailment, None);
+}
+
+#[test]
+fn active_skill_that_throws_or_is_triggered_by_a_trap_has_the_trap_keyword() {
+    let group = r#"<Skill><Gem skillId="FireTrapThrowPlayer" level="1" quality="0"/></Skill>"#;
+    let (skills, _) = active_skills(group, "");
+    let got: Vec<_> = (skills.iter())
+        .map(|skill| (&*skill.id, skill.keyword_flags.contains(KeywordFlags::TRAP)))
+        .collect();
+    assert_eq!(
+        got,
+        [("FireTrapPlayer", true), ("FireTrapThrowPlayer", true)]
+    );
+    assert!(skills.iter().all(|skill| !skill.flags.contains("trap")));
+    let fireball = one_skill("FireballPlayer", "");
+    assert!(!fireball.keyword_flags.contains(KeywordFlags::TRAP));
+}
+
+#[test]
+fn active_skill_takes_its_levels_attack_times_unless_disabled() {
+    let hand = one_skill("HandOfChayulaPlayer", "hollow palm");
+    assert_eq!(hand.disabled, None);
+    assert_eq!(
+        (hand.attack_time, hand.additional_attack_time),
+        (None, Some(0.5))
+    );
+    let disabled = one_skill("HandOfChayulaPlayer", "");
+    assert_eq!(disabled.disabled, Some(DisableReason::MainHand));
+    assert_eq!(disabled.additional_attack_time, None);
+    let redirection = one_skill("RedirectionPlayer", "hollow palm");
+    assert_eq!(redirection.disabled, None);
+    assert_eq!(redirection.attack_time, Some(750.0));
+    let disabled = one_skill("RedirectionPlayer", "");
+    assert_eq!(disabled.attack_time, None);
+}
+
+#[test]
+fn skill_mod_list_max_stages_grow_by_the_stages_of_each_additional_projectile() {
+    let source = Some(Source::new("Additional Projectiles"));
+    for (lines, want) in [
+        ("", 0.0),
+        ("two projectiles", 2.0),
+        ("doubled projectiles", 1.0),
+        ("two projectiles\nquarter stage per projectile", 2.0),
+    ] {
+        let group = r#"<Skill><Gem skillId="CrushingEarthPlayer" level="1" quality="0"/></Skill>"#;
+        let envs = run_with(&witch_with_lines(group, lines, ""), &Lines);
+        let state = envs.get(PassEnv::Main);
+        let list = state
+            .skill_mods(&state.effects()[0].skill.mod_list)
+            .unwrap();
+        let name = ModName::from_pob("Multiplier:CrushingEarthMaxStages");
+        let added: Vec<_> = (list.iter())
+            .filter(|m| m.name == name && m.source == source)
+            .map(|m| (m.kind, m.value.clone()))
+            .collect();
+        assert_eq!(added, [(ModKind::Base, ModValue::Number(want))], "{lines}");
+    }
 }
 
 #[test]

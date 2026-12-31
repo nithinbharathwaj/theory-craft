@@ -440,3 +440,24 @@ fn the_crit_override_is_queried_with_the_skill_cfg_not_the_hand_cfg() {
         "the skill cfg's condition"
     );
 }
+
+fn mechanics(state: &State) -> Vec<&'static str> {
+    (state.diagnostics().iter())
+        .filter_map(|diagnostic| match diagnostic.kind {
+            crate::DiagnosticKind::Unsupported { mechanic } => Some(mechanic),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_attack_that_replaces_its_unarmed_weapon_is_reported() {
+    let (state, _) = ran(Setup::attack(&[
+        "attack",
+        "replaceUnarmed",
+        "weapon1Attack",
+    ]));
+    assert_eq!(mechanics(&state), ["offence.attack_time"]);
+    let (state, _) = ran(Setup::attack(MAIN));
+    assert!(mechanics(&state).is_empty());
+}

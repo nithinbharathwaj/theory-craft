@@ -107,6 +107,13 @@ pub struct ActiveSkill {
     pub mod_list: SkillRef,
     /// The effects the skill applies, in the order their first mods were in its mod list.
     pub buffs: Box<[SkillBuff]>,
+    /// The ailment the skill inflicts without a hit, PoB's `fakeHitAilment`.
+    pub fake_hit_ailment: Option<Box<str>>,
+    /// The skill's own attack time in milliseconds, `skillData.attackTime`.
+    pub attack_time: Option<f64>,
+    /// The time in seconds the skill adds to its weapon's attack time,
+    /// `skillData.additionalAttackTime`.
+    pub additional_attack_time: Option<f64>,
 }
 
 impl ActiveSkill {
@@ -126,6 +133,7 @@ impl ActiveSkill {
             })
             .sum();
         buffs
+            + self.fake_hit_ailment.as_deref().map_or(0, str::len)
             + self.id.len()
             + std::mem::size_of_val(&*self.types)
             + std::mem::size_of_val(&*self.supports)
