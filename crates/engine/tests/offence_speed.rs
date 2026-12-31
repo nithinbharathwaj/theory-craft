@@ -18,6 +18,7 @@ use tc_crosscheck::attribution::{Instance, InstanceKey, parse_trace_captures};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
 use tc_crosscheck::data::load_dir;
 use tc_crosscheck::injected::checkpoint_with;
+use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::offence::pass_list::ConfigurePasses;
@@ -310,14 +311,6 @@ fn run_loops(
     found
 }
 
-const BLOCKED_BY_SKILL_DATA_STATE: [&str; 5] = [
-    "port-attacks-integrated-efficiency-speed-mercenary-l50 player|FallingThunderPlayer|skill|1",
-    "port-attacks-integrated-efficiency-speed-mercenary-l50 player|MeleeQuarterstaffPlayer|main|1",
-    "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|fulldps|1",
-    "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|main|1",
-    "port-skills-flicker-strike-power-charges-monk-l50 player|FlickerStrikePlayer|main|1",
-];
-
 #[test]
 fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a() {
     let root = repo().join("tests/crosscheck/golden/L4");
@@ -327,8 +320,7 @@ fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a() {
         .collect();
     fixtures.sort();
     let (mut passed, mut total) = (0, 0);
-    let mut report = Vec::new();
-    let mut prelude_blocked = Vec::new();
+    let (mut diverging, mut details) = (Vec::new(), Vec::new());
     let mut without_state = 0;
     for fixture in fixtures {
         let bytes = fs::read(fixture.join("trace.json")).unwrap();
@@ -341,30 +333,27 @@ fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a() {
         for call in calls(&bytes) {
             match run_call(&bytes, &call, &pass_list) {
                 Outcome::Skipped => {}
-                Outcome::Undecodable(err) => report.push(format!("{id} {}: {err}", call.label())),
+                Outcome::Undecodable(err) => {
+                    diverging.push(format!("{id} {}: {err}", call.label()))
+                }
                 Outcome::Ran(found) => {
                     total += 1;
                     let label = format!("{id} {}", call.label());
                     if found.is_empty() {
                         passed += 1;
-                    } else if BLOCKED_BY_SKILL_DATA_STATE.contains(&label.as_str()) {
-                        prelude_blocked.push(label);
                     } else {
-                        report.push(format!("{label}: {found:?}"));
+                        details.push(format!("{label}: {found:?}"));
+                        diverging.push(label);
                     }
                 }
             }
         }
     }
     eprintln!(
-        "offence speed: {passed}/{total} calls match, {} of the others blocked by skill data \
-         state; {without_state} fixtures without state",
-        prelude_blocked.len()
+        "offence speed: {passed}/{total} calls match; {without_state} fixtures without state"
     );
-    assert!(report.is_empty(), "{}", report.join("\n"));
-    prelude_blocked.sort();
-    assert_eq!(
-        prelude_blocked, BLOCKED_BY_SKILL_DATA_STATE,
-        "the calls blocked by skill data state changed"
-    );
+    let known = PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("offence.speed").unwrap().verify(&diverging) {
+        panic!("{drift}{}", details.join("\n"));
+    }
 }

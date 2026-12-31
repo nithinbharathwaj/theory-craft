@@ -14,6 +14,7 @@ pub mod l1_parser;
 pub mod l3_items;
 pub mod numerics;
 pub mod parser_coverage;
+pub mod pin_divergences;
 pub mod report;
 pub mod setup_mods;
 pub mod todo;
