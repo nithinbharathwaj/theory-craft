@@ -274,11 +274,7 @@ diverging = [
 [[check]]
 name = "skills.mod_list"
 owner = "crates/engine/tests/skills.rs"
-diverging = [
-  { id = 'TriggeredCorruptingCryPlayer: ours [{"flags":0,"keywordFlags":0,"name":"CorruptedBlood","source":"Skill:TriggeredCorruptingCryPlayer","type":"BASE","value":13}, {"flags":0,"keywordFlags":0,"name":"GemLevel","source":"Max Level","type":"BASE","value":1}], PoB [{"flags":0,"keywordFlags":0,"name":"CorruptedBlood","source":"Skill:TriggeredCorruptingCryPlayer","type":"BASE","value":1458}, {"flags":0,"keywordFlags":0,"name":"GemLevel","source":"Inherited Max Level","type":"BASE","value":20}]', reason = "an active skill a support gem grants inherits the level of the skill that support applies to (CalcActiveSkill.lua:463-485, 842-843); the engine keeps the support gem's level", items = [
-    "offence-corrupted-blood-cry-warrior-l50", "offence-corrupted-blood-infernal-cry-warrior-l50",
-  ] },
-]
+diverging = []
 
 # Each golden build whose saved default attack slots are not ours, as
 # `<fixture> golden=<slots> ours=<slots>`.

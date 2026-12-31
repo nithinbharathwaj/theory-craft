@@ -61,6 +61,7 @@ pub(super) struct Effect<'s> {
     pub(super) gem: Option<&'s Gem>,
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
+    pub(super) inherited: Option<f64>,
 }
 
 impl<'d> Builder<'d> {
@@ -144,6 +145,7 @@ impl<'d> Builder<'d> {
             gem: None,
             gem_globals: &[],
             source: None,
+            inherited: None,
         };
         self.build(ctx, effect, &[], unsupported)
     }
@@ -314,6 +316,7 @@ impl<'d> Builder<'d> {
             gem: effect.gem,
             gem_globals: effect.gem_globals,
             source: effect.source,
+            inherited: effect.inherited,
         };
         let instancing = self.instancing();
         let buffs = mod_list::build(&mut list, &instancing, active, taken, cfg, unsupported)?;
@@ -506,6 +509,12 @@ fn concoction_attack_time(stats: &BTreeMap<&str, f64>) -> Option<f64> {
         .get("main_hand_base_weapon_attack_duration_ms")
         .copied();
     time.filter(|&time| replaces && time > 0.0)
+}
+
+pub(super) fn taken_supports(skill: &Skill, stat_set: f64, supports: &[Taken<'_>]) -> Vec<usize> {
+    let stat_set = stat_set_index(stat_set).and_then(|at| skill.stat_sets.get(at));
+    let skills: Vec<&Skill> = supports.iter().map(|taken| taken.skill).collect();
+    create(skill, stat_set, &skills).supports
 }
 
 /// `statSets[index]`: an integer index from 1.

@@ -5,7 +5,8 @@
 // calcs.buildActiveSkillModList (lines 756-891) @ 868135ae. No skill level at the pin has
 // `manaReservationPercent`, `damageMultiplier` or `soulPreventionDuration`, which tc-data does
 // not read. src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList (lines 948-952)
-// @ 60e8e7c4, for the stages of each additional projectile.
+// @ 60e8e7c4, for the stages of each additional projectile, and (lines 842-843) @ 60e8e7c4,
+// for the level a skill a support gem grants inherits.
 
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, TableKey, VarId};
 use tc_data::{Gem, Skill, SkillLevel};
@@ -72,6 +73,7 @@ pub(super) struct Active<'s> {
     pub(super) gem: Option<&'s Gem>,
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
+    pub(super) inherited: Option<f64>,
 }
 
 /// What every instance of the list is built with besides its skill and grade.
@@ -253,8 +255,11 @@ fn add_gem_mods(
     cfg: &mut QueryCfg,
 ) -> Result<(), CalcError> {
     let gem = active.source;
-    let level = gem.map_or(active.grade.level, |gem| gem.level);
-    let max = NewMod::new("GemLevel", ModKind::Base, level).source("Max Level");
+    let (level, source) = match active.inherited {
+        Some(level) => (level, "Inherited Max Level"),
+        None => (gem.map_or(active.grade.level, |gem| gem.level), "Max Level"),
+    };
+    let max = NewMod::new("GemLevel", ModKind::Base, level).source(source);
     list.add(max.build())?;
     let quality = gem.map_or(active.grade.quality, |gem| gem.quality);
     if !quality.is_nan() {
