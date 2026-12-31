@@ -71,13 +71,13 @@ fn tc_diff_diverging_fixture_names_candidate_stages_values_and_pob_writers() {
     let report = diff_in(
         |root| {
             let golden = format!("{GOLDEN}/golden.json");
-            edit(root, &golden, r#""/Life":82"#, r#""/Life":81"#);
-            edit(root, &golden, r#""/Mana":50"#, r#""/Mana":49"#);
+            edit(root, &golden, r#""/Life":58"#, r#""/Life":57"#);
+            edit(root, &golden, r#""/Mana":48"#, r#""/Mana":47"#);
             edit(
                 root,
                 &format!("{GOLDEN}/trace.json"),
-                r#""/Life":82"#,
-                r#""/Life":81"#,
+                r#""/Life":58"#,
+                r#""/Life":57"#,
             );
         },
         3,
@@ -92,8 +92,8 @@ fn tc_diff_divergence_only_at_a_checkpoint_still_diverges() {
             edit(
                 root,
                 &format!("{GOLDEN}/trace.json"),
-                r#""/Life":82"#,
-                r#""/Life":81"#,
+                r#""/Life":58"#,
+                r#""/Life":57"#,
             )
         },
         3,
