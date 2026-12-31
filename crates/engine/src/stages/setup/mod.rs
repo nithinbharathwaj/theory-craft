@@ -9,14 +9,16 @@ mod gear;
 pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
+mod setups;
 mod skills;
 pub(in crate::stages) mod tables;
 pub(in crate::stages) mod tree;
 mod variants;
 mod walk;
 
-pub use resolve::{AllocatedNode, Notables, Setup, resolve};
-pub use skills::{GemInstance, Group, SkillSetup};
+pub use resolve::{AllocatedNode, Notables, Setup, resolve, resolve_with};
+pub use setups::{SetupKey, Setups};
+pub use skills::{GemInstance, Group, SetupOverride, SkillSetup};
 
 use tc_build::Build;
 use tc_core::model::ActorLink;
