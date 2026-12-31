@@ -1712,7 +1712,7 @@ fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(checked, 48);
+    assert_eq!(checked, 49);
 }
 
 /// The skill calc of the one skill of a Witch with the gem `gem`, custom mod lines `lines` and
@@ -1728,6 +1728,38 @@ fn one_skill_calc(gem: &str, lines: &str, config: &str) -> tc_engine::SkillCalc 
         panic!("one effect: {:?}", state.effects());
     };
     state.skill_calc(&effect.skill.mod_list).unwrap().clone()
+}
+
+#[test]
+fn skill_calc_slot_name_is_the_base_weapon_slot_of_the_gems_group() {
+    let slot_name = |attributes: &str| {
+        let group =
+            format!(r#"<Skill{attributes}><Gem skillId="FireballPlayer" level="1"/></Skill>"#);
+        let envs = run_with(&witch(&group, "1", ""), &Lines);
+        let state = envs.get(PassEnv::Main);
+        let [effect] = state.effects() else {
+            panic!("one effect: {:?}", state.effects());
+        };
+        let calc = state.skill_calc(&effect.skill.mod_list).unwrap();
+        calc.cfg().skill.slot_name.as_deref().map(str::to_owned)
+    };
+    let cases = [
+        ("", None),
+        (r#" slot="Weapon 1""#, Some("Weapon 1")),
+        (r#" slot="Weapon 1 Swap""#, Some("Weapon 1")),
+        (r#" slot="Weapon 2 Set 3""#, Some("Weapon 2")),
+        (r#" slot="Helmet""#, Some("Helmet")),
+    ];
+    for (attributes, want) in cases {
+        assert_eq!(slot_name(attributes).as_deref(), want, "{attributes}");
+    }
+    let envs = run_with(&witch("", "1", ""), &Lines);
+    let unarmed = envs.get(PassEnv::Main).default_skill().unwrap();
+    let calc = envs
+        .get(PassEnv::Main)
+        .skill_calc(&unarmed.mod_list)
+        .unwrap();
+    assert_eq!(calc.cfg().skill.slot_name, None);
 }
 
 #[test]
