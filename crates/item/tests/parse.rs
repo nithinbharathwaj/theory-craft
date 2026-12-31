@@ -625,6 +625,18 @@ fn a_granted_skill_section_holds_the_bases_skill_implicits() {
 }
 
 #[test]
+fn a_granted_skill_section_marks_its_lines_implicit() {
+    let item = parse(
+        "Rarity: Rare\nX\nFine Belt\n--------\nGrants Skill: Level 3 Frostbolt\n--------\n+5 to Life",
+    )
+    .unwrap();
+    let frostbolt = item.lines.first().unwrap();
+    assert_eq!(&*frostbolt.text, "Grants Skill: Level 3 Frostbolt");
+    assert_eq!(frostbolt.section, Section::Implicit);
+    assert!(frostbolt.flags.contains(&LineFlag::Implicit));
+}
+
+#[test]
 fn a_unique_named_only_by_its_base_is_unidentified() {
     let item = parse("Rarity: Unique\n--------\nIron Hat\nUnidentified").unwrap();
     assert_eq!(

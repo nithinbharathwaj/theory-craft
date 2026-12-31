@@ -361,6 +361,10 @@ fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static st
                 .any(|m| m.name == ModName::from_pob("CanExplode")),
         ),
         ("items.ties", !item.diagnostics.is_empty()),
+        (
+            "items.bonded_idols",
+            equipped.mods.as_ref().is_some_and(|mods| mods.bonded_idols),
+        ),
     ]
     .into_iter()
     .filter_map(|(mechanic, used)| used.then_some(mechanic))

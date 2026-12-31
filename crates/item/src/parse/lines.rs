@@ -38,7 +38,7 @@ impl<'k, 'c> Reader<'k, 'c> {
         if flags.contains(&LineFlag::Rune) {
             flags.insert(LineFlag::Enchant);
         }
-        if flags.contains(&LineFlag::Enchant) || base_implicit {
+        if flags.contains(&LineFlag::Enchant) || base_implicit || self.in_granted_skills {
             flags.insert(LineFlag::Implicit);
         }
         self.note_states(&flags);

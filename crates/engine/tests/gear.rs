@@ -17,7 +17,7 @@ use tc_engine::{ActorRef, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv
 use common::{DATA, WITCH, Xml};
 
 /// Answers `+<n> to maximum Life`, `+<n>% to <element> Resistance`, `+<n>% to all Elemental
-/// Resistances`, `Allocates <name>` and the amulet bonus line.
+/// Resistances`, `Allocates <name>`, the Fox Idol's unlock and the amulet bonus line.
 struct Lines;
 
 impl ModSource for Lines {
@@ -50,6 +50,10 @@ impl ModSource for Lines {
             format!(
                 r#"{{"flags":0,"keywordFlags":0,"name":"GrantedPassive","type":"LIST","value":"{name}"}}"#
             )
+        } else if line
+            == "Other Idols socketed in this item gain the benefits of their Bonded modifiers"
+        {
+            r#"{"flags":0,"keywordFlags":0,"name":"SocketedIdolsUseBondedModifiers","type":"FLAG","value":true}"#.into()
         } else if line == "50% increased amulet bonuses" {
             r#"{"flags":0,"keywordFlags":0,"name":"EffectOfBonusesFromAmulet","type":"INC","value":50}"#.into()
         } else {
@@ -289,6 +293,17 @@ fn flasks_socketed_jewels_and_saved_ranges_unlike_the_text_are_reported() {
             "skills.item_granted"
         ]
     );
+}
+
+#[test]
+fn an_idol_unlocking_other_idols_bonded_mods_is_reported() {
+    let reported = |runes: &str| {
+        let plate = format!("Rarity: RARE\nA\nGolden Plate\nSockets: S S\n{runes}Implicits: 0");
+        let envs = set_up(&build(&[(1, &plate)], &[("Body Armour", 1)], "", ""));
+        unsupported(envs.get(PassEnv::Main)).contains(&"items.bonded_idols")
+    };
+    assert!(reported("Rune: Fox Idol\nRune: Hawk Idol\n"));
+    assert!(!reported("Rune: Hawk Idol\n"), "nothing unlocks");
 }
 
 #[test]
