@@ -1,5 +1,6 @@
 // Behaviour reference: Classes/Item.lua calcLocal, ItemClass:GetPrimarySlot, BuildModList,
 // BuildModListForSlotNum, GetActiveModListForSlotNum @ 868135ae
+// Behaviour reference: Classes/Item.lua ItemClass:GetPrimarySlot (line 2635) @ 60e8e7c4
 
 use tc_core::calc::pob_math::helpers::round;
 use tc_core::canon::{CanonKey, CanonValue};
@@ -188,7 +189,8 @@ fn primary_slot(base: &ItemBase) -> &str {
     match &*base.kind {
         _ if base.weapon.is_some() => "Weapon 1",
         "Wand" | "Sceptre" | "Staff" => "Weapon 1",
-        "Quiver" | "Shield" => "Weapon 2",
+        "Quiver" => "Weapon 2",
+        _ if base.has_tag("shield") => "Weapon 2",
         "Ring" => "Ring 1",
         "Flask" => "Flask 1",
         _ if sub_type == Some("Transcendent Leg") => "Leg 1",
