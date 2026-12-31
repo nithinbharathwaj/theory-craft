@@ -117,7 +117,7 @@ pub enum Colour {
 
 /// The fields of a skill record this crate does not read: gem selector and tooltip text, and
 /// minion data, which minion skills read.
-const SKILL_IGNORED: [&str; 7] = [
+const SKILL_IGNORED: [&str; 8] = [
     "description",
     "flavourText",
     "icon",
@@ -125,6 +125,7 @@ const SKILL_IGNORED: [&str; 7] = [
     "legacy",
     "minionHasItemSet",
     "minionUses",
+    "parts",
 ];
 
 impl Skill {
@@ -475,6 +476,29 @@ mod tests {
             )
         );
         assert!(set.stat_map.get("x_stat").is_some());
+        assert!(set.false_base_flags.is_empty());
+    }
+
+    #[test]
+    fn skill_read_keeps_base_flags_set_false_apart() {
+        let json = ARC.replacen(
+            r#""baseFlags":{"spell":true}"#,
+            r#""baseFlags":{"hit":false,"spell":true},"infoMessage":"i""#,
+            1,
+        );
+        let arc = read(&json, skill).unwrap();
+        let [set] = &*arc.stat_sets else {
+            panic!("{:?}", arc.stat_sets);
+        };
+        assert_eq!(
+            (&*set.base_flags, &*set.false_base_flags),
+            (&[Box::from("spell")][..], &[Box::from("hit")][..])
+        );
+        let json = ARC.replacen(r#""spell":true"#, r#""spell":1"#, 1);
+        assert_eq!(
+            read(&json, skill).unwrap_err(),
+            "/statSets/#1/baseFlags/spell wrong value type"
+        );
     }
 
     #[test]
