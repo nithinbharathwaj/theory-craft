@@ -1,0 +1,839 @@
+//! `tests/crosscheck/meta/pin_divergences.toml`: what each stage and parser test measures to
+//! differ from PoB at the pin, and the tallies it pins, so a pin bump re-measures them in one file.
+
+use std::collections::{BTreeMap, BTreeSet, btree_map};
+use std::fmt;
+use std::fs;
+use std::panic::{self, AssertUnwindSafe};
+use std::path::Path;
+
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+
+use crate::Error;
+use crate::inventory::SliceName;
+
+/// The file, from the repository root.
+pub const PATH: &str = "tests/crosscheck/meta/pin_divergences.toml";
+
+const SCHEMA: &str = "pin-divergences.v1";
+
+const SLICES: &str = "tests/crosscheck/fixtures-inventory/slices";
+
+/// The pin divergences of every check, measured at one PoB commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PinDivergences {
+    pob_commit: String,
+    checks: BTreeMap<String, Check>,
+    tests: BTreeMap<String, Entry>,
+}
+
+/// One check's pin divergences: the ids it finds differing from PoB, and its pinned tallies.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Check {
+    owner: String,
+    diverging: BTreeMap<String, Entry>,
+    counts: BTreeMap<String, u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Entry {
+    catch_up: Vec<String>,
+    count: u64,
+    fails_with: Option<String>,
+}
+
+/// How a measurement differs from a [`Check`]. Empty when they agree.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Drift {
+    /// Listed ids that no longer diverge.
+    pub stale: Vec<String>,
+    /// Diverging ids that are not listed.
+    pub unlisted: Vec<String>,
+    /// Each id measured a number of times other than listed (once, unless the entry gives a
+    /// `count`): the id, the listed and the measured number.
+    pub repeated: Vec<(String, u64, u64)>,
+    /// The `catch_up` tags of each stale id that lists any.
+    pub catch_up: BTreeMap<String, Vec<String>>,
+    /// Each listed test that failed otherwise than listed, or whose entry gives no
+    /// `fails_with`: its id and its panic message.
+    pub failed_otherwise: Vec<(String, String)>,
+    /// Each tally whose measured value is not the listed one: its name, the listed value and the
+    /// measured value, `None` where one side lacks it.
+    pub counts: Vec<(String, Option<u64>, Option<u64>)>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    schema: String,
+    pob_commit: String,
+    #[serde(default)]
+    tests: Vec<RawEntry>,
+    #[serde(default)]
+    check: Vec<RawCheck>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCheck {
+    name: String,
+    owner: String,
+    #[serde(default)]
+    diverging: Vec<RawEntry>,
+    #[serde(default)]
+    counts: BTreeMap<String, u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawEntry {
+    id: String,
+    reason: String,
+    #[serde(default)]
+    catch_up: Vec<String>,
+    #[serde(default = "one")]
+    count: u64,
+    fails_with: Option<String>,
+    items: Option<Items>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Items {
+    Listed(Vec<String>),
+    Slices(SliceItems),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SliceItems {
+    slices: Vec<String>,
+    #[serde(default)]
+    except: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct SliceFixtures {
+    #[serde(default)]
+    fixtures: Vec<String>,
+}
+
+fn one() -> u64 {
+    1
+}
+
+impl PinDivergences {
+    /// Reads [`PATH`] of the repository at `root`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when the file does not read; otherwise as [`Self::from_toml`].
+    pub fn load(root: &Path) -> Result<Self, Error> {
+        let read = |path: &str| {
+            fs::read_to_string(root.join(path))
+                .map_err(|source| Error::io(format!("read {path}"), source))
+        };
+        Self::from_toml(&read(PATH)?, read)
+    }
+
+    /// Parses the file's text.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Schema`] when `text` is not of the file's shape; [`Error::Invalid`] for a check
+    /// listed twice, an id listed twice in one list, an empty name, owner, id, reason or
+    /// `catch_up` tag, a zero `count`, a check entry with a `fails_with`, or a test without one or with a `count`.
+    pub fn from_toml(
+        text: &str,
+        read: impl Fn(&str) -> Result<String, Error>,
+    ) -> Result<Self, Error> {
+        let schema_error = |source: Box<dyn std::error::Error + Send + Sync>| Error::Schema {
+            what: "pin_divergences.toml",
+            source,
+        };
+        let file: File = toml::from_str(text).map_err(|e| schema_error(e.into()))?;
+        if file.schema != SCHEMA {
+            return Err(schema_error(format!("schema {:?}", file.schema).into()));
+        }
+        let mut checks = BTreeMap::new();
+        for raw in file.check {
+            if raw.name.trim().is_empty() || raw.owner.trim().is_empty() {
+                return Err(Error::invalid("pin divergence check name", &raw.name));
+            }
+            let diverging = entries(raw.diverging, Listing::Ids, &read)?;
+            let check = Check {
+                owner: raw.owner,
+                diverging,
+                counts: raw.counts,
+            };
+            if checks.insert(raw.name.clone(), check).is_some() {
+                return Err(Error::invalid("pin divergence check name", &raw.name));
+            }
+        }
+        Ok(Self {
+            pob_commit: file.pob_commit,
+            checks,
+            tests: entries(file.tests, Listing::Tests, &read)?,
+        })
+    }
+
+    /// Reads the file of the repository this crate is built from.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::load`].
+    pub fn committed() -> Result<Self, Error> {
+        Self::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+    }
+
+    /// The PoB commit the divergences were measured at.
+    #[must_use]
+    pub fn pob_commit(&self) -> &str {
+        &self.pob_commit
+    }
+
+    /// Each check's name and the repository path of the test that reads it.
+    pub fn owners(&self) -> impl Iterator<Item = (&str, &str)> {
+        (self.checks.iter()).map(|(name, check)| (name.as_str(), check.owner.as_str()))
+    }
+
+    /// Whether the test source `source` reads the check `name`: it calls `check("<name>")`.
+    #[must_use]
+    pub fn reads(source: &str, name: &str) -> bool {
+        source.contains(&format!("check(\"{name}\")"))
+    }
+
+    /// Whether the test source `source` runs `fn <test>()` through the list: the function has
+    /// no `#[test]` of its own, and `source` invokes `tc_crosscheck::at_pin!(<test>);`.
+    #[must_use]
+    pub fn runs(source: &str, test: &str) -> bool {
+        let lines: Vec<&str> = source.lines().map(str::trim).collect();
+        let signature = format!("fn {test}() {{");
+        let Some(at) = lines.iter().position(|line| *line == signature) else {
+            return false;
+        };
+        let attribute = at.checked_sub(1).and_then(|before| lines.get(before));
+        let compact: String = source.split_whitespace().collect();
+        attribute != Some(&"#[test]")
+            && compact.contains(&format!("tc_crosscheck::at_pin!({test});"))
+    }
+
+    /// The tests listed as failing, each as `<repository path>::<test function>`.
+    pub fn failing_tests(&self) -> impl Iterator<Item = &str> {
+        self.tests.keys().map(String::as_str)
+    }
+
+    /// Runs the test `id`, `<repository path>::<test function>`. Unless it is listed, as it is:
+    /// its panic is the test's. When listed, its first panic's message must be the entry's
+    /// `fails_with`, whole.
+    ///
+    /// # Errors
+    ///
+    /// The [`Drift`] when a listed test passes, or panics with another message.
+    pub fn run(&self, id: &str, test: impl FnOnce()) -> Result<(), Box<Drift>> {
+        let Some(entry) = self.tests.get(id) else {
+            test();
+            return Ok(());
+        };
+        let message = match panic::catch_unwind(AssertUnwindSafe(test)) {
+            Ok(()) => {
+                let catch_up = (!entry.catch_up.is_empty())
+                    .then(|| BTreeMap::from([(id.to_owned(), entry.catch_up.clone())]));
+                return Drift {
+                    stale: vec![id.to_owned()],
+                    catch_up: catch_up.unwrap_or_default(),
+                    ..Drift::default()
+                }
+                .into_result();
+            }
+            Err(payload) => (payload.downcast_ref::<String>().cloned()).or_else(|| {
+                payload
+                    .downcast_ref::<&str>()
+                    .map(|text| (*text).to_owned())
+            }),
+        };
+        let message = message.unwrap_or_default();
+        if entry.fails_with.as_deref() == Some(message.as_str()) {
+            return Ok(());
+        }
+        Drift {
+            failed_otherwise: vec![(id.to_owned(), message)],
+            ..Drift::default()
+        }
+        .into_result()
+    }
+
+    /// The check named `name`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when the file lists no such check.
+    pub fn check(&self, name: &str) -> Result<&Check, Error> {
+        (self.checks.get(name)).ok_or_else(|| Error::invalid("pin divergence check", name))
+    }
+}
+
+/// An id for a set of lines too long to list: `<n> sha256=<the first 16 hex digits of the sha256
+/// of the lines, each ended by a newline>`.
+#[must_use]
+pub fn digest<L: AsRef<str>>(lines: &[L]) -> String {
+    let mut hasher = Sha256::new();
+    for line in lines {
+        hasher.update(line.as_ref());
+        hasher.update(b"\n");
+    }
+    let digest = hasher.finalize();
+    let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    format!("{} sha256={hex}", lines.len())
+}
+
+/// Defines the test `<test>::at_pin`, which runs `fn <test>()` through the committed list as
+/// [`PinDivergences::run`] does, with the id `<file!()>::<test>`.
+#[macro_export]
+macro_rules! at_pin {
+    ($test:ident) => {
+        mod $test {
+            #[test]
+            fn at_pin() {
+                let known = $crate::pin_divergences::PinDivergences::committed();
+                let known = known.unwrap_or_else(|err| panic!("{err}"));
+                let id = concat!(file!(), "::", stringify!($test));
+                if let Err(drift) = known.run(id, super::$test) {
+                    panic!("{drift}");
+                }
+            }
+        }
+    };
+}
+
+/// What the entries of a list name: ids a check measures, or tests that must fail.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Listing {
+    Ids,
+    Tests,
+}
+
+fn entries(
+    raw: Vec<RawEntry>,
+    listing: Listing,
+    read: &impl Fn(&str) -> Result<String, Error>,
+) -> Result<BTreeMap<String, Entry>, Error> {
+    let mut entries = BTreeMap::new();
+    for entry in raw {
+        let blank = |text: &String| text.trim().is_empty();
+        let fits = match listing {
+            Listing::Ids => {
+                entry.fails_with.is_none() && (entry.items.is_none() || entry.count == 1)
+            }
+            Listing::Tests => {
+                entry.count == 1
+                    && entry.items.is_none()
+                    && entry.fails_with.as_ref().is_some_and(|text| !blank(text))
+            }
+        };
+        if blank(&entry.id)
+            || blank(&entry.reason)
+            || entry.catch_up.iter().any(blank)
+            || !fits
+            || entry.count == 0
+        {
+            return Err(Error::invalid("pin divergence entry", &entry.id));
+        }
+        let ids = match entry.items {
+            None => vec![entry.id],
+            Some(items) => (items.expand(read)?.iter())
+                .map(|item| format!("{item} {}", entry.id))
+                .collect(),
+        };
+        for id in ids {
+            match entries.entry(id) {
+                btree_map::Entry::Occupied(listed) => {
+                    return Err(Error::invalid("pin divergence entry", listed.key()));
+                }
+                btree_map::Entry::Vacant(slot) => {
+                    slot.insert(Entry {
+                        catch_up: entry.catch_up.clone(),
+                        count: entry.count,
+                        fails_with: entry.fails_with.clone(),
+                    });
+                }
+            }
+        }
+    }
+    Ok(entries)
+}
+
+impl Items {
+    fn expand(
+        self,
+        read: &impl Fn(&str) -> Result<String, Error>,
+    ) -> Result<BTreeSet<String>, Error> {
+        let invalid = |what: &str| Error::invalid("pin divergence items", what);
+        match self {
+            Self::Listed(items) => {
+                let len = items.len();
+                let set: BTreeSet<String> = items.into_iter().collect();
+                if set.is_empty() || set.len() != len || set.iter().any(|i| i.trim().is_empty()) {
+                    return Err(invalid(&set.into_iter().collect::<Vec<_>>().join(", ")));
+                }
+                Ok(set)
+            }
+            Self::Slices(SliceItems { slices, .. }) if slices.is_empty() => Err(invalid("slices")),
+            Self::Slices(SliceItems { slices, except }) => {
+                let mut fixtures = BTreeSet::new();
+                for name in slices {
+                    let name: SliceName = name.parse()?;
+                    let path = format!("{SLICES}/{}.toml", name.as_str());
+                    let slice: SliceFixtures =
+                        toml::from_str(&read(&path)?).map_err(|_| invalid(&path))?;
+                    if slice.fixtures.is_empty() {
+                        return Err(invalid(&path));
+                    }
+                    fixtures.extend(slice.fixtures);
+                }
+                for fixture in except {
+                    if !fixtures.remove(&fixture) {
+                        return Err(invalid(&fixture));
+                    }
+                }
+                if fixtures.is_empty() {
+                    return Err(invalid("slices"));
+                }
+                Ok(fixtures)
+            }
+        }
+    }
+}
+
+impl Check {
+    /// Whether `id` is listed as diverging.
+    #[must_use]
+    pub fn lists(&self, id: &str) -> bool {
+        self.diverging.contains_key(id)
+    }
+
+    /// Compares the ids a test measured diverging with the listed ones.
+    ///
+    /// # Errors
+    ///
+    /// The [`Drift`] when a listed id no longer diverges, an unlisted one does, or an id is
+    /// measured a number of times other than listed.
+    pub fn verify<I>(&self, diverging: I) -> Result<(), Box<Drift>>
+    where
+        I: IntoIterator,
+        I::Item: AsRef<str>,
+    {
+        let mut measured = BTreeMap::<String, u64>::new();
+        for id in diverging {
+            *measured.entry(id.as_ref().to_owned()).or_default() += 1;
+        }
+        let listed = |id: &str| self.diverging.get(id).map_or(1, |entry| entry.count);
+        let stale: Vec<String> = (self.diverging.keys())
+            .filter(|id| !measured.contains_key(*id))
+            .cloned()
+            .collect();
+        let drift = Drift {
+            repeated: (measured.iter())
+                .filter(|(id, times)| **times != listed(id))
+                .map(|(id, times)| (id.clone(), listed(id), *times))
+                .collect(),
+            catch_up: (stale.iter())
+                .filter_map(|id| {
+                    let tags = &self.diverging.get(id)?.catch_up;
+                    (!tags.is_empty()).then(|| (id.clone(), tags.clone()))
+                })
+                .collect(),
+            stale,
+            unlisted: (measured.into_keys())
+                .filter(|id| !self.diverging.contains_key(id))
+                .collect(),
+            ..Drift::default()
+        };
+        drift.into_result()
+    }
+
+    /// Compares the tallies a test measured, by name, with the listed ones; every listed tally
+    /// must be measured.
+    ///
+    /// # Errors
+    ///
+    /// The [`Drift`] when a tally differs, or is measured or listed only.
+    pub fn verify_counts(&self, measured: &[(&str, u64)]) -> Result<(), Box<Drift>> {
+        let measured: BTreeMap<&str, u64> = measured.iter().copied().collect();
+        let names: BTreeSet<&str> = (self.counts.keys().map(String::as_str))
+            .chain(measured.keys().copied())
+            .collect();
+        let counts = (names.into_iter())
+            .map(|name| {
+                (
+                    name,
+                    self.counts.get(name).copied(),
+                    measured.get(name).copied(),
+                )
+            })
+            .filter(|(_, listed, measured)| listed != measured)
+            .map(|(name, listed, measured)| (name.to_owned(), listed, measured))
+            .collect();
+        Drift {
+            counts,
+            ..Drift::default()
+        }
+        .into_result()
+    }
+}
+
+impl Drift {
+    fn into_result(self) -> Result<(), Box<Self>> {
+        if self == Self::default() {
+            Ok(())
+        } else {
+            Err(Box::new(self))
+        }
+    }
+}
+
+impl fmt::Display for Drift {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "measurement differs from {PATH}:")?;
+        for id in &self.stale {
+            match self.catch_up.get(id) {
+                Some(tags) => writeln!(
+                    f,
+                    "  listed, no longer diverges: {id} (remove it in {})",
+                    tags.join(", ")
+                )?,
+                None => writeln!(f, "  listed, no longer diverges: {id}")?,
+            }
+        }
+        for id in &self.unlisted {
+            writeln!(f, "  diverges, not listed: {id}")?;
+        }
+        for (id, listed, measured) in &self.repeated {
+            writeln!(f, "  measured {measured} times, listed {listed}: {id}")?;
+        }
+        for (id, message) in &self.failed_otherwise {
+            writeln!(f, "  fails otherwise than its fails_with: {id}: {message}")?;
+        }
+        for (name, listed, measured) in &self.counts {
+            writeln!(
+                f,
+                "  count {name}: listed {listed:?}, measured {measured:?}"
+            )?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEAD: &str = "schema = \"pin-divergences.v1\"\npob_commit = \"0123\"\n";
+
+    fn read(path: &str) -> Result<String, Error> {
+        match path.strip_prefix("tests/crosscheck/fixtures-inventory/slices/") {
+            Some("S.toml") => Ok("name = \"S\"\nfixtures = [\"a\", \"b\"]\n".into()),
+            Some("T.toml") => Ok("name = \"T\"\nfixtures = [\"b\", \"c\"]\n".into()),
+            Some("U.toml") => Ok("name = \"U\"\nlevel = \"L0\"\n".into()),
+            _ => Err(Error::invalid("path", path)),
+        }
+    }
+
+    fn parse(checks: &str) -> Result<PinDivergences, Error> {
+        PinDivergences::from_toml(&format!("{HEAD}{checks}"), read)
+    }
+
+    fn check(entries: &str) -> Result<PinDivergences, Error> {
+        parse(&format!(
+            "[[check]]\nname = \"a\"\nowner = \"t.rs\"\ndiverging = [{entries}]\n"
+        ))
+    }
+
+    fn known() -> PinDivergences {
+        parse(
+            "tests = [{ id = \"t.rs::t1\", reason = \"r\", fails_with = \"boom\", catch_up = [\"C3\"] }]\n\
+             [[check]]\nname = \"a\"\nowner = \"t/a.rs\"\n\
+             diverging = [{ id = \"x\", reason = \"r\" }, { id = \"y\", reason = \"r\" }]\n\
+             counts = { passed = 3, blocked = 1 }\n\
+             [[check]]\nname = \"c\"\nowner = \"t/c.rs\"\n\
+             diverging = [{ id = \"k\", reason = \"r\", count = 2, catch_up = [\"C1\", \"C11\"] }]\n\
+             [[check]]\nname = \"b\"\nowner = \"t/b.rs\"\n",
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn from_toml_reads_the_commit_and_each_check() {
+        let known = known();
+        assert_eq!(known.pob_commit(), "0123");
+        let a = known.check("a").unwrap();
+        assert!(a.lists("x") && a.lists("y") && !a.lists("z"));
+        assert_eq!(known.check("b").unwrap().verify::<[&str; 0]>([]), Ok(()));
+        let owners: Vec<_> = known.owners().collect();
+        let names: Vec<_> = owners.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, ["a", "b", "c"]);
+        assert_eq!(owners[0], ("a", "t/a.rs"));
+        assert_eq!(known.failing_tests().collect::<Vec<_>>(), ["t.rs::t1"]);
+    }
+
+    #[test]
+    fn check_rejects_an_unlisted_name() {
+        assert!(matches!(
+            known().check("d"),
+            Err(Error::Invalid {
+                field: "pin divergence check",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn from_toml_rejects_another_schema_and_an_unknown_field() {
+        let other = "schema = \"pin-divergences.v0\"\npob_commit = \"0123\"\n";
+        assert!(matches!(
+            PinDivergences::from_toml(other, read),
+            Err(Error::Schema { .. })
+        ));
+        let extra = parse("[[check]]\nname = \"a\"\nowner = \"t.rs\"\nblocked = []\n");
+        assert!(matches!(extra, Err(Error::Schema { .. })));
+        let no_reason =
+            parse("[[check]]\nname = \"a\"\nowner = \"t.rs\"\ndiverging = [{ id = \"x\" }]\n");
+        assert!(matches!(no_reason, Err(Error::Schema { .. })));
+        let no_owner = parse("[[check]]\nname = \"a\"\n");
+        assert!(matches!(no_owner, Err(Error::Schema { .. })));
+    }
+
+    #[test]
+    fn from_toml_rejects_a_repeated_check_or_id_and_an_empty_reason() {
+        for checks in [
+            "[[check]]\nname = \"a\"\nowner = \"t.rs\"\n[[check]]\nname = \"a\"\nowner = \"t.rs\"\n",
+            "[[check]]\nname = \" \"\nowner = \"t.rs\"\n",
+            "[[check]]\nname = \"a\"\nowner = \"\"\n",
+            "[[check]]\nname = \"a\"\nowner = \"t.rs\"\n\
+             diverging = [{ id = \"x\", reason = \"r\" }, { id = \"x\", reason = \"s\" }]\n",
+            "[[check]]\nname = \"a\"\nowner = \"t.rs\"\ndiverging = [{ id = \"x\", reason = \" \" }]\n",
+            "[[check]]\nname = \"a\"\nowner = \"t.rs\"\n\
+             diverging = [{ id = \"x\", reason = \"r\", count = 0 }]\n",
+            "[[check]]\nname = \"a\"\nowner = \"t.rs\"\n\
+             diverging = [{ id = \"x\", reason = \"r\", catch_up = [\"\"] }]\n",
+            "[[check]]\nname = \"a\"\nowner = \"t.rs\"\n\
+             diverging = [{ id = \"x\", reason = \"r\", fails_with = \"m\" }]\n",
+            "tests = [{ id = \"t.rs::t\", reason = \"r\" }]\n",
+            "tests = [{ id = \"t.rs::t\", reason = \"r\", fails_with = \"m\", count = 2 }]\n",
+            "tests = [{ id = \"t.rs::t\", reason = \"r\", fails_with = \" \" }]\n",
+            "tests = [{ id = \"t.rs::t\", reason = \"r\", fails_with = \"m\", items = [\"a\"] }]\n",
+        ] {
+            assert!(
+                matches!(parse(checks), Err(Error::Invalid { .. })),
+                "{checks}"
+            );
+        }
+    }
+
+    #[test]
+    fn items_expand_to_one_id_per_listed_item_or_slice_fixture() {
+        let known = check(
+            "{ id = \"k\", reason = \"r\", items = [\"p\", \"q\"], catch_up = [\"C1\"] },\
+             { id = \"j\", reason = \"r\", items = { slices = [\"S\", \"T\"] } },\
+             { id = \"k\", reason = \"r\", items = { slices = [\"T\"] } },\
+             { id = \"i\", reason = \"r\", items = { slices = [\"S\", \"T\"], except = [\"b\"] } }",
+        )
+        .unwrap();
+        let a = known.check("a").unwrap();
+        let ids = [
+            "p k", "q k", "a j", "b j", "c j", "b k", "c k", "a i", "c i",
+        ];
+        assert_eq!(a.verify(ids), Ok(()));
+        let drift = a.verify(&ids[1..]).unwrap_err();
+        assert_eq!(drift.stale, ["p k"]);
+        assert_eq!(drift.catch_up["p k"], ["C1"]);
+    }
+
+    #[test]
+    fn items_reject_a_count_an_empty_or_repeated_list_a_bad_slice_or_a_repeated_id() {
+        for entries in [
+            "{ id = \"k\", reason = \"r\", items = [\"p\"], count = 2 }",
+            "{ id = \"k\", reason = \"r\", items = [] }",
+            "{ id = \"k\", reason = \"r\", items = [\"p\", \"p\"] }",
+            "{ id = \"k\", reason = \"r\", items = [\" \"] }",
+            "{ id = \"k\", reason = \"r\", items = { slices = [] } }",
+            "{ id = \"k\", reason = \"r\", items = { slices = [\"V\"] } }",
+            "{ id = \"k\", reason = \"r\", items = { slices = [\"U\"] } }",
+            "{ id = \"k\", reason = \"r\", items = { slices = [\"../S\"] } }",
+            "{ id = \"k\", reason = \"r\", items = { slices = [\"S\"], except = [\"c\"] } }",
+            "{ id = \"k\", reason = \"r\", items = { slices = [\"S\"], except = [\"a\", \"b\"] } }",
+            "{ id = \"k\", reason = \"r\", items = [\"a\"] }, \
+             { id = \"k\", reason = \"r\", items = { slices = [\"S\"] } }",
+            "{ id = \"a k\", reason = \"r\" }, { id = \"k\", reason = \"r\", items = [\"a\"] }",
+        ] {
+            assert!(
+                matches!(check(entries), Err(Error::Invalid { .. })),
+                "{entries}"
+            );
+        }
+        let unknown = check("{ id = \"k\", reason = \"r\", items = { names = [\"S\"] } }");
+        assert!(matches!(unknown, Err(Error::Schema { .. })));
+    }
+
+    #[test]
+    fn verify_accepts_exactly_the_listed_ids_in_any_order() {
+        let a = known();
+        let a = a.check("a").unwrap();
+        assert_eq!(a.verify(["y", "x"]), Ok(()));
+    }
+
+    #[test]
+    fn verify_names_an_id_measured_twice() {
+        let a = known();
+        let drift = a.check("a").unwrap().verify(["x", "y", "x"]).unwrap_err();
+        assert_eq!(drift.repeated, [("x".to_owned(), 1, 2)]);
+        assert!(drift.stale.is_empty() && drift.unlisted.is_empty());
+    }
+
+    #[test]
+    fn verify_accepts_an_id_measured_exactly_its_count_times() {
+        let known = known();
+        let c = known.check("c").unwrap();
+        assert_eq!(c.verify(["k", "k"]), Ok(()));
+        let drift = c.verify(["k", "k", "k"]).unwrap_err();
+        assert_eq!(drift.repeated, [("k".to_owned(), 2, 3)]);
+        assert_eq!(
+            c.verify(["k"]).unwrap_err().repeated,
+            [("k".to_owned(), 2, 1)]
+        );
+    }
+
+    #[test]
+    fn verify_names_the_catch_up_of_a_stale_id() {
+        let known = known();
+        let drift = known
+            .check("c")
+            .unwrap()
+            .verify::<[&str; 0]>([])
+            .unwrap_err();
+        assert_eq!(drift.stale, ["k"]);
+        let tags = BTreeMap::from([("k".to_owned(), vec!["C1".to_owned(), "C11".to_owned()])]);
+        assert_eq!(drift.catch_up, tags);
+        assert!(
+            drift
+                .to_string()
+                .contains("no longer diverges: k (remove it in C1, C11)")
+        );
+        let drift = known.check("a").unwrap().verify(["x"]).unwrap_err();
+        assert!(drift.catch_up.is_empty());
+    }
+
+    #[test]
+    fn reads_needs_the_check_call_not_only_the_name() {
+        assert!(PinDivergences::reads(
+            "known.check(\"a.b\").unwrap()",
+            "a.b"
+        ));
+        assert!(!PinDivergences::reads("match name { \"a.b\" => 1 }", "a.b"));
+        assert!(!PinDivergences::reads("known.check(\"a.bc\")", "a.b"));
+    }
+
+    #[test]
+    fn verify_names_stale_and_unlisted_ids() {
+        let a = known();
+        let drift = a.check("a").unwrap().verify(["x", "z"]).unwrap_err();
+        assert_eq!(drift.stale, ["y"]);
+        assert_eq!(drift.unlisted, ["z"]);
+        assert!(drift.counts.is_empty());
+    }
+
+    #[test]
+    fn verify_counts_accepts_exactly_the_listed_tallies() {
+        let a = known();
+        let a = a.check("a").unwrap();
+        assert_eq!(a.verify_counts(&[("blocked", 1), ("passed", 3)]), Ok(()));
+    }
+
+    #[test]
+    fn verify_counts_names_a_differing_missing_or_unlisted_tally() {
+        let a = known();
+        let drift = (a.check("a").unwrap())
+            .verify_counts(&[("passed", 4), ("extra", 0)])
+            .unwrap_err();
+        assert_eq!(
+            drift.counts,
+            [
+                ("blocked".to_owned(), Some(1), None),
+                ("extra".to_owned(), None, Some(0)),
+                ("passed".to_owned(), Some(3), Some(4)),
+            ]
+        );
+        assert!(drift.stale.is_empty() && drift.unlisted.is_empty() && drift.repeated.is_empty());
+    }
+
+    #[test]
+    fn run_runs_an_unlisted_test_as_it_is() {
+        let known = known();
+        let mut ran = false;
+        assert_eq!(known.run("t.rs::t2", || ran = true), Ok(()));
+        assert!(ran);
+    }
+
+    #[test]
+    fn run_accepts_a_listed_test_that_fails_with_the_listed_message() {
+        let known = known();
+        assert_eq!(known.run("t.rs::t1", || panic!("boom")), Ok(()));
+        let owned = String::from("boom");
+        assert_eq!(
+            known.run("t.rs::t1", || std::panic::panic_any(owned)),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn run_names_a_listed_test_that_passes_with_its_catch_up() {
+        let known = known();
+        let drift = known.run("t.rs::t1", || ()).unwrap_err();
+        assert_eq!(drift.stale, ["t.rs::t1"]);
+        assert_eq!(drift.catch_up["t.rs::t1"], ["C3"]);
+    }
+
+    #[test]
+    fn run_names_a_listed_test_that_fails_otherwise() {
+        let known = known();
+        let drift = known.run("t.rs::t1", || panic!("other")).unwrap_err();
+        let failed = [("t.rs::t1".to_owned(), "other".to_owned())];
+        assert_eq!(drift.failed_otherwise, failed);
+        let text = drift.to_string();
+        assert!(text.contains("fails otherwise than its fails_with: t.rs::t1: other"));
+        let drift = known.run("t.rs::t1", || panic!("a boom here")).unwrap_err();
+        assert_eq!(drift.failed_otherwise[0].1, "a boom here");
+    }
+
+    #[test]
+    fn digest_counts_the_lines_and_hashes_them_in_order() {
+        assert_eq!(digest::<&str>(&[]), "0 sha256=e3b0c44298fc1c14");
+        assert_eq!(digest(&["a"]), "1 sha256=87428fc522803d31");
+        assert_ne!(digest(&["a", "b"]), digest(&["b", "a"]));
+    }
+
+    #[test]
+    fn runs_needs_the_macro_and_a_function_without_its_own_test_attribute() {
+        let through = "fn t() {\n}\ntc_crosscheck::at_pin!(t);\n";
+        assert!(PinDivergences::runs(through, "t"));
+        let wrapped = "tc_crosscheck::at_pin!(\n    t\n);\nfn t() {\n}\n";
+        assert!(PinDivergences::runs(wrapped, "t"));
+        assert!(PinDivergences::runs(
+            &format!("#[test]\nfn u() {{}}\n{through}"),
+            "t"
+        ));
+        assert!(!PinDivergences::runs(
+            &format!("    #[test]\n    {through}"),
+            "t"
+        ));
+        assert!(!PinDivergences::runs(
+            "fn t() {\n}\nat_pin(\"t\", t);\n",
+            "t"
+        ));
+        assert!(!PinDivergences::runs(
+            "fn t2() {\n}\ntc_crosscheck::at_pin!(t2);\n",
+            "t"
+        ));
+    }
+}

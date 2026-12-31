@@ -24,8 +24,8 @@ use common::{DATA, WITCH, Xml, data_with};
 /// Each step after setup's last checkpoint, as its invocation id or checkpoint instance.
 fn steps_after_setup(build: &Build) -> Vec<String> {
     let budget = &mut RequestBudget::default();
-    let resolved = resolve(build, &DATA, budget).unwrap();
-    let env = CalcEnv::new(build, &DATA, &resolved).unwrap();
+    let resolved = resolve(build, &DATA, DATA.oracle(), budget).unwrap();
+    let env = CalcEnv::new(build, &DATA, &resolved);
     let pipeline = Pipeline::new(build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
     let run = pipeline.run(budget).unwrap();
     let steps = run.schedule.steps();
@@ -204,8 +204,8 @@ fn calculate_of_a_disabled_skill_writes_zero_combined_dps_and_no_hand_or_dps() {
 fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
     let build = disabled_boneshatter();
     let budget = &mut RequestBudget::default();
-    let resolved = resolve(&build, &DATA, budget).unwrap();
-    let env = CalcEnv::new(&build, &DATA, &resolved).unwrap();
+    let resolved = resolve(&build, &DATA, DATA.oracle(), budget).unwrap();
+    let env = CalcEnv::new(&build, &DATA, &resolved);
     let pipeline = Pipeline::new(&build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
     let ids: Vec<&str> = pipeline.stages().map(|stage| stage.id().name()).collect();
     assert_eq!(ids.len(), 32, "{ids:?}");

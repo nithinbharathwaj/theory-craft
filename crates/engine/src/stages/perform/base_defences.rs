@@ -2,19 +2,22 @@
 //! after the conversions between them and life and mana (design note 0004 §7).
 
 // Behaviour reference: CalcDefence.lua calcs.defence § the resistance-scaled defences
-// (lines 1137-1200), § Primary defences (lines 1201-1476) @ 0ed218c5
+// (lines 1136-1198), § Primary defences (lines 1199-1490) @ 868135ae
 
 pub(super) mod conversion;
+mod gear;
 
 use tc_core::calc::pob_math::{helpers, lua};
 use tc_core::model::{ModKind, ModName};
+use tc_moddb::QueryCfg;
 
 use self::conversion::Resource;
 use super::db::Db;
 use super::unmodelled;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{
-    CalcError, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
+    Armour, ArmourSlot, CalcError, Defence, DiagnosticKind, InvocationId, OutFamily, OutStat,
+    Stage, StageCtx, StageId,
 };
 
 /// The stage's id, which `checkpoint_map.toml` names.
@@ -119,6 +122,7 @@ impl BaseDefences {
             .into_iter()
             .chain(flags)
             .chain(READS)
+            .chain(gear::READS)
             .chain(conversion.iter().copied());
         Self {
             reads: reads.collect(),
@@ -164,14 +168,16 @@ impl Stage for BaseDefences {
                 mechanic: "defence.energy_shield_to_ward",
             })?;
         }
-        let totals = conversion::convert(ctx, db, &self.resources)?;
-        let defences = Defences::scale(ctx, db, &self.resources, &totals)?;
+        let armour = *ctx.state().armour(db.actor)?;
+        let gear = gear::totals(ctx, db, &armour)?;
+        let totals = conversion::convert(ctx, db, &self.resources, &armour)?;
+        let defences = Defences::scale(ctx, db, &self.resources, &totals, &armour)?;
         if conversion::add_pool_mods(ctx, db, &self.resources, &totals)? {
             ctx.diagnose(DiagnosticKind::Unsupported {
                 mechanic: "defence.pool_conversion",
             })?;
         }
-        defences.finish(ctx, db)
+        defences.finish(ctx, db, gear)
     }
 }
 
@@ -200,8 +206,8 @@ fn increase_by_resistance(
     ctx.add_mod(db.actor, modifier)
 }
 
-/// The four defences once scaled, before rounding.
-#[derive(Clone, Copy, Debug)]
+/// A value of each of the four defences: once scaled, before rounding, or the gear totals.
+#[derive(Clone, Copy, Debug, Default)]
 struct Defences {
     armour: f64,
     evasion: f64,
@@ -210,40 +216,50 @@ struct Defences {
 }
 
 impl Defences {
-    /// Each defence's output: its base times its increases and more multipliers, plus its
+    /// Each defence's output: each equipped armour slot's base times the increases and more
+    /// multipliers that apply to the slot, then its global base times its own, plus its
     /// `…Total` base, written in PoB's order so that a later defence's mods read the earlier.
     fn scale(
         ctx: &mut StageCtx<'_>,
         db: Db,
         resources: &[Resource; 6],
         totals: &conversion::Totals,
+        armour: &Armour,
     ) -> Result<Self, CalcError> {
-        let mut scaled = [None; 6];
-        for ((resource, total), slot) in resources.iter().zip(totals.iter()).zip(&mut scaled) {
-            let Some(out) = resource.output() else {
+        let mut scaled = Self::default();
+        for (resource, total) in resources.iter().zip(totals.iter()) {
+            let Some(defence) = resource.defence() else {
                 continue;
             };
+            let mut value = 0.0;
+            for (slot, base) in ArmourSlot::ALL.into_iter().zip(total.slots) {
+                if armour.get(slot).is_some() {
+                    let mut cfg = QueryCfg::table();
+                    cfg.skill.slot_name = Some(slot.name().into());
+                    let scaler = db.scaler_cfg(ctx, &cfg, resource.mods())?;
+                    value += scaler.apply_left_to_right(base);
+                }
+            }
             let scaler = db.scaler_names(ctx, resource.mods())?;
-            let value = 0.0 + scaler.apply_left_to_right(total.global) + total.total;
-            ctx.set_stat(db.actor, out, value)?;
-            *slot = Some((out, value));
+            let value = value + scaler.apply_left_to_right(total.global) + total.total;
+            ctx.set_stat(db.actor, defence.output(), value)?;
+            *scaled.of_mut(defence) = value;
         }
-        let of = |stat: OutStat| {
-            let found = scaled.iter().flatten().find(|(out, _)| *out == stat);
-            found.map_or(0.0, |&(_, value)| value)
-        };
-        Ok(Self {
-            armour: of(OutStat::Armour),
-            evasion: of(OutStat::Evasion),
-            energy_shield: of(OutStat::EnergyShield),
-            ward: of(OutStat::Ward),
-        })
+        Ok(scaled)
+    }
+
+    fn of_mut(&mut self, defence: Defence) -> &mut f64 {
+        match defence {
+            Defence::Armour => &mut self.armour,
+            Defence::Evasion => &mut self.evasion,
+            Defence::EnergyShield => &mut self.energy_shield,
+            Defence::Ward => &mut self.ward,
+        }
     }
 
     /// The rounded defences, the evasion ratings derived from evasion, armour's defence
-    /// bonus, the gear totals and the energy shield recovery cap, in PoB's order. The gear
-    /// totals are 0: the actor has no items.
-    fn finish(self, ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
+    /// bonus, the `gear` totals and the energy shield recovery cap, in PoB's order.
+    fn finish(self, ctx: &mut StageCtx<'_>, db: Db, gear: Self) -> Result<(), CalcError> {
         let actor = db.actor;
         let floored = |value: f64| lua::max(helpers::round(value), 0.0);
         let maximum = match db.override_output(ctx, "EnergyShield")? {
@@ -275,13 +291,13 @@ impl Defences {
         let lowest = lua::min(armour, evasion);
         ctx.set_stat(actor, OutStat::LowestOfArmourAndEvasion, lowest)?;
         ctx.set_stat(actor, OutStat::Ward, floored(self.ward))?;
-        for gear in [
-            OutStat::GearWard,
-            OutStat::GearEnergyShield,
-            OutStat::GearArmour,
-            OutStat::GearEvasion,
+        for (defence, value) in [
+            (Defence::Ward, gear.ward),
+            (Defence::EnergyShield, gear.energy_shield),
+            (Defence::Armour, gear.armour),
+            (Defence::Evasion, gear.evasion),
         ] {
-            ctx.set_stat(actor, gear, 0.0)?;
+            ctx.set_stat(actor, defence.gear_output(), value)?;
         }
         recovery_cap(ctx, db, armour, evasion, energy_shield)
     }

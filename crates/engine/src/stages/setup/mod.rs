@@ -6,17 +6,20 @@ mod character;
 mod config;
 mod custom_mods;
 mod gear;
+mod item_list;
 pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
+mod setups;
 mod skills;
 pub(crate) mod tables;
 pub(in crate::stages) mod tree;
 mod variants;
 mod walk;
 
-pub use resolve::{AllocatedNode, Notables, Setup, resolve};
-pub use skills::{GemInstance, Group, SkillSetup};
+pub use resolve::{AllocatedNode, Notables, Setup, resolve, resolve_with};
+pub use setups::{SetupKey, Setups};
+pub use skills::{GemInstance, Group, SetupOverride, SkillSetup};
 
 use tc_build::Build;
 use tc_core::model::ActorLink;
@@ -97,7 +100,6 @@ impl<'d> SetupStages<'d> {
         source: &'d dyn ModSource,
     ) -> Self {
         let tables = Tables::new(data);
-        let defaults = data.config_defaults();
         Self {
             class_attributes: ClassAttributes {
                 class: setup.class(),
@@ -117,20 +119,42 @@ impl<'d> SetupStages<'d> {
                 tables,
             },
             config: Config {
-                saved: &build.config,
-                defaults,
+                tab: setup.config(),
+                snapshot: data.config_defaults(),
+                tables,
             },
             custom_mods: CustomMods {
                 blocks: &build.config.custom_mods,
                 source,
             },
-            items: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
+            items: Gear::new(
+                build.items.as_ref(),
+                data,
+                setup,
+                source,
+                Phase::Items,
+                build.level.get(),
+            ),
             tree: Tree { setup, source },
-            item_bonuses: Gear::new(build.items.as_ref(), data, setup, source, Phase::Bonuses),
+            item_bonuses: Gear::new(
+                build.items.as_ref(),
+                data,
+                setup,
+                source,
+                Phase::Bonuses,
+                build.level.get(),
+            ),
             skills: SkillsStage {
                 setup,
                 data,
-                gear: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
+                gear: Gear::new(
+                    build.items.as_ref(),
+                    data,
+                    setup,
+                    source,
+                    Phase::Items,
+                    build.level.get(),
+                ),
                 config: &build.config,
             },
         }
