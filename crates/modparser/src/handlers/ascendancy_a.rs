@@ -10,7 +10,7 @@ use super::Binding;
 use super::combinators::Field::{Arg, Bool, Div, List, SkillType, Str, Times, Upper};
 use super::combinators::Source::{Cap, First};
 use super::combinators::{
-    Mods, TagLit, cap, field, flag, lit, num, skill_type, stat, stat_upper, table, while_,
+    Mods, TagLit, cap, field, flag, lit, num, per, skill_type, stat, stat_upper, table, while_,
 };
 
 /// `{ type = "SkillType", skillType = SkillType.NonWeaponAttack, neg = true }`.
@@ -75,10 +75,7 @@ pub(super) const BINDINGS: &[Binding] = &[
         "0079b0ffc8137008",
         &Mods([stat("CritChance")
             .base(field(Times(First, 0.01)))
-            .tag(table(&[
-                ("type", Str("Multiplier")),
-                ("var", Str("ExcessHitChance")),
-            ]))
+            .tag(per("ExcessHitChance").tag())
             .tags(&[skill_type("Attack")])]),
     ),
     Binding::special(
