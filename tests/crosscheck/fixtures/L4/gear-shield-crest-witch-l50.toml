@@ -1,5 +1,6 @@
 # A normal Blazon Crest Shield: the base block chance and defences of a Crest Shield, one of the
 # shield base types of PoB 0.28.1, with Armour and Energy Shield.
+# PoB's main skill is the shield's default attack, Shield Block, which fills only the off hand.
 # Control: empty-witch-l50.
 schema = "fixture-l4.v1"
 id = "gear-shield-crest-witch-l50"
@@ -16,3 +17,6 @@ raw = """
 Rarity: NORMAL
 Blazon Crest Shield
 """
+
+[[expect_collection.Hand]]
+hand = "OffHand"

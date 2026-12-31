@@ -1,5 +1,6 @@
 # A normal Hardwood Targe: the base block chance and defences of a Targe, one of the shield base
 # types of PoB 0.28.1, with Armour and Evasion.
+# PoB's main skill is the shield's default attack, Parry, which fills only the off hand.
 # Control: empty-mercenary-l50.
 schema = "fixture-l4.v1"
 id = "gear-shield-targe-mercenary-l50"
@@ -16,3 +17,6 @@ raw = """
 Rarity: NORMAL
 Hardwood Targe
 """
+
+[[expect_collection.Hand]]
+hand = "OffHand"
