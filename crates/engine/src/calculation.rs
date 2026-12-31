@@ -77,7 +77,7 @@ pub fn calculate(
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
     let resolved = resolve(build, data, source, budget)?;
-    let env = CalcEnv::new(build, data, &resolved)?;
+    let env = CalcEnv::new(build, data, &resolved);
     let pipeline = Pipeline::new(build, data, &resolved, &env, source)?;
     let run = pipeline.run(budget)?;
     Calculation::of(run.envs, run.captures, budget)
