@@ -47,8 +47,8 @@ fn run_on(
     source: &dyn ModSource,
 ) -> Result<Envs, CalcError> {
     let mut budget = RequestBudget::new(limits);
-    let setup = resolve(build, data, &mut budget)?;
-    let env = CalcEnv::new(build, data, &setup)?;
+    let setup = resolve(build, data, source, &mut budget)?;
+    let env = CalcEnv::new(build, data, &setup);
     let stages = SetupStages::new(build, data, &setup, &env, source);
     let schedule = stages.schedule(&mut budget)?;
     let mut envs = Envs::new(new_state(data, &mut budget)?);
@@ -138,7 +138,7 @@ fn notable_count(name: &str, value: u32) -> String {
     format!(r#"[{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{value}}}]"#)
 }
 
-#[test]
+tc_crosscheck::at_pin!(setup_counts_allocated_notables_and_none_apply_to_armour_on_tree_1_0);
 fn setup_counts_allocated_notables_and_none_apply_to_armour_on_tree_1_0() {
     let [all, armour] = smith_notable_counts(&DATA);
     assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
@@ -329,16 +329,11 @@ fn setup_with_a_trap_limit_constant_that_is_not_a_number_is_missing_data() {
 }
 
 #[test]
-fn setup_reports_config_options_item_skills_and_party_buffs_it_does_not_read() {
-    let changed = [
-        r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#,
-        r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="1"/></ConfigSet></Config>"#,
-    ];
-    for config in changed {
-        let envs = set_up(&witch("", config));
-        let state = envs.get(PassEnv::Main);
-        assert_eq!(unsupported(state), ["config.options"], "{config}");
-    }
+fn setup_reports_config_options_and_party_buffs_it_does_not_read() {
+    let changed = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#;
+    let envs = set_up(&witch("", changed));
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), ["config.options"]);
     let defaults = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="82"/></ConfigSet></Config>"#;
     let envs = set_up(&witch("", defaults));
     let state = envs.get(PassEnv::Main);
@@ -349,7 +344,7 @@ fn setup_reports_config_options_item_skills_and_party_buffs_it_does_not_read() {
     );
     let envs = set_up(&witch("", used));
     let state = envs.get(PassEnv::Main);
-    assert_eq!(unsupported(state), ["party", "skills.item_granted"]);
+    assert_eq!(unsupported(state), ["party"]);
     let ignored = concat!(
         r#"<Party><ImportedBuffs name="EnemyMods"></ImportedBuffs>"#,
         r#"<ImportedBuffs name="Unknown">Condition:Blinded</ImportedBuffs>"#,
@@ -737,8 +732,8 @@ fn tree_prunes_saved_nodes_no_allocated_path_connects_and_reports_them() {
 fn setup_pushes_into_the_open_pass_of_a_callers_schedule() {
     let build = witch("", "");
     let mut budget = RequestBudget::default();
-    let setup = resolve(&build, &DATA, &mut budget).unwrap();
-    let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
+    let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
+    let env = CalcEnv::new(&build, &DATA, &setup);
     let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
     let mut schedule = Schedule::new();
     let outside = stages.push(&mut schedule, &mut budget);

@@ -88,8 +88,8 @@ pub fn calculate(
     source: &dyn ModSource,
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
-    let resolved = resolve(build, data, budget)?;
-    let env = CalcEnv::new(build, data, &resolved)?;
+    let resolved = resolve(build, data, source, budget)?;
+    let env = CalcEnv::new(build, data, &resolved);
     let pipeline = Pipeline::new(build, data, &resolved, &env, source)?;
     let run = pipeline.run(budget)?;
     Calculation::of(run.envs, run.captures, budget)
@@ -110,8 +110,8 @@ pub fn calculate_with(
     perform: PerformStages<'_>,
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
-    let resolved = resolve(build, data, budget)?;
-    let env = CalcEnv::new(build, data, &resolved)?;
+    let resolved = resolve(build, data, source, budget)?;
+    let env = CalcEnv::new(build, data, &resolved);
     let setup = SetupStages::new(build, data, &resolved, &env, source);
     let mut pass = MainPass::begin(&setup, data, budget)?;
     let main = main_skill(pass.state())?;

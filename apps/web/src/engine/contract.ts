@@ -310,6 +310,89 @@ export type ClassInfo = z.infer<typeof ClassInfoSchema>;
 
 export const ClassListSchema = z.array(ClassInfoSchema).readonly();
 
+export const ConfigValueSchema = z.union([z.number(), z.string(), z.boolean()]);
+
+export type ConfigValue = z.infer<typeof ConfigValueSchema>;
+
+export const CONFIG_GATE_KINDS = [
+  "Node",
+  "Option",
+  "Cond",
+  "MinionCond",
+  "EnemyCond",
+  "Mult",
+  "EnemyMult",
+  "Stat",
+  "EnemyStat",
+  "TagType",
+  "Flag",
+  "PlayerFlag",
+  "MinionFlag",
+  "Mod",
+  "Skill",
+  "SkillType",
+  "SkillFlag",
+  "SkillData",
+  "GemFamily",
+] as const;
+
+const ConfigGateSchema = z
+  .strictObject({ kind: z.enum(CONFIG_GATE_KINDS), names: z.array(z.string()).readonly() })
+  .readonly();
+
+export type ConfigGate = z.infer<typeof ConfigGateSchema>;
+
+const ConfigControlSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.enum(["check", "count", "countAllowZero", "integer", "float", "text"]),
+  }),
+  z.strictObject({
+    kind: z.literal("list"),
+    items: z
+      .array(z.strictObject({ label: z.string(), value: ConfigValueSchema }).readonly())
+      .readonly(),
+  }),
+]);
+
+export type ConfigControl = z.infer<typeof ConfigControlSchema>;
+
+const ConfigOptionSchema = z
+  .strictObject({
+    kind: z.literal("option"),
+    var: z.string().min(1),
+    label: z.string(),
+    help: z.string().nullable(),
+    control: ConfigControlSchema.readonly(),
+    defaultValue: ConfigValueSchema,
+    defaultPlaceholder: z.number().nullable(),
+    gates: z.array(ConfigGateSchema).readonly(),
+    legacy: z.boolean(),
+    hideIfInvalid: z.boolean(),
+  })
+  .readonly();
+
+export type ConfigOption = z.infer<typeof ConfigOptionSchema>;
+
+const ConfigLabelSchema = z
+  .strictObject({
+    kind: z.literal("label"),
+    text: z.string(),
+    gates: z.array(ConfigGateSchema).readonly(),
+  })
+  .readonly();
+
+const ConfigSectionSchema = z
+  .strictObject({
+    title: z.string().min(1),
+    column: z.number().int().positive(),
+    entries: z.array(z.union([ConfigOptionSchema, ConfigLabelSchema])).readonly(),
+  })
+  .readonly();
+
+export type ConfigSection = z.infer<typeof ConfigSectionSchema>;
+
+export const ConfigSectionListSchema = z.array(ConfigSectionSchema).readonly();
+
 const COUNTERS = [
   "ScheduleSteps",
   "ModEvals",
@@ -440,6 +523,7 @@ export type Reply<T> =
 export interface EngineImpl {
   load(): Promise<Reply<EngineInfo>>;
   classes(): Promise<Reply<readonly ClassInfo[]>>;
+  configOptions(): Promise<Reply<readonly ConfigSection[]>>;
   calculate(build: BuildText): Promise<Reply<CalcResult>>;
   explain(build: BuildText, stat: NumericOutputKey): Promise<Reply<Breakdown>>;
 }

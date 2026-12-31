@@ -4,8 +4,9 @@
 --
 -- Files (each one canon document; a .jsonl file has one per line):
 --   constants.json               data.misc, every table of Data/Misc.lua, data.weaponTypeInfo,
---                                data.unarmedWeaponData, data.costs and the ailment tables of
---                                Modules/Data.lua, each under its data.* name
+--                                data.unarmedWeaponData, data.costs, the ailment tables of
+--                                Modules/Data.lua and data.characterMeleeSkills (each gem by id,
+--                                or false), each under its data.* name
 --   enums.json                   ModFlag, KeywordFlag, SkillType
 --   classes.json                 {"classes": tree.classes} after PoB's processing (by integerId)
 --   high_precision_mods.json     data.highPrecisionMods, data.defaultHighPrecision and
@@ -28,6 +29,10 @@
 --                                by id, with its key as id
 --   config_defaults.json         the config tab of a new build: its player and enemy mods, enemy
 --                                level and placeholders (design note 0003 §5.3)
+--   config_options.jsonl         one entry of the config tab's option list per line
+--                                (Modules/ConfigOptions.lua), in PoB's order: a section header or
+--                                a label or an option, its functions keyed
+--                                configOption:<var>/<path> (<var>#<n> for its nth repeat)
 --   nodes/part-NNN.jsonl         one node per line, ascending by id, split below PART_BYTES
 --   manifest.json                schema, counts, the files in order and the mod paths below
 --
@@ -159,6 +164,20 @@ for _, name in ipairs({
 }) do
 	constants[name] = data[name]
 end
+-- Each default attack names its resolved gem by id, or is false where Data.lua found none.
+-- Behaviour reference: Modules/Data.lua (data.characterMeleeSkills, lines 1130-1140) @ 868135ae
+local melee = {}
+for main, off_hands in pairs(data.characterMeleeSkills) do
+	melee[main] = {}
+	for off, gems in pairs(off_hands) do
+		local ids = {}
+		for index, gem in ipairs(gems) do
+			ids[index] = gem and assert(gem.id, "dump_data: a default attack gem has no id")
+		end
+		melee[main][off] = ids
+	end
+end
+constants.characterMeleeSkills = melee
 write_json("constants.json", plain(constants, "constants"))
 
 -- Behaviour reference: Data/Global.lua ModFlag, KeywordFlag, SkillType @ 0ed218c5
@@ -398,6 +417,30 @@ local function config_defaults()
 	}
 end
 write_json("config_defaults.json", config_defaults())
+
+-- The config tab's option list, as ConfigTab reads it: each entry a section header
+-- ({section, col}), a label, or an option. An option's functions are keyed by its var, so that a
+-- pin bump that moves options keeps their keys; a var's second and later options add #<n>. A
+-- section or label holds no function.
+-- Behaviour reference: Modules/ConfigOptions.lua, Classes/ConfigTab.lua ConfigTabClass:ConfigTab
+-- (varList) @ 868135ae
+local config_options = {}
+local seen_vars = {}
+for i, entry in ipairs(sequence(require("Modules.ConfigOptions"), "ConfigOptions")) do
+	local key
+	if entry.var then
+		local n = (seen_vars[entry.var] or 0) + 1
+		seen_vars[entry.var] = n
+		key = "configOption:" .. entry.var .. (n > 1 and ("#" .. n) or "")
+	else
+		key = "configOption:#entry" .. i
+	end
+	local record = plain(entry, key)
+	assert(entry.var or functions_in(record) == 0, "dump_data: config entry " .. i .. " without a var holds a function")
+	config_options[i] = record
+end
+counts.config_options = #config_options
+write_lines("config_options.jsonl", config_options)
 counts.functions = functions
 
 write_json("manifest.json", {

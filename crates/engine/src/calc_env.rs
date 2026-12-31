@@ -2,8 +2,7 @@
 //! are built (design note 0015 §2).
 
 // Behaviour reference: Modules/CalcSetup.lua calcs.initEnv § env inputs and buff mode (lines
-// 879-891, 944-967); Classes/ConfigTab.lua ConfigTabClass:UpdateLevel (lines 1189-1195);
-// Modules/ConfigOptions.lua enemyIsBoss (lines 2023-2170); Modules/CalcOffence.lua config reads
+// 879-891, 944-967); Modules/CalcOffence.lua config reads
 // (lines 831, 1288-1365, 3314, 3820, 3978-3981, 4594, 4865-4878) @ 868135ae
 
 use tc_build::{Build, ConfigValue};
@@ -11,19 +10,13 @@ use tc_core::calc::crit;
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
 use tc_core::calc::hand_buffs::RuthlessMode;
 use tc_core::calc::hit_damage::IgnoreChanceMode;
-use tc_core::calc::pob_math::lua;
 use tc_data::{ConfigInput, GameData};
 
-use crate::CalcError;
 use crate::offence::BuffMode;
 use crate::offence::average_dps::PvpScaling;
 use crate::offence::hit_damage::{Equilibrium, HitDamageConfig};
 use crate::offence::speed::RepeatMode;
 use crate::setup::Setup;
-use crate::stages::setup::tables::Tables;
-
-/// The enemy level placeholder the config tab sets for a Guardian or Pinnacle boss.
-const PINNACLE_ENEMY_LEVEL: f64 = 82.0;
 
 /// A config input value, borrowed from where the inputs are held.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -167,65 +160,21 @@ pub struct CalcEnv {
 
 impl CalcEnv {
     /// The env of `build`, resolved as `setup`, on `data`: its saved config inputs over the
-    /// config defaults.
-    ///
-    /// # Errors
-    ///
-    /// [`CalcError::MissingData`] when the data has no maximum enemy level.
-    pub fn new(build: &Build, data: &GameData, setup: &Setup<'_>) -> Result<Self, CalcError> {
+    /// config defaults, and the enemy level the config tab sets.
+    #[must_use]
+    pub fn new(build: &Build, data: &GameData, setup: &Setup<'_>) -> Self {
         let defaults = data.config_defaults();
         let saved = &build.config;
         let input = |name: &str| match saved.inputs.get(name) {
             Some(value) => Some(InputValue::from(value)),
             None => defaults.inputs.get(name).map(InputValue::from),
         };
-        let loaded = saved.placeholders.get("enemyLevel");
-        let loaded = loaded.or_else(|| defaults.placeholders.get("enemyLevel"));
-        let level = EnemyLevel {
-            input: match input("enemyLevel") {
-                Some(InputValue::Number(level)) => Some(level),
-                _ => None,
-            },
-            placeholder: boss_placeholder(input("enemyIsBoss"), loaded.copied()),
-            character: f64::from(build.level.get()),
-        };
-        Ok(Self {
+        Self {
             buffs: BuffMode::Effective,
             class_id: setup.class().id,
-            enemy_level: level.resolve(Tables::new(data).constant("misc", "MaxEnemyLevel")?),
+            enemy_level: f64::from(setup.enemy_level()),
             offence: OffenceConfig::from_inputs(input),
-        })
-    }
-}
-
-/// The enemy level placeholder after the `enemyIsBoss` option applies: the character level's for
-/// no or a standard boss, which it leaves unset here, a pinnacle boss's, else the `loaded` one.
-fn boss_placeholder(boss: Option<InputValue<'_>>, loaded: Option<f64>) -> Option<f64> {
-    match boss.and_then(InputValue::text) {
-        Some("None" | "Boss") => None,
-        Some("Pinnacle" | "Uber") => Some(PINNACLE_ENEMY_LEVEL),
-        _ => loaded,
-    }
-}
-
-/// What the config tab sets the enemy level from.
-#[derive(Clone, Copy, Debug)]
-struct EnemyLevel {
-    input: Option<f64>,
-    placeholder: Option<f64>,
-    character: f64,
-}
-
-impl EnemyLevel {
-    /// The input, else the placeholder, each when positive, else the character level, capped at
-    /// `max`.
-    fn resolve(self, max: f64) -> f64 {
-        let positive = |level: &f64| *level > 0.0;
-        let level = self
-            .input
-            .filter(positive)
-            .or(self.placeholder.filter(positive));
-        lua::min(max, level.unwrap_or(self.character))
+        }
     }
 }
 
@@ -367,42 +316,6 @@ mod tests {
             mode.hit_damage.ignore_chance_mode,
             IgnoreChanceMode::Average
         );
-    }
-
-    #[test]
-    fn boss_placeholder_is_unset_below_pinnacle_82_for_pinnacles_else_the_loaded_one() {
-        let cases = [
-            (Some(text("None")), None),
-            (Some(text("Boss")), None),
-            (Some(text("Pinnacle")), Some(82.0)),
-            (Some(text("Uber")), Some(82.0)),
-            (Some(text("pinnacle")), Some(60.0)),
-            (None, Some(60.0)),
-        ];
-        for (boss, want) in cases {
-            assert_eq!(boss_placeholder(boss, Some(60.0)), want, "{boss:?}");
-        }
-    }
-
-    #[test]
-    fn enemy_level_is_the_positive_input_else_placeholder_else_character_capped() {
-        let cases = [
-            (Some(70.0), Some(82.0), 50.0, 70.0),
-            (Some(90.0), None, 50.0, 85.0),
-            (Some(0.0), Some(82.0), 50.0, 82.0),
-            (Some(-1.0), None, 50.0, 50.0),
-            (None, Some(0.0), 50.0, 50.0),
-            (Some(f64::NAN), Some(60.0), 50.0, 60.0),
-            (None, None, 100.0, 85.0),
-        ];
-        for (input, placeholder, character, want) in cases {
-            let level = EnemyLevel {
-                input,
-                placeholder,
-                character,
-            };
-            assert_eq!(level.resolve(85.0), want, "{level:?}");
-        }
     }
 
     #[test]
