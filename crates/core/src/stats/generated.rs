@@ -60,6 +60,8 @@ pub enum OutFamily {
     OffenceHandBuffs,
     /// The `OffenceDamageEffects` family of `outputs.toml`.
     OffenceDamageEffects,
+    /// The `OffenceDps` family of `outputs.toml`.
+    OffenceDps,
     /// The `FullDps` family of `outputs.toml`.
     FullDps,
     /// The `SpecTotals` family of `outputs.toml`.
@@ -70,7 +72,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -97,6 +99,7 @@ impl OutFamily {
         Self::OffenceHitDamage,
         Self::OffenceHandBuffs,
         Self::OffenceDamageEffects,
+        Self::OffenceDps,
         Self::FullDps,
         Self::SpecTotals,
         Self::SkillDps,
@@ -132,6 +135,7 @@ impl OutFamily {
             Self::OffenceHitDamage => "OffenceHitDamage",
             Self::OffenceHandBuffs => "OffenceHandBuffs",
             Self::OffenceDamageEffects => "OffenceDamageEffects",
+            Self::OffenceDps => "OffenceDps",
             Self::FullDps => "FullDps",
             Self::SpecTotals => "SpecTotals",
             Self::SkillDps => "SkillDps",
@@ -1824,6 +1828,10 @@ pub enum OutStat {
     CullPercent,
     /// PoB's `CullMultiplier`, in family `OffenceDamageEffects`.
     CullMultiplier,
+    /// PoB's `AverageBurstDamage`, in family `OffenceDps`.
+    AverageBurstDamage,
+    /// PoB's `ShowBurst`, in family `OffenceDps`.
+    ShowBurst,
     /// PoB's `FullDPS`, in family `FullDps`.
     FullDPS,
     /// PoB's `FullDotDPS`, in family `FullDps`.
@@ -1848,7 +1856,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 851] = [
+    pub const ALL: [Self; 853] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -2690,6 +2698,8 @@ impl OutStat {
         Self::TriggerOverlaps,
         Self::CullPercent,
         Self::CullMultiplier,
+        Self::AverageBurstDamage,
+        Self::ShowBurst,
         Self::FullDPS,
         Self::FullDotDPS,
         Self::ExtraPoints,
@@ -3547,6 +3557,8 @@ impl OutStat {
             Self::TriggerOverlaps => "TriggerOverlaps",
             Self::CullPercent => "CullPercent",
             Self::CullMultiplier => "CullMultiplier",
+            Self::AverageBurstDamage => "AverageBurstDamage",
+            Self::ShowBurst => "ShowBurst",
             Self::FullDPS => "FullDPS",
             Self::FullDotDPS => "FullDotDPS",
             Self::ExtraPoints => "ExtraPoints",
@@ -4405,6 +4417,8 @@ impl OutStat {
             Self::TriggerOverlaps => OutFamily::OffenceDamageEffects,
             Self::CullPercent => OutFamily::OffenceDamageEffects,
             Self::CullMultiplier => OutFamily::OffenceDamageEffects,
+            Self::AverageBurstDamage => OutFamily::OffenceDps,
+            Self::ShowBurst => OutFamily::OffenceDps,
             Self::FullDPS => OutFamily::FullDps,
             Self::FullDotDPS => OutFamily::FullDps,
             Self::ExtraPoints => OutFamily::SpecTotals,
@@ -5263,6 +5277,8 @@ impl OutStat {
             Self::TriggerOverlaps => ValueKind::Number,
             Self::CullPercent => ValueKind::Number,
             Self::CullMultiplier => ValueKind::Number,
+            Self::AverageBurstDamage => ValueKind::Number,
+            Self::ShowBurst => ValueKind::Bool,
             Self::FullDPS => ValueKind::Number,
             Self::FullDotDPS => ValueKind::Number,
             Self::ExtraPoints => ValueKind::Number,
@@ -5287,7 +5303,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-static OUT_STAT_BY_NAME: [(&str, OutStat); 851] = [
+static OUT_STAT_BY_NAME: [(&str, OutStat); 853] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -5332,6 +5348,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 851] = [
     ("AuraDuration", OutStat::AuraDuration),
     ("AuraDurationUptime", OutStat::AuraDurationUptime),
     ("AuraEffectMod", OutStat::AuraEffectMod),
+    ("AverageBurstDamage", OutStat::AverageBurstDamage),
     ("AverageBurstHits", OutStat::AverageBurstHits),
     ("AverageDamage", OutStat::AverageDamage),
     ("AverageEvadeChance", OutStat::AverageEvadeChance),
@@ -6000,6 +6017,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 851] = [
     ("ShockLightningMax", OutStat::ShockLightningMax),
     ("ShockLightningMin", OutStat::ShockLightningMin),
     ("ShowBlockEffect", OutStat::ShowBlockEffect),
+    ("ShowBurst", OutStat::ShowBurst),
     ("SiphoningCharges", OutStat::SiphoningCharges),
     ("SiphoningChargesMax", OutStat::SiphoningChargesMax),
     ("SoulCost", OutStat::SoulCost),
@@ -6142,7 +6160,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 851] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 851] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 853] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -6984,6 +7002,8 @@ pub(crate) static OUT_STAT_NAMES: [&str; 851] = [
     "TriggerOverlaps",
     "CullPercent",
     "CullMultiplier",
+    "AverageBurstDamage",
+    "ShowBurst",
     "FullDPS",
     "FullDotDPS",
     "ExtraPoints",
