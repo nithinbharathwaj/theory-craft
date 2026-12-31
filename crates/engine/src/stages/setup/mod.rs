@@ -96,6 +96,7 @@ impl<'d> SetupStages<'d> {
     ) -> Self {
         let tables = Tables::new(data);
         let defaults = data.config_defaults();
+        let enemy_level = defaults.enemy_level;
         Self {
             class_attributes: ClassAttributes {
                 class: setup.class(),
@@ -111,7 +112,7 @@ impl<'d> SetupStages<'d> {
                 tables,
             },
             enemy: Enemy {
-                level: defaults.enemy_level,
+                level: enemy_level,
                 tables,
             },
             config: Config {
@@ -125,7 +126,11 @@ impl<'d> SetupStages<'d> {
             items: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
             tree: Tree { setup, source },
             item_bonuses: Gear::new(build.items.as_ref(), data, setup, source, Phase::Bonuses),
-            skills: SkillsStage { setup, data },
+            skills: SkillsStage {
+                setup,
+                data,
+                enemy_level,
+            },
         }
     }
 

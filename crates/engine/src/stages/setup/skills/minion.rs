@@ -66,6 +66,7 @@ pub(super) fn create(
         return Ok(None);
     };
     let saved = summoner.choice.and_then(|choice| choice.minion.as_deref());
+    list.ctx.charge_iter(ids.len())?;
     let chosen = ids.iter().find(|id| Some(&***id) == saved).or(ids.first());
     let Some(id) = chosen else {
         return Ok(None);
@@ -84,6 +85,7 @@ pub(super) fn create(
     let mut spec = spec(minion, level, listed != Listed::Skill, tables)?;
     if let Some(choice) = summoner.choice {
         spec.main_skill = choice.main_skill;
+        list.ctx.charge_iter(choice.stat_sets.len())?;
         if let Some(stat_sets) = choice.stat_sets(&skill.id) {
             spec.stat_sets = stat_sets.clone();
         }

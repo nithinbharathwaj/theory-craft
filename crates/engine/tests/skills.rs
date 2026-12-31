@@ -1659,3 +1659,38 @@ fn active_skill_spectre_and_companion_take_the_builds_lists_without_unknown_ids(
         assert!(!mechanics.contains(&mechanic), "{skill}: {mechanics:?}");
     }
 }
+
+/// The iterations resolving and running the setup of `build` charge.
+fn setup_iterations(build: &Build) -> u64 {
+    let mut budget = RequestBudget::default();
+    let setup = resolve(build, &DATA, DATA.oracle(), &mut budget).unwrap();
+    let stages = SetupStages::new(build, &DATA, &setup, &Lines);
+    let schedule = stages.schedule(&mut budget).unwrap();
+    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+    schedule.run(&mut envs, &mut budget).unwrap();
+    budget.used(Counter::Iterations)
+}
+
+#[test]
+fn active_skill_minion_charges_the_budget_for_the_list_and_the_lookups_it_reads() {
+    let lookups = |n: usize| -> String {
+        (0..n)
+            .map(|i| {
+                format!(
+                    r#"<MinionSkillIndexLookup grantedEffect="Other{i}"><MinionSkillIndexMap skillIndex="1" statSetIndex="2"/></MinionSkillIndexLookup>"#
+                )
+            })
+            .collect()
+    };
+    let spectre = |n: usize| {
+        let mut build = minion_gem(
+            r#"skillId="SummonSpectrePlayer" level="1""#,
+            &lookups(n),
+            "",
+        );
+        build.spectre_list = vec![WHEEL.to_owned(); n];
+        setup_iterations(&build)
+    };
+    let (small, large) = (spectre(100), spectre(200));
+    assert!(large - small >= 4 * 100, "{small} -> {large}");
+}

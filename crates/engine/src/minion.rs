@@ -16,7 +16,9 @@ pub struct MinionSpec {
     pub level: u32,
     /// The weapon the minion attacks with, PoB's `minion.weaponData1`.
     pub weapon: WeaponSource,
-    /// PoB's `minion.hiddenDamageFixup`: above 0 only for a spectre or a companion.
+    /// PoB's `minion.hiddenDamageFixup`: 0 except for a spectre or a companion, whose fixup is
+    /// `round(ally damage / monster damage × SpectreBeastDamageFixup, 2) − 1` at its level and
+    /// may be negative.
     pub hidden_damage_fixup: f64,
     /// The damage multiplier of the minion's data, which each of its skills' mod lists takes.
     pub skill_mods: Box<[Modifier]>,

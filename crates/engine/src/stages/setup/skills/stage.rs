@@ -47,6 +47,8 @@ pub(in crate::stages::setup) struct SkillsStage<'d> {
     pub(in crate::stages::setup) setup: &'d Setup<'d>,
     /// The game data, whose gems the gem properties match by name.
     pub(in crate::stages::setup) data: &'d GameData,
+    /// The enemy level, PoB's `env.enemyLevel`, as `setup.enemy` takes it.
+    pub(in crate::stages::setup) enemy_level: u32,
 }
 
 impl Stage for SkillsStage<'_> {
@@ -88,7 +90,7 @@ impl Stage for SkillsStage<'_> {
             spectres: &skills.spectres,
             beasts: &skills.beasts,
             character_level: skills.character_level,
-            enemy_level: self.data.config_defaults().enemy_level,
+            enemy_level: self.enemy_level,
         };
         let builder = Builder::new(ctx, (actor, class), (self.data, minions), &mut unsupported)?;
         record_effects(ctx, skills, &properties, &builder, &mut unsupported)?;
