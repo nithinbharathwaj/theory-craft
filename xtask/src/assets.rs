@@ -206,7 +206,7 @@ mod tests {
         );
     }
 
-    #[test]
+    tc_crosscheck::at_pin!(committed_asset_lock_pins_the_archive_of_the_data_pin);
     fn committed_asset_lock_pins_the_archive_of_the_data_pin() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let pob = PobLock::load(&root).unwrap();

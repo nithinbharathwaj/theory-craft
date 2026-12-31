@@ -6,6 +6,7 @@ mod character;
 mod config;
 mod custom_mods;
 mod gear;
+mod item_list;
 pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
@@ -126,13 +127,34 @@ impl<'d> SetupStages<'d> {
                 blocks: &build.config.custom_mods,
                 source,
             },
-            items: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
+            items: Gear::new(
+                build.items.as_ref(),
+                data,
+                setup,
+                source,
+                Phase::Items,
+                build.level.get(),
+            ),
             tree: Tree { setup, source },
-            item_bonuses: Gear::new(build.items.as_ref(), data, setup, source, Phase::Bonuses),
+            item_bonuses: Gear::new(
+                build.items.as_ref(),
+                data,
+                setup,
+                source,
+                Phase::Bonuses,
+                build.level.get(),
+            ),
             skills: SkillsStage {
                 setup,
                 data,
-                gear: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
+                gear: Gear::new(
+                    build.items.as_ref(),
+                    data,
+                    setup,
+                    source,
+                    Phase::Items,
+                    build.level.get(),
+                ),
                 config: &build.config,
             },
         }
