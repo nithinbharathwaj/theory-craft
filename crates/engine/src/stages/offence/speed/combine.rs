@@ -32,6 +32,20 @@ pub enum RepeatMode {
     FinalDps,
 }
 
+impl RepeatMode {
+    /// The mode of the config input, as speed compares it: any value other than `NONE`,
+    /// `AVERAGE` and `FINAL`, or none, behaves as `FINAL_DPS`.
+    #[must_use]
+    pub fn from_input(input: Option<&str>) -> Self {
+        match input {
+            Some("NONE") => Self::None,
+            Some("AVERAGE") => Self::Average,
+            Some("FINAL") => Self::Final,
+            _ => Self::FinalDps,
+        }
+    }
+}
+
 const COMBINED: [(HandStat, OutStat, Combine); 7] = [
     (
         HandStat::AccuracyHitChance,
