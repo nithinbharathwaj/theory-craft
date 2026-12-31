@@ -7,6 +7,8 @@
 --                         golden files as strings: build_xml, golden and mods
 --   build <xml> <ops>     loads the build XML, applies the l6-ops.v1 list and answers with the
 --                         build saved as XML: build_xml
+--   edit <xml> <ops> <edit>  as build, then makes PoB's own tree edit (alloc, dealloc or
+--                         set_variant of a node) and answers with the build saved: build_xml
 
 require("boot")
 local canon = require("lib.canon")
@@ -43,6 +45,17 @@ local handlers = {
 			error("ops must be an l6-ops.v1 list", 0)
 		end
 		return '"op":"build","build_xml":' .. canon.encode(l6_ops.build(request.xml, request.ops))
+	end,
+	edit = function(request)
+		if type(request.xml) ~= "string" then
+			error("xml must be a string", 0)
+		elseif type(request.ops) ~= "table" then
+			error("ops must be an l6-ops.v1 list", 0)
+		elseif type(request.edit) ~= "table" then
+			error("edit must be an object", 0)
+		end
+		local xml = l6_ops.edit(request.xml, request.ops, request.edit)
+		return '"op":"edit","build_xml":' .. canon.encode(xml)
 	end,
 }
 
