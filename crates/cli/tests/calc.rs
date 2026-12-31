@@ -15,13 +15,20 @@ fn differing_from_golden(report: &str) -> Vec<String> {
     let golden: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     let output = &golden["actors"]["player"]["output"];
     let lines = report.lines().map(|line| line.split_once(" = ").unwrap());
+    // A float JSON cannot hold, such as -0, is the canonical `{"$f": "<text>"}` on both sides.
+    let tagged = |value: &serde_json::Value| value["$f"].as_str().map(str::to_owned);
+    let bits = |text: &str| {
+        let tag = serde_json::from_str(text).ok().as_ref().and_then(tagged);
+        (tag.as_deref().unwrap_or(text).parse::<f64>().ok()).map(f64::to_bits)
+    };
     lines
         .filter(|(key, ours)| match &output[key] {
-            serde_json::Value::Number(golden) => {
-                golden.as_f64().map(f64::to_bits) != ours.parse::<f64>().ok().map(f64::to_bits)
-            }
+            serde_json::Value::Number(golden) => golden.as_f64().map(f64::to_bits) != bits(ours),
             serde_json::Value::Bool(golden) => golden.to_string() != *ours,
-            _ => true,
+            golden => match tagged(golden) {
+                Some(golden) => bits(&golden) != bits(ours),
+                None => true,
+            },
         })
         .map(|(key, ours)| format!("{key} golden={} ours={ours}", output[key]))
         .collect()
