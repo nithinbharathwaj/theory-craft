@@ -14,6 +14,7 @@ import buttonStyles from "../../ui/Button.module.css";
 import { cx } from "../../ui/cx.ts";
 import glass from "../../ui/glass.module.css";
 import { PageTitle } from "../../ui/PageTitle.tsx";
+import { shortcutBlocked } from "../../ui/shortcutGuard.ts";
 import { toast } from "../../ui/toast/toastStore.ts";
 import { SessionOnlyBanner } from "../library/SessionOnlyBanner.tsx";
 import { type DetailsErrors, DetailsFields } from "../new-build/DetailsStep.tsx";
@@ -132,7 +133,9 @@ function ReviewForm({
     open().catch(reportError);
   };
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+    if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || shortcutBlocked(event)) {
+      return;
+    }
     event.preventDefault();
     runOpen();
   });

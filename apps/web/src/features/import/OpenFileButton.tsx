@@ -2,6 +2,7 @@ import { FileUp } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Button } from "../../ui/Button.tsx";
+import { shortcutBlocked } from "../../ui/shortcutGuard.ts";
 
 export const OPEN_FILE_TYPES = ".build,.json,.xml,.txt,application/json,text/plain,application/xml";
 
@@ -15,9 +16,8 @@ export function OpenFileButton({ disabled, onFile }: OpenFileButtonProps) {
   useEffect(() => {
     if (disabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "o" || !(event.ctrlKey || event.metaKey) || event.altKey) {
-        return;
-      }
+      const isOpen = event.key.toLowerCase() === "o" && (event.ctrlKey || event.metaKey);
+      if (!isOpen || event.altKey || shortcutBlocked(event)) return;
       event.preventDefault();
       input.current?.click();
     };

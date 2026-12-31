@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { type Page, expect, test } from "@playwright/test";
+import { z } from "zod";
 
 import { PlannerImportSchema } from "../src/engine/contract.ts";
 import { reviewPlanner } from "../src/features/import/plannerReview.ts";
@@ -11,6 +12,7 @@ const VISUAL = process.env.TC_VISUAL === "1";
 const SAMPLES = new URL("../../../crates/wasm/tests/samples/", import.meta.url);
 const DUELIST_FILE = "planner-duelist.build";
 const DUELIST = readFileSync(new URL(DUELIST_FILE, SAMPLES));
+const DUELIST_XML = readFileSync(new URL("planner-duelist.xml", SAMPLES), "utf8");
 const DUELIST_IMPORT = PlannerImportSchema.parse(
   JSON.parse(readFileSync(new URL("planner-import-duelist.json", SAMPLES), "utf8")),
 );
@@ -34,6 +36,22 @@ async function openOnImport(page: Page, planner: PlannerFile): Promise<void> {
   await page.getByRole("button", { name: "Open file…" }).click();
   await (await chooser).setFiles(planner);
 }
+
+const SAVED_BUILDS = `new Promise((resolve, reject) => {
+  const request = indexedDB.open("theory-craft");
+  request.onerror = () => reject(request.error);
+  request.onsuccess = () => {
+    const all = request.result.transaction("builds").objectStore("builds").getAll();
+    all.onsuccess = () => {
+      request.result.close();
+      resolve(all.result);
+    };
+  };
+})`;
+
+const SavedPlannerSchema = z.array(
+  z.object({ name: z.string(), from: z.literal("planner"), input: z.object({ text: z.string() }) }),
+);
 
 const reviewHeading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Check the import" });
@@ -73,6 +91,14 @@ test.describe("planner file import", () => {
     await expect(page.getByRole("region", { name: "Notifications" })).toContainText(
       `Imported ${name}`,
     );
+    const [saved, ...others] = SavedPlannerSchema.parse(await page.evaluate(SAVED_BUILDS));
+    expect(others).toEqual([]);
+    expect(saved?.name).toBe(name);
+    const xml = saved?.input.text ?? "";
+    expect(xml).toContain('<Build level="1" className="Duelist" ascendClassName="Master at Arms"');
+    expect(xml).toContain(`ascendancyInternalId="${DUELIST_IMPORT.ascendancy ?? ""}"`);
+    expect(xml).toContain(`nodes="${DUELIST_IMPORT.nodes.join(",")}"`);
+    expect(xml).toBe(DUELIST_XML);
   });
 
   test("an empty planner object reaches the review with nothing recognised", async ({ page }) => {

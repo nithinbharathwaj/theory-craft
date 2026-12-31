@@ -429,4 +429,20 @@ describe("ImportPage planner files", () => {
 
     expect(opened).toHaveBeenCalledOnce();
   });
+
+  it("leaves Ctrl O alone while the command palette is open", () => {
+    renderImportPage(fakeEngine());
+    const picker = document.querySelector<HTMLInputElement>("input[type=file]");
+    if (picker === null) throw new Error("no file input");
+    const opened = vi.spyOn(picker, "click").mockImplementation(() => undefined);
+    const palette = document.createElement("div");
+    palette.setAttribute("role", "dialog");
+    palette.setAttribute("aria-modal", "true");
+    document.body.append(palette);
+
+    fireEvent.keyDown(window, { key: "o", ctrlKey: true });
+
+    expect(opened).not.toHaveBeenCalled();
+    palette.remove();
+  });
 });

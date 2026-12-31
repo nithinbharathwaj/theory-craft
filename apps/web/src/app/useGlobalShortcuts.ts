@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent } from "react";
 import { isTextField } from "../features/start/pastedBuild.ts";
 import { useSingleKeyShortcuts } from "../stores/preferencesContext.tsx";
 import { useTransitionNavigate } from "../ui/fx/navigate.ts";
+import { shortcutBlocked } from "../ui/shortcutGuard.ts";
 import { type ShortcutAction, type ShortcutContext, resolveShortcut } from "./shortcuts.ts";
 
 export function useGlobalShortcuts(context: ShortcutContext, openShortcuts: () => void): void {
@@ -21,8 +22,7 @@ export function useGlobalShortcuts(context: ShortcutContext, openShortcuts: () =
     if (!enabled) return undefined;
     let pendingSince: number | undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat || isTextField(event.target)) return;
-      if (document.querySelector("dialog[open]") !== null) return;
+      if (shortcutBlocked(event) || isTextField(event.target)) return;
       const result = resolve(event, pendingSince);
       pendingSince = result.pendingSince;
       if (result.action === undefined) return;

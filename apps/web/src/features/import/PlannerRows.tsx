@@ -15,10 +15,10 @@ const TONES = {
   done: { Icon: Check, word: "Done:" },
 } as const satisfies Record<Tone, unknown>;
 
-const PLACEHOLDERS: Readonly<Record<string, string>> = {
-  nil: "An entry with no id",
-  table: "An entry whose id isn't text",
-};
+const PLACEHOLDERS: ReadonlyMap<string, string> = new Map([
+  ["nil", "An entry with no id"],
+  ["table", "An entry whose id isn't text"],
+]);
 
 function DetailItems({ detail, all }: { readonly detail: RowDetail; readonly all: boolean }) {
   const end = all ? undefined : SHOWN;
@@ -26,7 +26,7 @@ function DetailItems({ detail, all }: { readonly detail: RowDetail; readonly all
     case "ids":
       return detail.items.slice(0, end).map(({ text, count }) => (
         <li key={text}>
-          {PLACEHOLDERS[text] ?? <code className={styles.id}>{text}</code>}
+          {PLACEHOLDERS.get(text) ?? <code className={styles.id}>{text}</code>}
           {count > 1 && ` ×${count.toLocaleString("en-US")}`}
         </li>
       ));

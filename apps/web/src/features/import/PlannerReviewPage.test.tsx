@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 
@@ -137,6 +137,52 @@ describe("PlannerReviewPage", () => {
     expect(await screen.findByText("Opened build")).toBeInTheDocument();
     expect(builds[0]?.text).toContain('level="90"');
     expect(toastStore().getState().items.at(-1)).toMatchObject({ title: "Imported Storm" });
+  });
+
+  it.each([
+    ["the command palette", '<div role="dialog" aria-modal="true"></div>'],
+    ["a dialog", "<dialog open></dialog>"],
+  ])("ignores Ctrl Enter while %s is open", async (_, layer) => {
+    const { builds, calculate } = recordingCalculate();
+    renderReview(STATE, fakeEngine({ calculate }));
+    await screen.findByRole("button", { name: "Open build" });
+    const open = document.createElement("div");
+    open.innerHTML = layer;
+    document.body.append(open);
+
+    fireEvent.keyDown(document.body, { key: "Enter", ctrlKey: true });
+
+    expect(openButton()).not.toHaveAttribute("aria-busy");
+    expect(builds).toEqual([]);
+    open.remove();
+  });
+
+  it("ignores a Ctrl Enter another handler already used", async () => {
+    const { builds, calculate } = recordingCalculate();
+    renderReview(STATE, fakeEngine({ calculate }));
+    await screen.findByRole("button", { name: "Open build" });
+    const used = new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, cancelable: true });
+    used.preventDefault();
+
+    act(() => {
+      window.dispatchEvent(used);
+    });
+
+    expect(openButton()).not.toHaveAttribute("aria-busy");
+    expect(builds).toEqual([]);
+  });
+
+  it("shows ids that name Object properties as plain ids", async () => {
+    const ids = ["__proto__", "constructor", "toString", "nil"];
+    renderReview(withResult({ warnings: { ...PLANNER_IMPORT.warnings, unknown_passives: ids } }));
+    fireEvent.click(await screen.findByRole("button", { name: /in this passive tree/ }));
+
+    const list = screen.getByRole("list", { name: /in this passive tree/ });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["__proto__", "constructor", "toString", "An entry with no id"]);
   });
 
   it("refuses a level outside 1 to 100 and focuses the level field", async () => {
