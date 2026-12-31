@@ -109,7 +109,8 @@ owner = "crates/engine/tests/skills.rs"
 name = "skills.default_attacks"
 owner = "crates/engine/tests/skills.rs"
 
-# Each mod name whose walked mods differ from the oracle's, as `node <node> <option>: <mod name>`.
+# Each node or option whose walked mods differ from the oracle's, as
+# `node <node> <option>: <the mod names that differ>`.
 [[check]]
 name = "setup.walk"
 owner = "crates/engine/src/stages/setup/walk.rs"
@@ -142,9 +143,9 @@ owner = "crates/engine/tests/projection.rs"
 name = "projection.prefixes"
 owner = "xtask/tests/projection.rs"
 
-# Each declared path of a collection the projection gets wrong, as
-# `<fixture>: <path>: ours <v>, PoB <v>`,
-# and each declared table it leaves empty or fills, as `<fixture>: <table> ...`.
+# The paths of each declared table the projection gets wrong, as `<fixture>: /<table>: ` and the
+# digest of their `<fixture>: <path>: ours <v>, PoB <v>` lines, and each declared table it leaves
+# empty or fills, as `<fixture>: <table> ...`.
 [[check]]
 name = "projection.forward"
 owner = "xtask/tests/projection.rs"

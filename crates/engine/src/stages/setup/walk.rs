@@ -389,8 +389,10 @@ mod tests {
                 if differing.is_empty() && mods != expected {
                     differing.push("the order".to_owned());
                 }
-                let at = format!("node {} {}", node.id.get(), id.get());
-                diverging.extend(differing.into_iter().map(|name| format!("{at}: {name}")));
+                if !differing.is_empty() {
+                    let names = differing.join(", ");
+                    diverging.push(format!("node {} {}: {names}", node.id.get(), id.get()));
+                }
                 checked += 1;
             }
         }

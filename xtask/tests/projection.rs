@@ -25,6 +25,7 @@ use tc_core::canon::{self, CanonValue};
 use tc_core::stats::{
     Closure, Hand, HandStat, OutStat, OutValue, Prefix, Projection, SkillDpsEntry, ValueKind,
 };
+use tc_crosscheck::pin_divergences::digest;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
@@ -491,7 +492,7 @@ fn paths_under(projected: &Flat, prefix: &str) -> usize {
 
 #[test]
 fn forward_projection_of_declared_collections_equals_the_golden() {
-    let mut diverging = Vec::new();
+    let (mut diverging, mut details) = (Vec::new(), Vec::new());
     for (expected, golden) in projection_fixtures() {
         let declared = expected.skill_dps.as_deref().unwrap_or_default();
         let output = build(&expected, &skill_dps(declared, &golden), &golden);
@@ -503,7 +504,16 @@ fn forward_projection_of_declared_collections_equals_the_golden() {
         let golden: Flat = (golden.iter().filter(declared_only))
             .map(|(path, leaf)| (path.clone(), leaf.clone()))
             .collect();
-        diverging.extend(differences(&expected, &output, &golden));
+        let mut tables: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for difference in differences(&expected, &output, &golden) {
+            let path = difference.split(": ").nth(1).unwrap_or_default();
+            let table = path.split('/').nth(1).unwrap_or_default().to_owned();
+            tables.entry(table).or_default().push(difference);
+        }
+        let digests = (tables.iter())
+            .map(|(table, lines)| format!("{}: /{table}: {}", expected.id, digest(lines)));
+        diverging.extend(digests);
+        details.extend(tables.into_values().flatten());
         let projected = canon_of(&output);
         let id = &expected.id;
         for hand in &expected.hands {
@@ -534,7 +544,7 @@ fn forward_projection_of_declared_collections_equals_the_golden() {
     }
     let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
     if let Err(drift) = known.check("projection.forward").unwrap().verify(diverging) {
-        panic!("{drift}");
+        panic!("{drift}{details:#?}");
     }
 }
 
