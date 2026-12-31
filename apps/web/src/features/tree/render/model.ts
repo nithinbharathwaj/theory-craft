@@ -22,11 +22,34 @@ export type NodeKind =
   | "classStart"
   | "centreArt";
 
+export interface NodeOverlay {
+  readonly alloc: string;
+  readonly path: string;
+  readonly unalloc: string;
+}
+
+export interface NodeArt {
+  readonly icon: string | null;
+  readonly overlay: NodeOverlay | null;
+  readonly effect: string | null;
+}
+
 export interface TreeNode {
   readonly id: number;
   readonly position: Point;
   readonly kind: NodeKind;
   readonly hasEffectArt: boolean;
+  readonly group: number;
+  readonly name: string;
+  readonly ascendancy: string | null;
+  readonly art: NodeArt;
+  readonly unlockConstraint: readonly number[];
+  readonly classes: readonly string[];
+}
+
+export interface TreeGroup {
+  readonly id: number;
+  readonly centre: Point;
 }
 
 export interface Arc {
@@ -43,6 +66,7 @@ export type TreeEdge =
 export interface TreeModel {
   readonly nodes: readonly TreeNode[];
   readonly edges: readonly TreeEdge[];
+  readonly groups: readonly TreeGroup[];
   readonly bounds: Box;
 }
 
@@ -66,6 +90,8 @@ export const NOTABLE_DIAMETER = 54;
 export const SMALL_NODE_DIAMETER = 37;
 
 export const ARC_STEP_RADIANS = (8 * Math.PI) / 180;
+
+export const CLOSE_ARC_STEP_RADIANS = (2 * Math.PI) / 180;
 
 export function pointOnCircle(centre: Point, radius: number, angle: number): Point {
   return { x: centre.x + radius * Math.sin(angle), y: centre.y - radius * Math.cos(angle) };
@@ -106,8 +132,12 @@ export function nodeBox(node: TreeNode): Box {
   return boxAround(node.position, node.hasEffectArt ? Math.max(extent, EFFECT_ART_EXTENT) : extent);
 }
 
-export function edgePoints(edge: TreeEdge, positions: ReadonlyMap<number, Point>): Point[] {
-  if (edge.shape === "arc") return tessellateArc(edge.arc);
+export function edgePoints(
+  edge: TreeEdge,
+  positions: ReadonlyMap<number, Point>,
+  arcStep: number = ARC_STEP_RADIANS,
+): Point[] {
+  if (edge.shape === "arc") return tessellateArc(edge.arc, arcStep);
   const from = positions.get(edge.from);
   const to = positions.get(edge.to);
   if (from === undefined || to === undefined) {
@@ -116,7 +146,11 @@ export function edgePoints(edge: TreeEdge, positions: ReadonlyMap<number, Point>
   return [from, to];
 }
 
-export function buildTreeModel(nodes: readonly TreeNode[], edges: readonly TreeEdge[]): TreeModel {
+export function buildTreeModel(
+  nodes: readonly TreeNode[],
+  edges: readonly TreeEdge[],
+  groups: readonly TreeGroup[] = [],
+): TreeModel {
   if (nodes.length === 0) throw new Error("a tree model needs at least one node");
-  return { nodes, edges, bounds: unionBox(nodes.map(nodeBox)) };
+  return { nodes, edges, groups, bounds: unionBox(nodes.map(nodeBox)) };
 }
