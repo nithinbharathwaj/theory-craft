@@ -90,6 +90,10 @@ diverging = [
 [[check]]
 name = "modparser.oracle_lines"
 owner = "crates/modparser/src/driver.rs"
+diverging = [
+  { id = "changed 402 sha256=ea402f16b06a7646", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 402 bindings" },
+  { id = "stale 5 sha256=686d51c59f99d66d", catch_up = ["C19"], reason = "the radius jewel bindings name jewelFuncList entries ModParser.lua 0.28.1 no longer has (ModParser.lua:7295-7632)" },
+]
 counts = { answered = 3851, cache_rounded = 1 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
@@ -110,8 +114,8 @@ owner = "crates/wasm/tests/m1_slices.rs"
 diverging = [
   { id = 'M1-19 TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
   { id = 'M1-19 TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-23 TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-23"], except = ["custom-mana-spirit-druid-l50"] } },
-  { id = 'M1-23 TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-23"], except = ["custom-mana-spirit-druid-l50"] } },
+  { id = 'M1-23 TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-23"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
+  { id = 'M1-23 TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-23"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
   { id = 'M1-23-smoke TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-23-smoke"], except = ["tree-charms-shaman-l90"] } },
   { id = 'M1-23-smoke TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-23-smoke"], except = ["tree-charms-shaman-l90"] } },
 ]
@@ -243,46 +247,24 @@ owner = "crates/engine/src/stages/setup/walk.rs"
 diverging = [
   { id = "node 15622 15622: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
   { id = "node 18158 18158: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 22820 22820: CharmChargesGained", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 22820 22820: CharmDuration", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 22820 22820: CharmLimit", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
+  { id = "node 22820 22820: CharmChargesGained, CharmDuration, CharmLimit", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
   { id = "node 30726 30726: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 30762 30762: Dex", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 30762 30762: LightningResist", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
+  { id = "node 30762 30762: Dex, LightningResist", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
   { id = "node 36189 36189: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 3781 3781: ChaosCanFreeze", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 3781 3781: ChaosCanIgnite", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 3781 3781: ChaosCanShock", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 3781 3781: Unravelling", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
+  { id = "node 3781 3781: ChaosCanFreeze, ChaosCanIgnite, ChaosCanShock, Unravelling", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
   { id = "node 42151 42151: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 42416 42416: Damage", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 42416 42416: FarShot", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 52121 52121: Damage", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 52121 52121: DamageTaken", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 52395 52395: BreachFlameOnlyBlue", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 52395 52395: BreachFlameOnlyPurple", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 52395 52395: BreachFlameOnlyRed", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 52660 52660: AilmentThreshold", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 52660 52660: ManaRegen", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 52660 52660: StunThreshold", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
+  { id = "node 42416 42416: Damage, FarShot", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
+  { id = "node 52121 52121: Damage, DamageTaken", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
+  { id = "node 52395 52395: BreachFlameOnlyBlue, BreachFlameOnlyPurple, BreachFlameOnlyRed", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
+  { id = "node 52660 52660: AilmentThreshold, ManaRegen, StunThreshold", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
   { id = "node 57008 57008: LifeLeechAmount", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
   { id = "node 57141 57141: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
   { id = "node 60287 60287: GemProperty", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 61559 61559: ColdResist", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 61559 61559: Int", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 61963 61963: Armour", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 61963 61963: ArmourAppliesToColdDamageTaken", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 61963 61963: ArmourAppliesToFireDamageTaken", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 61963 61963: ArmourAppliesToLightningDamageTaken", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 61963 61963: EnergyShield", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 61963 61963: EnergyShieldRechargeFaster", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 61963 61963: Evasion", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 61963 61963: EvasionGainAsDeflection", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
+  { id = "node 61559 61559: ColdResist, Int", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
+  { id = "node 61963 61963: Armour, ArmourAppliesToColdDamageTaken, ArmourAppliesToFireDamageTaken, ArmourAppliesToLightningDamageTaken, EnergyShield, EnergyShieldRechargeFaster, Evasion, EvasionGainAsDeflection", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
   { id = "node 635 635: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 64768 64768: FlaskLifeRecovery", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 64768 64768: FlaskManaRecovery", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 7855 7855: FireResist", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 7855 7855: Str", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
+  { id = "node 64768 64768: FlaskLifeRecovery, FlaskManaRecovery", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
+  { id = "node 7855 7855: FireResist, Str", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
 ]
 
 # Each mapped instance key the other side lacks, as `<fixture> no instance <key>`.
@@ -303,7 +285,7 @@ diverging = [
   { id = 'offence.costs|minion|MinionMeleeStep|-|main|1 (pass-minion-enemy-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
   { id = 'offence.costs|minion|MinionMeleeStep|-|skill|1 (pass-minion-fulldps-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
 ]
-counts = { passed = 70 }
+counts = { passed = 74 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.
@@ -341,17 +323,27 @@ diverging = [
   { id = 'M3-15-damage-effects-off-hand port-attacks-dual-wield-alternating-warrior-l50 offence.damage_effects|player|ArmourBreakerPlayer|OffHand|main|1: invalid hand stat: "MainHand/Str(?AftershockEffect?)"', catch_up = ["C18"], reason = "outputs.toml does not declare /MainHand/AftershockEffect (CalcOffence.lua:4341-4344)" },
   { id = 'M3-15-damage-effects-off-hand port-attacks-dual-wield-double-warrior-l50 offence.damage_effects|player|BoneshatterPlayer|OffHand|main|1: invalid hand stat: "MainHand/Str(?AftershockEffect?)"', catch_up = ["C18"], reason = "outputs.toml does not declare /MainHand/AftershockEffect (CalcOffence.lua:4341-4344)" },
 ]
-counts = { "M3-15-damage-effects-main-hand" = 25, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 3, "M3-15-damage-effects-skill" = 23 }
+counts = { "M3-15-damage-effects-skill" = 23 }
 
 # Each path a golden writes under a declared table that is not declared.
 [[check]]
 name = "projection.declared"
 owner = "crates/engine/tests/projection.rs"
+diverging = [
+  { id = "/MainHand/AftershockChance", catch_up = ["C18"], reason = "outputs.toml does not declare it (CalcOffence.lua:4341-4344)" },
+  { id = "/MainHand/AftershockEffect", catch_up = ["C18"], reason = "outputs.toml does not declare it (CalcOffence.lua:4341-4344)" },
+  { id = "/OffHand/AftershockEffect", catch_up = ["C18"], reason = "outputs.toml does not declare it (CalcOffence.lua:4341-4344)" },
+]
 
 # Each table path a golden writes whose prefix or field is not declared.
 [[check]]
 name = "projection.prefixes"
 owner = "xtask/tests/projection.rs"
+diverging = [
+  { id = "/MainHand/AftershockChance", catch_up = ["C18"], reason = "outputs.toml does not declare it (CalcOffence.lua:4341-4344)" },
+  { id = "/MainHand/AftershockEffect", catch_up = ["C18"], reason = "outputs.toml does not declare it (CalcOffence.lua:4341-4344)" },
+  { id = "/OffHand/AftershockEffect", catch_up = ["C18"], reason = "outputs.toml does not declare it (CalcOffence.lua:4341-4344)" },
+]
 
 # The paths of each declared table the projection gets wrong, as `<fixture>: /<table>: ` and the
 # digest of their `<fixture>: <path>: ours <v>, PoB <v>` lines, and each declared table it leaves
