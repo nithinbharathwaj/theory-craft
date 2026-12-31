@@ -146,7 +146,7 @@ counts = { answered = 3456, cache_rounded = 0 }
 name = "l4.oracle"
 owner = "crates/cli/tests/l4_oracle.rs"
 diverging = [
-  { id = "setup-mods: FAIL", count = 119, catch_up = ["C1", "C11", "C2", "config"], reason = "AilmentThreshold reads LifeBeforeChaosInoculation (CalcSetup.lua:70), Condition:Poisoned PoisonStacks (CalcSetup.lua:81), Soul Eater gives Speed 1 and WarcrySpeed (CalcSetup.lua:1018-1020), new config defaults (ConfigOptions.lua:50-51, 784-791), quest rewards as tree nodes (CalcSetup.lua:394/401)" },
+  { id = "setup-mods: FAIL", count = 119, catch_up = ["C1", "C11", "C2"], reason = "AilmentThreshold reads LifeBeforeChaosInoculation (CalcSetup.lua:70), Condition:Poisoned PoisonStacks (CalcSetup.lua:81), Soul Eater gives Speed 1 and WarcrySpeed (CalcSetup.lua:1018-1020), quest rewards as tree nodes (CalcSetup.lua:394/401)" },
   { id = "/Spirit: FAIL", count = 77, catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)" },
   { id = "/SpiritUnreserved: FAIL", count = 75, catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)" },
 ]
