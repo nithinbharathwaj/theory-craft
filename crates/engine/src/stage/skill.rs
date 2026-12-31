@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 use std::mem::size_of;
 use tc_core::calc::conversion::ConversionMatrix;
-
+use tc_core::calc::dps::HitAverages;
 use tc_core::model::{ModName, ModValue, Modifier, VarId};
 use tc_core::stats::{Hand, HandStat, OutStat};
 use tc_moddb::{QueryCfg, StoreId, World};
@@ -401,6 +401,21 @@ impl StageCtx<'_> {
     ) -> Result<(), CalcError> {
         let call = self.state.offence_call_mut(actor, self.budget)?;
         call.set_main_hand_accuracy(accuracy);
+        Ok(())
+    }
+
+    /// Stores the hit averages of `actor`'s current pass.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
+    pub fn set_hit_averages(
+        &mut self,
+        actor: ActorRef,
+        averages: HitAverages,
+    ) -> Result<(), CalcError> {
+        let call = self.state.offence_call_mut(actor, self.budget)?;
+        call.set_hit_averages(averages);
         Ok(())
     }
 
