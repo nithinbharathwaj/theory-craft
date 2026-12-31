@@ -353,8 +353,8 @@ mod tests {
             };
             let pre_flags = bind(&rules.tables.pre_flags, &mut fragment);
             let mod_tags = bind(&rules.tables.mod_tags, &mut fragment);
-            for (_, jewel) in rules.tables.jewel_funcs.entries() {
-                if registry.jewel(&jewel.func).is_some() {
+            for (pattern, jewel) in rules.tables.jewel_funcs.entries() {
+                if registry.jewel(pattern, &jewel.func).is_some() {
                     keys.insert(jewel.func.key.clone());
                 }
             }
