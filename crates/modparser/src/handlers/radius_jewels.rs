@@ -2,132 +2,132 @@
 //! returns a closure without raising for any captures of its pattern; the binding states where
 //! that closure is defined. An entry matched by its key is never called and needs no binding.
 
-// Behaviour reference: Modules/ModParser.lua jewelOtherFuncs (lines 7128-7290), getThreshold and
-// jewelThresholdFuncs (lines 7356-7446), the jewelFuncList wrappers (lines 7448-7471) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua jewelOtherFuncs (lines 7309-7473), getThreshold and
+// jewelThresholdFuncs (lines 7538-7628), the jewelFuncList wrappers (lines 7630-7652) @ 60e8e7c4
 
 use super::Binding;
 
 /// The closure the `jewelOtherFuncs` wrapper returns: it calls the entry's function with the
 /// captures first, then hands each node to what that returned.
-const IN_RADIUS: &str = "Modules/ModParser.lua:7456";
+const IN_RADIUS: &str = "Modules/ModParser.lua:7638";
 
 /// The closure `getThreshold` returns.
-const THRESHOLD: &str = "Modules/ModParser.lua:7358";
+const THRESHOLD: &str = "Modules/ModParser.lua:7540";
 
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::jewel(
-        "(%d+)%% increased effect of non%-keystone passive skills in radius",
-        "45f6d5233821a843",
+        "^(%d+)%% (%a+) effect of small passive skills in radius$",
+        "c5c1ed93c6cb8e86",
         IN_RADIUS,
     ),
     Binding::jewel(
-        "(%d+)%% increased effect of notable passive skills in radius$",
-        "6e1f3d7342ea5c7e",
+        "^(%d+)%% increased effect of non%-keystone passive skills in radius",
+        "593b26a2ee4c1025",
         IN_RADIUS,
     ),
     Binding::jewel(
-        "(%d+)%% increased effect of small passive skills in radius$",
-        "3caa1f1f877276d6",
+        "^(%d+)%% increased effect of notable passive skills in radius$",
+        "2c754a78ecd446ce",
         IN_RADIUS,
     ),
     Binding::jewel(
         "^(%w+) passive skills in radius also grant (.*)$",
-        "e05a06c9b3c730b7",
+        "ed9c77a75ad52e3e",
         IN_RADIUS,
     ),
     Binding::jewel(
         "conquered (%w+) passive skills also grant (.*)$",
-        "f76e438452700737",
+        "3e862cecb7955baa",
         IN_RADIUS,
     ),
     Binding::jewel(
         "increases and reductions to energy shield in radius are transformed to apply to armour at (%d+)%% of their value",
-        "2379053946c389d2",
+        "a642da10f941e8c8",
         IN_RADIUS,
     ),
     Binding::jewel(
         "increases and reductions to life in radius are transformed to apply to mana at (%d+)%% of their value",
-        "dc55fc045ee5a55b",
+        "f4b66afa14cfec8d",
         IN_RADIUS,
     ),
     Binding::jewel(
         "notable passive skills in radius are transformed to instead grant: (%d+)%% increased mana cost of skills and (%d+)%% increased spell damage",
-        "d66019ab7e6a6bb7",
+        "2510eac1473012a9",
         IN_RADIUS,
     ),
     Binding::jewel(
         "notable passive skills in radius are transformed to instead grant: minions have (%d+)%% reduced movement speed",
-        "4356bf0d45f71832",
+        "5c1550bfafd193b2",
         IN_RADIUS,
     ),
     Binding::jewel(
         "notable passive skills in radius are transformed to instead grant: minions take (%d+)%% increased damage",
-        "087c67756aa77838",
+        "a8c12b72825c09e1",
         IN_RADIUS,
     ),
     Binding::jewel(
         "passives granting cold resistance or all elemental resistances in radius also grant chance to dodge attack hits at (%d+)%% of its value",
-        "2d924fb406e39b09",
+        "32419fd4e770e382",
         IN_RADIUS,
     ),
     Binding::jewel(
         "passives granting cold resistance or all elemental resistances in radius also grant chance to dodge attacks at (%d+)%% of its value",
-        "c3803c9e4f570180",
+        "dcc51f7815d13c40",
         IN_RADIUS,
     ),
     Binding::jewel(
         "passives granting cold resistance or all elemental resistances in radius also grant chance to suppress spell damage at (%d+)%% of its value",
-        "fb1f1ddc4046575d",
+        "10e0d85a12f211c0",
         IN_RADIUS,
     ),
     Binding::jewel(
         "passives granting fire resistance or all elemental resistances in radius also grant chance to block at (%d+)%% of its value",
-        "38cb5caa27bc0b3a",
+        "c1b15a71ba5313b8",
         IN_RADIUS,
     ),
     Binding::jewel(
         "passives granting fire resistance or all elemental resistances in radius also grant chance to block attack damage at (%d+)%% of its value",
-        "4eb0bf2ea970c015",
+        "376bc31632f8eacb",
         IN_RADIUS,
     ),
     Binding::jewel(
         "passives granting lightning resistance or all elemental resistances in radius also grant chance to block spell damage at (%d+)%% of its value",
-        "3bc0b2f7fa81dfff",
+        "5f002a2173095766",
         IN_RADIUS,
     ),
     Binding::jewel(
         "passives granting lightning resistance or all elemental resistances in radius also grant chance to block spells at (%d+)%% of its value",
-        "3690162d26a254b8",
+        "616cd24e75cdbe7c",
         IN_RADIUS,
     ),
     Binding::jewel(
         "with at least 40 dexterity in radius, dual strike has %+(%d+)%% to critical strike multiplier while wielding a dagger",
-        "39ec7ae19f2699db",
+        "e28c70d826593778",
         THRESHOLD,
     ),
     Binding::jewel(
         "with at least 40 dexterity in radius, dual strike has (%d+)%% increased accuracy rating while wielding a sword",
-        "35dbc3d09b6dbedc",
+        "c8696b37d0c2a618",
         THRESHOLD,
     ),
     Binding::jewel(
         "with at least 40 dexterity in radius, dual strike has (%d+)%% increased attack speed while wielding a claw",
-        "f696711c540314cd",
+        "49639f343d6e3842",
         THRESHOLD,
     ),
     Binding::jewel(
         "with at least 40 intelligence in radius, (%d+)%% of damage taken recouped as mana if you've warcried recently",
-        "7a4115cfbf8e0afc",
+        "f6dba24f7e788e95",
         THRESHOLD,
     ),
     Binding::jewel(
         "with at least 40 intelligence in radius, fireball has %+(%d+)%% chance to inflict scorch",
-        "e0e288cc5dff8895",
+        "957802f7ddf7feb3",
         THRESHOLD,
     ),
     Binding::jewel(
         "with at least 40 intelligence in radius, fireball projectiles gain radius as they travel farther, up to %+(%d+) radius",
-        "9f1b952ad1c6e861",
+        "712604a1d8718d85",
         THRESHOLD,
     ),
 ];
@@ -204,7 +204,7 @@ mod tests {
                     None,
                     None
                 ]),
-                "Modules/ModParser.lua:7456",
+                "Modules/ModParser.lua:7638",
             )
         );
     }
@@ -218,9 +218,9 @@ mod tests {
             ),
             traced(
                 JewelFuncKind::Other,
-                "(%d+)%% increased effect of small passive skills in radius$",
-                Some([Some("20"), None, None, None, None]),
-                "Modules/ModParser.lua:7456",
+                "^(%d+)%% (%a+) effect of small passive skills in radius$",
+                Some([Some("20"), Some("increased"), None, None, None]),
+                "Modules/ModParser.lua:7638",
             )
         );
     }
@@ -233,7 +233,7 @@ mod tests {
                 JewelFuncKind::Other,
                 "notable passive skills in radius grant nothing",
                 None,
-                "Modules/ModParser.lua:7450",
+                "Modules/ModParser.lua:7632",
             )
         );
     }
@@ -249,7 +249,7 @@ mod tests {
                 JewelFuncKind::Itself,
                 "1% increased evasion rating per 3 dexterity allocated in radius",
                 None,
-                "Modules/ModParser.lua:7295",
+                "Modules/ModParser.lua:7477",
             )
         );
     }
@@ -265,7 +265,7 @@ mod tests {
                 JewelFuncKind::ItselfUnallocated,
                 "grants all bonuses of unallocated small passive skills in radius",
                 None,
-                "Modules/ModParser.lua:7337",
+                "Modules/ModParser.lua:7519",
             )
         );
     }
@@ -283,7 +283,7 @@ mod tests {
                 "with 40 total intelligence and dexterity in radius, prismatic skills deal 50% \
                  less fire damage",
                 None,
-                "Modules/ModParser.lua:7358",
+                "Modules/ModParser.lua:7540",
             )
         );
     }
@@ -301,7 +301,7 @@ mod tests {
                 "with at least 40 intelligence in radius, fireball has %+(%d+)%% chance to \
                  inflict scorch",
                 Some([Some("5"), None, None, None, None]),
-                "Modules/ModParser.lua:7358",
+                "Modules/ModParser.lua:7540",
             )
         );
     }

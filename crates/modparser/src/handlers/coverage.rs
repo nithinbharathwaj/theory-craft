@@ -182,8 +182,8 @@ mod tests {
             *counts.entry(group).or_insert(0) += 1;
         }
         let want = BTreeMap::from([
-            ("M2-23 remaining", 1385),
-            (FRAGMENTS, 168),
+            ("M2-23 remaining", 1384),
+            (FRAGMENTS, 169),
             (RADIUS_JEWELS, 24),
         ]);
         assert_eq!(counts, want);
