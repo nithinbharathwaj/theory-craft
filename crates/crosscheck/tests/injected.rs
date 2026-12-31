@@ -17,7 +17,9 @@ use tc_core::model::{OutputName, VarId};
 use tc_crosscheck::Error;
 use tc_crosscheck::attribution::{InstanceKey, Name, parse_trace_captures};
 use tc_crosscheck::data::load_dir;
-use tc_crosscheck::injected::{InjectedPoints, checkpoint, checkpoint_with, instance_pairs};
+use tc_crosscheck::injected::{
+    InjectedPoints, SliceHand, checkpoint, checkpoint_with, instance_pairs,
+};
 use tc_data::GameData;
 use tc_engine::offence::{AttackHands, PassList};
 use tc_engine::testkit::{Checkpoint, ConfigValue, Layer, ctx_from_checkpoint};
@@ -344,6 +346,7 @@ fn points(entry: &str, exit: &str, pass: &str) -> InjectedPoints {
             .map(|point| point.parse().unwrap())
             .collect(),
         pass: pass.parse().unwrap(),
+        hand: None,
     }
 }
 
@@ -390,6 +393,40 @@ fn an_entry_pairs_with_the_next_exit_capture_of_its_call_across_hands() {
             pair("offence.crit|OffHand", "offence.damage_effects|OffHand"),
         ]
     );
+}
+
+#[test]
+fn a_slice_hand_pairs_only_the_entry_instances_of_its_pass() {
+    let player = "player".parse().unwrap();
+    let bytes = trace(FIXTURES[0]);
+    let mut crit = points("offence.crit", "offence.damage_effects", "main");
+    crit.hand = Some("off-hand".parse().unwrap());
+    let pairs = instance_pairs(&bytes, &crit, &player).unwrap();
+    let hands: Vec<_> = pairs
+        .iter()
+        .map(|(entry, exit)| (entry.hand.clone(), exit.hand.clone()))
+        .collect();
+    let off = Some("OffHand".parse().unwrap());
+    assert_eq!(hands, [(off.clone(), off)]);
+    crit.hand = Some(SliceHand::Skill);
+    let err = instance_pairs(&bytes, &crit, &player).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            Error::Invalid {
+                field: "injected entry",
+                ..
+            }
+        ),
+        "{err}"
+    );
+    assert!(matches!(
+        "both".parse::<SliceHand>(),
+        Err(Error::Invalid {
+            field: "slice hand",
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -839,8 +876,21 @@ fn checkpoint_with_decodes_the_supports_with_their_gem_colours() {
     );
 }
 
-/// The dual wield's first capture of `point` in `hand`, inside loop B, decoded after `edit`.
 fn in_hand(point: &str, hand: &str, edit: impl FnOnce(&mut Value)) -> Result<Checkpoint, Error> {
+    captured(point, hand, |capture| {
+        if let Some(output) = capture["output"].as_object_mut() {
+            output.retain(|path, _| {
+                let stat =
+                    (path.strip_prefix("/MainHand/")).or_else(|| path.strip_prefix("/OffHand/"));
+                stat.is_none_or(|stat| HandStat::from_pob(stat).is_some())
+            });
+        }
+        edit(capture);
+    })
+}
+
+/// The dual wield's first capture of `point` in `hand`, inside loop B, decoded after `edit`.
+fn captured(point: &str, hand: &str, edit: impl FnOnce(&mut Value)) -> Result<Checkpoint, Error> {
     let bytes = trace(FIXTURES[0]);
     let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
     let keys = parse_trace_captures(&bytes).unwrap().into_iter();
@@ -857,22 +907,8 @@ fn off_hand_buffs(edit: impl FnOnce(&mut Value)) -> Result<Checkpoint, Error> {
     in_hand("offence.hand_buffs", "OffHand", edit)
 }
 
-fn at_pin(test: &str, body: fn()) {
-    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
-    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
-        panic!("{drift}");
-    }
-}
-
 #[test]
 fn a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env() {
-    at_pin(
-        "a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env",
-        a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env_at_pin,
-    );
-}
-
-fn a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env_at_pin() {
     let got = off_hand_buffs(|_| {}).unwrap();
     let player = got
         .actors
@@ -896,13 +932,6 @@ fn a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env_at_p
 
 #[test]
 fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit() {
-    at_pin(
-        "checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit",
-        checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit_at_pin,
-    );
-}
-
-fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit_at_pin() {
     let swapped = off_hand_buffs(|capture| {
         let at = "/skill/weapons/MainHand/cfg/skillStats";
         refs_mut(capture).insert(at.to_owned(), "output:player/OffHand".into());
@@ -923,15 +952,18 @@ fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit_at
     assert_eq!(invalid_field(hand_text), "hand stat");
 }
 
-#[test]
-fn the_average_dps_capture_decodes_the_hit_damage_totals() {
-    at_pin(
-        "the_average_dps_capture_decodes_the_hit_damage_totals",
-        the_average_dps_capture_decodes_the_hit_damage_totals_at_pin,
-    );
+tc_crosscheck::at_pin!(the_off_hand_buffs_capture_decodes_as_captured);
+fn the_off_hand_buffs_capture_decodes_as_captured() {
+    captured("offence.hand_buffs", "OffHand", |_| {}).unwrap();
 }
 
-fn the_average_dps_capture_decodes_the_hit_damage_totals_at_pin() {
+tc_crosscheck::at_pin!(the_average_dps_capture_decodes_as_captured);
+fn the_average_dps_capture_decodes_as_captured() {
+    captured("offence.average_dps", "MainHand", |_| {}).unwrap();
+}
+
+#[test]
+fn the_average_dps_capture_decodes_the_hit_damage_totals() {
     let got = in_hand("offence.average_dps", "MainHand", |_| {}).unwrap();
     let names: Vec<&str> = got.locals.iter().map(|(name, _)| &**name).collect();
     let totals = ["totalCritAvg", "totalHitAvg", "totalHitMax", "totalHitMin"];

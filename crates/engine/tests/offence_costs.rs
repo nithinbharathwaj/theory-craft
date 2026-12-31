@@ -187,22 +187,8 @@ fn compare_family(theirs: &BTreeMap<TypedPath, CanonValue>, ours: &CanonValue) -
         .collect()
 }
 
-fn at_pin(test: &str, body: fn()) {
-    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
-    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
-        panic!("{drift}");
-    }
-}
-
 #[test]
 fn injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture() {
-    at_pin(
-        "injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture",
-        injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture_at_pin,
-    );
-}
-
-fn injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture_at_pin() {
     let mut passed = BTreeMap::new();
     let mut failures = Vec::new();
     for (id, bytes) in fixtures() {
@@ -215,8 +201,12 @@ fn injected_costs_match_the_pass_list_entry_on_every_trace_v2_fixture_at_pin() {
             }
         }
     }
-    assert!(failures.is_empty(), "{failures:#?}");
-    assert_eq!(passed.values().sum::<usize>(), 71, "{passed:#?}");
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    let check = known.check("offence.costs").unwrap();
+    let total = u64::try_from(passed.values().sum::<usize>()).unwrap();
+    if let Err(drift) = (check.verify(&failures)).and(check.verify_counts(&[("passed", total)])) {
+        panic!("{drift}{passed:#?}");
+    }
     for costed in COSTED {
         assert!(passed.contains_key(costed), "{costed}: {passed:#?}");
     }

@@ -144,7 +144,6 @@ fn every_m1_slice_fixture_matches_its_golden_on_the_slice_keys() {
     let closed = ClosedPrefixes::new(&[]).unwrap();
     let mut results = BTreeMap::new();
     let mut failures = Vec::new();
-    let mut diverging = Vec::new();
     for slice in &slices {
         let scope = Scope {
             level: Level::L4,
@@ -157,19 +156,25 @@ fn every_m1_slice_fixture_matches_its_golden_on_the_slice_keys() {
             let expected = canon::flatten(&golden).unwrap();
             let actual = canon::flatten(output).unwrap();
             let comparison = compare(&tolerance, &scope, &expected, &actual).unwrap();
-            for (path, verdict) in &comparison.gate {
-                if *verdict != Verdict::Pass {
-                    diverging.push(format!("{} {path:?}: {verdict:?}", slice.name));
-                    failures.push(format!("{} {id} {path:?}: {verdict:?}", slice.name));
-                }
-            }
+            failures.extend(
+                comparison
+                    .gate
+                    .iter()
+                    .filter(|(_, verdict)| **verdict != Verdict::Pass)
+                    .map(|(path, verdict)| format!("{id} {} {path:?}: {verdict:?}", slice.name)),
+            );
             if *diagnostics != self::diagnostics(id) {
-                diverging.push(format!("{} {id}: {diagnostics}", slice.name));
+                failures.push(format!("{id} {}: {diagnostics}", slice.name));
             }
         }
     }
-    let known = PinDivergences::from_toml(&text(pin_divergences::PATH)).unwrap();
-    if let Err(drift) = known.check("wasm.m1_slices").unwrap().verify(&diverging) {
-        panic!("{drift}{failures:#?}");
+    let known = PinDivergences::from_toml(&text(pin_divergences::PATH), |path| Ok(text(path)));
+    if let Err(drift) = known
+        .unwrap()
+        .check("wasm.m1_slices")
+        .unwrap()
+        .verify(&failures)
+    {
+        panic!("{drift}");
     }
 }

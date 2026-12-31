@@ -285,22 +285,8 @@ mod tests {
         assert!(other.is_empty());
     }
 
-    fn at_pin(test: &str, body: fn()) {
-        let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
-        if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
-            panic!("{drift}");
-        }
-    }
-
-    #[test]
+    tc_crosscheck::at_pin!(committed_stages_file_is_at_the_pin);
     fn committed_stages_file_is_at_the_pin() {
-        at_pin(
-            "committed_stages_file_is_at_the_pin",
-            committed_stages_file_is_at_the_pin_at_pin,
-        );
-    }
-
-    fn committed_stages_file_is_at_the_pin_at_pin() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let text = fs::read_to_string(root.join(STAGES)).unwrap();
         let doc: toml::Table = toml::from_str(&text).unwrap();
