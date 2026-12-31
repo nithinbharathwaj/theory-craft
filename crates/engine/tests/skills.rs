@@ -477,7 +477,7 @@ type AttackCase = (
     &'static [(&'static str, &'static str)],
 );
 
-const ATTACK_CASES: [AttackCase; 13] = [
+const ATTACK_CASES: [AttackCase; 14] = [
     (
         "Hardwood Spear",
         None,
@@ -557,6 +557,12 @@ const ATTACK_CASES: [AttackCase; 13] = [
             ("Melee1HMacePlayer", "Weapon 1"),
             ("ParryDaggerPlayer", "Weapon 2"),
         ],
+    ),
+    (
+        "Wooden Club",
+        Some("Shortsword"),
+        None,
+        &[("Melee1HMacePlayer", "Weapon 1")],
     ),
     (
         "Shortsword",
