@@ -10,11 +10,10 @@ mod common;
 use std::collections::BTreeMap;
 
 use tc_engine::Stage;
-use tc_engine::offence::average_dps::{AverageDps, CombineDps, PvpScaling};
-use tc_engine::testkit::{ConfigValue, EnvCheckpoint};
+use tc_engine::offence::average_dps::{AverageDps, CombineDps};
 
 use common::DATA;
-use common::pass_slice::{self, Outcome};
+use common::pass_slice::{self, Outcome, calc_env};
 
 const SLICES: [&str; 7] = [
     "M3-15-main-hand",
@@ -26,22 +25,13 @@ const SLICES: [&str; 7] = [
     "M3-15-skill-dual-wield",
 ];
 
-/// `configInput.PvpScaling`, set when Lua takes it as true.
-fn pvp(env: Option<&EnvCheckpoint>) -> PvpScaling {
-    let config = env.map(|env| env.config.as_slice()).unwrap_or_default();
-    let input = config.iter().find(|(name, _)| &**name == "PvpScaling");
-    match input {
-        None | Some((_, ConfigValue::Boolean(false))) => PvpScaling::Off,
-        Some(_) => PvpScaling::On,
-    }
-}
-
 #[test]
 fn average_dps_and_combine_dps_match_every_injected_slice_instance() {
     let cases = pass_slice::run_stages(
         |slice| SLICES.contains(&slice),
         |env, exit| {
-            let mut stages: Vec<Box<dyn Stage>> = vec![Box::new(AverageDps::new(pvp(env)))];
+            let pvp = calc_env(env).offence.pvp;
+            let mut stages: Vec<Box<dyn Stage>> = vec![Box::new(AverageDps::new(pvp))];
             if exit.as_str() == "offence.combine_leech" {
                 stages.push(Box::new(CombineDps::new(&DATA)));
             }
