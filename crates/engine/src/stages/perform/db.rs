@@ -75,8 +75,18 @@ impl Db {
         ctx: &mut StageCtx<'_>,
         names: &[ModName],
     ) -> Result<Scaler, CalcError> {
-        let increased = self.sum_names(ctx, ModKind::Inc, names)?;
-        let more = self.more_names(ctx, names)?;
+        self.scaler_cfg(ctx, &QueryCfg::default(), names)
+    }
+
+    /// `calcLib.mods(modDB, cfg, names…)`.
+    pub(super) fn scaler_cfg(
+        self,
+        ctx: &mut StageCtx<'_>,
+        cfg: &QueryCfg,
+        names: &[ModName],
+    ) -> Result<Scaler, CalcError> {
+        let increased = self.sum_cfg(ctx, ModKind::Inc, cfg, names)?;
+        let more = ctx.query(|world, budget| world.more(self.store, cfg, names, budget))?;
         Ok(Scaler::new(increased, more))
     }
 

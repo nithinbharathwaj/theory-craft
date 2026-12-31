@@ -367,7 +367,7 @@ mod tests {
     /// The number of unmapped entries, which may only go down until M5 makes it 0.
     const UNMAPPED_CEILING: usize = 2883;
 
-    #[test]
+    tc_crosscheck::at_pin!(committed_mapping_has_no_problems_and_unmapped_entries_only_go_down);
     fn committed_mapping_has_no_problems_and_unmapped_entries_only_go_down() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let findings = check(&root).unwrap();

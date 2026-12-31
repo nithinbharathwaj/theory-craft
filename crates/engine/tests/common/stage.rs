@@ -7,7 +7,8 @@ use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::Modifier;
 use tc_engine::setup::new_state;
 use tc_engine::{
-    ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, Stage, StageCtx, State,
+    ActorRef, ArmourPiece, ArmourSlot, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind,
+    Stage, StageCtx, State,
 };
 
 use super::DATA;
@@ -45,12 +46,25 @@ pub fn run_in(
     mods: Vec<Modifier>,
     budget: &mut RequestBudget,
 ) -> (State, Result<(), CalcError>) {
+    run_armoured_in(stages, mods, &[], budget)
+}
+
+/// Runs `stages` as [`run_in`] does, the player wearing `armour`.
+pub fn run_armoured_in(
+    stages: &[&dyn Stage],
+    mods: Vec<Modifier>,
+    armour: &[(ArmourSlot, ArmourPiece)],
+    budget: &mut RequestBudget,
+) -> (State, Result<(), CalcError>) {
     let setup = &mut RequestBudget::default();
     let mut state = new_state(&DATA, setup).unwrap();
     let first = invocation(stages[0]);
     let mut ctx = StageCtx::new(&mut state, setup, stages[0], &first);
     for modifier in mods {
         ctx.add_mod(PLAYER, modifier).unwrap();
+    }
+    for &(slot, piece) in armour {
+        ctx.equip_armour(PLAYER, slot, piece).unwrap();
     }
     for stage in stages {
         let invocation = invocation(*stage);
