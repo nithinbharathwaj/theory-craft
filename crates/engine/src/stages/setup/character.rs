@@ -2,7 +2,7 @@
 
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 984-1045) @ 0ed218c5
 
-use tc_build::{Build, ConfigValue, Element, Node as XmlNode};
+use tc_build::{Build, ConfigValue};
 use tc_core::model::{ActorLink, KeywordFlags, ModFlags, ModKind, ModValue, SkillTypeId};
 use tc_data::{ConfigInput, GameData};
 
@@ -236,17 +236,4 @@ impl Character<'_> {
         ]);
         Ok(mods)
     }
-}
-
-/// Whether the build's `Items` element holds an item.
-pub(super) fn has_items(items: &Element) -> bool {
-    children(items).any(|child| child.name == "Item")
-}
-
-/// The element children of `element`.
-fn children(element: &Element) -> impl Iterator<Item = &Element> {
-    element.children.iter().filter_map(|child| match child {
-        XmlNode::Element(element) => Some(element),
-        _ => None,
-    })
 }

@@ -364,6 +364,12 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "offence-weapon-set-two-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "pass-dual-wield-maces-warrior-l50"
 level = "L4"
 status = "active"
