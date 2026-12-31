@@ -98,6 +98,12 @@ fn perform_and_skill_level(skill: &str) -> Vec<String> {
     [ids(&perform, skill, "-"), ids(&skill_level, skill, "-")].concat()
 }
 
+const AFTER_LOOP_B: [&str; 3] = [
+    "offence.combine_dps",
+    "offence.per_second_costs",
+    "AfterOffence",
+];
+
 const LOOP_B: [&str; 5] = [
     "offence.hand_buffs",
     "offence.crit",
@@ -117,7 +123,7 @@ fn run_of_a_spell_pushes_one_skill_pass_after_the_perform_steps() {
             "-",
         ),
         ids(&LOOP_B, skill, "-"),
-        ids(&["offence.combine_dps", "AfterOffence"], skill, "-"),
+        ids(&AFTER_LOOP_B, skill, "-"),
     ]
     .concat();
     let build = fixture("port-offence-conversion-fractional-sorceress-l50");
@@ -132,7 +138,7 @@ fn run_of_a_bow_attack_pushes_a_main_hand_pass_only() {
         ids(&["offence.hit_chance_speed"], skill, "MainHand"),
         ids(&["offence.combine_speed"], skill, "-"),
         ids(&LOOP_B, skill, "MainHand"),
-        ids(&["offence.combine_dps", "AfterOffence"], skill, "-"),
+        ids(&AFTER_LOOP_B, skill, "-"),
     ]
     .concat();
     let build = fixture("port-skills-barrage-ice-shot-ranger-l50");
@@ -149,7 +155,7 @@ fn run_of_a_dual_wield_attack_pushes_each_loop_main_hand_then_off_hand() {
         ids(&["offence.combine_speed"], skill, "-"),
         ids(&LOOP_B, skill, "MainHand"),
         ids(&LOOP_B, skill, "OffHand"),
-        ids(&["offence.combine_dps", "AfterOffence"], skill, "-"),
+        ids(&AFTER_LOOP_B, skill, "-"),
     ]
     .concat();
     let build = fixture("pass-dual-wield-maces-warrior-l50");
@@ -221,7 +227,7 @@ fn stages_lists_setup_perform_offence_and_build_output_once_each_in_run_order() 
     let env = CalcEnv::new(&build, &DATA, setups.get(SetupKey::Main).unwrap());
     let pipeline = Pipeline::new(&build, &DATA, &setups, &env, DATA.oracle()).unwrap();
     let ids: Vec<&str> = pipeline.stages().map(|stage| stage.id().name()).collect();
-    assert_eq!(ids.len(), 46, "{ids:?}");
+    assert_eq!(ids.len(), 47, "{ids:?}");
     assert_eq!(ids[..2], ["setup.class_attributes", "setup.base_mods"]);
     assert_eq!(
         ids[10..15],
@@ -251,6 +257,7 @@ fn stages_lists_setup_perform_offence_and_build_output_once_each_in_run_order() 
         ids[43..],
         [
             "offence.combine_dps",
+            "offence.per_second_costs",
             "build_output.full_dps",
             "build_output.spec_totals"
         ]
