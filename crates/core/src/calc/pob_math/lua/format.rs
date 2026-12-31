@@ -20,6 +20,8 @@ pub enum Conversion {
     },
     /// `%g`: six significant digits, fixed or exponent form, trailing zeros removed.
     General,
+    /// `%+g`: as `%g`, with a `+` before a number whose sign bit is clear; NaN has no sign.
+    SignedGeneral,
     /// `%0NX`: uppercase hex of the number truncated to a 64-bit integer, zero-padded to `width`.
     UpperHex {
         /// The minimum number of digits.
@@ -36,8 +38,10 @@ impl Conversion {
         if body == "d" {
             return Some(Self::Decimal);
         }
-        if body == "g" {
-            return Some(Self::General);
+        match body {
+            "g" => return Some(Self::General),
+            "+g" => return Some(Self::SignedGeneral),
+            _ => {}
         }
         if let Some(precision) = body.strip_prefix('.').and_then(|b| b.strip_suffix('f')) {
             let precision = if precision.is_empty() {
@@ -93,6 +97,14 @@ pub fn format(conversion: Conversion, x: f64) -> String {
             non_finite(x).map_or_else(|| fixed(x, precision), str::to_owned)
         }
         Conversion::General => general(x, 6),
+        Conversion::SignedGeneral => {
+            let text = general(x, 6);
+            if x.is_nan() || x.is_sign_negative() {
+                text
+            } else {
+                std::format!("+{text}")
+            }
+        }
         Conversion::UpperHex { width } => {
             let width = usize::from(width);
             std::format!("{:0width$X}", unsigned_bits(x))
@@ -205,6 +217,7 @@ mod tests {
     fn conversion_parse_accepts_the_inventoried_specifiers() {
         assert_eq!(Conversion::parse("%d"), Some(Conversion::Decimal));
         assert_eq!(Conversion::parse("%g"), Some(Conversion::General));
+        assert_eq!(Conversion::parse("%+g"), Some(Conversion::SignedGeneral));
         assert_eq!(
             Conversion::parse("%.f"),
             Some(Conversion::Fixed { precision: 0 })
@@ -217,7 +230,9 @@ mod tests {
             Conversion::parse("%08X"),
             Some(Conversion::UpperHex { width: 8 })
         );
-        for bad in ["d", "%x", "%5d", "%.f.", "%.100f", "%8X", "%.-1f"] {
+        for bad in [
+            "d", "%x", "%5d", "%.f.", "%.100f", "%8X", "%.-1f", "%+", "%++g", "%+d",
+        ] {
             assert_eq!(Conversion::parse(bad), None, "{bad}");
         }
     }
@@ -282,6 +297,14 @@ mod tests {
             (Conversion::General, 100_000.0, "100000"),
             (Conversion::General, 1_000_000.0, "1e+06"),
             (Conversion::General, 0.000_123_456_7, "0.000123457"),
+            (Conversion::SignedGeneral, 12.5, "+12.5"),
+            (Conversion::SignedGeneral, 0.0, "+0"),
+            (Conversion::SignedGeneral, -0.0, "-0"),
+            (Conversion::SignedGeneral, -3.0, "-3"),
+            (Conversion::SignedGeneral, 1_000_000.0, "+1e+06"),
+            (Conversion::SignedGeneral, f64::INFINITY, "+inf"),
+            (Conversion::SignedGeneral, f64::NEG_INFINITY, "-inf"),
+            (Conversion::SignedGeneral, -f64::NAN, "nan"),
             (Conversion::UpperHex { width: 2 }, 10.0, "0A"),
             (
                 Conversion::UpperHex { width: 8 },

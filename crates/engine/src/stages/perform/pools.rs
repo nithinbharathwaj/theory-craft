@@ -67,7 +67,7 @@ impl Stage for Pools<'_> {
         )?;
         let maxima = maxima(ctx, db)?;
         let extra_life_reserved = db.sum(ctx, ModKind::Base, "ExtraLifeReserved")?;
-        for (pool, maximum) in POOLS.iter().zip(maxima) {
+        for (pool, maximum) in POOLS.iter().zip(maxima.values) {
             let uncancellable = db.sum(ctx, ModKind::Base, pool.extra_reserved)?;
             let reservation = Reservation {
                 flat: 0.0,
@@ -78,7 +78,9 @@ impl Stage for Pools<'_> {
                 },
                 uncancellable,
             };
-            reserve(ctx, db, pool, maximum, reservation, threshold)?;
+            let inoculated_life = maxima.inoculated && pool.maximum == OutStat::Life;
+            let low_threshold = (!inoculated_life).then_some(threshold);
+            reserve(ctx, db, pool, maximum, reservation, low_threshold)?;
         }
         Ok(())
     }
@@ -124,6 +126,7 @@ struct Pool {
     total: &'static str,
     converted: [&'static str; 3],
     maximum: OutStat,
+    minimum: f64,
     has_override: OutStat,
     /// `Extra<pool>Reserved`: the uncancellable percentage, and also the percentage reserved for
     /// life (PoB counts it as reserved for life only).
@@ -159,6 +162,7 @@ const POOLS: [Pool; 3] = [
             "LifeConvertToEvasion",
         ],
         maximum: OutStat::Life,
+        minimum: 1.0,
         has_override: OutStat::LifeHasOverride,
         extra_reserved: "ExtraLifeReserved",
         reserves_extra_percent: true,
@@ -182,6 +186,7 @@ const POOLS: [Pool; 3] = [
             "ManaConvertToEvasion",
         ],
         maximum: OutStat::Mana,
+        minimum: 1.0,
         has_override: OutStat::ManaHasOverride,
         extra_reserved: "ExtraManaReserved",
         reserves_extra_percent: false,
@@ -205,6 +210,7 @@ const POOLS: [Pool; 3] = [
             "SpiritConvertToEvasion",
         ],
         maximum: OutStat::Spirit,
+        minimum: 0.0,
         has_override: OutStat::SpiritHasOverride,
         extra_reserved: "ExtraSpiritReserved",
         reserves_extra_percent: false,
@@ -237,17 +243,22 @@ pub(super) fn explained(stat: &str) -> Option<Vec<TermNames>> {
     ])
 }
 
+struct Maxima {
+    values: [f64; 3],
+    inoculated: bool,
+}
+
 /// `doActorLifeManaSpirit`: each pool's maximum, its override replacing the arithmetic, written
-/// before the next pool is read, so a `PerStat` tag of a later pool reads it; then Chaos
-/// Inoculation's life of 1 and full life, and the lower of life and mana. Returns the maxima, in
-/// [`POOLS`]' order.
-fn maxima(ctx: &mut StageCtx<'_>, db: Db) -> Result<[f64; 3], CalcError> {
-    let inoculation = db.flag(ctx, "ChaosInoculation")?;
-    if inoculation {
+/// before the next pool is read, so a `PerStat` tag of a later pool reads it; then life before
+/// Chaos Inoculation, the keystone's life of 1 and full life, and the lower of life and mana.
+/// Chaos Inoculation ignores a life override, though the override flag still records it.
+fn maxima(ctx: &mut StageCtx<'_>, db: Db) -> Result<Maxima, CalcError> {
+    let inoculated = db.flag(ctx, "ChaosInoculation")?;
+    if inoculated {
         ctx.set_flag(db.actor, OutStat::ChaosInoculation, true)?;
     }
-    let mut maxima = [0.0; 3];
-    for (pool, slot) in POOLS.iter().zip(&mut maxima) {
+    let mut values = [0.0; 3];
+    for (pool, slot) in POOLS.iter().zip(&mut values) {
         let mods = PoolMods {
             base: db.sum(ctx, ModKind::Base, pool.name)?,
             extra: db.sum(ctx, ModKind::Base, pool.extra)?,
@@ -257,42 +268,44 @@ fn maxima(ctx: &mut StageCtx<'_>, db: Db) -> Result<[f64; 3], CalcError> {
         };
         let overridden = db.override_output(ctx, pool.name)?;
         ctx.set_flag(db.actor, pool.has_override, overridden.is_some())?;
-        *slot = overridden.unwrap_or_else(|| mods.maximum());
+        let applied = overridden.filter(|_| !(inoculated && pool.maximum == OutStat::Life));
+        *slot = applied.unwrap_or_else(|| mods.maximum(pool.minimum));
         ctx.set_stat(db.actor, pool.maximum, *slot)?;
     }
-    let [life, mana, _] = &mut maxima;
+    let [life, mana, _] = &mut values;
     ctx.set_stat(db.actor, OutStat::LifeBeforeChaosInoculation, *life)?;
-    if inoculation {
+    if inoculated {
         *life = 1.0;
         ctx.set_stat(db.actor, OutStat::Life, *life)?;
         ctx.set_condition(db.actor, VarId::FULL_LIFE, true)?;
     }
     let lowest = lua::min(*life, *mana);
     ctx.set_stat(db.actor, OutStat::LowestOfMaximumLifeAndMaximumMana, lowest)?;
-    Ok(maxima)
+    Ok(Maxima { values, inoculated })
 }
 
 /// The reservation outputs of `pool`, and its `Low<pool>` condition when what is left is at most
-/// the pool's low percentage (`Low<pool>Percentage` when above 0, else `threshold`). A
-/// `GrantReserved<pool>AsAura` mod is reported unsupported.
+/// the pool's low percentage (`Low<pool>Percentage` when above 0, else `threshold`); a pool
+/// without a threshold is never low. A `GrantReserved<pool>AsAura` mod is reported unsupported.
 fn reserve(
     ctx: &mut StageCtx<'_>,
     db: Db,
     pool: &Pool,
     maximum: f64,
     reservation: Reservation,
-    threshold: f64,
+    threshold: Option<f64>,
 ) -> Result<(), CalcError> {
     let reserved = reservation.of(maximum);
     ctx.set_stat(db.actor, pool.reserved, reserved.reserved())?;
     ctx.set_stat(db.actor, pool.unreserved, reserved.unreserved())?;
     ctx.set_stat(db.actor, pool.uncancellable, reserved.uncancellable())?;
     ctx.set_stat(db.actor, pool.cancellable, reserved.cancellable())?;
-    let low = positive_or(db.sum(ctx, ModKind::Base, pool.low_percentage)?, threshold);
+    let low_percentage = db.sum(ctx, ModKind::Base, pool.low_percentage)?;
     if let Some(shares) = reserved.shares() {
         ctx.set_stat(db.actor, pool.reserved_percent, shares.reserved)?;
         ctx.set_stat(db.actor, pool.unreserved_percent, shares.unreserved)?;
-        if reserved.is_low(low) {
+        let low = threshold.is_some_and(|t| reserved.is_low(positive_or(low_percentage, t)));
+        if low {
             ctx.set_condition(db.actor, VarId::from_pob(pool.low), true)?;
         }
     }

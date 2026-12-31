@@ -130,7 +130,8 @@ impl BaseMods<'_> {
             inc("MovementSpeed", -30.0).tag(condition("Maimed")),
             inc("Evasion", -15.0).tag(condition("Maimed")),
             inc("MovementSpeed", -30.0).tag(condition("Hindered")),
-            NewMod::base("AilmentThreshold", 50.0).tag(percent_stat("Life", 1.0)),
+            NewMod::base("AilmentThreshold", 50.0)
+                .tag(percent_stat("LifeBeforeChaosInoculation", 1.0)),
             NewMod::base("PoiseThreshold", 50.0).tag(percent_stat("Life", 1.0)),
             inc("DamageTaken", 10.0).tag(condition("Intimidated")),
             inc("DamageTaken", 10.0).tags([not_condition("Intimidated"), party("Intimidated")]),

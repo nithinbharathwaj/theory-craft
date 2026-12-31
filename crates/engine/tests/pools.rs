@@ -102,7 +102,7 @@ fn unsupported(state: &State) -> Vec<&'static str> {
 }
 
 #[test]
-fn maxima_read_each_pool_mod_and_floor_an_empty_pool_at_one() {
+fn maxima_read_each_pool_mod_and_floor_empty_life_and_mana_at_one_and_spirit_at_zero() {
     let state = run(vec![
         base("Life", 100.0),
         base("ExtraLife", 20.0),
@@ -125,11 +125,16 @@ fn maxima_read_each_pool_mod_and_floor_an_empty_pool_at_one() {
     );
     assert_eq!(
         got,
-        [147.0, 60.0, 1.0, 60.0, 147.0].map(Some),
+        [147.0, 60.0, 0.0, 60.0, 147.0].map(Some),
         "(100 × 0.5 + 20) × 2 + 7"
     );
     assert_eq!(flag(&state, OutStat::LifeHasOverride), Some(false));
     assert_eq!(flag(&state, OutStat::ChaosInoculation), None);
+    let empty = run(vec![base("Life", -5.0), base("Mana", -5.0)]);
+    assert_eq!(
+        stats(&empty, [OutStat::Life, OutStat::Mana]),
+        [Some(1.0), Some(1.0)]
+    );
     assert_eq!(
         unsupported(&state),
         ["defence.pool_conversion"],
@@ -188,6 +193,65 @@ fn chaos_inoculation_sets_life_to_one_and_full_life() {
     assert_eq!(got, [Some(1.0), Some(1.0), Some(500.0)]);
     assert_eq!(flag(&state, OutStat::ChaosInoculation), Some(true));
     assert!(condition(&state, "FullLife"));
+}
+
+#[test]
+fn chaos_inoculation_ignores_a_life_override_but_still_flags_it() {
+    let state = run(vec![
+        base("Life", 500.0),
+        modifier("Life", "OVERRIDE", "40", ""),
+        modifier("ChaosInoculation", "FLAG", "true", ""),
+    ]);
+    let got = stats(&state, [OutStat::Life, OutStat::LifeBeforeChaosInoculation]);
+    assert_eq!(got, [Some(1.0), Some(500.0)]);
+    assert_eq!(flag(&state, OutStat::LifeHasOverride), Some(true));
+}
+
+#[test]
+fn life_override_without_chaos_inoculation_is_life_before_it() {
+    let state = run(vec![
+        base("Life", 500.0),
+        modifier("Life", "OVERRIDE", "40", ""),
+    ]);
+    let got = stats(&state, [OutStat::Life, OutStat::LifeBeforeChaosInoculation]);
+    assert_eq!(got, [Some(40.0), Some(40.0)]);
+}
+
+#[test]
+fn reservation_of_chaos_inoculation_life_never_sets_low_life() {
+    let inoculated = run(vec![
+        base("Life", 500.0),
+        base("ExtraLifeReserved", 100.0),
+        modifier("ChaosInoculation", "FLAG", "true", ""),
+    ]);
+    let reserved = stats(
+        &inoculated,
+        [OutStat::LifeReserved, OutStat::LifeUnreserved],
+    );
+    assert_eq!(reserved, [Some(1.0), Some(0.0)]);
+    assert!(!condition(&inoculated, "LowLife"));
+    let one_life = run(vec![base("Life", 1.0), base("ExtraLifeReserved", 100.0)]);
+    assert!(
+        condition(&one_life, "LowLife"),
+        "a life of 1 without the keystone still turns low"
+    );
+}
+
+#[test]
+fn reservation_of_zero_spirit_writes_no_percentages_and_is_not_low() {
+    let state = run(vec![]);
+    let got = stats(
+        &state,
+        [
+            OutStat::Spirit,
+            OutStat::SpiritReserved,
+            OutStat::SpiritUnreserved,
+            OutStat::SpiritReservedPercent,
+            OutStat::SpiritUnreservedPercent,
+        ],
+    );
+    assert_eq!(got, [Some(0.0), Some(0.0), Some(0.0), None, None]);
+    assert!(!condition(&state, "LowSpirit"));
 }
 
 #[test]
