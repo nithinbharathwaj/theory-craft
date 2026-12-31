@@ -134,4 +134,11 @@ notice.
 
 ## Fonts
 
-(Placeholder: font licences, to be filled in by the design-system work.)
+The web app ships these fonts, each under the SIL Open Font License 1.1.
+Their licence text ships with each font (fonts/<family>/OFL.txt), and
+apps/web/fonts.lock.json pins the exact source and version of each file.
+
+- Cinzel, by Natanael Gama (github.com/googlefonts/Cinzel)
+- Cormorant Garamond, by Christian Thalmann (github.com/CatharsisFonts/Cormorant)
+- Source Sans 3, by Adobe (github.com/adobe-fonts/source-sans)
+- Source Code Pro, by Adobe (github.com/adobe-fonts/source-code-pro)

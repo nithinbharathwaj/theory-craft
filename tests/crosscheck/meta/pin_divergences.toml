@@ -55,7 +55,7 @@ owner = "crates/engine/tests/offence_crit.rs"
 diverging = [
   { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
 ]
-counts = { passed = 75, blocked = 2 }
+counts = { passed = 77, blocked = 2 }
 
 # Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
 # the stage cannot read yet.
@@ -97,7 +97,7 @@ diverging = [
 [[check]]
 name = "modparser.oracle_lines"
 owner = "crates/modparser/src/driver.rs"
-counts = { answered = 3851, cache_rounded = 1 }
+counts = { answered = 3894, cache_rounded = 1 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
@@ -164,7 +164,7 @@ owner = "crates/engine/tests/instances.rs"
 [[check]]
 name = "offence.costs"
 owner = "crates/engine/tests/offence_costs.rs"
-counts = { passed = 70 }
+counts = { passed = 71 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.
