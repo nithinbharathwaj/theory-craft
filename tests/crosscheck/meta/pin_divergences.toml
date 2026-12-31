@@ -480,14 +480,7 @@ diverging = [
 [[check]]
 name = "projection.forward"
 owner = "xtask/tests/projection.rs"
-diverging = [
-  { id = "gear-shield-block-mods-warrior-l50: /MainHand holds no stat", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
-  { id = "gear-shield-block-mods-warrior-l50: /OffHand: 231 sha256=60806b0c2e0d9a63", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
-  { id = "gear-shield-block-warrior-l50: /MainHand holds no stat", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
-  { id = "gear-shield-block-warrior-l50: /OffHand: 231 sha256=0304029f232eefaa", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
-  { id = "gear-spell-block-warrior-l50: /MainHand holds no stat", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
-  { id = "gear-spell-block-warrior-l50: /OffHand: 231 sha256=1cc7a95be10c8a70", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
-]
+diverging = []
 
 # Each line of `tc calc empty-warrior-l1` that is not the golden's, as
 # `<key> golden=<value> ours=<value>`.

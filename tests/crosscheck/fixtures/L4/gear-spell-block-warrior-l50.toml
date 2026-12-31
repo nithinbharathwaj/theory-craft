@@ -1,4 +1,5 @@
 # Spell block chance and maximum spell block chance from items, with a shield.
+# PoB's main skill is the shield's default attack, Shield Block, which fills only the off hand.
 # Control: gear-shield-block-warrior-l50.
 schema = "fixture-l4.v1"
 id = "gear-spell-block-warrior-l50"
@@ -25,3 +26,6 @@ Implicits: 0
 +12% chance to Block Spell Damage
 +4% to maximum chance to Block Spell Damage
 """
+
+[[expect_collection.Hand]]
+hand = "OffHand"
