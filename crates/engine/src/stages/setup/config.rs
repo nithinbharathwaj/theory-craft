@@ -1,31 +1,39 @@
-//! Stage 7: the config tab's mods for a new build (design note 0003 §5.3).
+//! Stage 7: the config tab's option mods (design note 0003 §5.3), from the declarative options.
 
-// Behaviour reference: src/Classes/ConfigTab.lua ConfigTabClass:BuildModList (lines 1225-1297),
-// src/Modules/CalcSetup.lua calcs.initEnv (lines 1054-1055) @ 0ed218c5
+// Behaviour reference: src/Classes/ConfigTab.lua ConfigTabClass:BuildModList (lines 1229-1255),
+// src/Modules/ConfigOptions.lua questModsRewards (lines 41-55), src/Modules/CalcSetup.lua
+// calcs.initEnv (lines 1054-1055) @ 868135ae
 
-use tc_build::{ConfigSet, ConfigValue};
+mod options;
+mod rules;
+mod tab;
+
+pub(crate) use tab::ConfigTab;
+
 use tc_data::{ConfigDefaults, ConfigInput};
 
+use self::rules::Effect;
+use self::tab::Applied;
+use super::tables::Tables;
 use crate::{
-    ActorRef, CalcError, DiagnosticKind, InputUse, InvocationId, OFFENCE_INPUTS, OutFamily, Stage,
-    StageCtx, StageId,
+    ActorRef, CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId,
 };
 
-/// Whether a stage reads the input `name` and no config mod depends on it, so the snapshot need
-/// not match it. Not the enemy level: the default boss option's mods depend on it.
-fn read_by_stages(name: &str) -> bool {
-    name == "resistancePenalty"
-        || OFFENCE_INPUTS
-            .iter()
-            .any(|&(input, used)| input == name && used == InputUse::Read)
+/// Adds the mods of each applying option to the actor, in the options' order, and reports
+/// `config.options` once, on the player, when the build sets an option or input the engine does
+/// not model.
+pub(super) struct Config<'d> {
+    pub(super) tab: &'d ConfigTab<'d>,
+    pub(super) snapshot: &'d ConfigDefaults,
+    pub(super) tables: Tables<'d>,
 }
 
-/// Adds the default config's mods to the actor, and reports `config.options` once, on the player,
-/// when the saved config differs from the default the snapshot was taken with.
-#[derive(Debug)]
-pub(super) struct Config<'d> {
-    pub(super) saved: &'d ConfigSet,
-    pub(super) defaults: &'d ConfigDefaults,
+impl std::fmt::Debug for Config<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("tab", &self.tab)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Stage for Config<'_> {
@@ -39,54 +47,61 @@ impl Stage for Config<'_> {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let actor = invocation.actor;
-        let mods = match actor {
-            ActorRef::Player => {
-                if self.differs(ctx)? {
-                    let mechanic = "config.options";
-                    ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
-                }
-                &self.defaults.player
-            }
-            ActorRef::Enemy => &self.defaults.enemy,
-            ActorRef::Minion => return Ok(()),
-        };
-        ctx.charge_iter(mods.len())?;
-        for modifier in mods {
-            ctx.add_mod(actor, modifier.clone())?;
+        if actor == ActorRef::Minion {
+            return Ok(());
+        }
+        let applied = self.tab.applied();
+        ctx.charge_iter(applied.len())?;
+        let mut unsupported = self.tab.unread();
+        for applied in applied {
+            unsupported |= !self.apply(ctx, actor, applied)?;
+        }
+        if unsupported && actor == ActorRef::Player {
+            let mechanic = "config.options";
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }
         Ok(())
     }
 }
 
 impl Config<'_> {
-    /// Whether a saved input other than those setup reads differs from its default, or a saved
-    /// placeholder from the snapshot's.
-    fn differs(&self, ctx: &mut StageCtx<'_>) -> Result<bool, CalcError> {
-        let saved = &self.saved;
-        ctx.charge_iter(saved.inputs.len().saturating_add(saved.placeholders.len()))?;
-        let input_differs = saved
-            .inputs
-            .iter()
-            .filter(|(name, _)| !read_by_stages(name))
-            .any(|(name, value)| {
-                let default = self.defaults.inputs.get(name.as_str());
-                !default.is_some_and(|default| same(value, default))
-            });
-        let placeholder_differs = saved.placeholders.iter().any(|(name, value)| {
-            let default = self.defaults.placeholders.get(name.as_str());
-            !default.is_some_and(|default| default.total_cmp(value).is_eq())
-        });
-        Ok(input_differs || placeholder_differs)
-    }
-}
-
-fn same(saved: &ConfigValue, default: &ConfigInput) -> bool {
-    match (saved, default) {
-        (ConfigValue::Number(saved), ConfigInput::Number(default)) => {
-            saved.total_cmp(default).is_eq()
+    /// Adds what `applied` adds to `actor`; `false` when the engine does not model it.
+    fn apply(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        actor: ActorRef,
+        applied: &Applied<'_>,
+    ) -> Result<bool, CalcError> {
+        let Applied { option, value } = applied;
+        let source = format!("Quest:{}", option.label.as_deref().unwrap_or_default());
+        let player = actor == ActorRef::Player;
+        match (Effect::of(option), value) {
+            (Some(Effect::Mods(rule)), value) if rule.covers(value) => {
+                for modifier in rule.mods(actor, value, self.tables)? {
+                    ctx.add_mod(actor, modifier)?;
+                }
+                Ok(true)
+            }
+            (Some(Effect::QuestStat), _) => {
+                let rewards = self.snapshot.player.iter().filter(|modifier| {
+                    modifier
+                        .source
+                        .as_ref()
+                        .is_some_and(|from| from.as_str() == source)
+                });
+                let mut known = false;
+                for modifier in rewards {
+                    known = true;
+                    if player {
+                        ctx.add_mod(actor, modifier.clone())?;
+                    }
+                }
+                Ok(known)
+            }
+            (Some(Effect::QuestChoice), ConfigInput::Text(choice)) if &**choice == "None" => {
+                Ok(true)
+            }
+            _ => Ok(false),
         }
-        (ConfigValue::Text(saved), ConfigInput::Text(default)) => saved.as_str() == &**default,
-        (ConfigValue::Boolean(saved), ConfigInput::Boolean(default)) => saved == default,
-        _ => false,
     }
 }

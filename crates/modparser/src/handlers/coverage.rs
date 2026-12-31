@@ -4,17 +4,10 @@
 use std::collections::BTreeMap;
 
 use tc_data::{Entry, HandlerRef, ParserTables};
-use tc_luapat::{Search, analyse};
 
 use super::fingerprint::fingerprint;
-use super::{Registry, handler_group};
+use super::{FRAGMENTS, RADIUS_JEWELS, Registry, called, special_group};
 use crate::Error;
-
-/// The group of the `preFlagList` and `modTagList` functions.
-const FRAGMENTS: &str = "M2-10 fragments";
-
-/// The group of the `jewelFuncList` functions PoB calls at parse time.
-const RADIUS_JEWELS: &str = "M5-20 radius_jewels";
 
 /// Whether a function has a current handler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -72,7 +65,7 @@ fn functions<'t>(
     sections: &[(u64, u64)],
 ) -> impl Iterator<Item = (&'static str, &'t HandlerRef)> {
     let specials = (tables.specials.entries().iter()).filter_map(|(_, entry)| match entry {
-        Entry::Function(function) => Some((special_group(function, sections), function)),
+        Entry::Function(function) => Some((special_group(&function.site, sections), function)),
         Entry::Static(_) => None,
     });
     let fragments = (tables.pre_flags.entries().iter())
@@ -82,9 +75,7 @@ fn functions<'t>(
             Entry::Static(_) => None,
         });
     let jewels = (tables.jewel_funcs.entries().iter())
-        .filter(|(pattern, _)| {
-            analyse(pattern.as_bytes(), Search::Pattern).is_ok_and(|shape| shape.captures() > 0)
-        })
+        .filter(|(pattern, _)| called(pattern))
         .map(|(_, jewel)| (RADIUS_JEWELS, &jewel.func));
     specials.chain(fragments).chain(jewels)
 }
@@ -108,16 +99,6 @@ fn cover<'f>(
         functions,
         stale: registry.finish().stale,
     }
-}
-
-/// The group of the special `function`: by the section that holds its site, `M2-23 remaining`
-/// outside every section.
-fn special_group(function: &HandlerRef, sections: &[(u64, u64)]) -> &'static str {
-    let line = (function.site.rsplit_once(':')).and_then(|(_, line)| line.parse::<u64>().ok());
-    let section = line.and_then(|line| {
-        (sections.iter()).position(|&(first, last)| (first..=last).contains(&line))
-    });
-    handler_group(section)
 }
 
 #[cfg(test)]
@@ -187,28 +168,11 @@ mod tests {
         assert_eq!(got, want);
     }
 
-    #[test]
-    fn special_group_is_the_group_of_the_section_holding_its_site() {
-        let sections = [(10, 19), (20, 29)];
-        let cases = [
-            (9, "M2-23 remaining"),
-            (10, "M2-11 explode_keystones"),
-            (19, "M2-11 explode_keystones"),
-            (20, "M2-11 explode_keystones"),
-            (30, "M2-23 remaining"),
-        ];
-        for (line, want) in cases {
-            assert_eq!(special_group(&record(A, line), &sections), want, "{line}");
-        }
-        let no_line = HandlerRef {
-            site: "Modules/ModParser.lua".into(),
-            ..record(A, 0)
-        };
-        assert_eq!(special_group(&no_line, &sections), "M2-23 remaining");
-    }
-
     #[cfg(not(target_arch = "wasm32"))]
-    #[test]
+    tc_crosscheck::at_pin!(
+        functions_of_the_committed_tables_are_every_special_fragment_and_called_jewel_function
+    );
+    #[cfg(not(target_arch = "wasm32"))]
     fn functions_of_the_committed_tables_are_every_special_fragment_and_called_jewel_function() {
         use crate::testing::{committed_files, load};
 
