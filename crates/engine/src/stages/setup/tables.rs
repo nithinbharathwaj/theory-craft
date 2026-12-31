@@ -59,7 +59,7 @@ impl<'d> Tables<'d> {
     /// # Errors
     ///
     /// [`CalcError::MissingData`] when there is no such table, or `key` holds no number.
-    pub(super) fn optional_constant(
+    pub(in crate::stages) fn optional_constant(
         self,
         table: &'static str,
         key: &'static str,
