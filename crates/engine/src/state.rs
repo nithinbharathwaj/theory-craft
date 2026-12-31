@@ -533,7 +533,8 @@ impl State {
         self.diagnostics.as_slice()
     }
 
-    /// The harvest of each Full DPS round the root installed, in round order.
+    /// The harvest of each Full DPS round, in round order, as `build_output.full_dps` merges it.
+    /// The root installs them in the main env's state only; elsewhere, and before that, empty.
     #[must_use]
     pub fn full_dps(&self) -> &[FullDpsPass] {
         &self.full_dps

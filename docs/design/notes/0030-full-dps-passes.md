@@ -233,6 +233,8 @@ state; the build-output stages read only their own state.
   recorded; Best Gas Cloud carries the source with no `""` fallback (always recorded when its
   value is above 0); Necrotic Poison, Full Impale, Full Decay, Full DoT and Full Culling carry no
   `source`. All have `count = 1`.
+- The root installs the harvests in the main `State` (`State::full_dps`);
+  `build_output.full_dps` and `build_output.spec_totals` run in the resumed main pass (§5).
 - **`build_output.full_dps`** writes `SkillDPS` (in merge order; PoB's empty table with no
   entry), `FullDPS`, `FullDotDPS` on the player. `fulldps.skill_pass` is never reported. The
   sidebar's sort of `SkillDPS` (`Modules/Build.lua:2399`) is display only; goldens keep merge
@@ -282,13 +284,14 @@ resource table orders nothing we write.
 |---|---|---|
 | `fulldps.minion` | a skill in the plan has a minion: its round runs and harvests the player only | M5-16 (note 0028) |
 | `fulldps.living_lightning` | a Living Lightning bolt in the plan (its gem's granted effect is a Living Lightning support): no round runs | `m5-18b` (note 0029) |
+| `fulldps.offence` | a round ran without the player's `TotalDPS`, so the totals leave it out: reported once by `build_output.full_dps` | `PerformCall` pushes offence |
 
 Each joins `MECHANIC_MESSAGES`. A diagnostic of a round or a `skill` pass is reported in the main
 state with its own invocation id (pass `fulldps` or `skill`), so the gate's no-`Unsupported` rule
 sees it.
 
-Both are reported by the stage `fulldps.unmodelled`, scoped to the skill. A skill that is both
-reports `fulldps.living_lightning` only.
+The first two are reported by the stage `fulldps.unmodelled`, scoped to the skill. A skill that is
+both reports `fulldps.living_lightning` only.
 
 Until later stages land, harvest fields are `None`:
 

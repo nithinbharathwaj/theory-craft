@@ -21,8 +21,9 @@ use crate::{
 /// not calculated, so the totals leave it out.
 const OFFENCE: &str = "fulldps.offence";
 
-/// `build_output.full_dps`: merges the Full DPS rounds the root installed in the state and
-/// writes `SkillDPS`, `FullDPS` and `FullDotDPS`.
+/// `build_output.full_dps`: writes the player's `SkillDPS`, `FullDPS`, `FullDotDPS` from the rounds.
+/// # Errors
+/// [`CalcError::MissingData`] without `misc.DotDpsCap`; [`CalcError::BudgetExceeded`] over budget.
 #[derive(Debug)]
 pub struct FullDpsOutput<'d> {
     tables: Tables<'d>,
@@ -55,6 +56,8 @@ impl Stage for FullDpsOutput<'_> {
             let mut unmodelled = false;
             for pass in passes {
                 full.merge(pass, budget)?;
+                // Only a missing player `TotalDPS` shows that offence did not run. Once rounds
+                // run it, also check the DoT outputs, so a partly modelled round is reported.
                 unmodelled |= pass.player.harvest.total_dps.is_none();
             }
             Ok((full.finish(cap, budget)?, unmodelled))
@@ -73,8 +76,9 @@ impl Stage for FullDpsOutput<'_> {
     }
 }
 
-/// `build_output.spec_totals`: the extra and weapon set point totals and the `Spec:*` sums of
-/// the player's ModDb, in the main mode only.
+/// `build_output.spec_totals`: writes the player's extra and weapon set point totals and `Spec:*`
+/// increases from its ModDb; only `Spec:LifeInc` counts every source, the other `Spec:*` only
+/// `Tree` mods. Writes nothing outside [`CalcMode::Main`].
 #[derive(Debug)]
 pub struct SpecTotals;
 
