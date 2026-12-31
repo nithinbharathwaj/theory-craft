@@ -20,6 +20,7 @@ use tc_item::{
 };
 use tc_moddb::QueryCfg;
 
+use super::item_list::{is_listed, report_searches, set_item_list};
 use super::new_mod::NewMod;
 use super::tree::{active_item_set, attr, key, lua_number};
 use super::{Setup, Setups};
@@ -165,12 +166,17 @@ impl Stage for Gear<'_> {
             Phase::Items => {
                 let equipped = self.equip(ctx, setup, items, data, Report::Diagnose)?;
                 equip_armour(ctx, actor, self.level, &equipped)?;
+                let listed = (equipped.iter()).map(|e| (e.slot.base_name, &e.item, e.base));
+                set_item_list(ctx, actor, listed)?;
                 self.add_items(ctx, setup, actor, data, &equipped)
             }
             Phase::Bonuses => {
                 let equipped = self.equip(ctx, setup, items, data, Report::Quiet)?;
                 if !equipped.is_empty() {
                     report_tree_effects(ctx, actor)?;
+                }
+                if equipped.iter().any(|equipped| is_listed(equipped.base)) {
+                    report_searches(ctx, actor)?;
                 }
                 add_bonuses(ctx, actor, &equipped)
             }
