@@ -23,7 +23,7 @@ const ACTIONS = [
 ] as const satisfies readonly { id: CardAction; label: string }[];
 
 export function savedBuildName(build: SavedBuild): string {
-  return build.origin === "new" ? build.name : "Imported build";
+  return build.name ?? "Imported build";
 }
 
 function isAction(id: string): id is CardAction {
@@ -31,7 +31,9 @@ function isAction(id: string): id is CardAction {
 }
 
 function describeCharacter(build: SavedBuild): string {
-  if (build.origin === "import") return "Imported from a build code";
+  if (build.origin === "import") {
+    return build.from === "planner" ? "Imported from a planner file" : "Imported from a build code";
+  }
   const { className, ascendancyName, level } = build.character;
   return [className, ascendancyName, `Level ${String(level)}`]
     .filter((part) => part !== null)

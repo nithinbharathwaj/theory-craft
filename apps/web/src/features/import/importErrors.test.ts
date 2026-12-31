@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import type { EngineFailure } from "../../engine/EngineError.ts";
-import type { BuildFormat } from "../../engine/contract.ts";
+import type { BuildFormat, PlannerFault } from "../../engine/contract.ts";
 import {
   CALCULATION_FAILED,
   ENGINE_DATA_FAILED,
   NOT_DECODABLE,
   NOT_READABLE_XML,
+  PLANNER_NOT_MATCHED,
+  PLANNER_TOO_COMPLEX,
   TOO_COMPLEX,
+  byteLimit,
   describeImportFailure,
+  describePlannerFailure,
   detectFormat,
 } from "./importErrors.ts";
 
@@ -147,6 +151,93 @@ describe("describeImportFailure without engine info", () => {
     ],
   ])("explains %s without naming a supported tree", (_, failure, expected) => {
     expect(describeImportFailure(failure, "code", undefined)).toBe(expected);
+  });
+});
+
+describe("describePlannerFailure", () => {
+  const planner = (fault: PlannerFault): EngineFailure => ({
+    source: "build",
+    error: { kind: "InvalidPlanner", fault },
+  });
+
+  it.each<[string, EngineFailure, string]>([
+    [
+      "a file over the limit",
+      planner({ kind: "TooLarge", max: 16 * 1024 * 1024 }),
+      "This file is too large to import (over 16 MB).",
+    ],
+    [
+      "malformed JSON",
+      planner({ kind: "NotJson" }),
+      "This file isn't valid JSON, so it can't be read as a planner file. Export it again from the planner you used.",
+    ],
+    [
+      "JSON that is not a build",
+      planner({ kind: "NotABuild" }),
+      "This file is JSON, but it doesn't hold a build. Choose a .build file from the game's BuildPlanner folder.",
+    ],
+    [
+      "a string over the limit",
+      planner({ kind: "TextTooLarge", max: 64 * 1024 }),
+      "A name, note or id in this file is longer than 64 KB, so it can't be imported.",
+    ],
+    ["nesting too deep", planner({ kind: "TooDeep", max: 128 }), PLANNER_TOO_COMPLEX],
+    ["too many entries", planner({ kind: "TooManyEntries", max: 8 }), PLANNER_TOO_COMPLEX],
+    [
+      "a weapon set out of range",
+      planner({ kind: "WeaponSet" }),
+      "A passive in this file uses a weapon set other than 0 to 3, which theory-craft doesn't support. Change it in the planner you used, then export the file again.",
+    ],
+    ["an unknown fault", planner({ kind: "Other", message: "new" }), PLANNER_NOT_MATCHED],
+    [
+      "a build budget overrun",
+      {
+        source: "build",
+        error: { kind: "BudgetExceeded", stage: "import", counter: "ScheduleSteps" },
+      },
+      PLANNER_TOO_COMPLEX,
+    ],
+    [
+      "running out of memory",
+      { source: "build", error: { kind: "OutOfMemory" } },
+      PLANNER_TOO_COMPLEX,
+    ],
+    [
+      "a tree the data does not have",
+      { source: "build", error: { kind: "UnsupportedTreeVersion" } },
+      PLANNER_NOT_MATCHED,
+    ],
+    [
+      "an allocation budget overrun",
+      {
+        source: "calc",
+        error: { kind: "BudgetExceeded", stage: "import", counter: "ScheduleSteps" },
+      },
+      PLANNER_TOO_COMPLEX,
+    ],
+    [
+      "an invalid tree",
+      { source: "calc", error: { kind: "InvalidBuild", build: { kind: "Other", message: "x" } } },
+      PLANNER_NOT_MATCHED,
+    ],
+    [
+      "a worker timeout",
+      { source: "worker", kind: "timeout" },
+      "The calculation took longer than 10 seconds and was stopped.",
+    ],
+  ])("explains %s", (_, failure, expected) => {
+    expect(describePlannerFailure(failure, "0_5")).toBe(expected);
+  });
+});
+
+describe("byteLimit", () => {
+  it.each([
+    [4, "1 KB"],
+    [1023 * 1024, "1023 KB"],
+    [1024 * 1024, "1 MB"],
+    [16 * 1024 * 1024, "16 MB"],
+  ])("writes %d bytes as %s", (bytes, expected) => {
+    expect(byteLimit(bytes)).toBe(expected);
   });
 });
 

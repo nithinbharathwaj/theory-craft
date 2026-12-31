@@ -11,6 +11,7 @@ import type {
   ConfigSection,
   EngineInfo,
   NumericOutputKey,
+  PlannerImport,
 } from "../engine/contract.ts";
 import {
   type NewCharacter,
@@ -22,6 +23,7 @@ import {
 import { type KpiHistory, recordHistory } from "../features/stats/kpiHistory.ts";
 import { replaceCharacter } from "../lib/library/characterXml.ts";
 import { buildXml } from "../lib/library/exportCode.ts";
+import { plannerBuildXml } from "../lib/planner/plannerXml.ts";
 import {
   type BuildLibrary,
   type SavedBuild,
@@ -37,7 +39,12 @@ interface BuildRecord {
   readonly createdAt: number;
 }
 
-export interface ImportedBuild extends BuildRecord {
+export interface ImportLabel {
+  readonly name?: string;
+  readonly from?: "planner";
+}
+
+export interface ImportedBuild extends BuildRecord, ImportLabel {
   readonly origin: "import";
 }
 
@@ -57,6 +64,11 @@ export type LoadedBuild = ImportedBuild | NewBuild;
 
 export type NewBuildRequest = NewCharacter & { readonly name: string };
 
+export interface PlannerBuildRequest {
+  readonly name: string;
+  readonly level: number;
+}
+
 export class BuildNotSavedError extends Error {
   override readonly name = "BuildNotSavedError";
   readonly buildId: string;
@@ -75,6 +87,11 @@ export interface BuildState {
   readonly kpiHistory: ReadonlyMap<string, KpiHistory>;
   readonly startEngine: () => Promise<void>;
   readonly importBuild: (input: BuildText) => Promise<ImportedBuild | undefined>;
+  readonly readPlanner: (bytes: Uint8Array) => Promise<PlannerImport>;
+  readonly createPlannerBuild: (
+    planner: PlannerImport,
+    request: PlannerBuildRequest,
+  ) => Promise<ImportedBuild | undefined>;
   readonly createBuild: (request: NewBuildRequest) => Promise<NewBuild | undefined>;
   readonly updateBuild: (id: string, request: NewBuildRequest) => Promise<NewBuild | undefined>;
   readonly openBuild: (id: string) => Promise<LoadedBuild | undefined>;
@@ -100,18 +117,28 @@ export interface BuildStoreDeps {
   readonly now?: () => number;
 }
 
+function importLabel({
+  name,
+  from,
+}: {
+  readonly name?: string | undefined;
+  readonly from?: "planner" | undefined;
+}): ImportLabel {
+  return { ...(name === undefined ? {} : { name }), ...(from === undefined ? {} : { from }) };
+}
+
 function toSaved(build: LoadedBuild, updatedAt: number): SavedBuild {
   const record = { id: build.id, input: build.input, createdAt: build.createdAt, updatedAt };
   return build.origin === "new"
     ? { ...record, origin: "new", name: build.name, character: build.character }
-    : { ...record, origin: "import" };
+    : { ...record, origin: "import", ...importLabel(build) };
 }
 
 function toLoaded(saved: SavedBuild, result: CalcResult): LoadedBuild {
   const record = { id: saved.id, input: saved.input, createdAt: saved.createdAt, result };
   return saved.origin === "new"
     ? { ...record, origin: "new", name: saved.name, character: saved.character }
-    : { ...record, origin: "import" };
+    : { ...record, origin: "import", ...importLabel(saved) };
 }
 
 export function createBuildStore({
@@ -243,6 +270,28 @@ export function createBuildStore({
             }),
           }),
         ).then(save),
+      readPlanner: (bytes) => engine.importPlanner(bytes),
+      createPlannerBuild: (planner, { name, level }) =>
+        calculate(async (info) => {
+          const character = { classId: planner.class, ascendancy: planner.ascendancy, level };
+          const resolved = resolveCharacter(character, await engine.classes());
+          const input: BuildText = {
+            format: "xml",
+            text: plannerBuildXml(planner, resolved, info.treeVersion),
+          };
+          return {
+            input,
+            build: (result) => ({
+              id: newId(),
+              origin: "import",
+              name,
+              from: "planner",
+              input,
+              result,
+              createdAt: now(),
+            }),
+          };
+        }).then(save),
       classes: () => engine.classes(),
       configOptions: () => engine.configOptions(),
       editBuild: (id, change) => enqueue(() => edit(id, change)),

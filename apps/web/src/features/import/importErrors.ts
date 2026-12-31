@@ -1,5 +1,5 @@
 import type { EngineFailure } from "../../engine/EngineError.ts";
-import type { BuildError, BuildFormat, CalcError } from "../../engine/contract.ts";
+import type { BuildError, BuildFormat, CalcError, PlannerFault } from "../../engine/contract.ts";
 
 export const NOT_DECODABLE =
   "This doesn't look like a Path of Building code. Check that you copied the whole code.";
@@ -16,8 +16,24 @@ const CONVERT_TREE =
 const OLDER_OR_NEWER =
   "If the build is older, open it in the current Path of Building, convert the tree, then export it again. If it's newer, support is coming.";
 
-function megabytes(bytes: number): string {
-  return String(Math.round(bytes / (1024 * 1024)));
+export const PLANNER_EMPTY =
+  "This file is empty. Choose a .build file from the game's BuildPlanner folder.";
+export const PLANNER_UNREADABLE = "The file couldn't be read. Choose it again.";
+export const WRONG_FILE_TYPE = "theory-craft opens .build, .json, .xml and .txt files.";
+export const PLANNER_TOO_COMPLEX = "This planner file is too large or complex to import.";
+export const PLANNER_NOT_MATCHED =
+  "The file was read, but it couldn't be matched to the passive tree. Reload the page and try again, or report the problem.";
+
+const MIB = 1024 * 1024;
+
+export function byteLimit(bytes: number): string {
+  return bytes < MIB
+    ? `${String(Math.max(1, Math.round(bytes / 1024)))} KB`
+    : `${String(Math.round(bytes / MIB))} MB`;
+}
+
+export function plannerTooLarge(max: number): string {
+  return `This file is too large to import (over ${byteLimit(max)}).`;
 }
 
 function parseTreeVersion(version: string): readonly [number, number] | undefined {
@@ -85,7 +101,7 @@ function describeBuildError(
   switch (error.kind) {
     case "CodeTooLarge":
     case "XmlTooLarge":
-      return `This build is too large to import (over ${megabytes(error.max)} MB).`;
+      return `This build is too large to import (over ${byteLimit(error.max)}).`;
     case "UnsupportedTreeVersion":
       return describeTreeVersionUnknown(treeVersion);
     case "Unsupported":
@@ -108,10 +124,48 @@ function describeBuildError(
     case "TextTooLarge":
     case "TreeTooLarge":
     case "NotABuild":
-    case "InvalidPlanner":
     case "Other":
       return format === "code" ? NOT_DECODABLE : NOT_READABLE_XML;
+    case "InvalidPlanner":
+      return describePlannerFault(error.fault);
   }
+}
+
+function describePlannerFault(fault: PlannerFault): string {
+  switch (fault.kind) {
+    case "TooLarge":
+      return plannerTooLarge(fault.max);
+    case "NotJson":
+      return "This file isn't valid JSON, so it can't be read as a planner file. Export it again from the planner you used.";
+    case "NotABuild":
+      return "This file is JSON, but it doesn't hold a build. Choose a .build file from the game's BuildPlanner folder.";
+    case "TextTooLarge":
+      return `A name, note or id in this file is longer than ${byteLimit(fault.max)}, so it can't be imported.`;
+    case "TooDeep":
+    case "TooManyEntries":
+      return PLANNER_TOO_COMPLEX;
+    case "WeaponSet":
+      return "A passive in this file uses a weapon set other than 0 to 3, which theory-craft doesn't support. Change it in the planner you used, then export the file again.";
+    case "Other":
+      return PLANNER_NOT_MATCHED;
+  }
+}
+
+export function describePlannerFailure(
+  failure: EngineFailure,
+  treeVersion: string | undefined,
+): string {
+  if (failure.source === "build") {
+    const { error } = failure;
+    if (error.kind === "InvalidPlanner") return describePlannerFault(error.fault);
+    return error.kind === "BudgetExceeded" || error.kind === "OutOfMemory"
+      ? PLANNER_TOO_COMPLEX
+      : PLANNER_NOT_MATCHED;
+  }
+  if (failure.source === "calc") {
+    return failure.error.kind === "BudgetExceeded" ? PLANNER_TOO_COMPLEX : PLANNER_NOT_MATCHED;
+  }
+  return describeImportFailure(failure, "xml", treeVersion);
 }
 
 /** Return the user-facing import error copy for an engine failure. */

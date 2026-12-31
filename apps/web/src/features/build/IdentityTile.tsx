@@ -22,7 +22,7 @@ const IMPORTED_NAME = "Imported build";
 const IMPORT_EDIT_NOTE = "Editing imported builds comes with the passive tree.";
 
 function buildName(build: LoadedBuild): string {
-  return build.origin === "new" ? build.name : IMPORTED_NAME;
+  return build.name ?? IMPORTED_NAME;
 }
 
 function editUrl(build: NewBuild): string {

@@ -146,6 +146,12 @@ describe("BuildOverview", () => {
     );
   });
 
+  it("titles an imported build with its saved name", () => {
+    renderOverview({ build: { ...IMPORTED, name: "Plan", from: "planner" } });
+
+    expect(screen.getByRole("heading", { level: 1, name: "Plan" })).toBeVisible();
+  });
+
   it("reports no problems with the timing and the engine", () => {
     renderOverview();
 

@@ -239,6 +239,14 @@ describe("StartPage recent builds", () => {
     expect(await screen.findByRole("button", { name: "Monk" })).toBeVisible();
   });
 
+  it("names a planner import and says where it came from", async () => {
+    renderStart({ library: await libraryWith({ ...IMPORTED, name: "Plan", from: "planner" }) });
+
+    const link = within(await recent()).getByRole("link");
+    expect(link).toHaveAccessibleName("Plan");
+    expect(link).toHaveAccessibleDescription("Imported from a planner file Edited 1 day ago");
+  });
+
   it("shows only the six most recently edited builds", async () => {
     const builds = Array.from({ length: 7 }, (_, n) => ({
       ...SAVED,

@@ -13,9 +13,11 @@ import { NewCharacterError, newBuildXml } from "../features/new-build/buildXml.t
 import {
   CALC_RESULT as RESULT,
   ENGINE_INFO as INFO,
+  PLANNER_IMPORT,
   WITCH,
   fakeEngine,
 } from "../test/fakeEngine.ts";
+import { plannerBuildXml } from "../lib/planner/plannerXml.ts";
 import { replaceCharacter } from "../lib/library/characterXml.ts";
 import { exportCode } from "../lib/library/exportCode.ts";
 import {
@@ -485,6 +487,81 @@ describe("createBuildStore library", () => {
       createdAt: 100,
       updatedAt: 200,
     });
+  });
+
+  it("createPlannerBuild writes the planner XML at the chosen level and saves it with its name", async () => {
+    const library = createMemoryLibrary();
+    const calculated: BuildText[] = [];
+    const engine = fakeEngine({
+      calculate: (input) => {
+        calculated.push(input);
+        return Promise.resolve(RESULT);
+      },
+    });
+    const store = createBuildStore({ engine, library, newId: () => "p1", now: clock(10, 11) });
+
+    const build = await store
+      .getState()
+      .createPlannerBuild(PLANNER_IMPORT, { name: "Plan", level: 90 });
+
+    const input: BuildText = {
+      format: "xml",
+      text: plannerBuildXml(
+        PLANNER_IMPORT,
+        { class: WITCH, ascendancy: WITCH.ascendancies[0] ?? null, level: 90 },
+        "0_5",
+      ),
+    };
+    expect(calculated).toEqual([input]);
+    expect(build).toEqual({
+      id: "p1",
+      origin: "import",
+      name: "Plan",
+      from: "planner",
+      input,
+      result: RESULT,
+      createdAt: 10,
+    });
+    expect(await library.get("p1")).toEqual({
+      id: "p1",
+      origin: "import",
+      name: "Plan",
+      from: "planner",
+      input,
+      createdAt: 10,
+      updatedAt: 11,
+    });
+  });
+
+  it("createPlannerBuild rejects a level outside 1 to 100 without calculating", async () => {
+    const library = createMemoryLibrary();
+    const store = createBuildStore({ engine: fakeEngine(), library, newId: () => "p1" });
+
+    await expect(
+      store.getState().createPlannerBuild(PLANNER_IMPORT, { name: "Plan", level: 0 }),
+    ).rejects.toThrow(NewCharacterError);
+    expect(await library.get("p1")).toBeUndefined();
+  });
+
+  it("openBuild and a later edit keep a planner import's name and source", async () => {
+    const library = createMemoryLibrary();
+    const saved: SavedBuild = {
+      id: "i8",
+      origin: "import",
+      name: "Plan",
+      from: "planner",
+      input: { format: "xml", text: "<PathOfBuilding2/>" },
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    await library.put(saved);
+    const store = createBuildStore({ engine: fakeEngine(), library, now: () => 3 });
+
+    const opened = await store.getState().openBuild("i8");
+    await store.getState().editBuild("i8", (xml) => xml);
+
+    expect(opened).toMatchObject({ origin: "import", name: "Plan", from: "planner" });
+    expect(await library.get("i8")).toEqual({ ...saved, updatedAt: 3 });
   });
 
   it("does not save a failed import", async () => {
