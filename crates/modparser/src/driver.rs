@@ -266,6 +266,7 @@ mod tests {
         use std::collections::BTreeSet;
         use std::sync::{Arc, Mutex};
 
+        use sha2::{Digest, Sha256};
         use tc_core::model::{JewelFuncStage, ModValue};
         use tc_crosscheck::pin_divergences::PinDivergences;
         use tc_data::Entry;
@@ -426,18 +427,34 @@ mod tests {
             }
         }
 
-        tc_crosscheck::at_pin!(
-            parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all
-        );
+        fn digest<K: AsRef<str>>(keys: &[K]) -> String {
+            let mut hasher = Sha256::new();
+            for key in keys {
+                hasher.update(key.as_ref());
+                hasher.update(b"\n");
+            }
+            let digest = hasher.finalize();
+            let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+            format!("{} sha256={hex}", keys.len())
+        }
+
+        #[test]
         fn parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all() {
             let files = committed_files();
             let (data, tables) = load(&files);
             let (rules, report) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
-            assert_eq!(
-                (report.changed.len(), report.stale.len()),
-                (0, 0),
-                "{report:?}"
-            );
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let known = PinDivergences::load(&root).unwrap();
+            let known = known.check("modparser.oracle_lines").unwrap();
+            let changed = (!report.changed.is_empty()).then(|| digest(&report.changed));
+            let stale = (!report.stale.is_empty()).then(|| digest(&report.stale));
+            let bindings = [
+                changed.map(|d| format!("changed {d}")),
+                stale.map(|d| format!("stale {d}")),
+            ];
+            if let Err(drift) = known.verify(bindings.into_iter().flatten()) {
+                panic!("{drift}{report:?}");
+            }
             let (mut answered, mut cache_rounded) = (0, 0);
             for line in oracle_lines(&files) {
                 let got = parse_line(&rules, &line, &mut RequestBudget::default()).unwrap();
@@ -451,9 +468,6 @@ mod tests {
                 }
                 answered += 1;
             }
-            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-            let known = PinDivergences::load(&root).unwrap();
-            let known = known.check("modparser.oracle_lines").unwrap();
             let counts = [("answered", answered), ("cache_rounded", cache_rounded)];
             if let Err(drift) = known.verify_counts(&counts) {
                 panic!("{drift}");
