@@ -894,7 +894,7 @@ fn off_hand_buffs(edit: impl FnOnce(&mut Value)) -> Result<Checkpoint, Error> {
     in_hand("offence.hand_buffs", "OffHand", edit)
 }
 
-#[test]
+tc_crosscheck::at_pin!(a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env);
 fn a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env() {
     let got = off_hand_buffs(|_| {}).unwrap();
     let player = got
@@ -917,7 +917,7 @@ fn a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env() {
     assert!(env.config.contains(&repeat));
 }
 
-#[test]
+tc_crosscheck::at_pin!(checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit);
 fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit() {
     let swapped = off_hand_buffs(|capture| {
         let at = "/skill/weapons/MainHand/cfg/skillStats";
@@ -939,7 +939,7 @@ fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit() 
     assert_eq!(invalid_field(hand_text), "hand stat");
 }
 
-#[test]
+tc_crosscheck::at_pin!(the_average_dps_capture_decodes_the_hit_damage_totals);
 fn the_average_dps_capture_decodes_the_hit_damage_totals() {
     let got = in_hand("offence.average_dps", "MainHand", |_| {}).unwrap();
     let names: Vec<&str> = got.locals.iter().map(|(name, _)| &**name).collect();

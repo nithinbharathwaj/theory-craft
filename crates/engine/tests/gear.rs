@@ -422,8 +422,8 @@ fn equipped_items_set_the_counts_and_conditions_pob_sets() {
     }
 }
 
+tc_crosscheck::at_pin!(an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it);
 /// `IsItemValidForSlot`'s off-hand branches at load (ItemsTab.lua:2712-2738).
-#[test]
 fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
     let rare_off = |base: &str| rare("O", base, "+10 to maximum Life");
     let unique_off =
