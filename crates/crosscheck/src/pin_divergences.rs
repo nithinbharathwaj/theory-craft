@@ -115,7 +115,7 @@ impl PinDivergences {
     ///
     /// [`Error::Schema`] when `text` is not of the file's shape; [`Error::Invalid`] for a check
     /// listed twice, an id listed twice in one list, an empty name, owner, id, reason or
-    /// `catch_up` tag, a zero `count`, a check entry with a `fails_with` or a test without one.
+    /// `catch_up` tag, a zero `count`, a check entry with a `fails_with`, or a test without one or with a `count`.
     pub fn from_toml(text: &str) -> Result<Self, Error> {
         let schema_error = |source: Box<dyn std::error::Error + Send + Sync>| Error::Schema {
             what: "pin_divergences.toml",
@@ -239,14 +239,16 @@ fn entries(raw: Vec<RawEntry>, listing: Listing) -> Result<BTreeMap<String, Entr
     let mut entries = BTreeMap::new();
     for entry in raw {
         let blank = |text: &String| text.trim().is_empty();
-        let fails_with = match listing {
+        let fits = match listing {
             Listing::Ids => entry.fails_with.is_none(),
-            Listing::Tests => entry.fails_with.as_ref().is_some_and(|text| !blank(text)),
+            Listing::Tests => {
+                entry.count == 1 && entry.fails_with.as_ref().is_some_and(|text| !blank(text))
+            }
         };
         if blank(&entry.id)
             || blank(&entry.reason)
             || entry.catch_up.iter().any(blank)
-            || !fails_with
+            || !fits
             || entry.count == 0
         {
             return Err(Error::invalid("pin divergence entry", &entry.id));
@@ -466,6 +468,7 @@ mod tests {
             "[[check]]\nname = \"a\"\nowner = \"t.rs\"\n\
              diverging = [{ id = \"x\", reason = \"r\", fails_with = \"m\" }]\n",
             "tests = [{ id = \"t.rs::t\", reason = \"r\" }]\n",
+            "tests = [{ id = \"t.rs::t\", reason = \"r\", fails_with = \"m\", count = 2 }]\n",
             "tests = [{ id = \"t.rs::t\", reason = \"r\", fails_with = \" \" }]\n",
         ] {
             assert!(
