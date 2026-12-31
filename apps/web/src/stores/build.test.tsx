@@ -13,6 +13,7 @@ import { NewCharacterError, newBuildXml } from "../features/new-build/buildXml.t
 import {
   CALC_RESULT as RESULT,
   ENGINE_INFO as INFO,
+  TREE,
   WITCH,
   fakeEngine,
 } from "../test/fakeEngine.ts";
@@ -212,6 +213,7 @@ describe("createBuildStore", () => {
       result: RESULT,
       createdAt: 42,
       character: { className: "Witch", ascendancyName: "Infernalist", level: 50 },
+      allocated: new Set([WITCH.startNode, 32699]),
     });
     expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
   });
@@ -227,6 +229,7 @@ describe("createBuildStore", () => {
     });
 
     expect(build?.character).toEqual({ className: "Witch", ascendancyName: null, level: 1 });
+    expect(build?.allocated).toEqual(new Set([WITCH.startNode]));
   });
 
   it("createBuild rethrows a class list failure and keeps the engine ready", async () => {
@@ -422,6 +425,38 @@ describe("createBuildStore updateBuild", () => {
   });
 });
 
+describe("createBuildStore tree", () => {
+  it("tree loads the model once and answers every later call from the cache", async () => {
+    let calls = 0;
+    const engine = fakeEngine({
+      tree: () => {
+        calls += 1;
+        return Promise.resolve(TREE);
+      },
+    });
+    const store = createBuildStore({ engine });
+
+    const first = await store.getState().tree();
+    const second = await store.getState().tree();
+
+    expect(first).toBe(TREE);
+    expect(second).toBe(TREE);
+    expect(calls).toBe(1);
+  });
+
+  it("tree asks the engine again after a failed load", async () => {
+    let calls = 0;
+    const engine = fakeEngine({
+      tree: () => (++calls === 1 ? Promise.reject(CRASHED) : Promise.resolve(TREE)),
+    });
+    const store = createBuildStore({ engine });
+
+    await expect(store.getState().tree()).rejects.toBe(CRASHED);
+    await expect(store.getState().tree()).resolves.toBe(TREE);
+    expect(calls).toBe(2);
+  });
+});
+
 describe("createBuildStore library", () => {
   const WITCH_L1 = { classId: 1, ascendancy: null, level: 1, name: "Witch build" };
   const SAVED_NEW: SavedBuild = {
@@ -537,9 +572,20 @@ describe("createBuildStore library", () => {
       input: SAVED_NEW.input,
       result: RESULT,
       createdAt: 5,
+      allocated: new Set([54447, 23710]),
     });
     expect(store.getState()).toMatchObject({ build, engineStatus: "ready" });
     expect(await library.get("n9")).toEqual(SAVED_NEW);
+  });
+
+  it("openBuild opens a saved new build of a class the engine lacks with no allocated nodes", async () => {
+    const library = createMemoryLibrary();
+    await library.put({ ...SAVED_NEW, character: { ...SAVED_NEW.character, className: "Gone" } });
+    const store = createBuildStore({ engine: fakeEngine(), library });
+
+    const build = await store.getState().openBuild("n9");
+
+    expect(build).toMatchObject({ origin: "new", allocated: new Set() });
   });
 
   it("openBuild opens a saved import as an imported build", async () => {

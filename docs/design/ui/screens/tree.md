@@ -94,13 +94,14 @@ accessible name stays in full.
 
 | State | What shows |
 |---|---|
-| **Loading** (geometry and textures) | The canvas shows the vignette background and a centred caption "Drawing the passive tree…" with a progress bar (geometry, then atlases). The HUD is visible but disabled. |
+| **Loading** (geometry and textures) | The canvas shows the vignette background and a centred caption "Drawing the passive tree…". No progress bar and no HUD controls yet. |
 | **Empty** (no nodes allocated) | The camera centres on the class start. A hint card sits by the start node: "Click a node next to your class start to begin." It is dismissible and remembered. |
 | **Search: no matches** | "No matches" in the count area, and the input gets the error border (without `aria-invalid`, because it is not a form error). Nothing dims. |
 | **Over budget** | The points counter is in the warning state. An `over-budget` diagnostic is logged. Allocation is still allowed, because planning beyond the current level is legitimate. |
-| **Error: WebGL 2 unavailable** | Instead of the canvas, an EmptyState says: "This browser can't draw the passive tree because WebGL 2 is unavailable." It is followed by an accessible **node list** (search plus the allocated nodes as an HTML list, grouped by kind) so stats can still be read. |
+| **Error: WebGL 2 unavailable** | Instead of the canvas, an error banner "The passive tree can't be drawn" says: "This browser can't draw the passive tree because WebGL 2 is unavailable." It is followed by the **node list**: the allocated node names as HTML lists under one heading per kind, or "No passives allocated." No search and no EmptyState yet. |
 | **Error: context lost** | Overlay "Restoring the tree…". It rebuilds automatically; after 3 failures it falls back to the node list. |
-| **Error: geometry or data failed** | Banner: "The passive tree data couldn't be loaded. Reload to try again." Action: **Reload**. |
+| **Error: geometry or data failed** | Banner: "The passive tree data couldn't be loaded. Reload to try again." Action: **Reload**, which retries the load in place, without reloading the page. |
+| **Imported build** (interim) | Until the engine reports allocated nodes, the tree draws nothing allocated and an info banner says "Allocated passives of imported builds show in a later version." The node list reads "No passives allocated." |
 | **Partial engine support** | Allocation always works. Deltas for stats the engine doesn't compute are not shown. The tooltip's delta section says "Some effects of this node aren't calculated yet" with a "Partial" Tag when the node has unparsed or unsupported stats; those stat lines show the `mod.unsupported` colour plus the "Not supported" Tag. |
 | **Assets missing** | Fallback rendering (procedural glyphs) with no blocking message; the status bar notes "Simplified graphics". |
 | **Disabled node** | 40% opacity. The tooltip says why ("Requires the Deadeye ascendancy"). |
@@ -112,6 +113,7 @@ accessible name stays in full.
 - Tooltip kind labels:
   - "Passive", "Attribute passive", "Notable passive", "Keystone"
   - "Jewel socket", "Ascendancy passive", "Ascendancy notable"
+  - "Class start", "Ascendancy start", "Group art" (also the node list's headings)
 - Tooltip path lines: "Takes 3 points", "Takes 1 point", "Frees 5 points", "Allocated".
 - Tooltip hints: "Click to allocate", "Click to remove", "Right-click for options", "Tap again to
   allocate".

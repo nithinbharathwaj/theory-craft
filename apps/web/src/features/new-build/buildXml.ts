@@ -61,16 +61,22 @@ export function resolveCharacter(
   return { class: found, ascendancy, level };
 }
 
+/** The class start node and any ascendancy start node of the character, ascending. */
+export function startNodes({ class: chosen, ascendancy }: ResolvedCharacter): readonly number[] {
+  return [chosen.startNode, ...(ascendancy === null ? [] : [ascendancy.startNode])].toSorted(
+    (a, b) => a - b,
+  );
+}
+
 /** Return the XML of an empty build for `character`, with the class and ascendancy start nodes allocated. Throws `NewCharacterError` as `resolveCharacter` does. */
 export function newBuildXml(
   character: NewCharacter,
   classes: readonly ClassInfo[],
   treeVersion: string,
 ): string {
-  const { class: chosen, ascendancy, level } = resolveCharacter(character, classes);
-  const nodes = [chosen.startNode, ...(ascendancy === null ? [] : [ascendancy.startNode])]
-    .toSorted((a, b) => a - b)
-    .join(",");
+  const resolved = resolveCharacter(character, classes);
+  const { class: chosen, ascendancy, level } = resolved;
+  const nodes = startNodes(resolved).join(",");
   const build = attributes([
     ["level", level],
     ["className", chosen.name],

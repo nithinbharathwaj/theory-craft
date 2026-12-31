@@ -1,4 +1,5 @@
 import type { EngineClient } from "../engine/Engine.ts";
+import { buildTreeModel } from "../features/tree/render/model.ts";
 import type { CalcResult, ClassInfo, ConfigSection, EngineInfo } from "../engine/contract.ts";
 
 export const ENGINE_INFO: EngineInfo = { kind: "wasm", pobCommit: "0ed218c5", treeVersion: "0_5" };
@@ -20,6 +21,24 @@ export const WITCH: ClassInfo = {
     { index: 4, internalId: "Witch3b", name: "Abyssal Lich", startNode: 23710, replaces: "Lich" },
   ],
 };
+
+export const TREE = buildTreeModel(
+  [
+    {
+      id: 54447,
+      position: { x: 0, y: 0 },
+      kind: "classStart",
+      hasEffectArt: false,
+      group: 1,
+      name: "WITCH",
+      ascendancy: null,
+      art: { icon: null, overlay: null, effect: null },
+      unlockConstraint: [],
+      classes: ["Witch", "Sorceress"],
+    },
+  ],
+  [],
+);
 
 const NO_GATES = { gates: [], legacy: false, hideIfInvalid: false } as const;
 
@@ -99,7 +118,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = [
 
 export function fakeEngine(
   overrides: Partial<
-    Pick<EngineClient, "load" | "classes" | "configOptions" | "calculate" | "explain">
+    Pick<EngineClient, "load" | "classes" | "configOptions" | "calculate" | "explain" | "tree">
   > = {},
 ): EngineClient {
   return {
@@ -108,6 +127,7 @@ export function fakeEngine(
     classes: () => Promise.resolve([WITCH]),
     configOptions: () => Promise.resolve(CONFIG_SECTIONS),
     calculate: () => Promise.resolve(CALC_RESULT),
+    tree: () => Promise.resolve(TREE),
     explain: () => Promise.resolve(null),
     dispose: () => undefined,
     ...overrides,

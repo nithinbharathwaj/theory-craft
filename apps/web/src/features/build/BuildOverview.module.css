@@ -164,8 +164,21 @@
   color: var(--tc-color-text-muted);
 }
 
+.comingSlot {
+  display: grid;
+}
+
 .comingItem > span {
   display: grid;
+}
+
+.comingLink {
+  border-style: solid;
+  text-decoration: none;
+}
+
+.comingLink:hover {
+  border-color: var(--tc-color-border-strong);
 }
 
 .comingName {

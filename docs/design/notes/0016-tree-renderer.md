@@ -113,7 +113,8 @@ motion.
   half the state's width in screen pixels divided by the camera scale (a uniform), so zooming changes
   one uniform and never re-tessellates. Colours and widths per state are uniforms from the tokens.
   Segment quads overlap at joins; with 2° steps the gaps on the outside of a bend are under a tenth of
-  a pixel, so there are no miter spikes and no join geometry. Path-preview dashes (M4-10) are drawn
+  a pixel, so there are no miter spikes and no join geometry. Ends are flat rather than the round caps
+  of tree-style.md §4: every edge ends at a node's centre, under its glyph, so a cap would never show. Path-preview dashes (M4-10) are drawn
   by the same shader from a per-vertex distance along the edge when that lands.
 - An allocation change writes the edge states and swaps the node textures; it never rebuilds sprites.
 - The ticker runs only while the camera moves or an animation plays. A snapshot or resize renders one
@@ -129,9 +130,15 @@ motion.
 
 The renderer needs, per node, its kind (tree-style.md §1), its icon, frame overlay, effect image,
 ascendancy and unlock constraint. `treeGeometry()` holds positions and edges only, so the node
-kinds come from an engine addition (an `Engine.tree()` call returning geometry plus each node's
-render fields), parsed once at the engine boundary into `TreeModel`. Until it lands, the renderer is
-exercised on a fixture model.
+kinds come from `Engine.tree()`, which returns geometry plus each node's render fields, parsed once
+at the engine boundary into `TreeModel`.
+
+- The screen loads the tree through the build store's cache: once per store. A failed load clears the
+  cache, so **Reload** retries.
+- An empty icon or effect-image name in the tree is written as `null`, so a name that is present is
+  never empty.
+- `kind` is a closed set, with no "other": `normal`, `attribute`, `notable`, `keystone`,
+  `jewelSocket`, `onlyImage`, `ascendancyStart`, `classStart`. The boundary rejects any other value.
 
 ## 9. Testing
 
