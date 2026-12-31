@@ -64,8 +64,8 @@ pub use node::{
 };
 pub use oracle::{OracleModSource, OracleOrigin, UnsupportedLine};
 pub use parser::{
-    Captured, Conqueror, Entry, Enums, FlagType, Form, Fragment, HandlerRef, JewelFunc, Lookup,
-    Misc, NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Upvalue,
+    Affinity, Captured, Conqueror, Entry, Enums, FlagType, Form, Fragment, HandlerRef, JewelFunc,
+    Lookup, Misc, NameEntry, ParserTables, PatternList, PatternTable, TagSpec, Upvalue,
 };
 pub use pin::{POB_LOCK, data_dir_name, locked_data_path};
 pub use scalability::{ModScalability, Scalability};
