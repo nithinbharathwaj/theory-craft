@@ -47,13 +47,12 @@ static DATA: LazyLock<GameData> = LazyLock::new(|| {
     load_dir(&dir).unwrap()
 });
 
-const OWNED: [&str; 27] = [
+const OWNED: [&str; 26] = [
     "Accuracy",
     "AccuracyHitChance",
     "AccuracyHitChanceUncapped",
     "HitChance",
     "enemyBlockChance",
-    "AverageBurstHits",
     "Repeats",
     "Speed",
     "CastRate",
