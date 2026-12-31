@@ -4367,13 +4367,6 @@
 {"from":49996,"to":33463,"shape":"line"}
 {"from":49996,"to":38215,"shape":"arc","orbit":4,"centre":[7817.2922927523578,-1451.6356306499335],"angle":2.7705168189482636,"arcAngle":0.69361485182630567,"mirrored":false}
 {"from":50040,"to":14865,"shape":"arc","orbit":2,"centre":[1099.3199999999999,4314.5799999999999],"angle":4.7123889803847003,"arcAngle":1.0471975511966001,"mirrored":false}
-{"from":50042,"to":8478,"shape":"line"}
-{"from":50042,"to":13437,"shape":"line"}
-{"from":50042,"to":18262,"shape":"line"}
-{"from":50042,"to":18378,"shape":"line"}
-{"from":50042,"to":32805,"shape":"line"}
-{"from":50042,"to":46444,"shape":"line"}
-{"from":50042,"to":49122,"shape":"line"}
 {"from":50098,"to":11771,"shape":"arc","orbit":5,"centre":[15604.229826651001,-1598.3503925972],"angle":1.3962634015955,"arcAngle":0.52359877559830004,"mirrored":false}
 {"from":50098,"to":47344,"shape":"arc","orbit":7,"centre":[16181.266652481931,-1472.4319575378231],"angle":0.28371855961603298,"arcAngle":1.3662499970550122,"mirrored":false}
 {"from":50104,"to":37594,"shape":"line"}
