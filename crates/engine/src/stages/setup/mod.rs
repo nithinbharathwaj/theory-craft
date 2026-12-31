@@ -13,7 +13,7 @@ mod rebuild;
 mod resolve;
 mod setups;
 mod skills;
-pub(in crate::stages) mod tables;
+pub(crate) mod tables;
 pub(in crate::stages) mod tree;
 mod variants;
 mod walk;
