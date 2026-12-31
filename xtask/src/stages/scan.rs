@@ -10,9 +10,10 @@ use tc_core::canon::{CanonKey, TypedPath};
 
 use crate::numerics::lexer::{Kind, Token};
 
-/// Names that hold an output table or a record of one: every alias PoB takes
-/// (`local output = actor.output`, `cfg.skillStats`) and the nested records the trace proxies.
+/// Names that hold an output table: `output`, and the locals the scan finds bound to one.
 const OUTPUT_TABLES: &[&str] = &["output"];
+/// Records of an output, counted only as fields (`x.MainHand`, `cfg.skillStats`): PoB also uses a
+/// bare local `skillStats` for an ordinary stats table (`CalcActiveSkill.lua`:533/614 at 60e8e7c4b).
 const OUTPUT_FIELDS: &[&str] = &["MainHand", "OffHand", "Minion", "skillStats"];
 /// Global functions that see a proxy as an empty table (crosscheck.md §7.1): Lua's, and the
 /// iterating helpers of PoB's `Modules/Common.lua`.
