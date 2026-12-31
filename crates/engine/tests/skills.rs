@@ -244,13 +244,6 @@ fn skill_setup_main_group_matches_every_golden_main_skill_at_pin() {
 
 #[test]
 fn skill_setup_default_attack_groups_match_every_golden_builds_saved_ones() {
-    at_pin(
-        "skill_setup_default_attack_groups_match_every_golden_builds_saved_ones",
-        skill_setup_default_attack_groups_match_every_golden_builds_saved_ones_at_pin,
-    );
-}
-
-fn skill_setup_default_attack_groups_match_every_golden_builds_saved_ones_at_pin() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4");
     let default_slots = |groups: Vec<(Option<&str>, Option<&str>)>| -> Vec<String> {
         let defaults = groups
@@ -1535,10 +1528,6 @@ fn active_skill_of_a_quarterstaff_attack_is_usable_unarmed_only_with_hollow_palm
 
 #[test]
 fn active_skill_without_a_usable_weapon_or_shield_is_disabled_with_only_the_disable_flag() {
-    at_pin("active_skill_without_a_usable_weapon_or_shield_is_disabled_with_only_the_disable_flag", active_skill_without_a_usable_weapon_or_shield_is_disabled_with_only_the_disable_flag_at_pin);
-}
-
-fn active_skill_without_a_usable_weapon_or_shield_is_disabled_with_only_the_disable_flag_at_pin() {
     let boneshatter = one_skill("BoneshatterPlayer", "");
     assert_eq!(boneshatter.disabled, Some(DisableReason::MainHand));
     assert_eq!(flag_names(&boneshatter), ["disable"]);
