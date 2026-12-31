@@ -11,10 +11,10 @@ use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::Modifier;
 use tc_engine::perform::{BaseDefences, Resistances};
-use tc_engine::{CalcError, OutStat, State};
+use tc_engine::{ArmourPiece, ArmourSlot, CalcError, OutStat, State};
 
 use common::DATA;
-use common::stage::{PLAYER, modifier, number, run_in, stats, unsupported};
+use common::stage::{PLAYER, modifier, number, run_armoured_in, run_in, stats, unsupported};
 
 const DEFENCES: [OutStat; 4] = [
     OutStat::Armour,
@@ -25,6 +25,30 @@ const DEFENCES: [OutStat; 4] = [
 
 fn run(mods: Vec<Modifier>) -> State {
     common::stage::run(&[&BaseDefences::new()], mods)
+}
+
+const GEAR: [OutStat; 4] = [
+    OutStat::GearArmour,
+    OutStat::GearEvasion,
+    OutStat::GearEnergyShield,
+    OutStat::GearWard,
+];
+
+fn run_armoured(mods: Vec<Modifier>, armour: &[(ArmourSlot, ArmourPiece)]) -> State {
+    let stage = BaseDefences::new();
+    let (state, result) = run_armoured_in(&[&stage], mods, armour, &mut RequestBudget::default());
+    result.unwrap();
+    state
+}
+
+fn piece(armour: f64, evasion: f64, energy_shield: f64, ward: f64) -> ArmourPiece {
+    ArmourPiece {
+        armour,
+        evasion,
+        energy_shield,
+        ward,
+        block_chance: None,
+    }
 }
 
 fn flag(name: &str) -> Modifier {
@@ -256,4 +280,86 @@ fn budget_is_charged_before_any_defence_is_written() {
         "{result:?}"
     );
     assert_eq!(stats(&state, [OutStat::Armour]), [None]);
+}
+
+#[test]
+fn armour_slots_scale_by_their_own_slot_mods_and_add_up_as_the_gear_totals() {
+    let helmet = r##""#1":{"slotName":"Helmet","type":"SlotName"},"##;
+    let state = run_armoured(
+        vec![
+            number("Armour", "INC", 10.0),
+            modifier("Armour", "INC", "50", helmet),
+            number("Armour", "BASE", 20.0),
+            number("EnergyShield", "BASE", 5.0),
+        ],
+        &[
+            (ArmourSlot::BodyArmour, piece(50.0, 0.0, 12.0, 0.0)),
+            (ArmourSlot::Helmet, piece(100.0, 0.0, 0.0, 0.0)),
+        ],
+    );
+    assert_eq!(
+        stats(&state, DEFENCES),
+        [Some(237.0), Some(0.0), Some(17.0), Some(0.0)],
+        "armour 100 × 1.6 + 50 × 1.1 + 20 × 1.1; the helmet's mod does not reach the global base"
+    );
+    assert_eq!(
+        stats(&state, GEAR),
+        [Some(150.0), Some(0.0), Some(12.0), Some(0.0)]
+    );
+}
+
+#[test]
+fn body_armour_rules_change_the_gear_totals_but_not_the_defences_except_doubled_ward() {
+    let body = [(ArmourSlot::BodyArmour, piece(100.0, 40.0, 30.0, 10.0))];
+    let to_ward = number("BodyArmourArmourEvasionToWardPercent", "BASE", 25.0);
+    let cases = [
+        (vec![], [100.0, 40.0, 30.0, 10.0], 10.0),
+        (
+            vec![flag("DoubleBodyArmourDefence"), flag("Unbreakable")],
+            [400.0, 80.0, 60.0, 20.0],
+            20.0,
+        ),
+        (
+            vec![flag("Unbreakable"), flag("IronReflexes")],
+            [200.0, 80.0, 30.0, 10.0],
+            10.0,
+        ),
+        (
+            vec![flag("ConvertBodyArmourArmourEvasionToWard"), to_ward],
+            [75.0, 30.0, 30.0, 10.0],
+            10.0,
+        ),
+        (
+            vec![flag("ConvertArmourESToLife")],
+            [100.0, 40.0, 0.0, 10.0],
+            10.0,
+        ),
+    ];
+    for (mods, gear, ward) in cases {
+        let label = format!("{mods:?}");
+        let state = run_armoured(mods, &body);
+        assert_eq!(stats(&state, GEAR), gear.map(Some), "{label}");
+        assert_eq!(
+            stats(&state, DEFENCES),
+            [Some(100.0), Some(40.0), Some(30.0), Some(ward)],
+            "{label}"
+        );
+    }
+}
+
+#[test]
+fn slot_conversion_reduces_the_slot_base_again_for_each_receiver() {
+    let state = run_armoured(
+        vec![
+            number("ArmourConvertToEvasion", "BASE", 50.0),
+            number("ArmourConvertToEnergyShield", "BASE", 20.0),
+        ],
+        &[(ArmourSlot::Helmet, piece(100.0, 0.0, 0.0, 0.0))],
+    );
+    assert_eq!(
+        stats(&state, DEFENCES),
+        [Some(9.0), Some(50.0), Some(6.0), Some(0.0)],
+        "evasion takes 50 and leaves 30; energy shield takes 20% of 30 and leaves 9"
+    );
+    assert_eq!(stats(&state, [OutStat::GearArmour]), [Some(100.0)]);
 }

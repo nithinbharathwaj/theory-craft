@@ -13,7 +13,8 @@ use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv, State, calculate,
+    ActorRef, ArmourPiece, ArmourSlot, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv,
+    State, calculate,
 };
 
 use common::{DATA, WITCH, Xml};
@@ -483,6 +484,42 @@ fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
             .any(|m| m.contains("Item:2:"));
         assert_eq!(equipped, want, "{main:?} + {off}");
     }
+}
+
+#[test]
+fn armour_items_of_the_active_weapon_set_give_the_player_their_armour_data() {
+    let items = [
+        (1, rare("A", "Rusted Greathelm", "")),
+        (2, rare("B", "Splintered Tower Shield", "")),
+        (3, rare("C", "Leather Buckler", "")),
+        (4, rare("D", "Ruby Ring", "")),
+    ];
+    let items: Vec<(u32, &str)> = items
+        .iter()
+        .map(|(id, text)| (*id, text.as_str()))
+        .collect();
+    let slots = [
+        ("Helmet", 1),
+        ("Weapon 2", 2),
+        ("Weapon 2 Swap", 3),
+        ("Ring 1", 4),
+    ];
+    let envs = set_up(&build(&items, &slots, "", ""));
+    let armour = envs.get(PassEnv::Main).armour(ActorRef::Player).unwrap();
+    let pieces: Vec<(ArmourSlot, ArmourPiece)> = armour.iter().map(|(s, p)| (s, *p)).collect();
+    let helmet = ArmourPiece {
+        armour: 29.0,
+        ..ArmourPiece::default()
+    };
+    let shield = ArmourPiece {
+        armour: 18.0,
+        block_chance: Some(26.0),
+        ..ArmourPiece::default()
+    };
+    assert_eq!(
+        pieces,
+        [(ArmourSlot::Helmet, helmet), (ArmourSlot::OffHand, shield)]
+    );
 }
 
 fn custom_mods(lines: &[String]) -> String {
