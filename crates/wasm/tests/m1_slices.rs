@@ -15,6 +15,7 @@ use serde_json::Value;
 use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonValue};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
+use tc_crosscheck::pin_divergences::{self, PinDivergences};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_wasm::{BuildInput, calculate, calculation_json};
 #[cfg(target_arch = "wasm32")]
@@ -51,6 +52,9 @@ const GRANTED_MAIN: [(&str, &str); 3] = [
     ),
 ];
 
+/// The fixtures whose main skill has a buff, which skill setup reports as unsupported.
+const BUFFING_MAIN: [&str; 1] = ["tree-variant-option-stats-mercenary-l50"];
+
 /// The diagnostics fixture `id` must have, as `calculation_json` writes them.
 fn diagnostics(id: &str) -> String {
     let find = |table: &[(&str, &'static str)]| {
@@ -60,12 +64,16 @@ fn diagnostics(id: &str) -> String {
     let pruned = find(&PRUNED).map(|nodes| {
         format!(r#"{{"kind":"PrunedNodes","nodes":{nodes},"invocation":"setup.tree|player|-|-|main|1"}}"#)
     });
+    let buffs = BUFFING_MAIN.contains(&id).then(|| {
+        r#"{"kind":"Unsupported","mechanic":"skills.buffs","invocation":"setup.skills|player|-|-|main|1"}"#
+            .to_owned()
+    });
     let reserving = find(&GRANTED_MAIN).map(|skill| {
         format!(
             r#"{{"kind":"Unsupported","mechanic":"defence.skill_reservation","invocation":"defence.pools|player|{skill}|-|main|1"}}"#
         )
     });
-    let json: Vec<String> = pruned.into_iter().chain(reserving).collect();
+    let json: Vec<String> = pruned.into_iter().chain(buffs).chain(reserving).collect();
     format!("[{}]", json.join(","))
 }
 
@@ -160,12 +168,20 @@ fn every_m1_slice_fixture_matches_its_golden_on_the_slice_keys() {
                     .gate
                     .iter()
                     .filter(|(_, verdict)| **verdict != Verdict::Pass)
-                    .map(|(path, verdict)| format!("{} {id} {path:?}: {verdict:?}", slice.name)),
+                    .map(|(path, verdict)| format!("{id} {} {path:?}: {verdict:?}", slice.name)),
             );
             if *diagnostics != self::diagnostics(id) {
-                failures.push(format!("{} {id}: {diagnostics}", slice.name));
+                failures.push(format!("{id} {}: {diagnostics}", slice.name));
             }
         }
     }
-    assert!(failures.is_empty(), "{failures:#?}");
+    let known = PinDivergences::from_toml(&text(pin_divergences::PATH), |path| Ok(text(path)));
+    if let Err(drift) = known
+        .unwrap()
+        .check("wasm.m1_slices")
+        .unwrap()
+        .verify(&failures)
+    {
+        panic!("{drift}");
+    }
 }

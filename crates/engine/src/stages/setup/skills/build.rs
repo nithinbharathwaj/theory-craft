@@ -85,7 +85,7 @@ impl<'d> Builder<'d> {
         if has_keystone(ctx, store, "Hollow Palm Technique")? {
             off = main.clone();
             for hand in [&mut main, &mut off] {
-                hand.as_though.push("Staff");
+                hand.as_though.push(data.quarterstaff_type());
             }
             ctx.set_condition(actor, VarId::from_pob("HollowPalm"), true)?;
         }
