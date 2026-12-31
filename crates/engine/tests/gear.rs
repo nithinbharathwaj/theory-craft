@@ -278,10 +278,7 @@ fn the_amulet_adds_a_copy_of_its_mods_at_its_bonus_effect() {
 fn items_granting_skills_are_reported_and_other_items_are_not() {
     let granting = rare("A", "Ruby Ring", "grants spark");
     let envs = set_up(&build(&[(1, &granting)], &[("Ring 1", 1)], "", ""));
-    assert_eq!(
-        unsupported(envs.main()),
-        ["skills.item_granted"]
-    );
+    assert_eq!(unsupported(envs.main()), ["skills.item_granted"]);
     let plain = rare("A", "Ruby Ring", "+10 to maximum Life");
     let envs = set_up(&build(&[(1, &plain)], &[("Ring 1", 1)], "", ""));
     assert!(unsupported(envs.main()).is_empty());
