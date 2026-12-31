@@ -85,6 +85,8 @@ pub struct SkillLevel {
     pub attack_speed_multiplier: Option<f64>,
     /// PoB's `attackTime`, in milliseconds.
     pub attack_time: Option<f64>,
+    /// PoB's `additionalAttackTime`, in milliseconds.
+    pub additional_attack_time: Option<f64>,
     /// The cooldown, in seconds.
     pub cooldown: Option<f64>,
     /// PoB's `storedUses`.
@@ -126,6 +128,7 @@ impl SkillLevel {
                 "baseMultiplier" => &mut level.base_multiplier,
                 "attackSpeedMultiplier" => &mut level.attack_speed_multiplier,
                 "attackTime" => &mut level.attack_time,
+                "additionalAttackTime" => &mut level.additional_attack_time,
                 "cooldown" => &mut level.cooldown,
                 "storedUses" => &mut level.stored_uses,
                 "manaMultiplier" => &mut level.mana_multiplier,
@@ -242,6 +245,9 @@ mod tests {
         let cost: Vec<_> = level.cost.iter().map(|(r, n)| (&**r, *n)).collect();
         assert_eq!(cost, [("Mana", 8.0), ("Ward", 2.0)]);
         assert_eq!(level.level_requirement, Some(3.0));
+        let value = decode(r#"{"additionalAttackTime":250}"#);
+        let level = SkillLevel::read(&At::root(&value)).unwrap();
+        assert_eq!(level.additional_attack_time, Some(250.0));
         let value = decode(r#"{"manaReservationPercent":3}"#);
         let err = SkillLevel::read(&At::root(&value));
         assert_eq!(problem(err), "/manaReservationPercent unexpected field");

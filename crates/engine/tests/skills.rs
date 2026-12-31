@@ -1292,6 +1292,15 @@ fn active_skill_of_an_unarmed_attack_attacks_with_the_main_hand_or_both_with_hol
 }
 
 #[test]
+fn active_skill_of_a_quarterstaff_attack_is_usable_unarmed_only_with_hollow_palm() {
+    let thunder = one_skill("FallingThunderPlayer", "");
+    assert_eq!(thunder.disabled, Some(DisableReason::MainHand));
+    let hollow = one_skill("FallingThunderPlayer", "hollow palm");
+    assert_eq!(hollow.disabled, None);
+    assert_eq!(hollow.weapon_flags, [ModFlags::UNARMED; 2]);
+}
+
+#[test]
 fn active_skill_without_a_usable_weapon_or_shield_is_disabled_with_only_the_disable_flag() {
     let boneshatter = one_skill("BoneshatterPlayer", "");
     assert_eq!(boneshatter.disabled, Some(DisableReason::MainHand));
