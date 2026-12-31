@@ -32,6 +32,9 @@ fn checkout() -> tempfile::TempDir {
         fs::create_dir_all(root.path().join(dir)).unwrap();
         for entry in fs::read_dir(repo().join(dir)).unwrap() {
             let from = entry.unwrap().path();
+            if !from.is_file() {
+                continue;
+            }
             fs::copy(&from, root.path().join(dir).join(from.file_name().unwrap())).unwrap();
         }
     }
