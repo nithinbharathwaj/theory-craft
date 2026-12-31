@@ -10,10 +10,11 @@
 mod common;
 
 use serde_json::Value;
+use tc_build::Tree;
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
 use tc_crosscheck::pin_divergences::{self, PinDivergences};
 use tc_data::GameData;
-use tc_wasm::{BuildInput, Error, calculate, calculation_json};
+use tc_wasm::{BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, path_json};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -43,6 +44,17 @@ fn xml_reply(xml: &str) -> String {
     reply(BuildInput::Xml(xml), &mut RequestBudget::default())
 }
 
+fn edit_reply(xml: &str, edit: TreeEdit) -> String {
+    let tree = Tree::new(&DATA);
+    edit_json(
+        &tree,
+        BuildInput::Xml(xml),
+        edit,
+        &mut RequestBudget::default(),
+    )
+    .unwrap_or_else(|error| error.to_json())
+}
+
 /// Each sample's file name and the payload it holds.
 fn samples() -> Vec<(&'static str, String)> {
     let unknown_line = concat!(
@@ -54,6 +66,15 @@ fn samples() -> Vec<(&'static str, String)> {
     let data_error = GameData::load(&manifest, |_| None).unwrap_err();
     let one_step = BudgetLimits::default().with(Counter::ScheduleSteps, 1);
     let one_node = BudgetLimits::default().with(Counter::XmlNodes, 1);
+    let tree_build = build_xml("tree-life-witch-l90");
+    let tree = Tree::new(&DATA);
+    let path = path_json(
+        &tree,
+        BuildInput::Xml(&tree_build),
+        4,
+        &mut RequestBudget::default(),
+    )
+    .unwrap();
     vec![
         ("result-clean.json", xml_reply(&build_xml("empty-witch-l1"))),
         (
@@ -77,6 +98,15 @@ fn samples() -> Vec<(&'static str, String)> {
                 BuildInput::Xml(&build_xml("empty-witch-l1")),
                 &mut RequestBudget::new(one_node),
             ),
+        ),
+        (
+            "pathing/ops.json",
+            edit_reply(&tree_build, TreeEdit::Alloc(4)),
+        ),
+        ("pathing/path.json", path),
+        (
+            "pathing/error-invalid-op.json",
+            edit_reply(&tree_build, TreeEdit::Dealloc(4)),
         ),
     ]
 }
