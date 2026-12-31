@@ -202,6 +202,9 @@ impl<'d> Builder<'d> {
             let active = (effect, stat_set_at);
             buffs = self.fill_mod_list(list, active, &taken, &mut cfg, unsupported)?;
         }
+        if !buffs.is_empty() {
+            unsupported.add("skills.buffs");
+        }
         Ok(ActiveSkill {
             id: skill.id.clone(),
             types: types.into_boxed_slice(),
