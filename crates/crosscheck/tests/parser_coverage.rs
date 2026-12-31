@@ -14,7 +14,7 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-#[test]
+tc_crosscheck::at_pin!(render_committed_report_is_current);
 fn render_committed_report_is_current() {
     let dir = root().join("data/pob-868135ae");
     let rules = data::load_rules(&dir, &data::load_dir(&dir).unwrap()).unwrap();
