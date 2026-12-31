@@ -26,12 +26,14 @@ export const PLANNER_NOT_MATCHED =
 
 const MIB = 1024 * 1024;
 
+/** Format a byte limit as whole KB below 1 MiB (at least 1 KB), else as whole MB. */
 export function byteLimit(bytes: number): string {
   return bytes < MIB
     ? `${String(Math.max(1, Math.round(bytes / 1024)))} KB`
     : `${String(Math.round(bytes / MIB))} MB`;
 }
 
+/** Return the error copy for a planner file over `max` bytes. */
 export function plannerTooLarge(max: number): string {
   return `This file is too large to import (over ${byteLimit(max)}).`;
 }
@@ -151,6 +153,7 @@ function describePlannerFault(fault: PlannerFault): string {
   }
 }
 
+/** Return the error copy for a failed planner read; data and worker failures reuse the XML import copy. */
 export function describePlannerFailure(
   failure: EngineFailure,
   treeVersion: string | undefined,
@@ -215,6 +218,7 @@ function firstSignificant(text: string): string | undefined {
   return undefined;
 }
 
+/** Sniff text by its first character after BOM, whitespace and comments; `undefined` if blank. */
 export function detectFormat(text: string): TextFormat | undefined {
   if (text.trim() === "") return undefined;
   const first = firstSignificant(text);
@@ -224,6 +228,7 @@ export function detectFormat(text: string): TextFormat | undefined {
 
 export type FileKind = "planner" | "text" | "refused";
 
+/** Route a file by extension, ignoring case; `text` files still need {@link detectFormat}. */
 export function fileKind(name: string): FileKind {
   if (/\.(build|json)$/i.test(name)) return "planner";
   return /\.(xml|txt)$/i.test(name) ? "text" : "refused";

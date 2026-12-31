@@ -7,6 +7,7 @@ function carriesFiles(event: DragEvent): boolean {
   return event.dataTransfer?.types.includes("Files") ?? false;
 }
 
+/** Accept file drops anywhere in the window, showing an overlay; only the first file is passed on. */
 export function StartDropOverlay({ onFile }: { readonly onFile: (file: File) => void }) {
   const [shown, setShown] = useState(false);
   const dropped = useEffectEvent(onFile);

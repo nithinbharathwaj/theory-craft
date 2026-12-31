@@ -28,6 +28,7 @@ import { PlannerRows } from "./PlannerRows.tsx";
 import { type Review, defaultBuildName, reviewPlanner, shortFileName } from "./plannerReview.ts";
 import styles from "./PlannerReviewPage.module.css";
 
+/** Router history state for `/import/planner`; `fileName` is `null` for pasted text. */
 export const PlannerReviewStateSchema = z.object({
   fileName: z.string().nullable(),
   result: PlannerImportSchema,

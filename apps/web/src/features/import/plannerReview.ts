@@ -68,6 +68,10 @@ function cleanText(text: string): string {
     .trim();
 }
 
+/**
+ * Return the planner's name, else the file name without extension and ` [x.y]` suffix, else
+ * "Imported build"; control characters are removed and the result is cut to `MAX_NAME`.
+ */
 export function defaultBuildName(name: string | null, fileName: string | null): string {
   const fromFile = (fileName ?? "")
     .replace(/\.(build|json|xml|txt)$/i, "")
@@ -79,6 +83,7 @@ export function defaultBuildName(name: string | null, fileName: string | null): 
     .trim();
 }
 
+/** Shorten a file name over 48 characters with `…`, keeping a short extension. */
 export function shortFileName(fileName: string): string {
   if (fileName.length <= SHORT_FILE_NAME) return fileName;
   const dot = fileName.lastIndexOf(".");
@@ -189,6 +194,7 @@ function cameInRows(planner: PlannerImport): ReviewRow[] {
   ];
 }
 
+/** Build the review screen's verdict and rows from an import result. */
 export function reviewPlanner(planner: PlannerImport, classes: readonly ClassInfo[]): Review {
   const needsLook = warningRows(planner, classes);
   const cameIn = cameInRows(planner);

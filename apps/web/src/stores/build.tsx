@@ -87,7 +87,12 @@ export interface BuildState {
   readonly kpiHistory: ReadonlyMap<string, KpiHistory>;
   readonly startEngine: () => Promise<void>;
   readonly importBuild: (input: BuildText) => Promise<ImportedBuild | undefined>;
+  /** Parse planner file bytes without changing the store; rejects with `EngineError`. */
   readonly readPlanner: (bytes: Uint8Array) => Promise<PlannerImport>;
+  /**
+   * Calculate and save a build from a planner import; `undefined` if a newer request superseded it.
+   * Rejects with `EngineError` or `NewCharacterError`.
+   */
   readonly createPlannerBuild: (
     planner: PlannerImport,
     request: PlannerBuildRequest,

@@ -129,6 +129,7 @@ function Hint({ id, text }: { readonly id: string; readonly text: string | undef
   );
 }
 
+/** Build name and character level inputs; the caller owns the values and errors. */
 export function DetailsFields({ nameRef, levelRef, ...props }: DetailsFieldsProps) {
   const nameId = useId();
   const levelId = useId();

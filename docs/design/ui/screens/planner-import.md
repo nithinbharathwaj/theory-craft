@@ -237,7 +237,7 @@ needed.
 
 | Field | Source | Shown as |
 |---|---|---|
-| `name` | `PlannerImport.name` | Build name default: trimmed, control characters removed, cut to 80 characters. If it is null or empty, the file name without `.build` and without a trailing ` [x.y]` (PoB's tree suffix). If that is empty too, "Imported build". |
+| `name` | `PlannerImport.name` | Build name default: trimmed, control characters removed, cut to 80 characters. If it is null or empty, the file name without a `.build`, `.json`, `.xml` or `.txt` extension and without a trailing ` [x.y]` (PoB's tree suffix). If that is empty too, or the JSON was pasted (no file name), "Imported build". |
 | `class`, `ascendancy` | `PlannerImport.spec` | Class and ascendancy names come from `engine.classes()` by id. The medallion comes from the art manifest. |
 | `file_passives` (**I4 adds**) | `draft.spec().nodes.len()` before `finish` | The known passives in the file (first occurrences). "Allocated" = `file_passives − disconnected.length`. |
 | `nodes`, `weapon_sets`, `attribute_overrides`, `variant_overrides`, `notes` | `PlannerImport.spec`, `.notes` | Not listed. Written into XML (note 0037 §4). Notes: "{n} passive notes" = `notes` size. |
@@ -245,13 +245,14 @@ needed.
 | `warnings.unknown_passives[]` | `Warnings::unknown_passives` | Detail: one item per distinct text in file order, "`{id}`" in `code`, with "×{n}" after repeats. `"nil"` shows as "An entry with no id", and `"table"` shows as "An entry whose id isn't text". |
 | `warnings.unknown_gems[]` | `Warnings::unknown_gems` | As above. Long `Metadata/Items/Gems/…` ids wrap anywhere (`overflow-wrap: anywhere`) and are never truncated, because the player has to match them against the file. |
 | `warnings.ascendancy` | `Warnings::ascendancy` (`missing`, `unknown`, `null`) | The class-guess row (see Copy). |
-| `warnings.disconnected[]` (**I4 adds** `name`, `kind`, `string_id` per id) | `Warnings::disconnected` and `GameData::node` | Detail in file order: the node name in `body`, a Tag with the kind ("Small", "Notable", "Keystone", "Attribute", "Ascendancy", "Jewel socket"), and the `string_id` in `code` `text.muted`. A node whose note was kept also gets the caption "Note kept". |
+| `warnings.disconnected[]` (**I4 adds** `name`, `kind`, `string_id` per id) | `Warnings::disconnected` and `GameData::node` | Detail in file order: the node name in `body`, a Tag with the kind ("Small", "Notable", "Keystone", "Attribute", "Ascendancy", "Jewel socket"; `class_start`, `ascendancy_start` and `image_only` get no Tag), and the `string_id` in `code` `text.muted`. A node with no name shows "Passive {id}". A node whose note was kept also gets the caption "Note kept". |
 | `warnings.replaced_invalid_utf8` | `Warnings::replaced_invalid_utf8` | Info row, no detail. |
 | `warnings.unsupported[]` (**I4 adds**) | `ImportedTree::unsupported()` | Warning row. Detail: each id's message from `MECHANIC_MESSAGES` (for example `tree.allocate_from_radius`), so the copy matches Diagnostics. |
-| `fileName` | the `File` | Lead "From “{fileName}”". Names over 48 characters are cut in the middle, keeping the extension (`Lightning Mo….build`), with the full name in `title` and the accessible name. |
+| `fileName` | the `File`; `null` for pasted text | Lead "From “{fileName}”", or "From pasted text". Names over 48 characters are cut in the middle, keeping the extension (`Lightning Mo….build`), with the full name in `title` and the accessible name. |
 
 **Counts** use `toLocaleString("en-US")` with singular and plural forms. No times, sizes or
-hashes are shown on the review, apart from the size limit in error copy.
+hashes are shown on the review, apart from the size limit in error copy. Unknown passive and gem
+rows count distinct ids; "×{n}" in the detail carries the repeats.
 
 **Library record.** Today an imported build has no name and is labelled "Imported from a build
 code". I4 extends the import record additively, so older records still parse: an optional `name`
@@ -351,7 +352,7 @@ name isn't put in the banner either.
 
 ### Review
 
-- `<title>`: "Check the import · theory-craft". h1: "Check the import". Lead: "From “{fileName}”".
+- `<title>`: "Check the import · theory-craft". h1: "Check the import". Lead: "From “{fileName}”", or "From pasted text".
   Back link: "Choose another file".
 - Verdict: "Everything in the file was matched." / "Most of the file was matched. {n} thing to
   check." / "Most of the file was matched. {n} things to check." / "Nothing in this file was
@@ -381,6 +382,8 @@ name isn't put in the banner either.
 | `Ctrl Enter` / `⌘ Enter` | Open build, from anywhere on the review |
 | `Ctrl O` / `⌘ O` (Import) | Open file (now also takes `.build`) |
 
+- `Ctrl Enter` / `⌘ Enter` and `Ctrl O` / `⌘ O` do nothing while a dialog or the command palette
+  is open, when the key was already handled, or on key repeat.
 - On arriving at the review, focus moves to the h1, as on every route change (shell). The verdict
   follows the identity in reading order, so it is read next. When nothing matched, the next Tab
   stop after the h1 is Choose another file.
@@ -429,6 +432,11 @@ None blocks I4. These limit the copy, and each is worth a small engine change la
 - Importing into an existing build (note 0037 §4: not modelled).
 - Desktop (Tauri) window-level file drop. The web drop overlay is browser-only.
 - Export to `.build` (tasks E1 to E5; its dialog gets its own spec).
+
+## Deferred
+
+- The `planner-review-clean` and `planner-import-progress` screenshots are not yet captured.
+- The manual iOS check of the picker's `accept` list is not yet done.
 
 ## Playwright screenshots
 
