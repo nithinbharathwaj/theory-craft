@@ -86,7 +86,8 @@ diverging = [
 ]
 
 # Of the committed oracle lines, those the parser answers, and those it answers only as ModCache
-# rounds them.
+# rounds them; and the bindings whose function changed or is gone, as `changed <n> sha256=<digest>`
+# and `stale <n> sha256=<digest>` of their sorted keys.
 [[check]]
 name = "modparser.oracle_lines"
 owner = "crates/modparser/src/driver.rs"
