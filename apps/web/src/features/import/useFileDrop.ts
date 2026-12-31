@@ -1,7 +1,5 @@
 import { type DragEvent, useRef, useState } from "react";
 
-const ACCEPTED = /\.(xml|txt)$/i;
-
 function hasFiles(event: DragEvent): boolean {
   return event.dataTransfer.types.includes("Files");
 }
@@ -18,7 +16,7 @@ export interface FileDrop {
 
 /**
  * Track a file being dragged over an element and pass the dropped file to `onFile`.
- * Only the first file is used, and only if its name matches the accepted extensions.
+ * Only the first file is used.
  */
 export function useFileDrop(enabled: boolean, onFile: (file: File) => void): FileDrop {
   const [dragging, setDragging] = useState(false);
@@ -49,7 +47,7 @@ export function useFileDrop(enabled: boolean, onFile: (file: File) => void): Fil
         if (!hasFiles(event)) return;
         event.preventDefault();
         const file = event.dataTransfer.files[0];
-        if (enabled && file !== undefined && ACCEPTED.test(file.name)) onFile(file);
+        if (enabled && file !== undefined) onFile(file);
       },
     },
   };

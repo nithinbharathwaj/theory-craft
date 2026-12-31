@@ -16,6 +16,13 @@ export const COMMANDS: readonly PaletteItem[] = [
     action: { kind: "navigate", to: "/import" },
   },
   {
+    id: "import-planner",
+    group: "Commands",
+    label: "Import planner file…",
+    context: ".build",
+    action: { kind: "planner-file" },
+  },
+  {
     id: "about",
     group: "Commands",
     label: "About theory-craft",

@@ -91,6 +91,30 @@ describe("StartPage", () => {
     expect(screen.getByText("Path of Building code detected")).toBeInTheDocument();
   });
 
+  it("shows the drop overlay while a file is dragged over the page and hides it on Esc", () => {
+    renderStart();
+    const files = { types: ["Files"], files: [] };
+
+    fireEvent.dragEnter(document.body, { dataTransfer: files });
+    expect(screen.getByText("Drop a .build, .json, .xml or .txt file")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(screen.queryByText("Drop a .build, .json, .xml or .txt file")).toBeNull();
+  });
+
+  it("opens Import with a dropped XML file read into the code area", async () => {
+    renderStart();
+    const xml = "<PathOfBuilding2/>";
+    const dataTransfer = { types: ["Files"], files: [new File([xml], "build.xml")] };
+    fireEvent.dragEnter(document.body, { dataTransfer });
+
+    fireEvent.drop(document.body, { dataTransfer });
+
+    expect(await screen.findByRole("heading", { name: "Import a build" })).toBeInTheDocument();
+    expect(await screen.findByDisplayValue(xml)).toBeInTheDocument();
+    expect(screen.queryByText("Drop a .build, .json, .xml or .txt file")).toBeNull();
+  });
+
   it("ignores pasted text that is not a build", () => {
     renderStart();
 

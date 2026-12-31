@@ -1,0 +1,60 @@
+.overlay {
+  position: fixed;
+  inset: var(--tc-space-4);
+  z-index: var(--tc-zIndex-popover);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--tc-space-2);
+  text-align: center;
+  pointer-events: none;
+  background: var(--tc-color-accent-subtle);
+  border: 2px dashed var(--tc-color-border-accent);
+  border-radius: var(--tc-radius-lg);
+  animation: appear var(--tc-motion-duration-fast) var(--tc-motion-easing-standard);
+}
+
+.icon {
+  color: var(--tc-color-text-accent);
+}
+
+.title {
+  font-size: var(--tc-font-size-lg);
+  line-height: 24px;
+  font-weight: var(--tc-font-weight-semibold);
+  color: var(--tc-color-text-primary);
+}
+
+.body {
+  font-size: var(--tc-font-size-sm);
+  color: var(--tc-color-text-secondary);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+:root[data-motion="reduce"] .overlay {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) .overlay {
+    animation: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .overlay {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .overlay {
+    background: Canvas;
+    border-color: Highlight;
+  }
+}

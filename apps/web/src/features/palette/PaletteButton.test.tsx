@@ -251,4 +251,21 @@ describe("PaletteButton", () => {
     });
     expect(screen.getByText("At /")).toBeInTheDocument();
   });
+
+  it("opens the file picker from Import planner file and takes the chosen file to Import", async () => {
+    renderPalette();
+    const picker = document.querySelector<HTMLInputElement>("input[type=file]");
+    if (picker === null) throw new Error("no file input");
+    const opened = vi.spyOn(picker, "click").mockImplementation(() => undefined);
+    const combobox = openWithShortcut();
+    fireEvent.change(combobox, { target: { value: "planner" } });
+    await screen.findByRole("option", { name: /^Import planner file/ });
+
+    fireEvent.keyDown(combobox, { key: "Enter" });
+
+    expect(opened).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.change(picker, { target: { files: [new File(["{}"], "plan.build")] } });
+    expect(screen.getByText("At /import")).toBeInTheDocument();
+  });
 });

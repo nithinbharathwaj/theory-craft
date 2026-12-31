@@ -14,6 +14,7 @@ import {
   describeImportFailure,
   describePlannerFailure,
   detectFormat,
+  fileKind,
 } from "./importErrors.ts";
 
 describe("describeImportFailure", () => {
@@ -247,7 +248,25 @@ describe("detectFormat", () => {
     ["   \n", undefined],
     ["  <PathOfBuilding2>", "xml"],
     ["eJyzCQjyD8nILEpVSMsvUkjOSSwuVkjO", "code"],
+    ['\uFEFF {"name": "Plan"}', "planner"],
+    ["// a planner file\n[]", "planner"],
+    ["/* note */\n\t{", "planner"],
+    ["/* note */ <PathOfBuilding2>", "xml"],
+    ["// only a comment", "code"],
   ])("detects %j as %s", (text, expected) => {
     expect(detectFormat(text)).toBe(expected);
+  });
+});
+
+describe("fileKind", () => {
+  it.each([
+    ["Plan [0.4].build", "planner"],
+    ["plan.JSON", "planner"],
+    ["build.xml", "text"],
+    ["code.TXT", "text"],
+    ["build.png", "refused"],
+    ["build", "refused"],
+  ])("routes %s as %s", (name, expected) => {
+    expect(fileKind(name)).toBe(expected);
   });
 });

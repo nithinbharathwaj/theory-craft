@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import type { ClassInfo } from "../../engine/contract.ts";
 import { useBuildStore } from "../../stores/build.tsx";
@@ -68,7 +68,7 @@ export function CommandPalette({ onClose, onRun }: CommandPaletteProps) {
   const optionId = (item: PaletteItem) => `${listId}-${item.id}`;
   const activeId = current === undefined ? undefined : optionId(current.item);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = document.activeElement;
     const behind = [...document.body.children].filter(
       (element) => element !== layer.current && !element.hasAttribute("inert"),

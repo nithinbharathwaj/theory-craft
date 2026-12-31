@@ -21,6 +21,7 @@ import { SessionOnlyBanner } from "../library/SessionOnlyBanner.tsx";
 import { useClasses } from "../new-build/useClasses.ts";
 import { MedallionStack } from "./MedallionStack.tsx";
 import { RecentBuilds } from "./RecentBuilds.tsx";
+import { StartDropOverlay } from "./StartDropOverlay.tsx";
 import { isTextField, pastedBuildFormat } from "./pastedBuild.ts";
 import styles from "./StartPage.module.css";
 
@@ -208,7 +209,7 @@ export function StartPage({ loadSamples = fetchSamples }: StartPageProps) {
         <ChoiceCard
           to="/import"
           title="Import a build"
-          body="Paste a Path of Building code or XML, or open a saved file. Builds stay in this browser."
+          body="Paste a Path of Building code or XML, or open a saved file or a game planner (.build) file. Builds stay in this browser."
           top={
             <span className={styles.tile}>
               <ClipboardPaste size={24} strokeWidth={1.75} aria-hidden="true" />
@@ -230,6 +231,11 @@ export function StartPage({ loadSamples = fetchSamples }: StartPageProps) {
         }}
       />
       <Examples loadSamples={loadSamples} compact={returning} />
+      <StartDropOverlay
+        onFile={(file) => {
+          navigate("/import", { state: { file } });
+        }}
+      />
       <div className={styles.notice}>
         <Banner tone="info" title="Early version">
           {NOTICE}

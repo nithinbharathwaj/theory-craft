@@ -195,9 +195,36 @@ export function describeImportFailure(
   }
 }
 
-/** Guess a pasted build's format: `xml` if it starts with `<`, else `code`; `undefined` if blank. */
-export function detectFormat(text: string): BuildFormat | undefined {
-  const trimmed = text.trimStart();
-  if (trimmed === "") return undefined;
-  return trimmed.startsWith("<") ? "xml" : "code";
+export type TextFormat = BuildFormat | "planner";
+
+function firstSignificant(text: string): string | undefined {
+  let at = text.startsWith("\uFEFF") ? 1 : 0;
+  while (at < text.length) {
+    if (text.startsWith("//", at)) {
+      const end = text.indexOf("\n", at);
+      at = end < 0 ? text.length : end + 1;
+    } else if (text.startsWith("/*", at)) {
+      const end = text.indexOf("*/", at + 2);
+      at = end < 0 ? text.length : end + 2;
+    } else if (/\s/.test(text.charAt(at))) {
+      at += 1;
+    } else {
+      return text.charAt(at);
+    }
+  }
+  return undefined;
+}
+
+export function detectFormat(text: string): TextFormat | undefined {
+  if (text.trim() === "") return undefined;
+  const first = firstSignificant(text);
+  if (first === "{" || first === "[") return "planner";
+  return first === "<" ? "xml" : "code";
+}
+
+export type FileKind = "planner" | "text" | "refused";
+
+export function fileKind(name: string): FileKind {
+  if (/\.(build|json)$/i.test(name)) return "planner";
+  return /\.(xml|txt)$/i.test(name) ? "text" : "refused";
 }

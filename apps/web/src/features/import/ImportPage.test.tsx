@@ -1,31 +1,44 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import type { EngineClient } from "../../engine/Engine.ts";
 import { EngineError } from "../../engine/EngineError.ts";
-import type { BuildText, CalcResult } from "../../engine/contract.ts";
+import type { BuildText, CalcResult, PlannerImport } from "../../engine/contract.ts";
 import { createMemoryLibrary } from "../../lib/library/savedBuild.ts";
 import { BuildStoreProvider, createBuildStore } from "../../stores/build.tsx";
 import { LibraryStoreProvider, createLibraryStore } from "../../stores/library.tsx";
-import { CALC_RESULT, ENGINE_INFO, fakeEngine } from "../../test/fakeEngine.ts";
+import { CALC_RESULT, ENGINE_INFO, PLANNER_IMPORT, fakeEngine } from "../../test/fakeEngine.ts";
 import { ImportPage } from "./ImportPage.tsx";
-import { MAX_XML_BYTES } from "../../engine/contract.ts";
-import { NOT_DECODABLE } from "./importErrors.ts";
+import { MAX_PLANNER_BYTES, MAX_XML_BYTES } from "../../engine/contract.ts";
+import {
+  NOT_DECODABLE,
+  PLANNER_EMPTY,
+  PLANNER_UNREADABLE,
+  WRONG_FILE_TYPE,
+} from "./importErrors.ts";
+import { PlannerReviewStateSchema } from "./PlannerReviewPage.tsx";
+
+function ReviewProbe() {
+  const state = PlannerReviewStateSchema.parse(useLocation().state);
+  return <p>Review of {state.fileName ?? "pasted text"}</p>;
+}
 
 function renderImportPage(
   engine: EngineClient,
   startEngine = false,
   library = createLibraryStore({ library: createMemoryLibrary() }),
+  state: unknown = null,
 ) {
   const store = createBuildStore({ engine, newId: () => "b1" });
   if (startEngine) void store.getState().startEngine();
   render(
     <BuildStoreProvider store={store}>
       <LibraryStoreProvider store={library}>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[{ pathname: "/", state }]}>
           <Routes>
             <Route path="/" element={<ImportPage />} />
+            <Route path="/import/planner" element={<ReviewProbe />} />
             <Route path="/b/:buildId" element={<p>Opened build</p>} />
           </Routes>
         </MemoryRouter>
@@ -258,14 +271,162 @@ describe("ImportPage", () => {
     });
   });
 
-  it("ignores a dropped file that is not XML or text", async () => {
+  it("refuses a dropped file of another type", async () => {
     const field = renderImportPage(fakeEngine());
 
     fireEvent.drop(field, {
       dataTransfer: { types: ["Files"], files: [new File(["x"], "build.png")] },
     });
-    await act(() => Promise.resolve());
 
+    expect(await screen.findByRole("alert")).toHaveTextContent(WRONG_FILE_TYPE);
     expect(field).toHaveValue("");
+  });
+});
+
+describe("ImportPage planner files", () => {
+  function recordingPlanner(
+    reply: () => Promise<PlannerImport> = () => Promise.resolve(PLANNER_IMPORT),
+  ) {
+    const read: Uint8Array[] = [];
+    const importPlanner = (bytes: Uint8Array) => {
+      read.push(bytes);
+      return reply();
+    };
+    return { read, importPlanner };
+  }
+
+  const bytes = (text: string) => Array.from(new TextEncoder().encode(text));
+  const sent = (read: readonly Uint8Array[]) => read.map((chunk) => Array.from(chunk));
+
+  function pick(file: File) {
+    const picker = document.querySelector<HTMLInputElement>("input[type=file]");
+    if (picker === null) throw new Error("no file input");
+    fireEvent.change(picker, { target: { files: [file] } });
+  }
+
+  it("imports an opened .build file as bytes and opens the review", async () => {
+    const { read, importPlanner } = recordingPlanner();
+    const field = renderImportPage(fakeEngine({ importPlanner }));
+
+    pick(new File(["\uFEFF{}"], "Plan.BUILD"));
+
+    expect(await screen.findByText("Review of Plan.BUILD")).toBeInTheDocument();
+    expect(sent(read)).toEqual([bytes("\uFEFF{}")]);
+    expect(field).not.toBeInTheDocument();
+  });
+
+  it("shows the planner steps while the file is matched", async () => {
+    renderImportPage(
+      fakeEngine({ importPlanner: () => new Promise<never>(() => undefined) }),
+      true,
+    );
+
+    pick(new File(["{}"], "plan.json"));
+
+    const steps = await screen.findByRole("list", { name: "Import progress" });
+    expect(steps).toHaveAttribute("aria-busy", "true");
+    expect(
+      within(steps)
+        .getAllByRole("listitem")
+        .map((step) => step.textContent),
+    ).toEqual(["Reading file", "Matching passives and gems"]);
+  });
+
+  it("sends a dropped .txt file that sniffs as planner JSON to the planner import", async () => {
+    const { read, importPlanner } = recordingPlanner();
+    const field = renderImportPage(fakeEngine({ importPlanner }));
+    const panel = field.closest("div[class*=panel]");
+    if (panel === null) throw new Error("no panel");
+
+    fireEvent.drop(panel, {
+      dataTransfer: { types: ["Files"], files: [new File(["// plan\n[]"], "plan.txt")] },
+    });
+
+    expect(await screen.findByText("Review of plan.txt")).toBeInTheDocument();
+    expect(sent(read)).toEqual([bytes("// plan\n[]")]);
+  });
+
+  it.each([
+    ["an empty .build file", new File([], "plan.build"), PLANNER_EMPTY],
+    ["a file of another type", new File(["{}"], "plan.png"), WRONG_FILE_TYPE],
+  ])("refuses %s without importing it", async (_, file, message) => {
+    const { read, importPlanner } = recordingPlanner();
+    renderImportPage(fakeEngine({ importPlanner }));
+
+    pick(file);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(read).toEqual([]);
+  });
+
+  it("refuses a planner file over the limit without reading it", async () => {
+    renderImportPage(fakeEngine());
+    const huge = new File(["{}"], "huge.build");
+    Object.defineProperty(huge, "size", { value: MAX_PLANNER_BYTES + 1 });
+    const readBytes = vi.spyOn(huge, "arrayBuffer");
+
+    pick(huge);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This file is too large to import (over 16 MB).",
+    );
+    expect(readBytes).not.toHaveBeenCalled();
+  });
+
+  it("says a file that can't be read should be chosen again", async () => {
+    renderImportPage(fakeEngine());
+    const gone = new File(["{}"], "gone.build");
+    vi.spyOn(gone, "arrayBuffer").mockRejectedValue(new DOMException("gone", "NotFoundError"));
+
+    pick(gone);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(PLANNER_UNREADABLE);
+  });
+
+  it("shows the engine's planner fault in the focused error banner", async () => {
+    const fault = new EngineError({
+      source: "build",
+      error: { kind: "InvalidPlanner", fault: { kind: "NotJson" } },
+    });
+    const field = renderImportPage(fakeEngine({ importPlanner: () => Promise.reject(fault) }));
+
+    pick(new File(["{"], "plan.build"));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This file isn't valid JSON");
+    expect(alert.parentElement).toHaveFocus();
+    expect(field).toHaveValue("");
+  });
+
+  it("detects pasted planner JSON and imports its UTF-8 bytes", async () => {
+    const { read, importPlanner } = recordingPlanner();
+    const field = renderImportPage(fakeEngine({ importPlanner }));
+
+    fireEvent.change(field, { target: { value: ' {"name": "Ünï"}' } });
+    expect(screen.getByText("Planner file (.build) detected")).toBeInTheDocument();
+    fireEvent.click(importButton());
+
+    expect(await screen.findByText("Review of pasted text")).toBeInTheDocument();
+    expect(sent(read)).toEqual([bytes(' {"name": "Ünï"}')]);
+  });
+
+  it("imports a file handed over in the route state at once", async () => {
+    const { read, importPlanner } = recordingPlanner();
+    const file = new File(["{}"], "handed.build");
+    renderImportPage(fakeEngine({ importPlanner }), false, undefined, { file });
+
+    expect(await screen.findByText("Review of handed.build")).toBeInTheDocument();
+    expect(read).toHaveLength(1);
+  });
+
+  it("opens the file picker on Ctrl O", () => {
+    renderImportPage(fakeEngine());
+    const picker = document.querySelector<HTMLInputElement>("input[type=file]");
+    if (picker === null) throw new Error("no file input");
+    const opened = vi.spyOn(picker, "click").mockImplementation(() => undefined);
+
+    fireEvent.keyDown(window, { key: "o", ctrlKey: true });
+
+    expect(opened).toHaveBeenCalledOnce();
   });
 });

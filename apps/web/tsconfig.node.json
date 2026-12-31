@@ -25,6 +25,7 @@
     "src/engine/Engine.ts",
     "src/engine/client.ts",
     "src/features/import/importErrors.ts",
+    "src/features/import/plannerReview.ts",
     "src/features/new-build/buildXml.ts",
     "src/lib/build/buildDocument.ts",
     "src/lib/planner/plannerXml.ts",

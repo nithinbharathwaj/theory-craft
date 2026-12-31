@@ -27,6 +27,7 @@ describe("searchPalette", () => {
       Commands: [
         "New build",
         "Import build",
+        "Import planner file…",
         "About theory-craft",
         "Parity scoreboard",
         "Keyboard shortcuts",
