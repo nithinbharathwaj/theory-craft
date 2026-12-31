@@ -286,6 +286,7 @@ impl TryFrom<&EnvCheckpoint> for CalcEnv {
             class_id: class_id.ok_or(CheckpointError::EnvInput("classId"))?,
             enemy_level: env
                 .enemy_level
+                .and_then(whole_u32)
                 .ok_or(CheckpointError::EnvInput("enemyLevel"))?,
             offence: OffenceConfig::from_inputs(|name| env.input(name)),
         })
@@ -1093,7 +1094,7 @@ mod tests {
         offence.crit_repeat = tc_core::calc::crit::RepeatMode::Average;
         offence.speed_repeat = crate::offence::speed::RepeatMode::Average;
         offence.pvp = crate::offence::average_dps::PvpScaling::On;
-        let (buffs, class_id, enemy_level) = (BuffMode::Effective, 6, 70.0);
+        let (buffs, class_id, enemy_level) = (BuffMode::Effective, 6, 70);
         let want = CalcEnv {
             buffs,
             class_id,
@@ -1109,10 +1110,10 @@ mod tests {
         let cases = [
             (None, Some(70.0), "classId"),
             (Some(6.5), Some(70.0), "classId"),
+            (Some(6.0), None, "enemyLevel"),
+            (Some(6.0), Some(70.5), "enemyLevel"),
         ];
-        for (class_id, enemy_level, field) in
-            cases.into_iter().chain([(Some(6.0), None, "enemyLevel")])
-        {
+        for (class_id, enemy_level, field) in cases {
             let env = EnvCheckpoint {
                 class_id,
                 enemy_level,

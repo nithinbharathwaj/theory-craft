@@ -172,13 +172,8 @@ impl<'d> Setup<'d> {
         &self.skills
     }
 
-    pub(in crate::stages) fn config(&self) -> &ConfigTab<'d> {
+    pub(crate) fn config(&self) -> &ConfigTab<'d> {
         &self.config
-    }
-
-    /// PoB's `env.enemyLevel`, as the config tab sets it.
-    pub(crate) fn enemy_level(&self) -> u32 {
-        self.config.enemy_level()
     }
 }
 

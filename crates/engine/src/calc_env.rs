@@ -2,8 +2,8 @@
 //! are built (design note 0015 §2).
 
 // Behaviour reference: Modules/CalcSetup.lua calcs.initEnv § env inputs and buff mode (lines
-// 879-891, 944-967); Modules/CalcOffence.lua config reads
-// (lines 831, 1288-1365, 3314, 3820, 3978-3981, 4594, 4865-4878) @ 868135ae
+// 879-891, 944-967); Modules/CalcOffence.lua config reads (lines 831, 1288-1365, 3314, 3820,
+// 3978-3981, 4594, 4865-4878) @ 868135ae
 
 use tc_build::{Build, ConfigValue};
 use tc_core::calc::crit;
@@ -66,29 +66,17 @@ impl<'a> From<&'a ConfigInput> for InputValue<'a> {
     }
 }
 
-/// How the config tab uses an input that offence reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum InputUse {
-    /// Only the calculation reads it.
-    Read,
-    /// Its option also adds mods, which the config defaults hold only for the default value.
-    Applied,
-}
-
-/// The config inputs [`OffenceConfig::from_inputs`] reads, with how the config tab uses each.
-pub const OFFENCE_INPUTS: [(&str, InputUse); 9] = [
-    ("repeatMode", InputUse::Applied),
-    ("ruthlessSupportMode", InputUse::Read),
-    ("EEIgnoreHitDamage", InputUse::Read),
-    (
-        "ChanceToIgnoreEnemyPhysicalDamageReductionMode",
-        InputUse::Read,
-    ),
-    ("PvpScaling", InputUse::Read),
-    ("enemyLightningResist", InputUse::Applied),
-    ("enemyColdResist", InputUse::Applied),
-    ("enemyFireResist", InputUse::Applied),
-    ("enemyChaosResist", InputUse::Applied),
+/// The config inputs [`OffenceConfig::from_inputs`] reads.
+pub const OFFENCE_INPUTS: [&str; 9] = [
+    "repeatMode",
+    "ruthlessSupportMode",
+    "EEIgnoreHitDamage",
+    "ChanceToIgnoreEnemyPhysicalDamageReductionMode",
+    "PvpScaling",
+    "enemyLightningResist",
+    "enemyColdResist",
+    "enemyFireResist",
+    "enemyChaosResist",
 ];
 
 /// The config each offence stage reads, typed.
@@ -153,14 +141,14 @@ pub struct CalcEnv {
     /// The class's id, `env.classId`.
     pub class_id: u32,
     /// `env.enemyLevel`.
-    pub enemy_level: f64,
+    pub enemy_level: u32,
     /// The config the offence stages read.
     pub offence: OffenceConfig,
 }
 
 impl CalcEnv {
     /// The env of `build`, resolved as `setup`, on `data`: its saved config inputs over the
-    /// config defaults, and the enemy level the config tab sets.
+    /// config defaults, and the config tab's enemy level.
     #[must_use]
     pub fn new(build: &Build, data: &GameData, setup: &Setup<'_>) -> Self {
         let defaults = data.config_defaults();
@@ -172,7 +160,7 @@ impl CalcEnv {
         Self {
             buffs: BuffMode::Effective,
             class_id: setup.class().id,
-            enemy_level: f64::from(setup.enemy_level()),
+            enemy_level: setup.config().enemy_level(),
             offence: OffenceConfig::from_inputs(input),
         }
     }
@@ -220,7 +208,7 @@ mod tests {
         let mut read = read.into_inner();
         read.sort();
         read.dedup();
-        let mut listed: Vec<_> = OFFENCE_INPUTS.map(|(name, _)| name.to_owned()).into();
+        let mut listed: Vec<_> = OFFENCE_INPUTS.map(str::to_owned).into();
         listed.sort();
         assert_eq!(read, listed);
     }

@@ -21,7 +21,10 @@ fn differing_from_golden(report: &str) -> Vec<String> {
                 golden.as_f64().map(f64::to_bits) != ours.parse::<f64>().ok().map(f64::to_bits)
             }
             golden @ (serde_json::Value::Bool(_) | serde_json::Value::Object(_)) => {
-                golden.to_string() != *ours
+                serde_json::from_str::<serde_json::Value>(ours)
+                    .ok()
+                    .as_ref()
+                    != Some(golden)
             }
             _ => true,
         })
