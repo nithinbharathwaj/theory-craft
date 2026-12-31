@@ -8,7 +8,7 @@ mod options;
 mod rules;
 mod tab;
 
-pub(in crate::stages) use tab::ConfigTab;
+pub(crate) use tab::ConfigTab;
 
 use tc_data::{ConfigDefaults, ConfigInput};
 
