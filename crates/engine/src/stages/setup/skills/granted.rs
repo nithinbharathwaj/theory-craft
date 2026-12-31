@@ -14,7 +14,7 @@ use tc_build::{RemovedKey, SocketGroup};
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 use tc_core::model::{ModName, ModValue, TableKey};
-use tc_data::{Gem, NodeKind, Skill};
+use tc_data::{GameData, Gem, NodeKind, Skill};
 
 use super::gems::{GemInstance, gem_for_skill, valid_level};
 use super::{
@@ -363,6 +363,22 @@ fn default_attacks<'d>(records: &SkillRecords<'d>, cx: &Context<'_>) -> Vec<Gran
         }));
     }
     grants
+}
+
+/// Whether the third weapon set's weapons grant a default attack that only
+/// `AdditionalWeaponSet` would add, the active item set using another set.
+pub(super) fn third_set_attack(data: &GameData, cx: &Context<'_>) -> bool {
+    let [main_hand, off_hand] = cx.weapons[2];
+    !lua_eq(cx.active, 3.0)
+        && data
+            .default_attacks(main_hand, off_hand)
+            .is_some_and(|attacks| {
+                attacks
+                    .gems
+                    .iter()
+                    .flatten()
+                    .any(|id| data.gem(id).is_some())
+            })
 }
 
 /// `GetWeaponSetCount` without `AdditionalWeaponSet`: 3 when the active item set uses the
