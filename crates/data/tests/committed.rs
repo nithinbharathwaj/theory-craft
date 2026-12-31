@@ -304,6 +304,54 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
 }
 
 #[test]
+fn committed_nodes_have_their_string_ids_and_class_starts_their_classes() {
+    let data = load(&files());
+    assert_eq!(count(&data, |node| node.string_id.is_some()), 5422);
+    let strength = data
+        .nodes()
+        .iter()
+        .find(|node| node.string_id.as_deref() == Some("strength89"));
+    assert_eq!(strength.map(|node| node.id.get()), Some(35426));
+    let starts: Vec<(u32, &str, Vec<&str>)> = data
+        .nodes()
+        .iter()
+        .filter(|node| !node.classes_start.is_empty())
+        .map(|node| {
+            let classes = node.classes_start.iter().map(|name| &**name).collect();
+            (node.id.get(), node.string_id.as_deref().unwrap(), classes)
+        })
+        .collect();
+    let want = [
+        (44683, "six704", vec!["Shadow", "Monk"]),
+        (47175, "marauder594", vec!["Marauder", "Warrior"]),
+        (50459, "ranger596", vec!["Ranger", "Huntress"]),
+        (50986, "duelist597", vec!["Duelist", "Mercenary"]),
+        (54447, "witch595", vec!["Witch", "Sorceress"]),
+        (61525, "templar598", vec!["Templar", "Druid"]),
+    ];
+    assert_eq!(starts, want);
+    assert_eq!(count(&data, |node| node.kind == NodeKind::ClassStart), 6);
+}
+
+#[test]
+fn committed_default_class_is_the_ranger_and_gems_are_found_by_game_id() {
+    let data = load(&files());
+    let id = data.default_class_id();
+    let class = data.classes().iter().find(|class| class.id == id).unwrap();
+    assert_eq!((id, &*class.name), (2, "Ranger"));
+    let gem = |game_id| data.gem_by_game_id(game_id).map(|gem| &*gem.id);
+    assert_eq!(
+        gem("Metadata/Items/Gem/SupportGemAbidingHex"),
+        Some("Metadata/Items/Gems/SkillGemAbidingHexSupport")
+    );
+    assert_eq!(gem("Metadata/Items/Gems/SkillGemAbidingHexSupport"), None);
+    assert!(
+        data.gems().iter().all(|g| gem(&g.game_id) == Some(&*g.id)),
+        "a gem is not found by its own game id"
+    );
+}
+
+#[test]
 fn committed_switchable_nodes_are_keyed_by_class_or_ascendancy() {
     let data = load(&files());
     let node = data.node(NodeId::new(1755)).unwrap();
