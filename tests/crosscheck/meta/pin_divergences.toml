@@ -93,8 +93,12 @@ owner = "crates/modparser/src/driver.rs"
 diverging = [
   { id = "changed 402 sha256=ea402f16b06a7646", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 402 bindings" },
   { id = "stale 5 sha256=686d51c59f99d66d", catch_up = ["C19"], reason = "the radius jewel bindings name jewelFuncList entries ModParser.lua 0.28.1 no longer has (ModParser.lua:7295-7632)" },
+  { id = "wrong: Banners also grant +.5% to Fire Resistance", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
+  { id = "wrong: Banners also grant +2 Life Regeneration per second", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
+  { id = "wrong: Banners also grant +25% to all Elemental Resistances for affected targets", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
+  { id = "wrong: Banners also grant 10% increased Damage", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
 ]
-counts = { answered = 3851, cache_rounded = 1 }
+counts = { answered = 3456, cache_rounded = 0 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
@@ -351,6 +355,17 @@ diverging = [
 [[check]]
 name = "projection.forward"
 owner = "xtask/tests/projection.rs"
+diverging = [
+  { id = "gear-shield-block-mods-warrior-l50: /MainHand holds no stat", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
+  { id = "gear-shield-block-mods-warrior-l50: /OffHand: 231 sha256=60806b0c2e0d9a63", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
+  { id = "gear-shield-block-warrior-l50: /MainHand holds no stat", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
+  { id = "gear-shield-block-warrior-l50: /OffHand: 231 sha256=0304029f232eefaa", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
+  { id = "gear-spell-block-warrior-l50: /MainHand holds no stat", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
+  { id = "gear-spell-block-warrior-l50: /OffHand: 231 sha256=1cc7a95be10c8a70", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
+  { id = "tree-variant-conflict-duelist-l50: /MainHand holds no stat", catch_up = ["C6"], reason = "the tree grants RedbladeForgePlayer, PoB's main skill there, which writes no hand table (CalcSetup.lua:249-250)" },
+  { id = "tree-variant-conflict-duelist-l50: /MainHand: 1 sha256=3be2c9b655d0fd26", catch_up = ["C6"], reason = "the tree grants RedbladeForgePlayer, PoB's main skill there, which writes no hand table (CalcSetup.lua:249-250)" },
+  { id = "tree-variant-conflict-duelist-l50: /OffHand: 1 sha256=eed849df2ab7dd59", catch_up = ["C6"], reason = "the tree grants RedbladeForgePlayer, PoB's main skill there, which writes no hand table (CalcSetup.lua:249-250)" },
+]
 
 # Each line of `tc calc empty-warrior-l1` that is not the golden's, as
 # `<key> golden=<value> ours=<value>`.
