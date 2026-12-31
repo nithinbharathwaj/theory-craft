@@ -1,12 +1,13 @@
 //! Base and hit damage per pass, `offence.hit_damage` (M3-12; CalcOffence.lua lines 4270-4619):
 //! the reservation DPS multiplier, the pass's gain table, each type's base damage with its
-//! converted and gained parts, the crit and non-crit hits, and the damage type conditions they
-//! leave on the skill.
+//! converted and gained parts, the crit and non-crit hits against the enemy, and the damage type
+//! conditions they leave on the skill.
 
 // Behaviour reference: Modules/CalcOffence.lua calcDamage (lines 182-231), calcs.offence
 // § can deal (lines 2576-2581), § reservation DPS, gain table and hit damage (lines 4269-4619)
 // @ 868135ae
 
+mod enemy;
 mod names;
 mod stats;
 #[cfg(test)]
@@ -14,13 +15,21 @@ mod tests;
 
 use tc_core::calc::conversion::{GainDestination, GainSums, GainTable};
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
-use tc_core::calc::hit_damage::{DamageEffects, DamageMods, DamageRange, HitTotals, lucky_chance};
-use tc_core::model::{ModKind, ModName, ModValue, Modifier};
+use tc_core::calc::hit_damage::{
+    DamageEffects, DamageMods, DamageRange, HitTotals, IgnoreChanceMode, ReductionCaps,
+    lucky_chance,
+};
+use tc_core::model::{ModKind, ModName, ModValue};
+use tc_data::{GameData, Skill, StatSet};
+use tc_moddb::QueryCfg;
 
-use self::names::{Names, TypeNames};
+use self::names::Names;
 use self::stats::{RangeStats, type_stats};
+use super::BuffMode;
+use super::costs::granted_effect;
 use super::mods::{Mods, actor_number, lua_number};
 use crate::stages::setup::new_mod::NewMod;
+use crate::stages::setup::tables::Tables;
 use crate::weapon::PassSource;
 use crate::{
     ActorRef, CalcError, CfgSel, HandStat, InvocationId, OffenceAt, OffenceCall, OutFamily,
@@ -29,29 +38,85 @@ use crate::{
 
 const ID: StageId = StageId::new("offence.hit_damage");
 
+/// Whether Elemental Equilibrium reads the main skill's hit damage (config `EEIgnoreHitDamage`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Equilibrium {
+    /// The hit's damage types set the enemy's `HitBy<Type>Damage` conditions.
+    #[default]
+    CountsHitDamage,
+    /// The hit leaves them as they are.
+    IgnoresHitDamage,
+}
+
+/// The config inputs hit damage reads.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HitDamageConfig {
+    /// `EEIgnoreHitDamage`.
+    pub equilibrium: Equilibrium,
+    /// `ChanceToIgnoreEnemyPhysicalDamageReductionMode`.
+    pub ignore_chance_mode: IgnoreChanceMode,
+    /// `enemy<Type>Resist`, by type; the physical entry is never read.
+    pub enemy_resists: DamageTypeMap<Option<f64>>,
+}
+
+/// The game constants hit damage reads (`data.misc`).
+#[derive(Clone, Copy, Debug)]
+struct Constants {
+    enemy_max_resist: f64,
+    max_resist_cap: f64,
+    resist_floor: f64,
+    armour_ratio: f64,
+    reduction_caps: ReductionCaps,
+}
+
 /// The hit damage stage of one calculation.
 #[derive(Debug)]
-pub struct HitDamage {
+pub struct HitDamage<'d> {
+    data: &'d GameData,
+    mode: BuffMode,
+    config: HitDamageConfig,
+    constants: Constants,
+    config_source: QueryCfg,
     names: Names,
 }
 
-impl HitDamage {
-    /// The stage.
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
+impl<'d> HitDamage<'d> {
+    /// The stage in `mode` with the config's inputs, reading the game data's constants.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when the data lacks one of the constants.
+    pub fn new(
+        data: &'d GameData,
+        mode: BuffMode,
+        config: HitDamageConfig,
+    ) -> Result<Self, CalcError> {
+        let tables = Tables::new(data);
+        let misc = |key| tables.constant("misc", key);
+        let constants = Constants {
+            enemy_max_resist: misc("EnemyMaxResist")?,
+            max_resist_cap: misc("MaxResistCap")?,
+            resist_floor: misc("ResistFloor")?,
+            armour_ratio: misc("ArmourRatio")?,
+            reduction_caps: ReductionCaps {
+                negative: misc("NegArmourDmgBonusCap")?,
+                max: misc("EnemyPhysicalDamageReductionCap")?,
+            },
+        };
+        let mut config_source = QueryCfg::table();
+        config_source.source = Some("Config".to_owned());
+        Ok(Self {
+            data,
+            mode,
+            config,
+            constants,
+            config_source,
             names: Names::new(),
-        }
+        })
     }
 }
 
-impl Default for HitDamage {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Stage for HitDamage {
+impl Stage for HitDamage<'_> {
     fn id(&self) -> StageId {
         ID
     }
@@ -72,27 +137,44 @@ impl Stage for HitDamage {
         let bases = self.base_damage(ctx, &pass)?;
         let summed = self.summed(ctx, &pass, &bases, &gains)?;
         let averages = self.hits(ctx, &pass, &summed, &can_hit)?;
+        self.equilibrium(ctx, &pass, &averages)?;
         self.damage_conditions(ctx, &pass, &averages)
     }
 }
 
-/// The stores and pass one invocation reads.
+/// The stores, flags and pass one invocation reads.
 struct Pass {
     at: OffenceAt,
     mods: Mods,
     enemy: Mods,
+    actor: Mods,
+    player: Mods,
     hit: bool,
+    projectile: bool,
+    attack: bool,
+    trap_or_mine: bool,
 }
 
 impl Pass {
     fn of(ctx: &StageCtx<'_>, invocation: &InvocationId) -> Result<Self, CalcError> {
         let at = OffenceAt::of(invocation)?;
-        let hit = ctx.skill_calc(&at.skill)?.flags.contains("hit");
+        let flags = &ctx.skill_calc(&at.skill)?.flags;
+        let (hit, projectile, attack) = (
+            flags.contains("hit"),
+            flags.contains("projectile"),
+            flags.contains("attack"),
+        );
+        let trap_or_mine = flags.contains("trap") || flags.contains("mine");
         Ok(Self {
             mods: Mods::skill(ctx, &at.skill)?,
             enemy: Mods::actor(ctx, ActorRef::Enemy)?,
+            actor: Mods::actor(ctx, at.actor)?,
+            player: Mods::actor(ctx, ActorRef::Player)?,
             at,
             hit,
+            projectile,
+            attack,
+            trap_or_mine,
         })
     }
 
@@ -147,7 +229,7 @@ enum Strike {
     NonCrit,
 }
 
-impl HitDamage {
+impl HitDamage<'_> {
     /// PoB's `canDeal` with the pass's hit flag: whether each type can hit at all.
     fn can_hit(
         &self,
@@ -180,10 +262,14 @@ impl HitDamage {
         Ok(GainTable::new(&sums, destination))
     }
 
-    /// `activeEffect.grantedEffectLevel.baseMultiplier or skillData.baseMultiplier or 1`.
-    fn base_multiplier(&self, ctx: &StageCtx<'_>, pass: &Pass) -> Result<f64, CalcError> {
+    /// `activeEffect.grantedEffectLevel.baseMultiplier or skillData.baseMultiplier or 1`, the
+    /// granted level overlaid by the active stat set's level.
+    fn base_multiplier(&self, ctx: &mut StageCtx<'_>, pass: &Pass) -> Result<f64, CalcError> {
+        let record = granted_effect(self.data, ctx, &pass.at)?;
         let calc = ctx.skill_calc(&pass.at.skill)?;
-        if let Some(multiplier) = calc.base_multiplier() {
+        if let Some(record) = record
+            && let Some(multiplier) = granted_base_multiplier(&record, calc.level, calc.stat_set)?
+        {
             return Ok(multiplier);
         }
         let key = self.names.base_multiplier;
@@ -289,7 +375,7 @@ impl HitDamage {
         Ok(averages)
     }
 
-    /// One type's hit in one inner pass, and its average.
+    /// One type's hit in one inner pass, and its average, after the enemy's mitigation.
     fn hit(
         &self,
         ctx: &mut StageCtx<'_>,
@@ -309,9 +395,15 @@ impl HitDamage {
             Strike::Crit => all_mult * pass.stat(ctx, HandStat::CritMultiplier)?,
             Strike::NonCrit => all_mult,
         };
-        let range = rolled.scaled(mult);
-        let average = range.average(self.lucky(ctx, pass, strike, kind)?);
+        let mut range = rolled.scaled(mult);
+        let mut average = range.average(self.lucky(ctx, pass, strike, kind)?);
         self.store(ctx, pass, strike, kind, range, average)?;
+        if !range.is_zero() && self.mode.is_effective() {
+            let eff_mult = self.enemy_multiplier(ctx, pass, kind, average)?;
+            range = range.scaled(eff_mult);
+            average *= eff_mult;
+            pass.put(ctx, type_stats(kind).eff_mult, eff_mult)?;
+        }
         Ok((range, average))
     }
 
@@ -398,6 +490,33 @@ impl HitDamage {
         pass.put_range(ctx, stored, range, average)
     }
 
+    /// Sets the enemy's `HitBy<Type>Damage` conditions from the elemental averages, with
+    /// Elemental Equilibrium.
+    fn equilibrium(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        pass: &Pass,
+        averages: &DamageTypeMap<f64>,
+    ) -> Result<(), CalcError> {
+        if !pass
+            .mods
+            .flag(ctx, pass.skill_cfg(), &self.names.equilibrium)?
+            || self.config.equilibrium == Equilibrium::IgnoresHitDamage
+        {
+            return Ok(());
+        }
+        let elemental = averages[DamageType::Fire]
+            + averages[DamageType::Cold]
+            + averages[DamageType::Lightning];
+        if elemental > 0.0 {
+            for kind in [DamageType::Fire, DamageType::Cold, DamageType::Lightning] {
+                let var = self.names.types[kind].hit_by;
+                ctx.set_condition(ActorRef::Enemy, var, averages[kind] > 0.0)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Flags each type that deals damage and the highest type on the skill.
     fn damage_conditions(
         &self,
@@ -425,10 +544,75 @@ impl HitDamage {
 }
 
 /// `NewMod(name, "FLAG", true, "Config")`.
-fn config_flag(name: &str) -> Modifier {
+fn config_flag(name: &str) -> tc_core::model::Modifier {
     NewMod::new(name, ModKind::Flag, true)
         .source("Config")
         .build()
+}
+
+/// The `baseMultiplier` of `skill`'s `grantedEffectLevel`: its level `level` overlaid by the
+/// active stat set `stat_set`'s level (indexed from 1). With no level known, the one every level
+/// shares; with no stat set known, the one every stat set gives.
+fn granted_base_multiplier(
+    skill: &Skill,
+    level: Option<u32>,
+    stat_set: Option<u32>,
+) -> Result<Option<f64>, CalcError> {
+    let sets: Vec<Option<&StatSet>> = match stat_set {
+        Some(index) => vec![stat_set_at(skill, index)],
+        None if skill.stat_sets.is_empty() => vec![None],
+        None => skill.stat_sets.iter().map(Some).collect(),
+    };
+    let mut each = sets.into_iter().map(|set| match level {
+        Some(level) => overlaid(skill, set, level).ok_or(CalcError::NoSkillLevel),
+        None => {
+            let mut each = skill
+                .levels
+                .iter()
+                .map(|(level, _)| overlaid(skill, set, level));
+            let first = each.next().flatten().ok_or(CalcError::NoSkillLevel)?;
+            agreed(
+                first,
+                each.map(|value| value.ok_or(CalcError::NoSkillLevel)),
+            )
+            .ok_or(CalcError::NoSkillLevel)?
+        }
+    });
+    let first = each.next().ok_or(CalcError::NoStatSet)??;
+    agreed(first, each).ok_or(CalcError::NoStatSet)?
+}
+
+/// `first`, when every value of `rest` is the same; `None` when one differs.
+fn agreed(
+    first: Option<f64>,
+    rest: impl Iterator<Item = Result<Option<f64>, CalcError>>,
+) -> Option<Result<Option<f64>, CalcError>> {
+    let same = |held: &Option<f64>| match (held, first) {
+        (Some(held), Some(first)) => held.total_cmp(&first).is_eq(),
+        (held, first) => held.is_none() && first.is_none(),
+    };
+    for value in rest {
+        match value {
+            Ok(value) if same(&value) => {}
+            Ok(_) => return None,
+            Err(err) => return Some(Err(err)),
+        }
+    }
+    Some(Ok(first))
+}
+
+/// `grantedEffect.statSets[index]`, PoB's `activeStatSet`, if the skill has it.
+fn stat_set_at(skill: &Skill, index: u32) -> Option<&StatSet> {
+    let at = usize::try_from(index.checked_sub(1)?).ok()?;
+    skill.stat_sets.get(at)
+}
+
+/// The `baseMultiplier` of the skill's level `level` with the stat set's level copied over it;
+/// `None` when the skill has no record at `level`.
+fn overlaid(skill: &Skill, set: Option<&StatSet>, level: u32) -> Option<Option<f64>> {
+    let record = skill.levels.get(level)?;
+    let over = set.and_then(|set| set.levels.get(level)?.base_multiplier);
+    Some(over.or(record.base_multiplier))
 }
 
 /// The source's damage of one type, `nil` read as 0.
@@ -440,7 +624,7 @@ struct Source {
 }
 
 impl Source {
-    fn read(source: PassSource<'_>, names: &TypeNames) -> Result<Self, CalcError> {
+    fn read(source: PassSource<'_>, names: &names::TypeNames) -> Result<Self, CalcError> {
         let value = |key: &str| source.get(key);
         Ok(Self {
             min: number_or_zero(value(&names.source_min).as_deref(), "source damage")?,
