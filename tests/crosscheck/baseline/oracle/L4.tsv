@@ -6454,6 +6454,8 @@ oracle	L4	gear-evasion-local-ranger-l50	player	/noSplitEvade	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/splitEvade	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	setup-mods	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Armour	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/BlockChance	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/EnergyShield	PASS
@@ -6463,6 +6465,7 @@ oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Gear:EnergyShield	
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Gear:Ward	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Life	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Minion	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/ProjectileBlockChance	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/ShieldBlockChance	PASS
@@ -6474,6 +6477,8 @@ oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Str	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Ward	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	setup-mods	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Armour	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/BlockChance	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/EnergyShield	PASS
@@ -6483,6 +6488,7 @@ oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Gear:EnergyShield
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Gear:Ward	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Life	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Minion	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/ProjectileBlockChance	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/ShieldBlockChance	PASS
