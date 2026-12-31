@@ -18,6 +18,13 @@ use tc_data::{
     NodeKind, NodeOptions, ParserTables, PatternList, Skill,
 };
 
+#[test]
+fn committed_lock_names_the_committed_data_directory() {
+    let lock = std::fs::read_to_string(common::repo().join(tc_data::POB_LOCK)).unwrap();
+    let path = tc_data::locked_data_path(&lock).unwrap();
+    assert_eq!(common::repo().join(path), common::committed_dir());
+}
+
 fn files() -> BTreeMap<String, Vec<u8>> {
     common::read_files(&common::committed_dir())
 }

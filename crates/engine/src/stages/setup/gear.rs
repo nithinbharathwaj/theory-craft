@@ -363,6 +363,7 @@ fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static st
                 .any(|m| m.name == ModName::from_pob("CanExplode")),
         ),
         ("items.ties", !item.diagnostics.is_empty()),
+        ("skills.item_granted", item.grants_skill()),
     ]
     .into_iter()
     .filter_map(|(mechanic, used)| used.then_some(mechanic))
@@ -557,25 +558,43 @@ pub(super) fn slot_weapon_set(name: &str) -> Option<f64> {
         .and_then(|slot| slot.weapon_set)
 }
 
-/// `getCharacterMeleeSkillClass` of the item selected in each slot of
-/// [`DEFAULT_ATTACK_SLOTS`], in the active item set: `Buckler` for a buckler, a weapon's
-/// `subType` or `type`, else `Unarmed`. An item that does not parse counts as none; the items
-/// stage reports it.
-pub(super) fn melee_classes<'d>(
+/// What the weapon slots of each weapon set hold, as skill setup reads them.
+#[derive(Debug)]
+pub(super) struct Weapons<'d> {
+    /// `getCharacterMeleeSkillClass` of the item selected in each slot of
+    /// [`DEFAULT_ATTACK_SLOTS`]: `Buckler` for a buckler, a weapon's `subType` or `type`, else
+    /// `Unarmed`.
+    pub(super) classes: [[&'d str; 2]; 3],
+    /// Whether an item in the set's slots grants a skill (`ExtraSkill`, `ExtraSkillVariant`).
+    pub(super) grant_skills: [bool; 3],
+}
+
+/// Reads the items selected in each weapon set's slots, in the active item set. An item that
+/// does not parse counts as none, and a wand beside a bow grants no skill; the items stage
+/// reports what it ignores.
+pub(super) fn read_weapons<'d>(
     items: Option<&Element>,
     data: &'d GameData,
     source: &dyn ModSource,
     budget: &mut RequestBudget,
-) -> Result<[[&'d str; 2]; 3], CalcError> {
-    let mut classes = [["Unarmed"; 2]; 3];
+) -> Result<Weapons<'d>, CalcError> {
+    let mut weapons = Weapons {
+        classes: [["Unarmed"; 2]; 3],
+        grant_skills: [false; 3],
+    };
     let Some(items) = items else {
-        return Ok(classes);
+        return Ok(weapons);
     };
     let saved = saved_items(items);
     let selected = selections(items);
     budget.charge_iter(tc_core::budget::Counter::Iterations, selected.len())?;
     let mut item_data = None;
-    for (slots, classes) in DEFAULT_ATTACK_SLOTS.iter().zip(&mut classes) {
+    let sets = DEFAULT_ATTACK_SLOTS
+        .iter()
+        .zip(&mut weapons.classes)
+        .zip(&mut weapons.grant_skills);
+    for ((slots, classes), grants) in sets {
+        let mut main_hand: Option<&ItemBase> = None;
         for (slot, class) in slots.iter().zip(classes) {
             let Some(element) = selected.get(slot).and_then(|&id| saved.get(&key(id))) else {
                 continue;
@@ -588,9 +607,13 @@ pub(super) fn melee_classes<'d>(
                 continue;
             };
             *class = melee_class(base);
+            let bow_wand =
+                &*base.kind == "Wand" && main_hand.is_some_and(|main| &*main.kind == "Bow");
+            main_hand = main_hand.or(Some(base));
+            *grants |= !bow_wand && item.grants_skill();
         }
     }
-    Ok(classes)
+    Ok(weapons)
 }
 
 /// `getCharacterMeleeSkillClass` of an item on `base`: its shield or quarterstaff class, else
