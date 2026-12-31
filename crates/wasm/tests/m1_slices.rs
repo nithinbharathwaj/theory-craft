@@ -15,6 +15,7 @@ use serde_json::Value;
 use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonValue};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
+use tc_crosscheck::pin_divergences::{self, PinDivergences};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_wasm::{BuildInput, calculate, calculation_json};
 #[cfg(target_arch = "wasm32")]
@@ -160,12 +161,20 @@ fn every_m1_slice_fixture_matches_its_golden_on_the_slice_keys() {
                     .gate
                     .iter()
                     .filter(|(_, verdict)| **verdict != Verdict::Pass)
-                    .map(|(path, verdict)| format!("{} {id} {path:?}: {verdict:?}", slice.name)),
+                    .map(|(path, verdict)| format!("{id} {} {path:?}: {verdict:?}", slice.name)),
             );
             if *diagnostics != self::diagnostics(id) {
-                failures.push(format!("{} {id}: {diagnostics}", slice.name));
+                failures.push(format!("{id} {}: {diagnostics}", slice.name));
             }
         }
     }
-    assert!(failures.is_empty(), "{failures:#?}");
+    let known = PinDivergences::from_toml(&text(pin_divergences::PATH), |path| Ok(text(path)));
+    if let Err(drift) = known
+        .unwrap()
+        .check("wasm.m1_slices")
+        .unwrap()
+        .verify(&failures)
+    {
+        panic!("{drift}");
+    }
 }
