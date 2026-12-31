@@ -9,6 +9,7 @@ pub mod crit;
 pub mod damage;
 pub mod damage_effects;
 pub mod damage_shift;
+pub mod full_dps;
 pub mod hand_buffs;
 pub mod hands;
 pub mod hit_chance;
