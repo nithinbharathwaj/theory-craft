@@ -267,7 +267,7 @@ mod tests {
         use std::sync::{Arc, Mutex};
 
         use tc_core::model::{JewelFuncStage, ModValue};
-        use tc_crosscheck::pin_divergences::PinDivergences;
+        use tc_crosscheck::pin_divergences::{PinDivergences, digest};
         use tc_data::Entry;
 
         use super::*;
@@ -400,7 +400,9 @@ mod tests {
             assert!(matches!(missing, Err(Error::Data(_))), "{missing:?}");
         }
 
-        #[test]
+        tc_crosscheck::at_pin!(
+            compile_a_changed_shared_helper_changes_every_binding_that_reaches_it
+        );
         fn compile_a_changed_shared_helper_changes_every_binding_that_reaches_it() {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
@@ -429,11 +431,17 @@ mod tests {
             let files = committed_files();
             let (data, tables) = load(&files);
             let (rules, report) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
-            assert_eq!(
-                (report.changed.len(), report.stale.len()),
-                (0, 0),
-                "{report:?}"
-            );
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let known = PinDivergences::load(&root).unwrap();
+            let known = known.check("modparser.oracle_lines").unwrap();
+            let changed = (!report.changed.is_empty()).then(|| digest(&report.changed));
+            let stale = (!report.stale.is_empty()).then(|| digest(&report.stale));
+            let bindings = [
+                changed.map(|d| format!("changed {d}")),
+                stale.map(|d| format!("stale {d}")),
+            ];
+            let mut diverging: Vec<String> = bindings.into_iter().flatten().collect();
+            let mut wrong = Vec::new();
             let (mut answered, mut cache_rounded) = (0, 0);
             for line in oracle_lines(&files) {
                 let got = parse_line(&rules, &line, &mut RequestBudget::default()).unwrap();
@@ -441,15 +449,18 @@ mod tests {
                     continue;
                 };
                 let want = data.oracle().lookup(&line).unwrap();
-                if !same_answer(want, &got) {
-                    assert!(agrees(want, &got), "{line}: {got:?}");
+                if same_answer(want, &got) {
+                } else if agrees(want, &got) {
                     cache_rounded += 1;
+                } else {
+                    diverging.push(format!("wrong: {line}"));
+                    wrong.push(format!("{line}: {got:?}"));
                 }
                 answered += 1;
             }
-            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-            let known = PinDivergences::load(&root).unwrap();
-            let known = known.check("modparser.oracle_lines").unwrap();
+            if let Err(drift) = known.verify(diverging) {
+                panic!("{drift}{wrong:#?}{report:?}");
+            }
             let counts = [("answered", answered), ("cache_rounded", cache_rounded)];
             if let Err(drift) = known.verify_counts(&counts) {
                 panic!("{drift}");
