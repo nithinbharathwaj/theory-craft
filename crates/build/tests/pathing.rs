@@ -482,3 +482,49 @@ fn tree_edits_refuse_a_build_with_an_item_line_the_mod_source_cannot_answer() {
     let build = witch_with_item(CONTROLLED_METAMORPHOSIS);
     assert_all_unmodelled(&read(build, &data, data.oracle()), &tree, "unanswered");
 }
+
+fn sorceress_path_in_weapon_set_one(choice: &str) -> Build {
+    let dir = repo().join("tests/crosscheck/golden/L4/empty-ranger-pathfinder-l1");
+    let xml = fs::read_to_string(dir.join("build.xml"))
+        .unwrap()
+        .replace(
+            r#"nodes="1583,50459""#,
+            &format!(r#"nodes="1583,50459,12183,16433{choice}""#),
+        )
+        .replace("<Sockets/>", r#"<WeaponSet1 nodes="12795"/><Sockets/>"#);
+    Build::from_xml(
+        xml.as_bytes(),
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn paths_from_the_witch_start_path_of_the_sorceress_grants_win_over_its_weapon_set() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let build = sorceress_path_in_weapon_set_one(",12795");
+    let paths = Paths::new(&build, &tree, &mut RequestBudget::default()).unwrap();
+    for node in [4739, 44871] {
+        assert_eq!(paths.distance(NodeId(node)), Some(1), "{node}");
+        assert_eq!(paths.path(NodeId(node)), Some(vec![NodeId(node)]), "{node}");
+        assert_eq!(
+            paths.alloc(NodeId(node)).unwrap(),
+            [Op::Alloc(NodeId(node))],
+            "{node}"
+        );
+    }
+    let grown = applied(&build, &[Op::Alloc(NodeId(4739))], &tree);
+    assert!(grown.passive_spec.nodes.contains(&NodeId(4739)));
+    let unchosen = sorceress_path_in_weapon_set_one("");
+    let paths = Paths::new(&unchosen, &tree, &mut RequestBudget::default()).unwrap();
+    for node in [4739, 44871] {
+        let distance = paths.distance(NodeId(node)).unwrap();
+        assert!(distance > 1, "{node}: {distance}");
+        assert_ne!(
+            paths.alloc(NodeId(node)).unwrap(),
+            [Op::Alloc(NodeId(node))]
+        );
+    }
+}

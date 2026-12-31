@@ -750,6 +750,50 @@ mod tests {
         assert_eq!(fault(paths.alloc(NodeId(41))), OpFault::NoPath);
     }
 
+    /// [`tree`] with 33 linked to 41, so the first pass reaches the granted start's nodes too.
+    fn tree_with_33_by_41() -> Tree {
+        let mut tree = tree();
+        tree.nodes.get_mut(&NodeId(33)).unwrap().linked = ids(&[32, 41]).into();
+        tree.nodes.get_mut(&NodeId(41)).unwrap().linked = ids(&[40, 42, 33]).into();
+        tree
+    }
+
+    #[test]
+    fn path_from_a_granted_class_start_replaces_a_longer_path_from_the_tree() {
+        let tree = tree_with_33_by_41();
+        let b = build("1,30", IMPORT_31);
+        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.path(NodeId(41)), Some(ids(&[41])));
+        assert_eq!(paths.path(NodeId(42)), Some(ids(&[42, 41])));
+        assert_eq!(paths.distance(NodeId(42)), Some(2));
+        assert_eq!(paths.visits[&NodeId(42)].root, NodeId(40));
+        assert_eq!(paths.path(NodeId(33)), Some(ids(&[33, 32])));
+        let ops = paths.alloc(NodeId(42)).unwrap();
+        assert_eq!(ops, [41, 42].map(|id| Op::Alloc(NodeId(id))));
+        let ungranted = build("1,30", "");
+        let paths = Paths::new(&ungranted, &tree, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.path(NodeId(42)), Some(ids(&[42, 41, 33, 32, 31])));
+    }
+
+    #[test]
+    fn path_from_a_granted_class_start_wins_a_tie_with_a_weapon_set_root() {
+        let tree = tree_with_33_by_41();
+        let set = format!(r#"{IMPORT_31}<WeaponSet1 nodes="32,33"/>"#);
+        let b = build("1,30,32,33", &set);
+        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.visits[&NodeId(41)].root, NodeId(40));
+        assert_eq!(paths.alloc(NodeId(41)).unwrap(), [Op::Alloc(NodeId(41))]);
+        let mut ungranting = tree;
+        ungranting
+            .nodes
+            .get_mut(&NodeId(31))
+            .unwrap()
+            .alternate_starts = Box::default();
+        let paths = Paths::new(&b, &ungranting, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.visits[&NodeId(41)].root, NodeId(33));
+        assert_eq!(fault(paths.alloc(NodeId(41))), OpFault::WeaponSetBranch);
+    }
+
     #[test]
     fn dealloc_keeps_what_a_granted_class_start_connects() {
         let tree = tree();
