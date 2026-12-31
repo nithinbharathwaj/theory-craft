@@ -156,7 +156,8 @@ owner = "xtask/tests/projection.rs"
 name = "cli.calc"
 owner = "crates/cli/tests/calc.rs"
 
-# Each committed file measured at a PoB commit other than the lock's, as `<path> <pob_commit>`.
+# Each committed file measured at a PoB commit other than the lock's, as `<path> <pob_commit>` with
+# the path from tests/crosscheck/.
 [[check]]
 name = "pin.stamps"
 owner = "crates/crosscheck/tests/pin_divergences.rs"
