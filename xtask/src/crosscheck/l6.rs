@@ -506,10 +506,46 @@ mod tests {
             .collect()
     }
 
+    /// The bases the coverage test draws from, pinned so that adding an L4 fixture leaves its
+    /// draws alone: grown trees, the two with weapon-set nodes, the one with unlock-constrained
+    /// nodes, the one that sets config inputs, and a few with gear and empty trees.
+    const COVERAGE_BASES: [&str; 14] = [
+        "armour-warrior-l90",
+        "empty-witch-l1",
+        "gear-shield-block-warrior-l50",
+        "port-skills-inverted-resist-lowest-sorceress-l50",
+        "skills-weapon-set-two-witch-l1",
+        "tree-armour-defense-tactician-l90",
+        "tree-chaos-doubled-chayula-l89",
+        "tree-chaos-druid-l90",
+        "tree-charms-shaman-l90",
+        "tree-life-witch-l90",
+        "tree-resist-sorceress-l90",
+        "tree-unlock-constraint-witch-l50",
+        "tree-weapon-set-orphan-witch-l50",
+        "tree-weapon-set-second-prune-witch-l50",
+    ];
+
+    /// The active L4 fixtures named in `ids`, in that order; panics on one that is not active.
+    fn pinned_bases(ids: &[&str]) -> Vec<Base> {
+        let mut active: BTreeMap<String, Base> = bases(root())
+            .unwrap()
+            .into_iter()
+            .map(|base| (base.id.clone(), base))
+            .collect();
+        ids.iter()
+            .map(|id| {
+                active
+                    .remove(*id)
+                    .unwrap_or_else(|| panic!("{id} is not an active L4 fixture"))
+            })
+            .collect()
+    }
+
     #[test]
     fn variants_are_reproducible_apply_to_their_base_and_use_every_kind_of_op() {
         let data = load_data(root()).unwrap();
-        let bases = bases(root()).unwrap();
+        let bases = pinned_bases(&COVERAGE_BASES);
         let pools = Pools::new(&data, fixture_config(root(), &bases).unwrap());
         let (mut seen, mut refused_faults) = (BTreeSet::new(), BTreeSet::new());
         let mut coverage = Coverage::default();
