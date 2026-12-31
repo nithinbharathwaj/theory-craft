@@ -48,7 +48,8 @@ pub(crate) enum Field {
     ToNumber(Source),
     /// `prefix .. firstToUpper(x) .. suffix`.
     Upper(&'static str, Source, &'static str),
-    /// `getConditionVar(x)`.
+    /// `getConditionVar(x)`: `Cursed`, `Marked`, `Electrocuted` or `Shocked` for the verb
+    /// `curse`, `mark`, `electrocute` or `shock`, else `firstToUpper(x)`.
     ConditionVar(Source),
     /// `SkillType.name`; a name the table lacks leaves the field out.
     SkillType(&'static str),

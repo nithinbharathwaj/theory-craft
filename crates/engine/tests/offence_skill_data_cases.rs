@@ -1,5 +1,6 @@
 //! `offence.skill_data` on hand-built skills, for the branches no L4 fixture runs: each expected
-//! value is worked out from the PoB lines it follows (CalcOffence.lua @ 868135ae).
+//! value is worked out from the PoB lines it follows (CalcOffence.lua @ 868135ae, the skill limit
+//! cases @ 60e8e7c4).
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]

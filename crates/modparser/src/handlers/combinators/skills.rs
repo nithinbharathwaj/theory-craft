@@ -46,10 +46,9 @@ impl SpecialHandler for ExtraSkill {
     }
 }
 
-/// The skill `grantedExtraSkill` grants for `name`, already without " skill": the gem PoB knows
-/// by `name`, or by `name` less a leading "load " when that skill's base type is `name`; for a
-/// support, the one item skill `itemSkillByName` has under its gem's secondary effect name, or
-/// under the gem's name.
+/// The skill granted for `name` (less " skill"): the gem's by that name, or a "load " ammunition
+/// gem's by base type; for a support, the unambiguous item skill named by its gem's secondary
+/// effect name, else gem name. `None` when nothing matches.
 fn granted_skill<'a>(name: &str, cx: &HandlerCx<'a>) -> Result<Option<&'a str>, HandlerError> {
     let (tables, data): (&'a ParserTables, &'a GemData) = (cx.tables, cx.gems);
     let lookup = &tables.gem_id_lookup;
