@@ -20,6 +20,18 @@ use crate::{
 /// The bytes reserved per byte of a skill's record before decoding it, as setup reserves them.
 const BYTES_PER_RECORD_BYTE: usize = 4;
 
+/// The record of the skill's granted effect in `data`, charging the budget for decoding it.
+pub(super) fn granted_effect(
+    data: &GameData,
+    ctx: &mut StageCtx<'_>,
+    at: &OffenceAt,
+) -> Result<Option<Skill>, CalcError> {
+    let id = at.skill.id().as_str();
+    let len = data.skill_record_len(id).unwrap_or(0);
+    ctx.reserve_bytes(len.saturating_mul(BYTES_PER_RECORD_BYTE))?;
+    data.skill(id).map_err(CalcError::SkillData)
+}
+
 /// The share of the mana cost Sacrificial Zeal adds as spell physical damage.
 const SACRIFICIAL_ZEAL: f64 = 0.25;
 
@@ -39,11 +51,7 @@ impl<'d> Costs<'d> {
 
     /// The skill's granted effect, charging the budget for decoding it.
     fn granted_effect(&self, ctx: &mut StageCtx<'_>, at: &OffenceAt) -> Result<Skill, CalcError> {
-        let id = at.skill.id().as_str();
-        let len = self.data.skill_record_len(id).unwrap_or(0);
-        ctx.reserve_bytes(len.saturating_mul(BYTES_PER_RECORD_BYTE))?;
-        let skill = self.data.skill(id).map_err(CalcError::SkillData)?;
-        skill.ok_or(CalcError::NoSkillLevel)
+        granted_effect(self.data, ctx, at)?.ok_or(CalcError::NoSkillLevel)
     }
 
     /// The mana reservation that becomes part of the mana cost, for a skill of type

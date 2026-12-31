@@ -5737,6 +5737,16 @@ oracle	L4	gear-evasion-boots-ranger-l50	player	/Minion	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	setup-mods	FAIL
 oracle	L4	gear-evasion-local-ranger-l50	player	/Minion	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	setup-mods	FAIL
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Life	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Minion	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Spirit	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Str	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	setup-mods	FAIL
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Life	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Minion	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Spirit	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Str	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	setup-mods	FAIL
 oracle	L4	gear-jewellery-mods-mercenary-l50	player	/Minion	PASS
 oracle	L4	gear-jewellery-mods-mercenary-l50	player	setup-mods	FAIL
 oracle	L4	gear-requirements-witch-l50	player	/Minion	PASS
