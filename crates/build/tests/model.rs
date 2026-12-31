@@ -519,6 +519,20 @@ fn from_xml_variant_override_beside_attribute_override_reads_both() {
     );
 }
 
+#[test]
+fn from_xml_other_attribute_overrides_follow_the_lists_and_need_an_id_and_a_name() {
+    let children = r#"<Overrides><AttributeOverride strNodes="5,6" dexNodes="" intNodes="">
+        <other id="5" dn="Damage"/><other id="x" dn="Defences"/><other id="7"/>
+        <other id=" 8 " dn="Cost Efficiency"/></AttributeOverride></Overrides>"#;
+    let spec = with_tree(&spec("", children), "").unwrap().passive_spec;
+    let want = BTreeMap::from([
+        (NodeId(5), Attribute::Other("Damage".to_owned())),
+        (NodeId(6), Attribute::Strength),
+        (NodeId(8), Attribute::Other("Cost Efficiency".to_owned())),
+    ]);
+    assert_eq!(spec.attribute_overrides, want);
+}
+
 fn variant(node: u32, effect: u32) -> VariantOverride {
     VariantOverride {
         node: NodeId(node),

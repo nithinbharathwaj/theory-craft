@@ -58,8 +58,6 @@ tests = [
   { id = "crates/crosscheck/tests/injected.rs::the_average_dps_capture_decodes_as_captured", catch_up = ["C18"], fails_with = 'called `Result::unwrap()` on an `Err` value: Invalid { field: "hand stat", value: "MainHand/Str(?AftershockEffect?)" }', reason = "outputs.toml does not declare /MainHand/AftershockEffect (CalcOffence.lua:4341-4344)" },
   { id = "crates/crosscheck/tests/l1_parser.rs::score_passes_each_grouped_line_overall_and_in_its_form", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: (Tally { pass: 2, divergence: 0, unanswered: 1, errored: 0, wrong: 0 }, Some(Tally { pass: 1, divergence: 0, unanswered: 1, errored: 0, wrong: 0 }))\n right: (Tally { pass: 3, divergence: 0, unanswered: 0, errored: 0, wrong: 0 }, Some(Tally { pass: 2, divergence: 0, unanswered: 0, errored: 0, wrong: 0 }))", reason = '"Grants Skill: Level 20 Malice" goes through grantedExtraSkill (ModParser.lua:2281, 3795), which the parser does not answer yet' },
   { id = "crates/crosscheck/tests/parser_coverage.rs::render_committed_report_is_current", catch_up = ["C19"], fails_with = 'called `Result::unwrap()` on an `Err` value: Invalid { field: "stale handler", value: "parser:jewelFuncList/(?d+)?? increased effect of non?-keystone passive skills in radius/func" }', reason = "the non-keystone radius jewel handler is bound to the old jewelFuncList entry (ModParser.lua:7450-7632 moved and changed)" },
-  { id = "crates/engine/tests/resolve.rs::resolve_with_an_alternate_class_start_variant_reports_it_unsupported", catch_up = ["C2"], fails_with = "assertion `left == right` failed\n  left: []\n right: [\"tree.alternate_class_start\"]", reason = "the class start of PoB 0.28.1 (PassiveSpec.lua:784-799)" },
-  { id = "crates/engine/tests/setup.rs::setup_counts_no_allocated_notable_that_applies_to_armour_on_tree_1_0", catch_up = ["C2"], fails_with = "assertion `left == right` failed\n  left: Some(\"[{\\\"flags\\\":0,\\\"keywordFlags\\\":0,\\\"name\\\":\\\"Multiplier:AllocatedConnectedNotable\\\",\\\"type\\\":\\\"BASE\\\",\\\"value\\\":2}]\")\n right: None", reason = "the 0.28.1 tree marks Smith body armour nodes, so a connected-notable count applies (CalcSetup.lua:1195)" },
   { id = "crates/engine/tests/skills.rs::active_skill_without_a_shield_is_disabled_with_only_the_disable_flag", catch_up = ["C7"], fails_with = "assertion `left == right` failed\n  left: [(\"FortifyingCryPlayer\", Some(MainHand), [\"disable\"]), (\"FortifyingCryShockwavePlayer\", Some(RequiresShield), [\"disable\"])]\n right: [(\"FortifyingCryPlayer\", Some(RequiresShield), [\"disable\"]), (\"FortifyingCryShockwavePlayer\", Some(RequiresShield), [\"disable\"])]", reason = "RequiresShield and shield attacks disable a skill without a shield (CalcActiveSkill.lua:523)" },
   { id = "crates/engine/tests/skills.rs::skill_setup_granted_group_takes_no_player_group_of_a_gem_skill", catch_up = ["C6"], fails_with = "assertion `left == right` failed\n  left: ([[\"BrinerotConduitPlayer\"]], Some(\"Tree:635\"))\n right: ([[\"BrinerotConduitPlayer\"], [\"BrinerotConduitPlayer\"]], None)", reason = "the granted BrinerotConduitPlayer group of PoB 0.28.1 (CalcSetup.lua:249-250)" },
   { id = "crates/modparser/src/handlers/coverage.rs::functions_of_the_committed_tables_are_every_special_fragment_and_called_jewel_function", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: {\"M2-10 fragments\": 169, \"M2-23 remaining\": 1384, \"M5-20 radius_jewels\": 24}\n right: {\"M2-10 fragments\": 168, \"M2-23 remaining\": 1385, \"M5-20 radius_jewels\": 24}", reason = "ModParser.lua 0.28.1 adds a special fragment" },
@@ -162,6 +160,7 @@ diverging = [
   { id = 'M1-23 TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-23"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
   { id = 'M1-23-smoke TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-23-smoke"], except = ["tree-charms-shaman-l90"] } },
   { id = 'M1-23-smoke TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-23-smoke"], except = ["tree-charms-shaman-l90"] } },
+  { id = 'tree-variant-conflict-duelist-l50 M1-31: [{"kind":"PrunedNodes","nodes":[9029,52449],"invocation":"setup.tree|player|-|-|main|1"},{"kind":"Unsupported","mechanic":"defence.skill_reservation","invocation":"defence.pools|player|RedbladeForgePlayer|-|main|1"}]', catch_up = ["C11"], reason = "the main skill is the tree-granted RedbladeForgePlayer, whose Spirit reservation is not modelled (CalcDefence.lua reservation)" },
 ]
 
 # The committed API samples that are no longer the payload the API writes, and each output stat
@@ -268,7 +267,6 @@ diverging = [
     "port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50",
     "port-itemparse-attribute-converted-monk-l90", "port-skills-culmination-combo-cap-monk-l50",
   ] },
-  { id = "golden=RedbladeForgePlayer ours=MeleeUnarmedPlayer", catch_up = ["C6"], reason = "the tree grants RedbladeForgePlayer, PoB's main skill there (CalcSetup.lua:249-250)", items = ["tree-variant-conflict-duelist-l50"] },
   { id = "golden=ShieldBlockPlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = ["gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50", "gear-spell-block-warrior-l50"] },
 ]
 
@@ -304,36 +302,14 @@ diverging = [
 [[check]]
 name = "setup.walk"
 owner = "crates/engine/src/stages/setup/walk.rs"
-diverging = [
-  { id = "node 15622 15622: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 18158 18158: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 22820 22820: CharmChargesGained, CharmDuration, CharmLimit", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 30726 30726: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 30762 30762: Dex, LightningResist", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 36189 36189: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 3781 3781: ChaosCanFreeze, ChaosCanIgnite, ChaosCanShock, Unravelling", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 42151 42151: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 42416 42416: Damage, FarShot", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 52121 52121: Damage, DamageTaken", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 52395 52395: BreachFlameOnlyBlue, BreachFlameOnlyPurple, BreachFlameOnlyRed", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 52660 52660: AilmentThreshold, ManaRegen, StunThreshold", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 57008 57008: LifeLeechAmount", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 57141 57141: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 60287 60287: GemProperty", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 61559 61559: ColdResist, Int", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 61963 61963: Armour, ArmourAppliesToColdDamageTaken, ArmourAppliesToFireDamageTaken, ArmourAppliesToLightningDamageTaken, EnergyShield, EnergyShieldRechargeFaster, Evasion, EvasionGainAsDeflection", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 635 635: ExtraSkill", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 64768 64768: FlaskLifeRecovery, FlaskManaRecovery", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-  { id = "node 7855 7855: FireResist, Str", catch_up = ["C2"], reason = "the 0.28.1 node has only variant options (isVariantName) and no stats; the walk finds none of their mods" },
-]
 
 # Each mapped instance key the other side lacks, as `<fixture> no instance <key>`.
 [[check]]
 name = "instances.m1"
 owner = "crates/engine/tests/instances.rs"
 diverging = [
-  { id = "tree-variant-conflict-duelist-l50 no instance AfterDefence|player|RedbladeForgePlayer|-|main|1", catch_up = ["C6"], reason = "the tree-granted RedbladeForgePlayer, PoB's main skill there (CalcSetup.lua:249-250), has no instance of ours" },
-  { id = "tree-variant-conflict-duelist-l50 no instance defence.exit|player|MeleeUnarmedPlayer|-|main|1", catch_up = ["C6"], reason = "our main skill stays the unarmed attack, which PoB does not run there" },
+  { id = "tree-variant-conflict-duelist-l50 no instance AfterDefence|player|RedbladeForgePlayer|-|main|1", catch_up = ["C2"], reason = "the fixture's main skill is the tree-granted RedbladeForgePlayer (CalcSetup.lua:249-250); this test runs our side on a Witch build whose main skill is the unarmed attack" },
+  { id = "tree-variant-conflict-duelist-l50 no instance defence.exit|player|MeleeUnarmedPlayer|-|main|1", catch_up = ["C2"], reason = "this test runs our side on a Witch build whose main skill is the unarmed attack, which PoB does not run on this fixture" },
 ]
 
 # Each entry instance whose costs differ, as `<key> (<fixture>): <why>`, and how many match.
@@ -418,9 +394,9 @@ diverging = [
   { id = "gear-shield-block-warrior-l50: /OffHand: 231 sha256=0304029f232eefaa", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
   { id = "gear-spell-block-warrior-l50: /MainHand holds no stat", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
   { id = "gear-spell-block-warrior-l50: /OffHand: 231 sha256=1cc7a95be10c8a70", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
-  { id = "tree-variant-conflict-duelist-l50: /MainHand holds no stat", catch_up = ["C6"], reason = "the tree grants RedbladeForgePlayer, PoB's main skill there, which writes no hand table (CalcSetup.lua:249-250)" },
-  { id = "tree-variant-conflict-duelist-l50: /MainHand: 1 sha256=3be2c9b655d0fd26", catch_up = ["C6"], reason = "the tree grants RedbladeForgePlayer, PoB's main skill there, which writes no hand table (CalcSetup.lua:249-250)" },
-  { id = "tree-variant-conflict-duelist-l50: /OffHand: 1 sha256=eed849df2ab7dd59", catch_up = ["C6"], reason = "the tree grants RedbladeForgePlayer, PoB's main skill there, which writes no hand table (CalcSetup.lua:249-250)" },
+  { id = "tree-variant-conflict-duelist-l50: /MainHand holds no stat", catch_up = ["C2"], reason = "the fixture's expected hands declare hand tables, but PoB's main skill there is the tree-granted RedbladeForgePlayer, which writes none (CalcSetup.lua:249-250); the expectation needs updating" },
+  { id = "tree-variant-conflict-duelist-l50: /MainHand: 1 sha256=3be2c9b655d0fd26", catch_up = ["C2"], reason = "the fixture's expected hands declare hand tables, but PoB's main skill there is the tree-granted RedbladeForgePlayer, which writes none (CalcSetup.lua:249-250); the expectation needs updating" },
+  { id = "tree-variant-conflict-duelist-l50: /OffHand: 1 sha256=eed849df2ab7dd59", catch_up = ["C2"], reason = "the fixture's expected hands declare hand tables, but PoB's main skill there is the tree-granted RedbladeForgePlayer, which writes none (CalcSetup.lua:249-250); the expectation needs updating" },
 ]
 
 # Each line of `tc calc empty-warrior-l1` that is not the golden's, as

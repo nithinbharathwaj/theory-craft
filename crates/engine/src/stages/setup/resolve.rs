@@ -4,17 +4,21 @@
 // Behaviour reference: src/Classes/PassiveSpec.lua Load, SelectClass, SelectAscendClass,
 // SwitchAttributeNode, BuildAllDependsAndPaths § switchable nodes @ 0ed218c5; Load's final
 // BuildAllDependsAndPaths (line 276), BuildAllDependsAndPaths § AlternateClassStart (lines
-// 1636-1642) @ 868135ae
+// 1636-1642) @ 868135ae; Load § importChoice, AttributeOverride (lines 224-284),
+// SwitchAttributeNode § unlockedBy (lines 2958-2990) @ 60e8e7c4
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem::size_of;
 
-use tc_build::{Attribute, Build, InactiveSpecClass, LegacyId, NodeId as SavedNode, WeaponSet};
+use tc_build::{Build, InactiveSpecClass, LegacyId, NodeId as SavedNode, WeaponSet};
 use tc_core::budget::Counter;
 use tc_core::calc::pob_math::lua_table::LuaTable;
 use tc_core::model::{ModName, Modifier};
 use tc_core::{ModSource, RequestBudget};
-use tc_data::{Ascendancy, Class, EffectId, GameData, Node, NodeId, NodeKind, NodeOptions};
+use tc_data::{
+    Ascendancy, Class, EffectId, GameData, Node, NodeId, NodeKind, NodeOption, NodeOptions,
+};
 
 use super::character::has_items;
 use super::gear::melee_classes;
@@ -23,7 +27,8 @@ use super::skills::{Equipped, SetupOverride, SkillSetup, resolve_skills};
 use super::tables::{TREE_CLASSES, Tables};
 use super::tree::weapon_set;
 use super::variants::Variants;
-use crate::{CalcError, InvalidBuild};
+use super::walk::{Walk, walk};
+use crate::{CalcError, InvalidBuild, StageId};
 
 /// A build's passive spec, resolved against the game data.
 #[derive(Clone, Debug)]
@@ -55,7 +60,7 @@ pub struct Notables {
 
 /// An allocated tree node, with the stats it has for the build's class, ascendancy and
 /// attribute choices.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct AllocatedNode<'d> {
     /// The tree node.
@@ -63,8 +68,8 @@ pub struct AllocatedNode<'d> {
     /// Its stat lines: its own, a switchable node's option for the class, or the chosen
     /// attribute's or variant's.
     pub stats: &'d [Box<str>],
-    /// The mods the data holds for [`stats`](Self::stats).
-    pub mods: &'d [Modifier],
+    /// The mods the data holds for [`stats`](Self::stats), or those the load parses from them.
+    pub mods: Cow<'d, [Modifier]>,
     /// The id its mods are sourced with, `Tree:<id>`.
     pub source: NodeId,
     /// Its keystone mod; a replaced node has none.
@@ -113,7 +118,8 @@ impl<'d> Setup<'d> {
         self.ascendancy_start.as_ref()
     }
 
-    /// The saved nodes the tree has, in saved order, repeats kept.
+    /// The saved nodes the tree has, in saved order, repeats kept, then the multiple-choice
+    /// options the load imports from variant overrides.
     #[must_use]
     pub fn saved(&self) -> &[AllocatedNode<'d>] {
         &self.saved
@@ -216,18 +222,7 @@ pub fn resolve<'d>(
         ),
         None => None,
     };
-    let count = spec.nodes.len();
-    budget.charge_iter(Counter::Iterations, count)?;
-    budget.reserve_bytes(count.saturating_mul(size_of::<AllocatedNode<'_>>()))?;
-    let mut saved = Vec::with_capacity(count);
-    let mut unknown = Vec::new();
-    for &SavedNode(id) in &spec.nodes {
-        let weapon_set = spec.weapon_sets.get(&SavedNode(id)).copied();
-        match resolver.node(NodeId::new(id), weapon_set) {
-            Some(node) => saved.push(node),
-            None => unknown.push(id),
-        }
-    }
+    let (mut saved, unknown) = resolver.saved(budget)?;
     let starts = [Some(&class_start), ascendancy_start.as_ref()];
     let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
     let mut variants = Variants::choose(spec, data, &nodes, budget)?;
@@ -236,14 +231,19 @@ pub fn resolve<'d>(
     }
     let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
     let load = Load::replay(data, &nodes, &mut variants, budget)?;
-    let by_id: BTreeMap<u32, AllocatedNode<'d>> = nodes
+    for allocated in &mut saved {
+        relist(allocated, source, budget)?;
+    }
+    resolver.unlock_attributes(&mut saved, &load.after_import, budget)?;
+    let nodes: Vec<&AllocatedNode<'d>> = starts.into_iter().flatten().chain(&saved).collect();
+    let by_id: BTreeMap<u32, &AllocatedNode<'d>> = nodes
         .iter()
-        .map(|allocated| (allocated.node.id.get(), **allocated))
+        .map(|&allocated| (allocated.node.id.get(), allocated))
         .collect();
     let allocated: Box<[AllocatedNode<'d>]> = load
         .order
         .iter()
-        .filter_map(|id| by_id.get(id).copied())
+        .filter_map(|id| by_id.get(id).map(|&allocated| allocated.clone()))
         .collect();
     let skills = skills(
         build,
@@ -297,8 +297,8 @@ pub fn resolve_with<'d>(
     Ok(Setup {
         class: base.class,
         ascendancy: base.ascendancy,
-        class_start: base.class_start,
-        ascendancy_start: base.ascendancy_start,
+        class_start: base.class_start.clone(),
+        ascendancy_start: base.ascendancy_start.clone(),
         saved: base.saved.clone(),
         unknown: base.unknown.clone(),
         allocated: base.allocated.clone(),
@@ -366,6 +366,8 @@ fn class_and_ascendancy<'d>(
 /// What loading the spec leaves: the merge order, the pruned nodes and the notable counts.
 struct Load {
     order: Vec<u32>,
+    /// The nodes allocated after `ImportFromNodeList`'s pass, which unlock attribute options.
+    after_import: BTreeSet<u32>,
     pruned: Vec<u32>,
     notables: Notables,
     unsupported: Vec<&'static str>,
@@ -408,28 +410,15 @@ impl Load {
             })
             .collect();
         let constrained = constrained(data, budget)?;
-        let mut unsupported = Vec::new();
-        // Behaviour reference: PassiveSpec.lua BuildAllDependsAndPaths, intuitiveLeapLikeNodes
-        // (lines 1524-1531) and the prune's exemption (lines 2010-2033) @ 0ed218c5
-        let leaps = nodes.iter().any(|allocated| {
-            allocated.node.ascendancy.is_some() && allocated.mods.iter().any(allocates_from_radius)
-        });
-        if leaps {
-            unsupported.push("tree.allocate_from_radius");
-        }
-        if nodes
-            .iter()
-            .any(|allocated| allocated.mods.iter().any(starts_elsewhere))
-        {
-            unsupported.push("tree.alternate_class_start");
-        }
+        let mut unsupported = unmodelled_roots(nodes);
         let distinct: BTreeMap<u32, &AllocatedNode<'_>> = nodes
             .iter()
             .map(|&allocated| (allocated.node.id.get(), allocated))
             .collect();
         let mut pruned = Vec::new();
         let mut notables = Notables::default();
-        for _ in 0..REBUILDS {
+        let mut after_import = BTreeSet::new();
+        for pass in 0..REBUILDS {
             let order: Vec<u32> = table.keys().map(i32::unsigned_abs).collect();
             budget.charge_iter(Counter::Iterations, order.len())?;
             for id in variants.deallocate_unmet(&order, &distinct, &mut graph) {
@@ -452,6 +441,10 @@ impl Load {
                     pruned.push(node.id);
                 }
             }
+            if pass == 0 {
+                budget.reserve_bytes(graph.len().saturating_mul(size_of::<u32>()))?;
+                after_import = graph.keys().copied().collect();
+            }
         }
         let order = table
             .copied()
@@ -461,11 +454,32 @@ impl Load {
             .collect();
         Ok(Self {
             order,
+            after_import,
             pruned,
             notables,
             unsupported,
         })
     }
+}
+
+/// The root rules of `nodes` the prune does not model, as diagnostic mechanics.
+fn unmodelled_roots(nodes: &[&AllocatedNode<'_>]) -> Vec<&'static str> {
+    let mut unsupported = Vec::new();
+    // Behaviour reference: PassiveSpec.lua BuildAllDependsAndPaths, intuitiveLeapLikeNodes
+    // (lines 1524-1531) and the prune's exemption (lines 2010-2033) @ 0ed218c5
+    let leaps = nodes.iter().any(|allocated| {
+        allocated.node.ascendancy.is_some() && root_mods(allocated).any(allocates_from_radius)
+    });
+    if leaps {
+        unsupported.push("tree.allocate_from_radius");
+    }
+    if nodes
+        .iter()
+        .any(|allocated| root_mods(allocated).any(starts_elsewhere))
+    {
+        unsupported.push("tree.alternate_class_start");
+    }
+    unsupported
 }
 
 /// The `BuildAllDependsAndPaths` passes a load runs: `ImportFromNodeList`'s, the one that ends
@@ -639,6 +653,48 @@ struct Resolver<'b, 'd> {
 }
 
 impl<'d> Resolver<'_, 'd> {
+    /// The saved nodes the tree has, then the options the load imports, each charged before it
+    /// is read, and the saved ids that are no tree node.
+    fn saved(
+        &self,
+        budget: &mut RequestBudget,
+    ) -> Result<(Vec<AllocatedNode<'d>>, Vec<u32>), CalcError> {
+        let spec = &self.build.passive_spec;
+        let imported = spec.imported_choices(self.data, budget)?;
+        let count = spec.nodes.len().saturating_add(imported.len());
+        budget.charge_iter(Counter::Iterations, count)?;
+        budget.reserve_bytes(count.saturating_mul(size_of::<AllocatedNode<'_>>()))?;
+        let mut saved = Vec::with_capacity(count);
+        let mut unknown = Vec::new();
+        for &SavedNode(id) in spec.nodes.iter().chain(&imported) {
+            let weapon_set = spec.weapon_sets.get(&SavedNode(id)).copied();
+            match self.node(NodeId::new(id), weapon_set) {
+                Some(node) => saved.push(node),
+                None => unknown.push(id),
+            }
+        }
+        Ok((saved, unknown))
+    }
+
+    /// Gives each of `saved` the attribute option its override picks when one of the option's
+    /// unlocking nodes is among `allocated`, the nodes allocated when the load switches them.
+    fn unlock_attributes(
+        &self,
+        saved: &mut [AllocatedNode<'d>],
+        allocated: &BTreeSet<u32>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        budget.charge_iter(Counter::Iterations, saved.len())?;
+        for node in saved {
+            if let Some(option) = self.attribute(node.node)
+                && (option.unlocked_by.iter()).any(|id| allocated.contains(&id.get()))
+            {
+                choose_attribute(node, option);
+            }
+        }
+        Ok(())
+    }
+
     /// The tree node `id` with the stats the build gives it, or `None` when the tree has no such
     /// node.
     fn node(&self, id: NodeId, weapon_set: Option<WeaponSet>) -> Option<AllocatedNode<'d>> {
@@ -646,41 +702,102 @@ impl<'d> Resolver<'_, 'd> {
         let own = AllocatedNode {
             node,
             stats: &node.stats,
-            mods: &node.mods,
+            mods: Cow::Borrowed(&node.mods),
             source: node.id,
             keystone_mod: node.keystone_mod.as_ref(),
             weapon_set,
         };
-        let switched = node
-            .switched_to(&self.class.name, Some(&self.ascendancy.name))
-            .map_or(own, |option| AllocatedNode {
+        let mut allocated = match node.switched_to(&self.class.name, Some(&self.ascendancy.name)) {
+            Some(option) => AllocatedNode {
                 stats: &option.stats,
-                mods: &option.mods,
+                mods: Cow::Borrowed(&option.mods),
                 source: option.id.unwrap_or(node.id),
                 keystone_mod: None,
                 ..own
-            });
-        let chosen = self
-            .build
-            .passive_spec
-            .attribute_overrides
-            .get(&SavedNode(id.get()))
-            .and_then(|attribute| {
-                let NodeOptions::Choices(choices) = &node.options else {
-                    return None;
-                };
-                choices.get(match attribute {
-                    Attribute::Strength => 0,
-                    Attribute::Dexterity => 1,
-                    Attribute::Intelligence => 2,
-                })
-            });
-        Some(chosen.map_or(switched, |option| AllocatedNode {
-            stats: &option.stats,
-            mods: &option.mods,
-            source: node.id,
-            keystone_mod: None,
-            ..own
-        }))
+            },
+            None => own,
+        };
+        if let Some(option) = self
+            .attribute(node)
+            .filter(|option| option.unlocked_by.is_empty())
+        {
+            choose_attribute(&mut allocated, option);
+        }
+        Some(allocated)
     }
+
+    /// The option the build's attribute override picks for the attribute node `node`, by name;
+    /// `None` without an override or when the node has no option of that name.
+    fn attribute(&self, node: &'d Node) -> Option<&'d NodeOption> {
+        let attribute =
+            (self.build.passive_spec.attribute_overrides).get(&SavedNode(node.id.get()))?;
+        let NodeOptions::Choices(choices) = &node.options else {
+            return None;
+        };
+        choices
+            .iter()
+            .filter(|_| node.is_attribute)
+            .find(|option| option.name.as_deref() == Some(attribute.name()))
+    }
+}
+
+/// Gives an ascendancy node that has no chosen variant the stats and mods PoB parses again from
+/// its variant listing, when the load rebuilds its paths. A listing line the source has no answer
+/// for leaves it no mods; the tree stage reports that line.
+// Behaviour reference: src/Classes/PassiveSpec.lua BuildAllDependsAndPaths (lines 1686-1690),
+// src/Classes/PassiveTree.lua ProcessNode (lines 616-629) @ 60e8e7c4
+fn relist(
+    allocated: &mut AllocatedNode<'_>,
+    source: &dyn ModSource,
+    budget: &mut RequestBudget,
+) -> Result<(), CalcError> {
+    if !relists(allocated) {
+        return Ok(());
+    }
+    let node = allocated.node;
+    let mut mods = match walk(
+        budget,
+        source,
+        &node.variant_listing,
+        StageId::new("setup.tree"),
+    )? {
+        Walk::Mods(mods) => mods,
+        Walk::NotInSource(_) => Vec::new(),
+    };
+    let tree_source = format!("Tree:{}", node.id.get());
+    for modifier in &mut mods {
+        modifier.set_source(&tree_source);
+    }
+    allocated.stats = &node.variant_listing;
+    allocated.mods = Cow::Owned(mods);
+    Ok(())
+}
+
+/// Whether the load parses `allocated` again from its variant listing: an ascendancy variant
+/// node that keeps its own stats.
+fn relists(allocated: &AllocatedNode<'_>) -> bool {
+    let node = allocated.node;
+    node.ascendancy.is_some()
+        && !node.variant_listing.is_empty()
+        && std::ptr::eq(allocated.stats, &*node.stats)
+}
+
+/// The mods the load's root rules see on `allocated`: its own, and every variant's for a node
+/// the load parses again from its variant listing.
+fn root_mods<'a>(allocated: &'a AllocatedNode<'_>) -> impl Iterator<Item = &'a Modifier> {
+    let variants = relists(allocated).then(|| allocated.node.options.iter());
+    (allocated.mods.iter()).chain(
+        variants
+            .into_iter()
+            .flatten()
+            .flat_map(|option| option.mods.iter()),
+    )
+}
+
+/// Gives `allocated` the stats of its attribute option `option`, sourced with the node's id.
+fn choose_attribute<'d>(allocated: &mut AllocatedNode<'d>, option: &'d NodeOption) {
+    allocated.stats = &option.stats;
+    allocated.mods = Cow::Borrowed(&option.mods);
+    allocated.source = allocated.node.id;
+    allocated.keystone_mod = None;
 }

@@ -143,37 +143,30 @@ fn setup_counts_allocated_notables_on_tree_1_0() {
     assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
 }
 
-tc_crosscheck::at_pin!(setup_counts_no_allocated_notable_that_applies_to_armour_on_tree_1_0);
-fn setup_counts_no_allocated_notable_that_applies_to_armour_on_tree_1_0() {
-    let [_, armour] = smith_notable_counts(&DATA);
-    // Tree 1_0 marks no node `applyToArmour`, so PoB adds no connected-notable count.
-    assert_eq!(armour, None);
-}
-
 #[test]
-fn setup_counts_allocated_notables_that_apply_to_armour() {
-    let data = data_with_each(FileName::Nodes, |node| {
-        let CanonValue::Object(fields) = node else {
-            panic!("{node:?}");
-        };
-        let id = fields.get(&CanonKey::Str("id".into()));
-        if !matches!(id, Some(CanonValue::Number(id)) if [110.0, 8525.0].contains(id)) {
-            return;
-        }
-        let Some(CanonValue::Object(tree)) = fields.get_mut(&CanonKey::Str("tree".into())) else {
-            panic!("{fields:?}");
-        };
-        tree.insert(
-            CanonKey::Str("applyToArmour".into()),
-            CanonValue::Bool(true),
-        );
-    });
-    let [all, armour] = smith_notable_counts(&data);
-    assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
+fn setup_counts_allocated_notables_that_apply_to_armour_on_tree_1_0() {
+    let [_, armour] = smith_notable_counts(&DATA);
+    // Tree 1_0 marks the Smith of Kitava notables 110 and 8525 `applyToArmour`.
     assert_eq!(
         armour,
         Some(notable_count("Multiplier:AllocatedConnectedNotable", 2))
     );
+}
+
+#[test]
+fn setup_counts_no_connected_notable_when_no_node_applies_to_armour() {
+    let data = data_with_each(FileName::Nodes, |node| {
+        let CanonValue::Object(fields) = node else {
+            panic!("{node:?}");
+        };
+        let Some(CanonValue::Object(tree)) = fields.get_mut(&CanonKey::Str("tree".into())) else {
+            panic!("{fields:?}");
+        };
+        tree.remove(&CanonKey::Str("applyToArmour".into()));
+    });
+    let [all, armour] = smith_notable_counts(&data);
+    assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
+    assert_eq!(armour, None);
 }
 
 #[test]

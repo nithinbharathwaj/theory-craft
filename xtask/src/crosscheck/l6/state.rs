@@ -42,7 +42,7 @@ impl State {
             class: spec.class.0,
             ascendancy: spec.ascendancy.as_ref().map(|id| id.0.clone()),
             attribute_overrides: (spec.attribute_overrides.iter())
-                .map(|(node, attribute)| (node.0, *attribute))
+                .map(|(node, attribute)| (node.0, attribute.clone()))
                 .collect(),
             weapon_sets: (spec.weapon_sets.iter())
                 .filter(|(node, _)| nodes.contains(&node.0))

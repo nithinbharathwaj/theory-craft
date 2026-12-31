@@ -101,7 +101,7 @@ impl Variants {
             return;
         };
         allocated.stats = &option.stats;
-        allocated.mods = &option.mods;
+        allocated.mods = std::borrow::Cow::Borrowed(&option.mods);
         allocated.source = node.id;
         allocated.keystone_mod = None;
     }

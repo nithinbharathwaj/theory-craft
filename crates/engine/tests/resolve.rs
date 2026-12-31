@@ -371,7 +371,7 @@ fn resolve_variant_override_gives_the_node_its_variants_stats() {
     let setup = resolved(&build(spec, &overrides(&[(42416, 41875)]), &[])).unwrap();
     let node = allocated_node(&setup, 42416);
     let option = node.node.variant(EffectId::new(41875)).unwrap();
-    assert_eq!((node.stats, node.mods), (&*option.stats, &*option.mods));
+    assert_eq!((node.stats, &*node.mods), (&*option.stats, &*option.mods));
     assert_eq!(node.source, NodeId::new(42416));
     assert!(node.keystone_mod.is_none());
     assert_eq!(variants(&setup), [(42416, 41875)]);
@@ -398,10 +398,29 @@ fn resolve_conflicting_requirement_nodes_choose_no_variant_and_are_deallocated()
     let setup = master_at_arms("42459,635,9029,52449", "");
     assert_eq!(variants(&setup), []);
     let lessons = allocated_node(&setup, 635);
-    assert_eq!(lessons.stats, &*lessons.node.stats);
+    assert_eq!(lessons.stats, &*lessons.node.variant_listing);
     assert_eq!(setup.pruned(), [9029, 52449]);
     assert_eq!(setup.notables().all, 1);
     assert_eq!(setup.unsupported(), [] as [&str; 0]);
+}
+
+#[test]
+fn resolve_ascendancy_variant_node_without_a_variant_takes_every_variants_grant() {
+    let setup = master_at_arms("42459,635,9029,52449", "");
+    let lessons = allocated_node(&setup, 635);
+    let skills: Vec<String> = lessons
+        .mods
+        .iter()
+        .filter(|modifier| modifier.name.to_pob() == "ExtraSkill")
+        .map(|modifier| format!("{:?}", modifier.value))
+        .collect();
+    assert_eq!(skills.len(), 3, "{skills:?}");
+    assert!(
+        skills
+            .iter()
+            .any(|skill| skill.contains("RedbladeForgePlayer")),
+        "{skills:?}"
+    );
 }
 
 #[test]
@@ -465,10 +484,89 @@ fn resolve_pruned_variant_node_takes_its_requirement_nodes_and_its_variant() {
 const PATH_SEEKER: &str =
     r#"classInternalId="2" ascendancyInternalId="Ranger3" nodes="12183,16433""#;
 
-tc_crosscheck::at_pin!(resolve_with_an_alternate_class_start_variant_reports_it_unsupported);
+#[test]
 fn resolve_with_an_alternate_class_start_variant_reports_it_unsupported() {
     let setup = resolved(&build(PATH_SEEKER, &overrides(&[(16433, 12795)]), &[])).unwrap();
     assert_eq!(setup.unsupported(), ["tree.alternate_class_start"]);
+}
+
+#[test]
+fn resolve_override_on_a_multiple_choice_parent_imports_its_option_after_the_saved_nodes() {
+    let setup = resolved(&build(PATH_SEEKER, &overrides(&[(16433, 12795)]), &[])).unwrap();
+    assert_eq!(ids(&setup), [12183, 16433, 12795]);
+    assert!(
+        allocated(&setup).contains(&12795),
+        "{:?}",
+        allocated(&setup)
+    );
+}
+
+#[test]
+fn resolve_override_imports_no_option_beside_an_allocated_one_or_off_its_parent() {
+    let both = r#"classInternalId="2" ascendancyInternalId="Ranger3" nodes="12183,16433,57253""#;
+    let cases = [
+        (both, &[(16433, 12795)][..], &[12183, 16433, 57253][..]),
+        (
+            PATH_SEEKER,
+            &[(16433, 12795), (16433, 57253)],
+            &[12183, 16433, 12795],
+        ),
+        (PATH_SEEKER, &[(12183, 12795)], &[12183, 16433]),
+        (PATH_SEEKER, &[(16433, 1583)], &[12183, 16433]),
+        (
+            r#"classInternalId="2" ascendancyInternalId="Ranger3" nodes="12183""#,
+            &[(16433, 12795)],
+            &[12183],
+        ),
+    ];
+    for (spec, pairs, want) in cases {
+        let setup = resolved(&build(spec, &overrides(pairs), &[])).unwrap();
+        assert_eq!(ids(&setup), want, "{spec} {pairs:?}");
+    }
+}
+
+fn allocated(setup: &Setup<'_>) -> Vec<u32> {
+    setup
+        .allocated()
+        .iter()
+        .map(|node| node.node.id.get())
+        .collect()
+}
+
+/// The stats the Pathfinder spec `nodes` gives attribute node 722 with an `other` override
+/// to its Damage option, which Traveller's Wisdom (46454) unlocks.
+fn damage_attribute(nodes: &str) -> (Vec<String>, Vec<String>) {
+    let spec = format!(r#"classInternalId="2" ascendancyInternalId="Ranger3" nodes="{nodes}""#);
+    let children = r#"<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes=""><other id="722" dn="Damage"/></AttributeOverride></Overrides>"#;
+    let setup = resolved(&build(&spec, children, &[])).unwrap();
+    let node = setup
+        .saved()
+        .iter()
+        .find(|node| node.node.id.get() == 722)
+        .unwrap();
+    let NodeOptions::Choices(choices) = &node.node.options else {
+        panic!("{:?}", node.node.options);
+    };
+    let damage = choices
+        .iter()
+        .find(|option| option.name.as_deref() == Some("Damage"))
+        .unwrap();
+    let lines = |stats: &[Box<str>]| stats.iter().map(ToString::to_string).collect();
+    (lines(node.stats), lines(&damage.stats))
+}
+
+#[test]
+fn resolve_attribute_override_takes_an_option_its_allocated_node_unlocks() {
+    let (got, damage) = damage_attribute("12183,16433,36676,46454,722");
+    assert_eq!(got, damage);
+}
+
+#[test]
+fn resolve_attribute_override_keeps_the_node_when_its_option_is_locked() {
+    for nodes in ["12183,16433,36676,722", "12183,46454,722"] {
+        let (got, _) = damage_attribute(nodes);
+        assert_eq!(got, ["+5 to any Attribute"], "{nodes}");
+    }
 }
 
 #[test]

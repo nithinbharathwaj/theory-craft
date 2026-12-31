@@ -197,7 +197,8 @@ impl StatLines<'_> {
         ctx: &mut StageCtx<'_>,
         source: &dyn ModSource,
     ) -> Result<Option<Vec<Modifier>>, CalcError> {
-        let mut mods = match walk(ctx, source, self.stats)? {
+        let stage = ctx.stage();
+        let mut mods = match walk(ctx.budget(), source, self.stats, stage)? {
             Walk::Mods(mods) => mods,
             Walk::NotInSource(line) => {
                 ctx.diagnose(DiagnosticKind::ModLine {

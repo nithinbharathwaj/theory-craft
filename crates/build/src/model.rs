@@ -314,7 +314,7 @@ pub struct ClassId(pub u32);
 pub struct AscendancyId(pub String);
 
 /// The attribute an attribute node is switched to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Attribute {
     /// Strength.
     Strength,
@@ -322,6 +322,21 @@ pub enum Attribute {
     Dexterity,
     /// Intelligence.
     Intelligence,
+    /// The option an `other` override names by its `dn`, such as `Damage`.
+    Other(String),
+}
+
+impl Attribute {
+    /// The name of the node option the attribute picks, its `dn`.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Strength => "Strength",
+            Self::Dexterity => "Dexterity",
+            Self::Intelligence => "Intelligence",
+            Self::Other(name) => name,
+        }
+    }
 }
 
 /// The weapon set a passive node is allocated for.
@@ -502,7 +517,7 @@ fn read_weapon_set(
 /// `nodeId` or `effectId` Lua's `tonumber` does not read as an integer in `u32` range is dropped,
 /// since no node or option can match it.
 // Behaviour reference: src/Classes/PassiveSpec.lua Load § Overrides (lines 224-238, 262-276)
-// @ 868135ae
+// @ 868135ae; Load § AttributeOverride other (lines 260-284) @ 60e8e7c4
 fn read_overrides(
     overrides: &Element,
     attributes: &mut BTreeMap<NodeId, Attribute>,
@@ -534,11 +549,30 @@ fn read_overrides(
                 for (field, attribute) in LISTS {
                     for node in node_list(element, "AttributeOverride", field, budget)? {
                         reserve_btree_entry::<NodeId, Attribute>(budget)?;
-                        attributes.insert(node, attribute);
+                        attributes.insert(node, attribute.clone());
                     }
                 }
+                read_other_attributes(element, attributes, budget)?;
             }
             _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Reads the `other` children of an `AttributeOverride` into `attributes`, in order. One whose
+/// `id` Lua's `tonumber` does not read as an integer in `u32` range, or without a `dn`, is
+/// dropped, since no node option can match it.
+fn read_other_attributes(
+    element: &Element,
+    attributes: &mut BTreeMap<NodeId, Attribute>,
+    budget: &mut RequestBudget,
+) -> Result<(), BuildError> {
+    for other in elements(element).filter(|child| child.name == "other") {
+        let node = lua_number(attr(other, "id")).and_then(lua_u32);
+        if let (Some(node), Some(name)) = (node, attr(other, "dn")) {
+            reserve_btree_entry::<NodeId, Attribute>(budget)?;
+            attributes.insert(NodeId(node), Attribute::Other(owned(name, budget)?));
         }
     }
     Ok(())
