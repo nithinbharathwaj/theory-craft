@@ -113,6 +113,28 @@ local function gem_map(t)
 	return ids
 end
 
+-- The skill ids of PoB's skill tables, which a `data` field's table may be keyed by.
+local skill_ids = {}
+for id, skill in next, data.skills do
+	skill_ids[skill] = id
+end
+
+-- `t` keyed by skill id, if every key of `t` is a skill and every value a string; else nil.
+local function skill_keyed(t)
+	if type(t) ~= "table" or next(t) == nil then
+		return nil
+	end
+	local copy = {}
+	for skill, value in next, t do
+		local id = skill_ids[skill]
+		if id == nil or type(value) ~= "string" then
+			return nil
+		end
+		copy[id] = value
+	end
+	return copy
+end
+
 -- The sites whose functions use `data` other than as `data.<field>`, each reviewed: every one
 -- declares a `data` of its own (parseMod's loop variable, the `data` parameter of the radius
 -- jewel functions and the helpers that build them), whose fields `reads` lists as absent.
@@ -242,7 +264,7 @@ local globals = {}
 for _, field in ipairs(sorted_keys(reads)) do
 	if reads[field] == "dumped" then
 		local value = field == "gemForBaseName" and support_names(data[field]) or data[field]
-		globals[field] = gem_map(value) or plain(value, "data:" .. canon.encode_key(field))
+		globals[field] = gem_map(value) or skill_keyed(value) or plain(value, "data:" .. canon.encode_key(field))
 	end
 end
 
