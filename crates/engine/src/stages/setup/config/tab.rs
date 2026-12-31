@@ -17,12 +17,13 @@ use super::super::tables::Tables;
 use crate::CalcError;
 
 /// The inputs other stages read, which no option applies.
-const READ_INPUTS: [&str; 5] = [
+const READ_INPUTS: [&str; 6] = [
     "resistancePenalty",
     "enemyLevel",
     "ruthlessSupportMode",
     "EEIgnoreHitDamage",
     "ChanceToIgnoreEnemyPhysicalDamageReductionMode",
+    "PvpScaling",
 ];
 
 /// The option whose value sets the enemy's boss placeholders.
