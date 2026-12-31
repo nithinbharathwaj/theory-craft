@@ -2,15 +2,18 @@
 // IsItemValidForSlot, src/Classes/ItemSlotControl.lua Populate, src/Modules/CalcSetup.lua
 // itemHasResistModifier, calcs.initEnv (lines 1160-1162, 1237-1361, 1406-1460, 1462-1782, 1823,
 // 1873-1891) @ 868135ae
+// Behaviour reference: src/Modules/ItemTools.lua getCharacterMeleeSkillClass (lines 14-33),
+// src/Classes/ItemsTab.lua IsItemValidForSlot (line 2900) @ 60e8e7c4, for the shield and
+// quarterstaff types that replace `Shield` and `Staff`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use tc_build::{Element, Node as XmlNode};
-use tc_core::ModSource;
 use tc_core::calc::pob_math::helpers::round;
 use tc_core::calc::pob_math::lua::tostring;
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, Source, TableKey, TagKind, VarId};
+use tc_core::{ModSource, RequestBudget};
 use tc_data::{GameData, ItemBase};
 use tc_item::{
     ArmourData, Item, ItemData, ItemError, Limits, Rarity, Section, SlotMods, has_range,
@@ -271,11 +274,7 @@ impl<'d> Gear<'d> {
         data: &ItemData<'_>,
         report: Report,
     ) -> Result<Option<Item>, CalcError> {
-        let text = element.children.iter().rev().find_map(|child| match child {
-            XmlNode::Text(text) => Some(text.as_str()),
-            XmlNode::Element(_) => None,
-        });
-        let Some(text) = text else {
+        let Some(text) = item_text(element) else {
             return Ok(None);
         };
         let limits = Limits::default();
@@ -399,6 +398,7 @@ fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static st
                 .any(|m| m.name == ModName::from_pob("CanExplode")),
         ),
         ("items.ties", !item.diagnostics.is_empty()),
+        ("skills.item_granted", item.grants_skill()),
     ]
     .into_iter()
     .filter_map(|(mechanic, used)| used.then_some(mechanic))
@@ -564,6 +564,126 @@ fn add_bonuses(
     Ok(())
 }
 
+/// `defaultAttackSlots`: the main-hand and off-hand slot of each weapon set.
+pub(super) const DEFAULT_ATTACK_SLOTS: [[&str; 2]; 3] = [
+    ["Weapon 1", "Weapon 2"],
+    ["Weapon 1 Swap", "Weapon 2 Swap"],
+    ["Weapon 1 Set 3", "Weapon 2 Set 3"],
+];
+
+/// The weapon set of the weapon slot named `name`.
+pub(super) fn slot_weapon_set(name: &str) -> Option<f64> {
+    SLOTS
+        .iter()
+        .find(|slot| slot.name == name)
+        .and_then(|slot| slot.weapon_set)
+}
+
+/// What the weapon slots of each weapon set hold, as skill setup reads them.
+#[derive(Debug)]
+pub(super) struct Weapons<'d> {
+    /// `getCharacterMeleeSkillClass` of the item selected in each slot of
+    /// [`DEFAULT_ATTACK_SLOTS`]: `Buckler` for a buckler, a weapon's `subType` or `type`, else
+    /// `Unarmed`.
+    pub(super) classes: [[&'d str; 2]; 3],
+    /// Whether an item in the set's slots grants a skill (`ExtraSkill`, `ExtraSkillVariant`).
+    pub(super) grant_skills: [bool; 3],
+}
+
+/// Reads the items selected in each weapon set's slots, in the active item set. An item that
+/// does not parse counts as none, and a wand beside a bow grants no skill; the items stage
+/// reports what it ignores.
+pub(super) fn read_weapons<'d>(
+    items: Option<&Element>,
+    data: &'d GameData,
+    source: &dyn ModSource,
+    budget: &mut RequestBudget,
+) -> Result<Weapons<'d>, CalcError> {
+    let mut weapons = Weapons {
+        classes: [["Unarmed"; 2]; 3],
+        grant_skills: [false; 3],
+    };
+    let Some(items) = items else {
+        return Ok(weapons);
+    };
+    let saved = saved_items(items);
+    let selected = selections(items);
+    budget.charge_iter(tc_core::budget::Counter::Iterations, selected.len())?;
+    let mut item_data = None;
+    let sets = DEFAULT_ATTACK_SLOTS
+        .iter()
+        .zip(&mut weapons.classes)
+        .zip(&mut weapons.grant_skills);
+    for ((slots, classes), grants) in sets {
+        let mut main_hand: Option<&ItemBase> = None;
+        for (slot, class) in slots.iter().zip(classes) {
+            let Some(element) = selected.get(slot).and_then(|&id| saved.get(&key(id))) else {
+                continue;
+            };
+            let item_data = item_data.get_or_insert_with(|| ItemData::new(data));
+            let Some(item) = parse_quiet(element, item_data, source, budget)? else {
+                continue;
+            };
+            let Some(base) = item_data.bases.by_id(&item.base) else {
+                continue;
+            };
+            *class = melee_class(base);
+            let bow_wand =
+                &*base.kind == "Wand" && main_hand.is_some_and(|main| &*main.kind == "Bow");
+            main_hand = main_hand.or(Some(base));
+            *grants |= !bow_wand && item.grants_skill();
+        }
+    }
+    Ok(weapons)
+}
+
+/// `getCharacterMeleeSkillClass` of an item on `base`: its shield or quarterstaff class, else
+/// `Buckler` for a buckler, a weapon's `subType` or `type`, else `Unarmed`.
+fn melee_class(base: &ItemBase) -> &str {
+    match &*base.kind {
+        "Buckler" => "Buckler",
+        "Targe" => "Targe",
+        "Crest Shield" => "CrestShield",
+        "Tower Shield" => "TowerShield",
+        "Quarterstaff" => "Warstaff",
+        _ if base.has_tag("buckler") => "Buckler",
+        kind if base.weapon.is_some() => base.sub_type.as_deref().unwrap_or(kind),
+        _ => "Unarmed",
+    }
+}
+
+/// Reads `element`'s item, if it parses, without reporting.
+fn parse_quiet(
+    element: &Element,
+    data: &ItemData<'_>,
+    source: &dyn ModSource,
+    budget: &mut RequestBudget,
+) -> Result<Option<Item>, CalcError> {
+    let Some(text) = item_text(element) else {
+        return Ok(None);
+    };
+    match tc_item::parse(text, data, source, &Limits::default(), budget) {
+        Ok(item) => Ok(Some(item)),
+        Err(ItemError::Budget(exceeded)) => Err(CalcError::BudgetExceeded(exceeded)),
+        Err(ItemError::Parse(tc_core::Error::BudgetExceeded(exceeded))) => {
+            Err(CalcError::BudgetExceeded(exceeded))
+        }
+        Err(ItemError::Parse(source)) => Err(CalcError::ModSource {
+            stage: StageId::new("setup.items"),
+            source,
+        }),
+        Err(_) => Ok(None),
+    }
+}
+
+/// The item text of a saved `Item` element: its last text child.
+fn item_text(element: &Element) -> Option<&str> {
+    element.children.iter().rev().find_map(|child| match child {
+        XmlNode::Text(text) => Some(text.as_str()),
+        XmlNode::Element(_) => None,
+    })
+}
+
 fn rejected(ctx: &mut StageCtx<'_>, error: ItemError, report: Report) -> Result<(), CalcError> {
     match error {
         ItemError::Budget(exceeded) => Err(CalcError::BudgetExceeded(exceeded)),
@@ -663,7 +783,8 @@ fn fits_off_hand(item: &Item, base: &ItemBase, main_hand: Option<&ItemBase>) -> 
         Some("Staff") => kind == "Focus",
         main_kind => {
             let open = main_hand.is_none_or(|main| main.has_tag("onehand") || heavy(main));
-            open && (matches!(kind, "Shield" | "Focus" | "Sceptre")
+            open && (base.is_shield()
+                || matches!(kind, "Focus" | "Sceptre")
                 || (base.has_tag("one_hand_weapon")
                     && !matches!(main_kind, Some("Wand" | "Sceptre"))
                     && kind != "Spear")
@@ -675,6 +796,44 @@ fn fits_off_hand(item: &Item, base: &ItemBase, main_hand: Option<&ItemBase>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn melee_class_of_old_and_new_shield_and_staff_bases_is_pobs_class() {
+        const WEAPON: &str = r#","weapon":{"AttackRateBase":1.4,"CritChanceBase":10,"PhysicalMax":10,"PhysicalMin":6,"Range":13}"#;
+        let cases = [
+            (
+                "Shield",
+                Some("Evasion"),
+                r#","tags":{"buckler":true}"#,
+                "Buckler",
+            ),
+            (
+                "Shield",
+                Some("Armour"),
+                r#","tags":{"shield":true}"#,
+                "Unarmed",
+            ),
+            ("Staff", Some("Warstaff"), WEAPON, "Warstaff"),
+            ("Staff", None, "", "Unarmed"),
+            ("Buckler", Some("Evasion"), "", "Buckler"),
+            ("Targe", Some("Armour/Evasion"), "", "Targe"),
+            (
+                "Crest Shield",
+                Some("Armour/Energy Shield"),
+                "",
+                "CrestShield",
+            ),
+            ("Tower Shield", Some("Armour"), "", "TowerShield"),
+            ("Quarterstaff", None, WEAPON, "Warstaff"),
+            ("One Hand Mace", None, WEAPON, "One Hand Mace"),
+        ];
+        for (kind, sub_type, rest, want) in cases {
+            let sub_type = sub_type.map_or(String::new(), |sub| format!(r#","subType":"{sub}""#));
+            let text = format!(r#"{{"id":"B","name":"B","type":"{kind}"{sub_type}{rest}}}"#);
+            let base: ItemBase = serde_json::from_str(&text).unwrap();
+            assert_eq!(melee_class(&base), want, "{text}");
+        }
+    }
 
     #[test]
     fn type_key_joins_words_and_drops_a_handed_prefix() {

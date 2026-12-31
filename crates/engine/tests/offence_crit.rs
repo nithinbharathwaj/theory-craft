@@ -16,6 +16,7 @@ use tc_core::model::OutputName;
 use tc_crosscheck::attribution::{Instance, InstanceKey, parse_trace_captures};
 use tc_crosscheck::compare::ulp_distance;
 use tc_crosscheck::injected::checkpoint_with;
+use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_engine::offence::crit::Crit;
 use tc_engine::offence::{BuffMode, PassList};
 use tc_engine::testkit::ctx_from_checkpoint;
@@ -234,36 +235,10 @@ fn differences(state: &State, at: &OffenceAt, theirs: &BTreeMap<String, f64>) ->
         .collect()
 }
 
-/// Why a fixture's crit captures cannot match yet.
-#[derive(Clone, Copy, Debug)]
-enum Blocker {
-    /// The skill-data prelude adds the Integrated Efficiency `CritChance` INC mod
-    /// (CalcOffence.lua:1014) after the `offence.entry` state the case starts from.
-    PreludeMod,
-}
-
-impl Blocker {
-    fn holds(self, diffs: &[String]) -> bool {
-        match self {
-            Self::PreludeMod => !diffs.is_empty(),
-        }
-    }
-}
-
-const BLOCKED: [(&str, Blocker); 1] = [(
-    "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
-    Blocker::PreludeMod,
-)];
-
-fn blocker(fixture: &str) -> Option<Blocker> {
-    BLOCKED
-        .iter()
-        .find(|(name, _)| *name == fixture)
-        .map(|(_, blocker)| *blocker)
-}
-
 #[test]
 fn crit_matches_pob_at_every_stateful_l4_capture() {
+    let known = PinDivergences::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
+    let known = known.check("offence.crit").unwrap();
     let stage = Crit::new(
         &DATA,
         BuffMode::Effective,
@@ -271,7 +246,7 @@ fn crit_matches_pob_at_every_stateful_l4_capture() {
     )
     .unwrap();
     let (mut passed, mut blocked) = (0, 0);
-    let mut failures = Vec::new();
+    let mut diverging: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (name, bytes) in traces() {
         let stateful = stateful(&bytes);
         if stateful.is_empty() {
@@ -280,16 +255,23 @@ fn crit_matches_pob_at_every_stateful_l4_capture() {
         let instances = parse_trace_captures(&bytes).unwrap();
         for case in cases(&instances, &stateful) {
             let diffs = run(&bytes, &case, &stage);
-            let key = &case.crit.key;
-            match blocker(&name) {
-                Some(blocker) if blocker.holds(&diffs) => blocked += 1,
-                Some(blocker) => failures.push(format!("{name} {key}: no longer {blocker:?}")),
-                None if diffs.is_empty() => passed += 1,
-                None => failures.push(format!("{name} {key}: {}", diffs.join("; "))),
+            match (diffs.is_empty(), known.lists(&name)) {
+                (true, false) => passed += 1,
+                (true, true) => {}
+                (false, listed) => {
+                    blocked += u64::from(listed);
+                    let key = &case.crit.key;
+                    let at = format!("{key}: {}", diffs.join("; "));
+                    diverging.entry(name.clone()).or_default().push(at);
+                }
             }
         }
     }
     println!("offence.crit: {passed} passed, {blocked} blocked");
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!((passed, blocked), (75, 2));
+    if let Err(drift) = known.verify(diverging.keys()) {
+        panic!("{drift}{diverging:#?}");
+    }
+    if let Err(drift) = known.verify_counts(&[("passed", passed), ("blocked", blocked)]) {
+        panic!("{drift}");
+    }
 }
