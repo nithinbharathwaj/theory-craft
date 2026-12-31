@@ -1,0 +1,21 @@
+# Pass validation (docs/design/crosscheck.md §7.5): Skeletal Arsonists as the main skill with
+# Minion Instability and Fire Attunement, so the minion's skills are its two own skills and the
+# Minion Instability skill the support grants, and both supports are checked against the
+# summoner's skill types and minion skill types.
+schema = "fixture-l4.v1"
+id = "pass-minion-supports-witch-l50"
+description = "Level 50 Witch with supported Skeletal Arsonists as the main skill"
+mechanics = []
+attribution = ""
+items = []
+character = { class = "Witch", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "", input = {} }
+
+[[skills]]
+paste = """
+Skeletal Arsonist 1/0  1
+Minion Instability 1/0  1
+Fire Attunement 1/0  1
+"""
+main = true

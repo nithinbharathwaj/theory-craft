@@ -388,6 +388,12 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "pass-minion-supports-witch-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "port-attacks-accuracy-long-distance-warrior-l50"
 level = "L4"
 status = "active"

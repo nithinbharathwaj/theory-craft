@@ -26,13 +26,17 @@ use tc_moddb::Precision;
 /// The runs blocked by what the stage cannot read, each with its problems: the minion data
 /// of a summoning skill and the skill mod conversion of Integrated Efficiency and of spell
 /// damage applying to attacks.
-const BLOCKED: [&str; 13] = [
+const BLOCKED: [&str; 17] = [
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: Unsupported offence.minion_data",
     "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: /ActiveMinionLimit: Missing",
     "pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: Unsupported offence.minion_data",
     "pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: /ActiveMinionLimit: Missing",
     "pass-minion-fulldps-witch-l50 RaiseZombiePlayer skill: Unsupported offence.minion_data",
     "pass-minion-fulldps-witch-l50 RaiseZombiePlayer skill: /ActiveMinionLimit: Missing",
+    "pass-minion-supports-witch-l50 SummonSkeletalArsonistsPlayer main: Unsupported offence.minion_data",
+    "pass-minion-supports-witch-l50 SummonSkeletalArsonistsPlayer main: Unsupported offence.skill_type_stats",
+    "pass-minion-supports-witch-l50 SummonSkeletalArsonistsPlayer main: /ActiveMinionLimit: Missing",
+    "pass-minion-supports-witch-l50 SummonSkeletalArsonistsPlayer main: /MinionRevivalSpeed: Missing",
     "port-attacks-integrated-efficiency-crit-chance-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion",
     "port-attacks-integrated-efficiency-crit-chance-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion",
     "port-attacks-integrated-efficiency-damage-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion",

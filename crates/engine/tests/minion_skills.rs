@@ -94,7 +94,7 @@ fn mod_value(state: &State, skill: &ActiveSkill, name: &str) -> Option<ModValue>
 }
 
 /// The minion's main skill at `offence.entry` in the trace of fixture `id`: its granted effect
-/// id and the mods of its skill mod list, in order.
+/// id and the mods of its skill mod list, which the trace sorts by their canonical encoding.
 fn traced_minion_main_skill(id: &str) -> (String, Vec<Modifier>) {
     let trace: serde_json::Value =
         serde_json::from_slice(&fs::read(golden_dir(id).join("trace.json")).unwrap()).unwrap();
@@ -121,6 +121,13 @@ fn traced_minion_main_skill(id: &str) -> (String, Vec<Modifier>) {
     (skill.strip_prefix("skill:").unwrap().to_owned(), mods)
 }
 
+/// The mods of `skill`'s mod list in the trace's order.
+fn canon_sorted(state: &State, skill: &ActiveSkill) -> Vec<Modifier> {
+    let mut mods = state.skill_mods(&skill.mod_list).unwrap().to_vec();
+    mods.sort_by_cached_key(|m| canon::encode(&CanonValue::from(m)));
+    mods
+}
+
 #[test]
 fn minion_skills_main_skill_mod_list_on_the_zombie_fixture_matches_pob() {
     let id = "pass-minion-enemy-witch-l50";
@@ -130,7 +137,7 @@ fn minion_skills_main_skill_mod_list_on_the_zombie_fixture_matches_pob() {
     let main = main_skill(state);
     assert_eq!(*main.id, *skill);
     assert_eq!(minion_skill_ids(state), [&*skill]);
-    assert_eq!(state.skill_mods(&main.mod_list).unwrap(), traced);
+    assert_eq!(canon_sorted(state, main), traced);
     let flags = ["haveMinion", "minion", "minionSkill"];
     assert!(
         flags.iter().all(|f| main.flags.contains(f)),
@@ -138,6 +145,25 @@ fn minion_skills_main_skill_mod_list_on_the_zombie_fixture_matches_pob() {
         main.flags
     );
     assert_eq!(main.disabled, None);
+}
+
+#[test]
+fn minion_skills_main_skill_mod_list_on_the_supported_arsonist_fixture_matches_pob() {
+    let id = "pass-minion-supports-witch-l50";
+    let envs = run(&fixture(id), 1);
+    let state = envs.get(PassEnv::Main);
+    let (skill, traced) = traced_minion_main_skill(id);
+    let main = main_skill(state);
+    assert_eq!(*main.id, *skill);
+    assert_eq!(
+        minion_skill_ids(state),
+        [
+            "FireBombSkeletonMinion",
+            "DestructiveLinkSkeletonBombadierMinion",
+            "MinionInstability"
+        ]
+    );
+    assert_eq!(canon_sorted(state, main), traced);
 }
 
 #[test]
