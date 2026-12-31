@@ -56,6 +56,8 @@ pub(crate) enum Field {
     Over(f64, Source),
     /// `x / k`, coercing a string as Lua's arithmetic does.
     Div(Source, f64),
+    /// `x / y`, coercing strings as Lua's arithmetic does.
+    Quotient(Source, Source),
     /// The list `{ a, b, … }` of fields; the model cannot hold a `nil` element.
     List(&'static [Field]),
     /// `a .. b .. …` of string fields; the model does not format a number as Lua does.
@@ -120,6 +122,9 @@ impl Field {
             }
             Self::Over(dividend, source) => finite(dividend / arithmetic(source.arg(args))?)?,
             Self::Div(source, divisor) => finite(arithmetic(source.arg(args))? / divisor)?,
+            Self::Quotient(dividend, divisor) => {
+                finite(arithmetic(dividend.arg(args))? / arithmetic(divisor.arg(args))?)?
+            }
             Self::Concat(fields) => CanonValue::Str(concat(fields, args, tables)?),
             Self::Camel(source) => CanonValue::Str(camel(text(source.arg(args))?)),
             Self::Combine(source) => CanonValue::Str(combine(text(source.arg(args))?)),
@@ -332,7 +337,7 @@ mod tests {
     use tc_data::ParserTables;
 
     use super::Field::{
-        Arg as Param, Bool, Camel, Combine, Concat, Div, List, Num, Over, SkillType,
+        Arg as Param, Bool, Camel, Combine, Concat, Div, List, Num, Over, Quotient, SkillType,
         SkillTypeUpper, Str, Strs, Times, ToNumber, Upper,
     };
     use super::Source::{Cap, First};
@@ -433,6 +438,34 @@ mod tests {
         assert!(matches!(div(Arg::Nil), Err(HandlerError::Lua)));
         assert!(matches!(
             div(Arg::Number(f64::INFINITY)),
+            Err(HandlerError::Unrepresentable)
+        ));
+    }
+
+    #[test]
+    fn quotient_divides_a_capture_by_the_parameter_as_lua_does() {
+        let quotient = |first, cap: &[u8]| {
+            let captures = [
+                Captured::Text(b"10".as_slice().into()),
+                Captured::Text(cap.into()),
+            ];
+            let args = Args {
+                first,
+                captures: &captures,
+            };
+            Quotient(Cap(2), First).value(&args, &ParserTables::default())
+        };
+        assert_eq!(
+            quotient(Arg::Number(10.0), b"50").unwrap(),
+            Some(CanonValue::Number(5.0))
+        );
+        assert!(matches!(
+            quotient(Arg::Number(10.0), b"up"),
+            Err(HandlerError::Lua)
+        ));
+        assert!(matches!(quotient(Arg::Nil, b"50"), Err(HandlerError::Lua)));
+        assert!(matches!(
+            quotient(Arg::Number(0.0), b"50"),
             Err(HandlerError::Unrepresentable)
         ));
     }

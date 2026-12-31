@@ -26,7 +26,7 @@ fn weapons(state: &State) -> [Option<WeaponSource>; 2] {
 #[test]
 fn weapons_after_setup_match_every_traced_offence_entry() {
     let fixtures = traced_fixtures();
-    assert_eq!(fixtures.len(), 48, "{fixtures:?}");
+    assert_eq!(fixtures.len(), 49, "{fixtures:?}");
     let mut failures = Vec::new();
     for id in &fixtures {
         let envs = run_setup_xml(&fixture_xml(id));
@@ -163,7 +163,7 @@ fn witch(lines: &str, skill: &str, hands: [Option<&str>; 2]) -> Envs {
     .build();
     build.main_socket_group = 1.0;
     let setup = resolve(&build, &DATA, &Lines, &mut RequestBudget::default()).unwrap();
-    let env = CalcEnv::new(&build, &DATA, &setup).unwrap();
+    let env = CalcEnv::new(&build, &DATA, &setup);
     let stages = SetupStages::new(&build, &DATA, &setup, &env, &Lines);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();

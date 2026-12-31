@@ -35,7 +35,7 @@ fn built(fixture: &Path) -> CalcEnv {
     let mut budget = RequestBudget::default();
     let build = Build::from_xml(&xml, &Limits::default(), &mut budget).unwrap();
     let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
-    CalcEnv::new(&build, &DATA, &setup).unwrap()
+    CalcEnv::new(&build, &DATA, &setup)
 }
 
 #[test]
@@ -59,6 +59,6 @@ fn calc_env_from_build_xml_equals_the_traced_env_on_every_trace_v2_fixture() {
             failures.push(format!("{name}:\n  ours {ours:?}\n  pob  {pob:?}"));
         }
     }
-    assert_eq!(compared, 48);
+    assert_eq!(compared, 49);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

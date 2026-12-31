@@ -1,0 +1,163 @@
+# What each stage or parser test measures to differ from PoB at `pob_commit`, and the tallies it
+# pins. Each check names its `owner`, the test that reads it by name and fails when a listed id no
+# longer diverges, an unlisted one does, or a tally moves. A pin bump re-measures this file and
+# sets `pob_commit`; crates/crosscheck/tests/pin_divergences.rs checks it against
+# harness/pob.lock.toml and that each owner reads its check. An entry with `items` stands for one
+# id per item, `<item> <id>`: the items listed, or with `items = { slices = [...] }` the fixtures
+# of those slices, but those it lists as `except`.
+schema = "pin-divergences.v1"
+pob_commit = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9"
+
+# Fixtures whose crit captures cannot match yet, and the captures that match or are blocked.
+[[check]]
+name = "offence.crit"
+owner = "crates/engine/tests/offence_crit.rs"
+diverging = [
+  { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
+]
+counts = { passed = 77, blocked = 2 }
+
+# Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
+# the stage cannot read yet.
+[[check]]
+name = "offence.skill_data"
+owner = "crates/engine/tests/offence_skill_data.rs"
+diverging = [
+  { id = 'pass-minion-enemy-witch-l50 offence.entry|player|RaiseZombiePlayer|-|main|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-enemy-witch-l50 offence.entry|player|RaiseZombiePlayer|-|main|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|fulldps|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|fulldps|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|skill|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|skill|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
+  { id = 'port-attacks-integrated-efficiency-crit-chance-mercenary-l50 offence.entry|player|MeleeQuarterstaffPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-crit-chance-mercenary-l50 offence.entry|player|FallingThunderPlayer|-|skill|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-damage-mercenary-l50 offence.entry|player|MeleeQuarterstaffPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-damage-mercenary-l50 offence.entry|player|FallingThunderPlayer|-|skill|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-speed-mercenary-l50 offence.entry|player|MeleeQuarterstaffPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-speed-mercenary-l50 offence.entry|player|FallingThunderPlayer|-|skill|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-spell-damage-to-attacks-witch-l50 offence.entry|player|MeleeUnarmedPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of spell damage applying to attacks" },
+]
+
+# Each offence call, as `<fixture> <call>`, whose loop A or combine A outputs differ from PoB's,
+# or `<fixture> <call>: <error>` when its state does not decode.
+[[check]]
+name = "offence.speed"
+owner = "crates/engine/tests/offence_speed.rs"
+diverging = [
+  { id = "port-attacks-integrated-efficiency-speed-mercenary-l50 player|FallingThunderPlayer|skill|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-attacks-integrated-efficiency-speed-mercenary-l50 player|MeleeQuarterstaffPlayer|main|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|fulldps|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|main|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-skills-flicker-strike-power-charges-monk-l50 player|FlickerStrikePlayer|main|1", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+]
+
+# Of the committed oracle lines, those the parser answers, and those it answers only as ModCache
+# rounds them; the bindings whose function changed or is gone, as `changed <n> sha256=<digest>`
+# and `stale <n> sha256=<digest>` of their keys; and each line it answers wrong, as `wrong: <line>`.
+[[check]]
+name = "modparser.oracle_lines"
+owner = "crates/modparser/src/driver.rs"
+counts = { answered = 3894, cache_rounded = 1 }
+
+# The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
+# baseline/oracle/L4.tsv names the fixtures.
+[[check]]
+name = "l4.oracle"
+owner = "crates/cli/tests/l4_oracle.rs"
+
+# Each failing M1 slice key, as `<fixture> <slice> <key>: <verdict>`.
+[[check]]
+name = "wasm.m1_slices"
+owner = "crates/wasm/tests/m1_slices.rs"
+
+# The committed API samples that are no longer the payload the API writes.
+[[check]]
+name = "wasm.samples"
+owner = "crates/wasm/tests/samples.rs"
+
+# The result fields, as `<field> golden=<oracle's> ours=<parser's>` with `output/<stat>` for an
+# output stat, our parser's answers change from the oracle's.
+[[check]]
+name = "wasm.parser_parity"
+owner = "crates/wasm/tests/calculate.rs"
+
+# Each `setup-mods` difference of the M1-17, M1-31 and M2-30 fixtures, as
+# `<fixture> <actor> <layer> <mod name>`.
+[[check]]
+name = "setup.mods"
+owner = "crates/crosscheck/tests/setup_mods.rs"
+
+# Each failing M1-19 key or diagnostic, as `<fixture> <slice> <key>: <verdict>`.
+[[check]]
+name = "m1.pools"
+owner = "crates/crosscheck/tests/m1_slices.rs"
+
+# Each M1 perform key or diagnostic that differs from PoB's defence.exit, as
+# `<fixture> <slice> <key>: <verdict>`.
+[[check]]
+name = "m1.defence_exit"
+owner = "crates/crosscheck/tests/m1_slices.rs"
+
+# Each golden whose main skill is not ours, as `<fixture> golden=<skill> ours=<skill>`.
+[[check]]
+name = "skills.main_group"
+owner = "crates/engine/tests/skills.rs"
+
+# Each golden build whose saved default attack slots are not ours, as
+# `<fixture> golden=<slots> ours=<slots>`.
+[[check]]
+name = "skills.default_attacks"
+owner = "crates/engine/tests/skills.rs"
+
+# Each node or option whose walked mods differ from the oracle's, as
+# `node <node> <option>: <the mod names that differ>`.
+[[check]]
+name = "setup.walk"
+owner = "crates/engine/src/stages/setup/walk.rs"
+
+# Each mapped instance key the other side lacks, as `<fixture> no instance <key>`.
+[[check]]
+name = "instances.m1"
+owner = "crates/engine/tests/instances.rs"
+
+# Each entry instance whose costs differ, as `<key> (<fixture>): <why>`, and how many match.
+[[check]]
+name = "offence.costs"
+owner = "crates/engine/tests/offence_costs.rs"
+counts = { passed = 71 }
+
+# Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
+# many match in each slice.
+[[check]]
+name = "offence.damage_effects"
+owner = "crates/engine/tests/offence_damage_effects.rs"
+counts = { "M3-15-damage-effects-main-hand" = 25, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 3, "M3-15-damage-effects-skill" = 23 }
+
+# Each path a golden writes under a declared table that is not declared.
+[[check]]
+name = "projection.declared"
+owner = "crates/engine/tests/projection.rs"
+
+# Each table path a golden writes whose prefix or field is not declared.
+[[check]]
+name = "projection.prefixes"
+owner = "xtask/tests/projection.rs"
+
+# The paths of each declared table the projection gets wrong, as `<fixture>: /<table>: ` and the
+# digest of their `<fixture>: <path>: ours <v>, PoB <v>` lines, and each declared table it leaves
+# empty or fills, as `<fixture>: <table> ...`.
+[[check]]
+name = "projection.forward"
+owner = "xtask/tests/projection.rs"
+
+# Each line of `tc calc empty-warrior-l1` that is not the golden's, as
+# `<key> golden=<value> ours=<value>`.
+[[check]]
+name = "cli.calc"
+owner = "crates/cli/tests/calc.rs"
+
+# Each committed file measured at a PoB commit other than the lock's, as `<path> <pob_commit>` with
+# the path from tests/crosscheck/.
+[[check]]
+name = "pin.stamps"
+owner = "crates/crosscheck/tests/pin_divergences.rs"

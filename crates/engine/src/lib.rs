@@ -13,6 +13,7 @@
 #![deny(clippy::indexing_slicing)]
 
 mod active_skill;
+mod armour;
 mod calc_env;
 mod calculation;
 mod capture;
@@ -36,7 +37,8 @@ pub mod testkit;
 mod weapon;
 
 pub use active_skill::{ActiveSkill, DisableReason, SkillBuff, SkillFlags, gem_cfg};
-pub use calc_env::{CalcEnv, InputUse, InputValue, OFFENCE_INPUTS, OffenceConfig};
+pub use armour::{Armour, ArmourPiece, ArmourSlot, Defence};
+pub use calc_env::{CalcEnv, InputValue, OFFENCE_INPUTS, OffenceConfig};
 pub use calculation::{Calculation, calculate, calculate_with};
 pub use capture::{Capture, instances_json};
 pub use diagnostics::{Diagnostic, DiagnosticKind, LineOrigin, LineProblem};
