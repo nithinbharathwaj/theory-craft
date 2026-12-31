@@ -248,7 +248,7 @@ fn production(id: &str, map: &CheckpointMap) -> (Vec<Instance>, Vec<Vec<String>>
     let budget = &mut RequestBudget::default();
     let xml = fs::read(root().join(format!("tests/crosscheck/golden/L4/{id}/build.xml")));
     let build = Build::from_xml(&xml.unwrap(), &Limits::default(), budget).unwrap();
-    let resolved = resolve(&build, &DATA, budget).unwrap();
+    let resolved = resolve(&build, &DATA, DATA.oracle(), budget).unwrap();
     let env = CalcEnv::new(&build, &DATA, &resolved).unwrap();
     let pipeline = Pipeline::new(&build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
     let run = pipeline.run(budget).unwrap();

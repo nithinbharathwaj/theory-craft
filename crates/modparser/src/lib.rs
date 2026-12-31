@@ -39,7 +39,9 @@ pub use driver::RustModParser;
 pub use error::Error;
 #[cfg(feature = "oracle-fallback")]
 pub use fallback::OracleFallback;
-pub use handlers::{BindingState, FunctionCoverage, HandlerCoverage, handler_group};
+pub use handlers::{
+    BindingState, FRAGMENTS, FunctionCoverage, HandlerCoverage, handler_group, special_group,
+};
 
 use crate::handlers::{BindingReport, Bound, FragmentHandler, GemData, Registry, SpecialHandler};
 use crate::jewel::Jewel;
@@ -129,7 +131,7 @@ impl Rules {
         let mod_tags = bind(&tables.mod_tags, |entry| registry.fragment(entry))?;
         let jewel_funcs = (tables.jewel_funcs.entries().iter())
             .map(|(key, jewel)| {
-                let returns = registry.jewel(&jewel.func);
+                let returns = registry.jewel(key, &jewel.func);
                 (
                     key.clone(),
                     Jewel::new(&jewel.kind, &jewel.func.site, returns),
