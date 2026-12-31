@@ -266,9 +266,8 @@ mod tests {
         use std::collections::BTreeSet;
         use std::sync::{Arc, Mutex};
 
-        use sha2::{Digest, Sha256};
         use tc_core::model::{JewelFuncStage, ModValue};
-        use tc_crosscheck::pin_divergences::PinDivergences;
+        use tc_crosscheck::pin_divergences::{PinDivergences, digest};
         use tc_data::Entry;
 
         use super::*;
@@ -425,17 +424,6 @@ mod tests {
                 );
                 assert!(report.stale.is_empty());
             }
-        }
-
-        fn digest<K: AsRef<str>>(keys: &[K]) -> String {
-            let mut hasher = Sha256::new();
-            for key in keys {
-                hasher.update(key.as_ref());
-                hasher.update(b"\n");
-            }
-            let digest = hasher.finalize();
-            let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
-            format!("{} sha256={hex}", keys.len())
         }
 
         #[test]

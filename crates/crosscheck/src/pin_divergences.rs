@@ -8,6 +8,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 use crate::Error;
 use crate::inventory::SliceName;
@@ -271,6 +272,20 @@ impl PinDivergences {
     pub fn check(&self, name: &str) -> Result<&Check, Error> {
         (self.checks.get(name)).ok_or_else(|| Error::invalid("pin divergence check", name))
     }
+}
+
+/// An id for a set of lines too long to list: `<n> sha256=<the first 16 hex digits of the sha256
+/// of the lines, each ended by a newline>`.
+#[must_use]
+pub fn digest<L: AsRef<str>>(lines: &[L]) -> String {
+    let mut hasher = Sha256::new();
+    for line in lines {
+        hasher.update(line.as_ref());
+        hasher.update(b"\n");
+    }
+    let digest = hasher.finalize();
+    let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    format!("{} sha256={hex}", lines.len())
 }
 
 /// Defines the test `<test>::at_pin`, which runs `fn <test>()` through the committed list as
@@ -786,6 +801,13 @@ mod tests {
         assert!(text.contains("fails otherwise than its fails_with: t.rs::t1: other"));
         let drift = known.run("t.rs::t1", || panic!("a boom here")).unwrap_err();
         assert_eq!(drift.failed_otherwise[0].1, "a boom here");
+    }
+
+    #[test]
+    fn digest_counts_the_lines_and_hashes_them_in_order() {
+        assert_eq!(digest::<&str>(&[]), "0 sha256=e3b0c44298fc1c14");
+        assert_eq!(digest(&["a"]), "1 sha256=87428fc522803d31");
+        assert_ne!(digest(&["a", "b"]), digest(&["b", "a"]));
     }
 
     #[test]
