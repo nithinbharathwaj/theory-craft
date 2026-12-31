@@ -117,12 +117,13 @@ fn config_enemy_level_follows_the_input_the_boss_preset_and_the_character() {
 fn config_reports_options_and_inputs_it_cannot_apply() {
     let reported = [
         r##"<Input name="conditionMoving" boolean="true"/>"##,
-        r##"<Input name="enemyIsBoss" string="None"/>"##,
         r##"<Input name="enemyIsBoss" string="Uber"/>"##,
+        r##"<Input name="presetBossSkills" string="Uber Atziri"/>"##,
+        r##"<Input name="multiplierCombo" string="x"/>"##,
+        r##"<Input name="questAct 4Abandoned PrisonGoddess of Justice" string="10% increased Spirit"/>"##,
         r##"<Input name="enemyLevel" number="84"/>"##,
         r##"<Input name="enemyLevel" number="50.5"/>"##,
         r##"<Input name="enemySpeed" number="900"/>"##,
-        r##"<Input name="enemyDistance" number="0"/><Placeholder name="enemyDistance" number="30"/>"##,
         r##"<Input name="noSuchOption" boolean="false"/>"##,
         r##"<Input name="repeatMode" string="FINAL"/>"##,
     ];
@@ -133,14 +134,18 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
     }
     let read = [
         r##"<Input name="conditionMoving" boolean="false"/>"##,
+        r##"<Input name="enemyIsBoss" string="None"/>"##,
+        r##"<Input name="multiplierCombo" number="3"/>"##,
         r##"<Input name="overridePowerCharges" number="0"/>"##,
         r##"<Input name="enemyDistance" number="0"/>"##,
         r##"<Input name="enemyDistance" number="20"/>"##,
+        r##"<Input name="enemyDistance" number="0"/><Placeholder name="enemyDistance" number="30"/>"##,
         r##"<Input name="enemyIsBoss" string="Pinnacle"/><Input name="enemyLevel" number="82"/>"##,
         r##"<Input name="resistancePenalty" number="-30"/>"##,
         r##"<Input name="ruthlessSupportMode" string="MAX"/>"##,
         r##"<Input name="EEIgnoreHitDamage" boolean="true"/>"##,
         r##"<Input name="ChanceToIgnoreEnemyPhysicalDamageReductionMode" string="MAX"/>"##,
+        r##"<Input name="repeatMode" string="AVERAGE"/>"##,
         r##"<Placeholder name="enemyLevel" number="1"/>"##,
     ];
     for input in read {
