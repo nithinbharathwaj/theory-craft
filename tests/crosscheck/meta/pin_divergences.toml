@@ -308,8 +308,8 @@ owner = "crates/engine/src/stages/setup/walk.rs"
 name = "instances.m1"
 owner = "crates/engine/tests/instances.rs"
 diverging = [
-  { id = "tree-variant-conflict-duelist-l50 no instance AfterDefence|player|RedbladeForgePlayer|-|main|1", catch_up = ["C2"], reason = "the fixture's main skill is the tree-granted RedbladeForgePlayer (CalcSetup.lua:249-250); this test runs our side on a Witch build whose main skill is the unarmed attack" },
-  { id = "tree-variant-conflict-duelist-l50 no instance defence.exit|player|MeleeUnarmedPlayer|-|main|1", catch_up = ["C2"], reason = "this test runs our side on a Witch build whose main skill is the unarmed attack, which PoB does not run on this fixture" },
+  { id = "tree-variant-conflict-duelist-l50 no instance AfterDefence|player|RedbladeForgePlayer|-|main|1", catch_up = ["C22"], reason = "the fixture's main skill is the tree-granted RedbladeForgePlayer (CalcSetup.lua:249-250); this test runs our side on a Witch build whose main skill is the unarmed attack" },
+  { id = "tree-variant-conflict-duelist-l50 no instance defence.exit|player|MeleeUnarmedPlayer|-|main|1", catch_up = ["C22"], reason = "this test runs our side on a Witch build whose main skill is the unarmed attack, which PoB does not run on this fixture" },
 ]
 
 # Each entry instance whose costs differ, as `<key> (<fixture>): <why>`, and how many match.
@@ -394,9 +394,9 @@ diverging = [
   { id = "gear-shield-block-warrior-l50: /OffHand: 231 sha256=0304029f232eefaa", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
   { id = "gear-spell-block-warrior-l50: /MainHand holds no stat", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
   { id = "gear-spell-block-warrior-l50: /OffHand: 231 sha256=1cc7a95be10c8a70", catch_up = ["C5"], reason = "PoB's main skill is the shield's default attack ShieldBlockPlayer, which writes the off hand (CalcSetup.lua:1984-2003); the fixture declares the unarmed attack's main hand" },
-  { id = "tree-variant-conflict-duelist-l50: /MainHand holds no stat", catch_up = ["C2"], reason = "the fixture's expected hands declare hand tables, but PoB's main skill there is the tree-granted RedbladeForgePlayer, which writes none (CalcSetup.lua:249-250); the expectation needs updating" },
-  { id = "tree-variant-conflict-duelist-l50: /MainHand: 1 sha256=3be2c9b655d0fd26", catch_up = ["C2"], reason = "the fixture's expected hands declare hand tables, but PoB's main skill there is the tree-granted RedbladeForgePlayer, which writes none (CalcSetup.lua:249-250); the expectation needs updating" },
-  { id = "tree-variant-conflict-duelist-l50: /OffHand: 1 sha256=eed849df2ab7dd59", catch_up = ["C2"], reason = "the fixture's expected hands declare hand tables, but PoB's main skill there is the tree-granted RedbladeForgePlayer, which writes none (CalcSetup.lua:249-250); the expectation needs updating" },
+  { id = "tree-variant-conflict-duelist-l50: /MainHand holds no stat", catch_up = ["C22"], reason = "the fixture's expected hands declare hand tables, but PoB's main skill there is the tree-granted RedbladeForgePlayer, which writes none (CalcSetup.lua:249-250); the expectation needs updating" },
+  { id = "tree-variant-conflict-duelist-l50: /MainHand: 1 sha256=3be2c9b655d0fd26", catch_up = ["C22"], reason = "the fixture's expected hands declare hand tables, but PoB's main skill there is the tree-granted RedbladeForgePlayer, which writes none (CalcSetup.lua:249-250); the expectation needs updating" },
+  { id = "tree-variant-conflict-duelist-l50: /OffHand: 1 sha256=eed849df2ab7dd59", catch_up = ["C22"], reason = "the fixture's expected hands declare hand tables, but PoB's main skill there is the tree-granted RedbladeForgePlayer, which writes none (CalcSetup.lua:249-250); the expectation needs updating" },
 ]
 
 # Each line of `tc calc empty-warrior-l1` that is not the golden's, as

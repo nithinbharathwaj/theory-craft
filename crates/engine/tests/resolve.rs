@@ -8,10 +8,11 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tc_build::{Build, WeaponSet};
-use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
+use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{EffectId, FileEntry, FileName, GameData, Manifest, NodeId, NodeOptions};
 use tc_engine::setup::{AllocatedNode, Setup, resolve};
 use tc_engine::{CalcError, InvalidBuild};
@@ -371,7 +372,7 @@ fn resolve_variant_override_gives_the_node_its_variants_stats() {
     let setup = resolved(&build(spec, &overrides(&[(42416, 41875)]), &[])).unwrap();
     let node = allocated_node(&setup, 42416);
     let option = node.node.variant(EffectId::new(41875)).unwrap();
-    assert_eq!((node.stats, &*node.mods), (&*option.stats, &*option.mods));
+    assert_eq!((node.stats, node.mods()), (&*option.stats, &*option.mods));
     assert_eq!(node.source, NodeId::new(42416));
     assert!(node.keystone_mod.is_none());
     assert_eq!(variants(&setup), [(42416, 41875)]);
@@ -409,7 +410,7 @@ fn resolve_ascendancy_variant_node_without_a_variant_takes_every_variants_grant(
     let setup = master_at_arms("42459,635,9029,52449", "");
     let lessons = allocated_node(&setup, 635);
     let skills: Vec<String> = lessons
-        .mods
+        .mods()
         .iter()
         .filter(|modifier| modifier.name.to_pob() == "ExtraSkill")
         .map(|modifier| format!("{:?}", modifier.value))
@@ -421,6 +422,64 @@ fn resolve_ascendancy_variant_node_without_a_variant_takes_every_variants_grant(
             .any(|skill| skill.contains("RedbladeForgePlayer")),
         "{skills:?}"
     );
+}
+
+#[test]
+fn resolve_chosen_variant_without_stats_takes_no_other_variants_grant() {
+    // Infiltrator: The Grand Heist (42151) set to Maligaro's Perfection (15108), which has no
+    // stats.
+    let spec =
+        r#"classInternalId="4" ascendancyInternalId="Shadow2" nodes="13317,15622,49902,42151""#;
+    let setup = resolved(&build(spec, &overrides(&[(42151, 15108)]), &[])).unwrap();
+    assert_eq!(variants(&setup), [(42151, 15108)]);
+    let heist = allocated_node(&setup, 42151);
+    assert_eq!(heist.stats, [] as [Box<str>; 0]);
+    assert_eq!(heist.mods(), []);
+}
+
+#[test]
+fn resolve_free_allocate_variant_node_without_a_variant_keeps_its_own_stats() {
+    // Clan Relics (22820) is no ascendancy node, so the load never parses its listing.
+    let setup = resolved(&build(&format!(r#"{WITCH} nodes="22820""#), "", &[])).unwrap();
+    let relics = allocated_node(&setup, 22820);
+    assert!(!relics.node.variant_listing.is_empty());
+    assert_eq!(relics.stats, &*relics.node.stats);
+    assert_eq!(relics.mods(), &*relics.node.mods);
+}
+
+/// The oracle, counting the lines it is asked to parse.
+struct Counting(AtomicUsize);
+
+impl ModSource for Counting {
+    fn parse(
+        &self,
+        line: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        DATA.oracle().parse(line, budget)
+    }
+}
+
+#[test]
+fn resolve_parses_a_repeated_variant_nodes_listing_once() {
+    let parses = |repeats: usize| {
+        let nodes = ["42459"]
+            .into_iter()
+            .chain(std::iter::repeat_n("635", repeats))
+            .collect::<Vec<_>>()
+            .join(",");
+        let spec =
+            format!(r#"classInternalId="3" ascendancyInternalId="Duelist1" nodes="{nodes}""#);
+        let source = Counting(AtomicUsize::new(0));
+        let budget = &mut RequestBudget::new(BudgetLimits::default());
+        let setup = resolve(&build(&spec, "", &[]), &DATA, &source, budget).unwrap();
+        assert_eq!(setup.saved().len(), repeats + 1);
+        source.0.into_inner()
+    };
+    let once = parses(1);
+    assert!(once > 0);
+    assert_eq!(parses(200), once);
 }
 
 #[test]
