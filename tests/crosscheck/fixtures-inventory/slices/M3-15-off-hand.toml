@@ -1,6 +1,7 @@
 # Average damage and DPS (PLAN M3-15, design note 0010 §3): loop B's average DPS stage, per
 # pass; the last pass leaves after combine B.
-# The dual wields: the off hand's keys.
+# The dual wields: the off hand's keys, and the burst keys PoB writes once after combine
+# (CalcOffence.lua:5185-5193).
 # The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
 # and each exit capture.
 schema = "slice.v1"
@@ -11,10 +12,15 @@ fixtures = [
   "port-attacks-dual-wield-double-warrior-l50",
 ]
 actors = ["player"]
-keys = ["/OffHand/AverageDamage", "/OffHand/AverageHit", "/OffHand/TotalDPS"]
+keys = [
+  "/AverageBurstDamage", "/AverageBurstHits", "/OffHand/AverageDamage", "/OffHand/AverageHit",
+  "/OffHand/TotalDPS",
+]
+exact_keys = ["/ShowBurst"]
 absent_keys = ["/Minion"]
 
 [injected]
 entry = "offence.average_dps"
 exit = ["offence.hand_buffs", "offence.combine_leech"]
 pass = "main"
+hand = "off-hand"

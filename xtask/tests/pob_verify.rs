@@ -8,7 +8,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
 use tempfile::TempDir;
-use xtask::pob::{fresh_partial, verify};
+use xtask::pob::{PobLock, fresh_partial, verify};
 
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
     let output = Command::new("git")
@@ -106,11 +106,12 @@ fn stale_partial_is_replaced_by_an_empty_directory() {
 fn harness_run_refuses_a_dirty_checkout() -> Result<()> {
     let (pob, head) = checkout(|_| {})?;
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let pinned = PobLock::load(&repo)?.commit;
     let root = TempDir::new()?;
     fs::create_dir_all(root.path().join("harness/lua"))?;
     for file in ["harness/scripts.toml", "harness/pob.lock.toml"] {
         let text = fs::read_to_string(repo.join(file))?;
-        let text = text.replace("60e8e7c4b761f12421c6b883e17cf6fa7a94ab65", &head);
+        let text = text.replace(&pinned, &head);
         fs::write(root.path().join(file), text)?;
     }
     fs::create_dir_all(root.path().join(".cache/pob"))?;
