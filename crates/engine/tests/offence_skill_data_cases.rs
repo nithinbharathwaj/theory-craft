@@ -11,7 +11,9 @@ use std::sync::LazyLock;
 
 use tc_core::budget::RequestBudget;
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_core::model::{ActorLink, KeywordFlags, ModKind, ModName, ModValue, Modifier, SkillTypeId};
+use tc_core::model::{
+    ActorLink, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, SkillTypeId,
+};
 use tc_crosscheck::data::load_dir;
 use tc_data::GameData;
 use tc_engine::offence::skill_data::SkillStats;
@@ -81,6 +83,7 @@ struct Case<'a> {
     types: &'a [&'a str],
     flags: &'a [&'a str],
     data: &'a [(&'a str, ModValue)],
+    mod_flags: Option<ModFlags>,
     mods: Vec<Modifier>,
     enemy: Vec<Modifier>,
 }
@@ -103,11 +106,23 @@ impl Ran {
     /// The skill mod list's `kind` total of `name`, for a cfg with `keywords`: a sum, or for
     /// `MORE` the product.
     fn total(&mut self, kind: ModKind, name: &str, keywords: KeywordFlags) -> f64 {
+        self.total_for(kind, name, ModFlags::empty(), keywords)
+    }
+
+    /// [`total`](Self::total) for a cfg with `flags` as well.
+    fn total_for(
+        &mut self,
+        kind: ModKind,
+        name: &str,
+        flags: ModFlags,
+        keywords: KeywordFlags,
+    ) -> f64 {
         let mut budget = RequestBudget::default();
         let stage = SkillStats::new(&DATA);
         let invocation = invocation(&stage, &self.skill);
         let mut ctx = StageCtx::new(&mut self.state, &mut budget, &stage, &invocation);
         let mut cfg = QueryCfg::default();
+        cfg.flags = flags;
         cfg.keyword_flags = Some(keywords);
         let names = [ModName::from_pob(name)];
         let skill = self.skill.clone();
@@ -147,6 +162,7 @@ fn run(case: Case<'_>) -> Ran {
         .unwrap();
     let mut cfg = QueryCfg::table();
     cfg.skill.types = case.types.iter().map(|name| skill_type(name)).collect();
+    cfg.flags = case.mod_flags.unwrap_or(ModFlags::empty());
     let data: std::collections::BTreeMap<Box<str>, ModValue> = (case.data.iter())
         .map(|(key, value)| ((*key).into(), value.clone()))
         .collect();
@@ -547,6 +563,72 @@ fn light_radius_increases_apply_to_area_at_a_percentage_and_to_ignite_magnitude(
     assert_eq!(unconverted.total(ModKind::Inc, "AreaOfEffect", none), 0.0);
     let ignite = unconverted.total(ModKind::Inc, "AilmentMagnitude", KeywordFlags::IGNITE);
     assert_eq!(ignite, 0.0);
+}
+
+#[test]
+fn light_radius_applied_to_ignite_alone_adds_ignite_magnitude_and_no_area() {
+    let mut ran = run(Case {
+        mods: vec![
+            modifier("LightRadius", "INC", "25"),
+            modifier("LightRadiusAppliesToIgniteMagnitude", "FLAG", "true"),
+        ],
+        ..Case::default()
+    });
+    assert!(ran.mechanics.is_empty(), "{:?}", ran.mechanics);
+    let ignite = ran.total(ModKind::Inc, "AilmentMagnitude", KeywordFlags::IGNITE);
+    assert_eq!(ignite, 25.0);
+    let area = ran.total(ModKind::Inc, "AreaOfEffect", KeywordFlags::IGNITE);
+    assert_eq!(area, 0.0);
+}
+
+#[test]
+fn light_radius_applied_to_area_alone_adds_floored_area_and_no_ignite() {
+    let mut ran = run(Case {
+        mods: vec![
+            modifier("LightRadius", "INC", "25"),
+            modifier("LightRadiusAppliesToAreaOfEffect", "BASE", "38"),
+        ],
+        ..Case::default()
+    });
+    assert!(ran.mechanics.is_empty(), "{:?}", ran.mechanics);
+    let area = ran.total(ModKind::Inc, "AreaOfEffect", KeywordFlags::IGNITE);
+    assert_eq!(area, 9.0);
+    let ignite = ran.total(ModKind::Inc, "AilmentMagnitude", KeywordFlags::IGNITE);
+    assert_eq!(ignite, 0.0);
+}
+
+#[test]
+fn light_radius_conversions_keep_the_increase_tags_and_flags() {
+    let spell = ModFlags::SPELL;
+    let mut ran = run(Case {
+        mod_flags: Some(spell),
+        mods: vec![
+            Modifier::try_from(
+                &canon::decode(
+                    br##"{"#1":{"type":"Multiplier","var":"Probe"},"flags":2,"keywordFlags":0,"name":"LightRadius","source":"Test","type":"INC","value":25}"##,
+                )
+                .unwrap(),
+            )
+            .unwrap(),
+            modifier("Multiplier:Probe", "BASE", "2"),
+            modifier("LightRadiusAppliesToAreaOfEffect", "BASE", "38"),
+            modifier("LightRadiusAppliesToIgniteMagnitude", "FLAG", "true"),
+        ],
+        ..Case::default()
+    });
+    assert!(ran.mechanics.is_empty(), "{:?}", ran.mechanics);
+    let ignite = KeywordFlags::IGNITE;
+    let area = ran.total_for(ModKind::Inc, "AreaOfEffect", spell, ignite);
+    assert_eq!(area, (25.0_f64 * 38.0 / 100.0).floor() * 2.0);
+    let magnitude = ran.total_for(ModKind::Inc, "AilmentMagnitude", spell, ignite);
+    assert_eq!(magnitude, 50.0);
+    let none = ModFlags::empty();
+    assert_eq!(
+        ran.total_for(ModKind::Inc, "AreaOfEffect", none, ignite),
+        0.0
+    );
+    let magnitude = ran.total_for(ModKind::Inc, "AilmentMagnitude", none, ignite);
+    assert_eq!(magnitude, 0.0);
 }
 
 #[test]
