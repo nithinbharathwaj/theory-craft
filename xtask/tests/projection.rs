@@ -501,17 +501,15 @@ fn forward_projection_of_declared_collections_equals_the_golden() {
         for hand in &expected.hands {
             let table = format!("/{}", hand.pob_name());
             let stats = paths_under(&projected, hand.pob_name());
-            assert!(
-                stats > 0 && !projected.contains_key(&table),
-                "{id}: {table} holds no stat"
-            );
+            if stats == 0 || projected.contains_key(&table) {
+                diverging.push(format!("{id}: {table} holds no stat"));
+            }
         }
         for hand in &expected.empty_hands {
-            assert_eq!(
-                projected[&format!("/{}", hand.pob_name())],
-                CanonValue::Empty,
-                "{id}"
-            );
+            let table = format!("/{}", hand.pob_name());
+            if projected.get(&table) != Some(&CanonValue::Empty) {
+                diverging.push(format!("{id}: {table} is not empty"));
+            }
         }
         if let Some(declared) = &expected.skill_dps {
             // Every entry projects at least its name, count and dps; an empty list, one path.
@@ -521,7 +519,9 @@ fn forward_projection_of_declared_collections_equals_the_golden() {
                 3 * declared.len()
             };
             let fields = paths_under(&projected, SkillDpsEntry::POB_KEY);
-            assert!(fields >= floor, "{id}: {fields} SkillDPS paths");
+            if fields < floor {
+                diverging.push(format!("{id}: {fields} SkillDPS paths"));
+            }
         }
     }
     let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();

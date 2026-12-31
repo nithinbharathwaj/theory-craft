@@ -199,7 +199,8 @@ owner = "crates/engine/tests/projection.rs"
 name = "projection.prefixes"
 owner = "xtask/tests/projection.rs"
 
-# Each declared collection path the projection gets wrong, as `<fixture>: <path>: ours <v>, PoB <v>`.
+# Each declared collection path the projection gets wrong, as `<fixture>: <path>: ours <v>, PoB <v>`,
+# and each declared table it leaves empty or fills, as `<fixture>: <table> ...`.
 [[check]]
 name = "projection.forward"
 owner = "xtask/tests/projection.rs"
