@@ -368,20 +368,25 @@ mod tests {
     const UNMAPPED_CEILING: usize = 2883;
 
     #[test]
-    fn committed_mapping_has_no_problems_and_unmapped_entries_only_go_down() {
+    fn committed_mapping_has_no_problems() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let findings = check(&root).unwrap();
         assert!(findings.problems.is_empty(), "{:?}", findings.problems);
-        let unmapped = findings.unmapped.len();
+    }
+
+    tc_crosscheck::at_pin!(committed_mapping_unmapped_entries_only_go_down);
+    fn committed_mapping_unmapped_entries_only_go_down() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let unmapped = check(&root).unwrap().unmapped.len();
+        let (side, advice) = if unmapped > UNMAPPED_CEILING {
+            let advice = "map the new entries (`cargo xtask mechanics check` lists them)";
+            ("above", advice.to_owned())
+        } else {
+            ("below", format!("lower UNMAPPED_CEILING to {unmapped}"))
+        };
         assert!(
-            unmapped <= UNMAPPED_CEILING,
-            "{unmapped} unmapped entries, above the ceiling of {UNMAPPED_CEILING}; map the new \
-             entries (`cargo xtask mechanics check` lists them)"
-        );
-        assert!(
-            unmapped >= UNMAPPED_CEILING,
-            "{unmapped} unmapped entries, below the ceiling of {UNMAPPED_CEILING}; lower \
-             UNMAPPED_CEILING to {unmapped}"
+            unmapped == UNMAPPED_CEILING,
+            "{unmapped} unmapped entries, {side} the ceiling of {UNMAPPED_CEILING}; {advice}"
         );
     }
 }
