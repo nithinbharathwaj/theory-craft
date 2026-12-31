@@ -19,19 +19,14 @@ use tc_data::{Entry, Fragment, HandlerRef, ParserTables};
 
 use crate::driver::parse_line;
 use crate::handlers::{
-    Args, Bound, FragmentHandler, GemData, HandlerCx, HandlerError, Registry, SpecialHandler,
+    Args, Bound, FragmentHandler, GemData, HandlerCx, HandlerError, RADIUS_JEWELS, Registry,
+    SpecialHandler,
 };
 use crate::testing::{committed_files, load, same_answer};
-use crate::{Rules, bind, handler_group};
-
-/// The task of the `preFlagList` and `modTagList` functions.
-const FRAGMENTS: &str = "M2-10 fragments";
+use crate::{FRAGMENTS, Rules, bind, special_group};
 
 /// The group of a line no function blocks: a form, value or raise of the engine.
 const ENGINE: &str = "engine";
-
-/// The task of the `jewelFuncList` lines, whose answer holds a function (design note 0007 §4.6).
-const RADIUS_JEWELS: &str = "M5-20 radius_jewels";
 
 /// The key of the function a probe last stood in for.
 type Last = Arc<Mutex<Option<Box<str>>>>;
@@ -143,12 +138,7 @@ fn task(
     if !key.starts_with("parser:specialModList/") {
         return FRAGMENTS;
     }
-    let (_, site) = functions[key].site.rsplit_once(':').unwrap();
-    let site: u64 = site.parse().unwrap();
-    let index = sections
-        .iter()
-        .position(|&(first, last)| (first..=last).contains(&site));
-    handler_group(index)
+    special_group(&functions[key].site, sections)
 }
 
 /// An answer of a record: `{mods, extra}`.
