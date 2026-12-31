@@ -322,7 +322,7 @@ fn our_instances(
     let budget = &mut RequestBudget::default();
     let build = BuildInput::Xml(xml).build(budget)?;
     let resolved = resolve(&build, data, mod_source(data), budget).map_err(CliError::Calc)?;
-    let env = CalcEnv::new(&build, data, &resolved).map_err(CliError::Calc)?;
+    let env = CalcEnv::new(&build, data, &resolved);
     let pipeline =
         Pipeline::new(&build, data, &resolved, &env, mod_source(data)).map_err(CliError::Calc)?;
     let run = pipeline.run(budget).map_err(CliError::Calc)?;
