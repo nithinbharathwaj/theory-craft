@@ -70,7 +70,7 @@ keys = [
   "/ArmourDefense", "/EnergyShieldRecoveryCap",
 ]
 exact_keys = [
-  "/EmptyCharms",
+  "/CharmLimit", "/EmptyCharms",
   "/Str", "/Dex", "/Int", "/LowestAttribute", "/TotalAttr",
   "/PresenceRadius", "/SurroundedRadius",
   "/Life", "/Mana", "/Spirit", "/LowestOfMaximumLifeAndMaximumMana",

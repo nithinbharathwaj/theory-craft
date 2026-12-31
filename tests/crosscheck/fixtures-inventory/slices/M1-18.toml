@@ -43,7 +43,7 @@ keys = [
   "/PresenceRadiusMetres", "/SurroundedRadiusMetres",
 ]
 exact_keys = [
-  "/EmptyCharms",
+  "/CharmLimit", "/EmptyCharms",
   "/Str", "/Dex", "/Int", "/LowestAttribute", "/TotalAttr",
   "/PresenceRadius", "/SurroundedRadius",
 ]

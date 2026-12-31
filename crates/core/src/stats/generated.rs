@@ -94,6 +94,8 @@ impl OutFamily {
 /// A scalar stat of an actor's output, projected to `/<name>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OutStat {
+    /// PoB's `CharmLimit`, in family `Charms`.
+    CharmLimit,
     /// PoB's `EmptyCharms`, in family `Charms`.
     EmptyCharms,
     /// PoB's `Str`, in family `Attributes`.
@@ -1148,7 +1150,8 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 525] = [
+    pub const ALL: [Self; 526] = [
+        Self::CharmLimit,
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1680,6 +1683,7 @@ impl OutStat {
     #[must_use]
     pub const fn pob_name(self) -> &'static str {
         match self {
+            Self::CharmLimit => "CharmLimit",
             Self::EmptyCharms => "EmptyCharms",
             Self::Str => "Str",
             Self::Dex => "Dex",
@@ -2212,6 +2216,7 @@ impl OutStat {
     #[must_use]
     pub const fn family(self) -> OutFamily {
         match self {
+            Self::CharmLimit => OutFamily::Charms,
             Self::EmptyCharms => OutFamily::Charms,
             Self::Str => OutFamily::Attributes,
             Self::Dex => OutFamily::Attributes,
@@ -2744,6 +2749,7 @@ impl OutStat {
     #[must_use]
     pub const fn kind(self) -> ValueKind {
         match self {
+            Self::CharmLimit => ValueKind::Number,
             Self::EmptyCharms => ValueKind::Number,
             Self::Str => ValueKind::Number,
             Self::Dex => ValueKind::Number,
@@ -3283,7 +3289,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 526] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -3367,6 +3373,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
     ("ChaosStoredHitMin", OutStat::ChaosStoredHitMin),
     ("ChaosSummedMaxBase", OutStat::ChaosSummedMaxBase),
     ("ChaosSummedMinBase", OutStat::ChaosSummedMinBase),
+    ("CharmLimit", OutStat::CharmLimit),
     ("ChillChanceOnCrit", OutStat::ChillChanceOnCrit),
     ("ChillChanceOnHit", OutStat::ChillChanceOnHit),
     ("ColdCritAverage", OutStat::ColdCritAverage),
@@ -3812,7 +3819,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 525] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 525] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 526] = [
+    "CharmLimit",
     "EmptyCharms",
     "Str",
     "Dex",

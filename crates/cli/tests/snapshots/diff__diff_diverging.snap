@@ -2,7 +2,7 @@
 source: crates/cli/tests/diff.rs
 expression: report
 ---
-fixture empty-warrior-l1: 102 records pass, 5 do not
+fixture empty-warrior-l1: 103 records pass, 5 do not
   FAIL player /Life
   FAIL player /Mana
   FAIL player /Spirit
