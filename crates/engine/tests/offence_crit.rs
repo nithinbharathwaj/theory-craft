@@ -16,8 +16,8 @@ use tc_crosscheck::attribution::{Instance, InstanceKey, parse_trace_captures};
 use tc_crosscheck::compare::ulp_distance;
 use tc_crosscheck::injected::checkpoint_with;
 use tc_crosscheck::pin_divergences::PinDivergences;
-use tc_engine::offence::crit::Crit;
 use tc_engine::offence::PassList;
+use tc_engine::offence::crit::Crit;
 use tc_engine::testkit::ctx_from_checkpoint;
 use tc_engine::{
     ActorRef, CalcEnv, Hand, HandStat, InvocationId, OffenceAt, OutStat, PassKind, Stage, State,
