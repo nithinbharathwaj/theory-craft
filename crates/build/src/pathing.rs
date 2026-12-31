@@ -37,7 +37,8 @@ struct Visit {
 }
 
 // Behaviour reference: src/Classes/PassiveSpec.lua BuildNodePathsToRootNodes,
-// BuildAllDependsAndPaths § paths (lines 1526-1598, 2214-2238) @ 868135ae
+// BuildAllDependsAndPaths § paths (lines 1526-1598, 2214-2238) @ 868135ae; Load § importChoice,
+// BuildAllDependsAndPaths § detached quest reward nodes (lines 224-253, 2258-2263) @ 60e8e7c4
 impl<'t> Paths<'t> {
     /// Searches the paths from `build`'s allocation, charging `budget` as stage `build.pathing`.
     /// They describe that allocation only: make a new `Paths` after applying ops.
@@ -52,7 +53,8 @@ impl<'t> Paths<'t> {
         budget: &mut RequestBudget,
     ) -> Result<Self, BuildError> {
         staged(budget, |budget| {
-            Self::search(&build.passive_spec, tree, budget)
+            let spec = build.passive_spec.as_loaded(tree, budget)?;
+            Self::search(&spec, tree, budget)
         })
     }
 
@@ -82,6 +84,16 @@ impl<'t> Paths<'t> {
                 previous: None,
             };
             paths.visit(id, root, budget)?;
+        }
+        for (&id, node) in &tree.nodes {
+            if node.detached() && !paths.modes.contains_key(&id) {
+                let alone = Visit {
+                    distance: 1,
+                    root: id,
+                    previous: None,
+                };
+                paths.visit(id, alone, budget)?;
+            }
         }
         // PoB2's 0-1 BFS is a plain BFS here: every allocated node is a start and is never
         // relaxed again, so every relaxed step weighs 1 (design note 0019 §2).
@@ -176,7 +188,9 @@ impl<'t> Paths<'t> {
             visit = self.visits.get(&previous)?;
             path.push(previous);
         }
-        path.pop();
+        if visit.distance == 0 {
+            path.pop();
+        }
         Some(path)
     }
 
@@ -190,7 +204,7 @@ impl<'t> Paths<'t> {
     /// [`OpFault::AlreadyAllocated`], [`OpFault::Locked`], [`OpFault::NoPath`] or
     /// [`OpFault::WeaponSetBranch`].
     // Behaviour reference: src/Classes/PassiveSpec.lua AllocNode, GetEffectiveAllocationPath
-    // (lines 1067-1148) @ 868135ae
+    // (lines 1067-1148) @ 868135ae; AllocNode § isOnlyWeaponSet (lines 1123-1126) @ 60e8e7c4
     pub fn alloc(&self, node: NodeId) -> Result<Vec<Op>, BuildError> {
         let target = self.tree.allocatable(node)?;
         if self.modes.contains_key(&node) {
@@ -203,6 +217,9 @@ impl<'t> Paths<'t> {
         let visit = self.visits.get(&node).ok_or(OpFault::NoPath)?;
         if self.mode(visit.root) != 0 {
             return Err(OpFault::WeaponSetBranch.into());
+        }
+        if target.only_weapon_set {
+            return Err(OpFault::OnlyWeaponSet.into());
         }
         let path = self.path(node).unwrap_or_default();
         Ok(path.into_iter().rev().map(Op::Alloc).collect())
@@ -227,7 +244,7 @@ pub fn dealloc(
     budget: &mut RequestBudget,
 ) -> Result<Vec<Op>, BuildError> {
     staged(budget, |budget| {
-        let spec = &build.passive_spec;
+        let spec = &*build.passive_spec.as_loaded(tree, budget)?;
         tree.allocatable(node)?;
         if !spec.nodes.contains(&node) {
             return Err(OpFault::NotAllocated.into());
@@ -277,7 +294,7 @@ pub fn set_variant(
         if !tree.node(node)?.variants.contains(&effect) {
             return Err(OpFault::UnknownVariant.into());
         }
-        let spec = &build.passive_spec;
+        let spec = &*build.passive_spec.as_loaded(tree, budget)?;
         let modes = modes(spec);
         let mut choices = tree.choices(&spec.variant_overrides);
         choices.insert(node, effect);
@@ -435,8 +452,8 @@ mod tests {
     fn tree() -> Tree {
         let mut tree = Tree::default();
         for (id, role, linked) in [
-            (1, Role::Start, &[2, 3, 20][..]),
-            (2, Role::Allocatable, &[1, 4]),
+            (1, Role::Start, &[2, 3, 20, 30][..]),
+            (2, Role::Allocatable, &[1, 4, 24]),
             (3, Role::Allocatable, &[1, 4, 7]),
             (4, Role::Allocatable, &[2, 3, 5]),
             (5, Role::Allocatable, &[4, 6]),
@@ -450,6 +467,12 @@ mod tests {
             (20, Role::Allocatable, &[1, 21]),
             (21, Role::Allocatable, &[20, 22]),
             (22, Role::Allocatable, &[21]),
+            (23, Role::Allocatable, &[]),
+            (24, Role::Allocatable, &[2]),
+            (30, Role::Allocatable, &[1, 31]),
+            (31, Role::Fixed, &[30, 32]),
+            (32, Role::Allocatable, &[31, 33]),
+            (33, Role::Allocatable, &[32]),
         ] {
             tree.nodes.insert(NodeId(id), node(role, linked));
         }
@@ -460,6 +483,10 @@ mod tests {
         }
         nodes.get_mut(&NodeId(20)).unwrap().variants = Box::new([EffectId(100), EffectId(200)]);
         nodes.get_mut(&NodeId(21)).unwrap().requirement = requirement(20, Some(200));
+        nodes.get_mut(&NodeId(23)).unwrap().free = true;
+        nodes.get_mut(&NodeId(24)).unwrap().only_weapon_set = true;
+        nodes.get_mut(&NodeId(30)).unwrap().multiple_choice = true;
+        nodes.get_mut(&NodeId(31)).unwrap().option = true;
         tree
     }
 
@@ -634,6 +661,78 @@ mod tests {
         assert!(Paths::new(&unchosen, &seeker, budget).is_ok());
         let switch = set_variant(&unchosen, &seeker, NodeId(20), EffectId(200), budget);
         assert_eq!(fault(switch), OpFault::Unmodelled);
+    }
+
+    #[test]
+    fn path_to_a_free_node_linked_to_none_is_the_node_alone() {
+        let tree = tree();
+        let b = build("1", "");
+        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.path(NodeId(23)), Some(ids(&[23])));
+        assert_eq!(paths.distance(NodeId(23)), Some(1));
+        let ops = paths.alloc(NodeId(23)).unwrap();
+        assert_eq!(ops, [Op::Alloc(NodeId(23))]);
+        assert_eq!(applied(b, &ops, &tree), [1, 23]);
+        let allocated = build("1,23", "");
+        let paths = Paths::new(&allocated, &tree, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.path(NodeId(23)), Some(Vec::new()));
+        assert_eq!(fault(paths.alloc(NodeId(23))), OpFault::AlreadyAllocated);
+    }
+
+    #[test]
+    fn alloc_refuses_an_only_weapon_set_node_with_a_path() {
+        let tree = tree();
+        let b = build("1", "");
+        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.path(NodeId(24)), Some(ids(&[24, 2])));
+        assert_eq!(fault(paths.alloc(NodeId(24))), OpFault::OnlyWeaponSet);
+    }
+
+    const IMPORT_31: &str =
+        r#"<Overrides><VariantOverride nodeId="30" effectId="31"/></Overrides>"#;
+
+    #[test]
+    fn path_steps_from_an_imported_choice() {
+        let tree = tree();
+        let b = build("1,30", IMPORT_31);
+        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.path(NodeId(33)), Some(ids(&[33, 32])));
+        let ops = paths.alloc(NodeId(33)).unwrap();
+        assert_eq!(applied(b, &ops, &tree), [1, 30, 31, 32, 33]);
+        let unimported = build("1,30", "");
+        let paths = Paths::new(&unimported, &tree, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.path(NodeId(33)), Some(ids(&[33, 32, 31])));
+    }
+
+    #[test]
+    fn dealloc_of_a_parent_refuses_to_take_its_imported_choice() {
+        let tree = tree();
+        let budget = &mut RequestBudget::default();
+        let b = build("1,30", IMPORT_31);
+        assert_eq!(
+            fault(dealloc(&b, &tree, NodeId(30), budget)),
+            OpFault::NotAllocatable
+        );
+        let ops = dealloc(&build("1,30", ""), &tree, NodeId(30), budget).unwrap();
+        assert_eq!(ops, [Op::Dealloc(NodeId(30))]);
+    }
+
+    #[test]
+    fn set_variant_keeps_the_nodes_an_imported_choice_connects() {
+        let tree = tree();
+        let b = build("1,30,32", IMPORT_31);
+        let ops = set_variant(
+            &b,
+            &tree,
+            NodeId(20),
+            EffectId(200),
+            &mut RequestBudget::default(),
+        );
+        let switch = Op::SetVariant {
+            node: NodeId(20),
+            effect: EffectId(200),
+        };
+        assert_eq!(ops.unwrap(), [switch]);
     }
 
     #[test]

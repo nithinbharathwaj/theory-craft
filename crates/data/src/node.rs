@@ -140,6 +140,8 @@ pub struct Node {
     pub multiple_choice_option: bool,
     /// Whether the node is the parent of multiple-choice options, the tree's `isMultipleChoice`.
     pub multiple_choice: bool,
+    /// Whether the node can be allocated only to a weapon set, the tree's `isOnlyWeaponSet`.
+    pub only_weapon_set: bool,
     /// The nodes whose deallocation deallocates this one, the tree's `unlockConstraint.nodes`,
     /// in the tree's order.
     pub unlock_constraint: Box<[NodeId]>,
@@ -258,6 +260,7 @@ impl Node {
             free_allocate: flag("isFreeAllocate")?,
             multiple_choice_option: flag("isMultipleChoiceOption")?,
             multiple_choice: flag("isMultipleChoice")?,
+            only_weapon_set: flag("isOnlyWeaponSet")?,
             unlock_constraint: match tree.opt_field("unlockConstraint")? {
                 Some(constraint) => constraint.field("nodes")?.list(|id| id.u32().map(NodeId))?,
                 None => Box::default(),
@@ -492,15 +495,17 @@ mod tests {
             free_allocate: false,
             multiple_choice_option: false,
             multiple_choice: false,
+            only_weapon_set: false,
             unlock_constraint: Box::default(),
             variant_requirement: None,
         };
         assert_eq!(node, want);
-        let tree = r#"{"isFreeAllocate":true,"isMultipleChoiceOption":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
+        let tree = r#"{"isFreeAllocate":true,"isMultipleChoiceOption":true,"isOnlyWeaponSet":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
         let text = record("").replace(r#"{"name":"Iron Reflexes"}"#, tree);
         let node = read(&text).unwrap();
         assert!(node.free_allocate);
         assert!(node.multiple_choice_option);
+        assert!(node.only_weapon_set);
         assert_eq!(*node.unlock_constraint, [NodeId::new(9), NodeId::new(4)]);
     }
 

@@ -513,7 +513,7 @@ mod tests {
         let pools = Pools::new(&data, fixture_config(root(), &bases).unwrap());
         let (mut seen, mut refused_faults) = (BTreeSet::new(), BTreeSet::new());
         let mut coverage = Coverage::default();
-        let mut grown = 0;
+        let (mut grown, mut detached) = (0, 0);
         for index in 0..60 {
             let draw = || {
                 let mut rng = Rng::new(7, index);
@@ -546,6 +546,14 @@ mod tests {
             }
             coverage.record(&base.build, &variant, &data, pools.tree());
             seen.extend(kinds(&variant.ops));
+            detached += (variant.ops.iter())
+                .filter(|op| match op {
+                    Op::Alloc(node) => data
+                        .node(tc_data::NodeId::new(node.0))
+                        .is_some_and(|node| node.free_allocate && node.linked.is_empty()),
+                    _ => false,
+                })
+                .count();
         }
         let all = [
             "add_mod",
@@ -557,12 +565,36 @@ mod tests {
         ];
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), all);
         assert!(grown > 30, "{grown} of 60 variants on a grown tree");
+        assert!(detached > 0, "no alloc of a detached node");
         assert!(refused_faults.len() >= 3, "{refused_faults:?}");
         assert!(coverage.refused_deallocs_with_dependents > 0, "{coverage}");
         assert!(
             coverage.deallocs > 0 && coverage.refused_allocs > 0,
             "{coverage}"
         );
+    }
+
+    #[test]
+    fn alloc_of_a_weapon_mastery_outside_weapon_sets_is_a_refusal_pob_shares() {
+        let data = load_data(root()).unwrap();
+        let tree = Tree::new(&data);
+        let base = bases(root()).unwrap().into_iter();
+        let mut build = base
+            .map(|base| base.build)
+            .find(|build| build.passive_spec.nodes.contains(&NodeId(62386)))
+            .unwrap();
+        for node in [34463, 50042] {
+            build
+                .apply(
+                    &Op::Alloc(NodeId(node)),
+                    &tree,
+                    &mut RequestBudget::default(),
+                )
+                .unwrap();
+        }
+        let fault = generate::refusal(&build, &Op::Alloc(NodeId(8478)), &tree).unwrap();
+        assert_eq!(fault, OpFault::OnlyWeaponSet);
+        assert!(generate::pob_refuses(fault));
     }
 
     #[test]

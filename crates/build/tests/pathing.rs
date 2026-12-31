@@ -103,7 +103,8 @@ fn alloc_of_each_reachable_node_applies_and_adds_its_distance_in_nodes() {
                     | OpFault::AlreadyAllocated
                     | OpFault::NotAllocatable
                     | OpFault::Locked
-                    | OpFault::WeaponSetBranch,
+                    | OpFault::WeaponSetBranch
+                    | OpFault::OnlyWeaponSet,
                 )) => {}
                 Err(err) => panic!("{id}: {node:?}: {err:?}"),
             }
@@ -179,4 +180,27 @@ fn variant_switch_on_master_at_arms_drops_the_old_variants_requirement_nodes() {
             .iter()
             .any(|n| [635, 9029, 5252].contains(&n.0))
     );
+}
+
+#[test]
+fn alloc_of_each_detached_quest_reward_node_is_the_node_alone() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let detached: Vec<NodeId> = (data.nodes().iter())
+        .filter(|node| node.free_allocate && node.linked.is_empty())
+        .map(|node| NodeId(node.id.get()))
+        .collect();
+    assert_eq!(detached.len(), 19);
+    for (id, build) in fixtures() {
+        let Ok(paths) = Paths::new(&build, &tree, &mut RequestBudget::default()) else {
+            continue;
+        };
+        for &node in &detached {
+            assert_eq!(paths.distance(node), Some(1), "{id}: {node:?}");
+            let ops = paths.alloc(node).unwrap();
+            assert_eq!(ops, [Op::Alloc(node)], "{id}: {node:?}");
+            let grown = applied(&build, &ops, &tree);
+            assert!(grown.passive_spec.nodes.contains(&node), "{id}: {node:?}");
+        }
+    }
 }

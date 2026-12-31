@@ -115,3 +115,34 @@ fn dealloc_of_a_fixture_node_succeeds_or_finds_dependents() {
     }
     assert!(removed > 0 && kept > 0, "{removed} removed, {kept} kept");
 }
+
+#[test]
+fn alloc_of_a_master_at_arms_weapon_mastery_is_refused_outside_weapon_sets() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let (_, mut build) = fixtures()
+        .into_iter()
+        .find(|(id, _)| id == "tree-variant-inferred-duelist-l50")
+        .unwrap();
+    for node in [34463, 50042] {
+        build
+            .apply(
+                &Op::Alloc(NodeId(node)),
+                &tree,
+                &mut RequestBudget::default(),
+            )
+            .unwrap();
+    }
+    let masteries: Vec<NodeId> = (data.nodes().iter())
+        .filter(|node| node.only_weapon_set)
+        .map(|node| NodeId(node.id.get()))
+        .collect();
+    assert_eq!(masteries.len(), 7);
+    for node in masteries {
+        let refused = apply(&build, &Op::Alloc(node), &tree);
+        assert!(
+            matches!(refused, Err(BuildError::InvalidOp(OpFault::OnlyWeaponSet))),
+            "{node:?}: {refused:?}"
+        );
+    }
+}

@@ -209,6 +209,7 @@ pub(crate) fn pob_refuses(fault: OpFault) -> bool {
             | OpFault::NoItemSet
             | OpFault::UnknownSlot
             | OpFault::EmptySlot
+            | OpFault::OnlyWeaponSet
     )
 }
 
@@ -270,10 +271,15 @@ fn op(kind: Kind, build: &Build, pools: &Pools<'_>, rng: &mut Rng) -> Option<Op>
     match kind {
         Kind::Alloc => {
             let allocated = &build.passive_spec.nodes;
+            let detached = (pools.data.nodes().iter())
+                .filter(|node| node.free_allocate && node.linked.is_empty())
+                .map(|node| node.id);
             let mut linked: Vec<NodeId> = allocated
                 .iter()
                 .filter_map(|node| pools.data.node(tc_data::NodeId::new(node.0)))
-                .flat_map(|node| node.linked.iter().map(|link| NodeId(link.get())))
+                .flat_map(|node| node.linked.iter().copied())
+                .chain(detached)
+                .map(|link| NodeId(link.get()))
                 .collect();
             linked.sort_unstable();
             linked.dedup();

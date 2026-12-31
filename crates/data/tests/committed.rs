@@ -898,3 +898,16 @@ fn committed_config_options_give_the_default_inputs_and_their_functions() {
     let repeated: Vec<_> = (repeats.into_iter()).filter(|(_, n)| *n > 1).collect();
     assert_eq!(repeated, [("conditionEnemyExitedPresenceRecently", 2)]);
 }
+
+#[test]
+fn committed_only_weapon_set_nodes_are_the_master_at_arms_weapon_masteries() {
+    let data = load(&files());
+    let weapon_set_only: Vec<(u32, Option<&str>)> = data
+        .nodes()
+        .iter()
+        .filter(|node| node.only_weapon_set)
+        .map(|node| (node.id.get(), node.ascendancy.as_deref()))
+        .collect();
+    let ids = [8478, 13437, 18262, 18378, 32805, 46444, 49122];
+    assert_eq!(weapon_set_only, ids.map(|id| (id, Some("Master at Arms"))));
+}
