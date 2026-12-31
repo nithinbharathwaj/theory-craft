@@ -260,7 +260,7 @@ fn skill_setup_default_attack_groups_match_every_golden_builds_saved_ones() {
         assert_eq!(got, saved, "{id}");
         count += saved.len();
     }
-    assert!(count >= 4, "{count} default attack groups");
+    assert!(count >= 5, "{count} default attack groups");
 }
 
 #[test]
@@ -501,15 +501,18 @@ fn skill_setup_default_attack_takes_over_a_players_group_used_in_its_set() {
 }
 
 #[test]
-fn skill_setup_items_are_reported_unsupported() {
+fn skill_setup_items_that_grant_no_skill_are_not_reported() {
     let build = witch(
         "",
         "1",
         r#"<Items activeItemSet="1"><Item id="1"/><ItemSet id="1"/></Items>"#,
     );
-    assert_eq!(
-        setup(&build).skills().unsupported(),
-        ["skills.item_granted"]
+    assert!(setup(&build).skills().unsupported().is_empty());
+    assert!(
+        setup(&maces("", |xml| xml))
+            .skills()
+            .unsupported()
+            .is_empty()
     );
 }
 
@@ -740,8 +743,8 @@ fn skill_setup_reports_only_supports_an_effect_takes_and_other_weapon_set_groups
 
 /// The mechanics `setup.skills` reports for `build`, parsing mod lines with `source`.
 fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
-    let setup = setup(build);
-    let env = CalcEnv::new(build, &DATA, &setup).unwrap();
+    let setup = resolve(build, &DATA, source, &mut RequestBudget::default()).unwrap();
+    let env = CalcEnv::new(build, &DATA, &setup);
     let stages = SetupStages::new(build, &DATA, &setup, &env, source);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
@@ -788,7 +791,7 @@ fn run_setup(build: &Build) -> Envs {
 /// The envs after running the setup schedule of `build`, parsing mod lines with `source`.
 fn run_with(build: &Build, source: &dyn ModSource) -> Envs {
     let setup = setup(build);
-    let env = CalcEnv::new(build, &DATA, &setup).unwrap();
+    let env = CalcEnv::new(build, &DATA, &setup);
     let stages = SetupStages::new(build, &DATA, &setup, &env, source);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
@@ -930,6 +933,9 @@ impl ModSource for Lines {
                 r#"{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"INC","value":1}"#
             }
             "chaos" => r#"{"flags":0,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":1}"#,
+            "grants spark" | "Adds 4 to 6 Fire Damage" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":5,"skillId":"SparkPlayer"}}"#
+            }
             "third set" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"AdditionalWeaponSet","type":"FLAG","value":true}"#
             }
@@ -1021,6 +1027,77 @@ fn skill_setup_reports_a_third_set_group_only_when_the_player_has_a_third_set() 
     let build = witch_with_lines(main_off_third, "", active_third);
     assert_eq!(setup(&build).skills().weapon_set(), 1.0);
     assert_eq!(stage_mechanics(&build, &Lines), contexts);
+}
+
+/// `xml` with a buckler granting Spark in the slot `slot`, as item 3. A buckler alone grants no
+/// default attack.
+fn spark_buckler_in(xml: &str, slot: &str) -> String {
+    let buckler = "Rarity: RARE\nA\nLeather Buckler\nImplicits: 0\ngrants spark";
+    item_in(xml, buckler, slot)
+}
+
+/// `xml` with the item `text` in the slot `slot`, as item 3.
+fn item_in(xml: &str, text: &str, slot: &str) -> String {
+    let item = format!("<Item id=\"3\">{text}</Item>");
+    let empty = format!(r#"itemId="0" itemPbURL="" name="{slot}""#);
+    let held = format!(r#"itemId="3" itemPbURL="" name="{slot}""#);
+    xml.replacen("<ItemSet ", &format!("{item}<ItemSet "), 1)
+        .replacen(&empty, &held, 1)
+}
+
+#[test]
+fn skill_setup_reports_items_granting_skills_in_other_weapon_sets_and_item_groups() {
+    let unsupported = |build: &Build| {
+        let setup = resolve(build, &DATA, &Lines, &mut RequestBudget::default()).unwrap();
+        setup.skills().unsupported().to_vec()
+    };
+    let swap = maces("", |xml| spark_buckler_in(&xml, "Weapon 2 Swap"));
+    assert_eq!(unsupported(&swap), ["skills.item_granted"]);
+    let third = maces("", |xml| spark_buckler_in(&xml, "Weapon 2 Set 3"));
+    assert!(unsupported(&third).is_empty());
+    let block = r#"<ConfigSet id="1"><CustomModifierBlock enabled="true" title="T">third set</CustomModifierBlock>"#;
+    let third_set = maces("", |xml| {
+        spark_buckler_in(&xml, "Weapon 2 Set 3").replacen(r#"<ConfigSet id="1">"#, block, 1)
+    });
+    assert_eq!(stage_mechanics(&third_set, &Lines), ["skills.item_granted"]);
+    let group = r#"<Skill source="Item:3:A, Leather Buckler" slot="Weapon 2 Swap"><Gem skillId="SparkPlayer" level="1"/></Skill>"#;
+    assert_eq!(
+        unsupported(&maces(group, |xml| xml)),
+        ["skills.item_granted"]
+    );
+}
+
+#[test]
+fn skill_setup_reports_a_socketed_rune_granting_a_skill_in_another_weapon_set() {
+    let club = |rune_line: &str| {
+        format!(
+            "Rarity: RARE\nA\nWooden Club\nSockets: S\nRune: Lesser Desert Rune\nImplicits: 1\n{rune_line}"
+        )
+    };
+    let unsupported = |text: &str| {
+        let build = maces("", |xml| item_in(&xml, text, "Weapon 1 Swap"));
+        let setup = resolve(&build, &DATA, &Lines, &mut RequestBudget::default()).unwrap();
+        setup.skills().unsupported().to_vec()
+    };
+    let rune = club("{enchant}{rune}Adds 4 to 6 Fire Damage");
+    assert_eq!(unsupported(&rune), ["skills.item_granted"]);
+    let empty = "Rarity: RARE\nA\nWooden Club\nImplicits: 0";
+    assert!(unsupported(empty).is_empty());
+}
+
+#[test]
+fn skill_setup_reports_a_third_set_default_attack_only_when_the_player_has_a_third_set() {
+    let contexts: &[&str] = &["skills.weapon_set_contexts"];
+    for (lines, want) in [("third set", contexts), ("", &[])] {
+        let block = format!(
+            r#"<ConfigSet id="1"><CustomModifierBlock enabled="true" title="T">{lines}</CustomModifierBlock>"#
+        );
+        let build = maces("", |xml| {
+            maces_in(&xml, "Set 3").replacen(r#"<ConfigSet id="1">"#, &block, 1)
+        });
+        assert!(setup(&build).skills().groups().is_empty());
+        assert_eq!(stage_mechanics(&build, &Lines), want, "{lines:?}");
+    }
 }
 
 /// The mote counts of `build`, as (strength, dexterity, intelligence).
