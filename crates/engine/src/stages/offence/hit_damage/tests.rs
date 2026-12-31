@@ -9,7 +9,7 @@ use tc_moddb::{Precision, QueryCfg};
 
 use super::*;
 use crate::offence::{AttackHands, PassList};
-use crate::stages::setup::new_mod::NewMod;
+use crate::test_data::DATA;
 use crate::{PassKind, SkillCalc, SkillData, SkillFlags, SkillId, SkillRef, State, WeaponSource};
 
 const PLAYER: ActorRef = ActorRef::Player;
@@ -49,14 +49,18 @@ const ENTRY: [(HandStat, f64); 7] = [
     (HandStat::AncestralEmpowermentCombinedDamageEffect, 1.0),
 ];
 
-fn new_state(flags: &[&str], data: &[(&str, ModValue)]) -> (State, RequestBudget, SkillRef) {
+fn new_state(
+    id: &str,
+    flags: &[&str],
+    data: &[(&str, ModValue)],
+) -> (State, RequestBudget, SkillRef) {
     let mut budget = RequestBudget::default();
     let mut state = State::new(Precision::new(2).unwrap());
     for actor in [PLAYER, ActorRef::Enemy] {
         state.add_actor(actor, &mut budget).unwrap();
     }
     let skill = state
-        .add_skill(PLAYER, SkillId::new("Probe").unwrap(), &mut budget)
+        .add_skill(PLAYER, SkillId::new(id).unwrap(), &mut budget)
         .unwrap();
     let entries: BTreeMap<Box<str>, ModValue> = data
         .iter()
@@ -76,7 +80,12 @@ fn new_state(flags: &[&str], data: &[(&str, ModValue)]) -> (State, RequestBudget
 impl Rig {
     /// A player skill with `flags` and `data`, the warcry effect set and no conversion.
     fn new(flags: &[&str], data: &[(&str, ModValue)]) -> Self {
-        let (state, budget, skill) = new_state(flags, data);
+        Self::of_skill("Probe", flags, data)
+    }
+
+    /// The rig of the skill `id`.
+    fn of_skill(id: &str, flags: &[&str], data: &[(&str, ModValue)]) -> Self {
+        let (state, budget, skill) = new_state(id, flags, data);
         let mut rig = Self {
             state,
             budget,
@@ -91,8 +100,8 @@ impl Rig {
     }
 
     /// The rig of an attack whose main hand holds `weapon`, its entry stats written.
-    fn attack(weapon: WeaponSource) -> Self {
-        let mut rig = Self::new(&ATTACK, &[]);
+    fn attack(weapon: WeaponSource, data: &[(&str, ModValue)]) -> Self {
+        let mut rig = Self::new(&ATTACK, data);
         let skill = rig.skill.clone();
         rig.with_ctx(None, |ctx, _| {
             for hand in Hand::ALL {
@@ -161,20 +170,23 @@ impl Rig {
         hand: Option<Hand>,
         run: impl FnOnce(&mut StageCtx<'_>, &InvocationId) -> T,
     ) -> T {
-        let stage = HitDamage::new();
+        let stage = stage(BuffMode::Effective, HitDamageConfig::default());
         let invocation = invocation(&stage, &self.skill, hand);
         let mut ctx = StageCtx::new(&mut self.state, &mut self.budget, &stage, &invocation);
         run(&mut ctx, &invocation)
     }
 
-    fn run_with(&mut self, stage: &HitDamage, hand: Option<Hand>) -> Result<(), CalcError> {
+    fn run_with(&mut self, stage: &HitDamage<'_>, hand: Option<Hand>) -> Result<(), CalcError> {
         let invocation = invocation(stage, &self.skill, hand);
         let mut ctx = StageCtx::new(&mut self.state, &mut self.budget, stage, &invocation);
         stage.run(&mut ctx, &invocation)
     }
 
     fn run(&mut self, hand: Option<Hand>) -> Result<(), CalcError> {
-        self.run_with(&HitDamage::new(), hand)
+        self.run_with(
+            &stage(BuffMode::Effective, HitDamageConfig::default()),
+            hand,
+        )
     }
 
     fn stat(&self, stat: HandStat) -> Option<f64> {
@@ -209,7 +221,7 @@ impl Rig {
     }
 }
 
-fn invocation(stage: &HitDamage, skill: &SkillRef, hand: Option<Hand>) -> InvocationId {
+fn invocation(stage: &HitDamage<'_>, skill: &SkillRef, hand: Option<Hand>) -> InvocationId {
     InvocationId {
         stage: stage.id(),
         actor: PLAYER,
@@ -220,6 +232,10 @@ fn invocation(stage: &HitDamage, skill: &SkillRef, hand: Option<Hand>) -> Invoca
     }
 }
 
+fn stage(mode: BuffMode, config: HitDamageConfig) -> HitDamage<'static> {
+    HitDamage::new(&DATA, mode, config).unwrap()
+}
+
 fn fire_spell() -> Rig {
     Rig::spell(&[
         ("FireMin", ModValue::Number(10.0)),
@@ -228,7 +244,7 @@ fn fire_spell() -> Rig {
 }
 
 #[test]
-fn a_spell_hits_with_its_crit_and_non_crit_rolls() {
+fn a_spell_hits_with_its_crit_and_non_crit_rolls_against_the_enemy() {
     let mut rig = fire_spell();
     rig.skill_mod(modifier("Damage", ModKind::Inc, 50.0));
     rig.run(None).unwrap();
@@ -249,6 +265,7 @@ fn a_spell_hits_with_its_crit_and_non_crit_rolls() {
             HandStat::FireStoredCombinedAvg,
             45.0 * 0.25 + 22.5 * (1.0 - 0.25),
         ),
+        (HandStat::FireEffMult, 1.0),
         (HandStat::TotalMin, 15.0),
         (HandStat::TotalMax, 30.0),
         (HandStat::AllMult, 1.0),
@@ -259,6 +276,7 @@ fn a_spell_hits_with_its_crit_and_non_crit_rolls() {
     for (stat, value) in want {
         assert_eq!(bits(rig.stat(stat)), bits(Some(value)), "{stat:?}");
     }
+    assert_eq!(rig.stat(HandStat::PhysicalEffMult), None);
     let stats = rig.state.stats(PLAYER).unwrap();
     assert_eq!(stats.get(OutStat::ReservationDpsMultiplier), Some(1.0));
     assert!(rig.skill_flag("Condition:FireHasDamage"));
@@ -284,15 +302,11 @@ fn an_attack_hand_adds_its_weapon_bonus_and_added_damage_times_the_base_multipli
     weapon
         .extra
         .insert("PhysicalBonusMin".into(), ModValue::Number(1.0));
-    let mut rig = Rig::attack(weapon);
+    let mut rig = Rig::attack(weapon, &[("baseMultiplier", ModValue::Number(1.5))]);
     rig.skill_mod(base("PhysicalMin", 2.0))
         .skill_mod(base("PhysicalMax", 3.0))
         .skill_mod(modifier("AddedDamage", ModKind::Inc, 50.0))
         .actor_mod(ActorRef::Enemy, base("SelfPhysicalMax", 1.0));
-    let calc = rig.state.skill_calc(&rig.skill).unwrap().clone();
-    let calc = calc.with_base_multiplier(Some(1.5));
-    let budget = &mut rig.budget;
-    rig.state.set_skill_calc(&rig.skill, calc, budget).unwrap();
     rig.run(Some(Hand::MainHand)).unwrap();
     let min = (4.0 + 1.0 + 2.0 * 1.5) * 1.5;
     let max = (8.0 + 0.0 + 4.0 * 1.5) * 1.5;
@@ -300,6 +314,60 @@ fn an_attack_hand_adds_its_weapon_bonus_and_added_damage_times_the_base_multipli
     assert_eq!(bits(rig.hand(HandStat::PhysicalMaxBase)), bits(Some(max)));
     assert_eq!(rig.crit_condition(Some(Hand::MainHand)), Some(false));
     assert_eq!(rig.crit_condition(None), None);
+}
+
+/// `ColdMinBase` of a spell of the skill `id` at `level` with the stat set `stat_set`, whose
+/// skill data holds 10 cold damage and a base multiplier of 3.
+fn cold_min_base(id: &str, level: Option<u32>, stat_set: Option<u32>) -> Result<f64, CalcError> {
+    let data = [
+        ("ColdMin", ModValue::Number(10.0)),
+        ("baseMultiplier", ModValue::Number(3.0)),
+    ];
+    let mut rig = Rig::of_skill(id, &SPELL, &data);
+    rig.entry(None);
+    let mut calc = rig.state.skill_calc(&rig.skill).unwrap().clone();
+    calc.level = level;
+    calc.stat_set = stat_set;
+    let budget = &mut rig.budget;
+    rig.state.set_skill_calc(&rig.skill, calc, budget).unwrap();
+    rig.run(None)?;
+    Ok(rig.stat(HandStat::ColdMinBase).unwrap())
+}
+
+fn is(got: &Result<f64, CalcError>, want: f64) -> bool {
+    matches!(got, Ok(got) if got.total_cmp(&want).is_eq())
+}
+
+#[test]
+fn the_base_multiplier_is_the_granted_levels_and_needs_a_level_where_levels_differ() {
+    let got =
+        [Some(2), None, Some(999)].map(|level| cold_min_base("AnchorDropPlayer", level, Some(1)));
+    assert!(is(&got[0], 10.0 * 6.37), "{got:?}");
+    assert!(matches!(got[1], Err(CalcError::NoSkillLevel)), "{got:?}");
+    assert!(matches!(got[2], Err(CalcError::NoSkillLevel)), "{got:?}");
+}
+
+#[test]
+fn the_active_stat_sets_level_overrides_the_skill_levels_base_multiplier() {
+    let spear = |stat_set| cold_min_base("ExplosiveSpearPlayer", Some(2), stat_set);
+    let got = [Some(2), Some(1), Some(9), None].map(spear);
+    assert!(is(&got[0], 10.0 * 1.49), "{got:?}");
+    assert!(is(&got[1], 10.0 * 0.55), "{got:?}");
+    assert!(is(&got[2], 10.0 * 0.55), "{got:?}");
+    assert!(matches!(got[3], Err(CalcError::NoStatSet)), "{got:?}");
+    let any_level = cold_min_base("ExplosiveSpearPlayer", None, Some(2));
+    assert!(
+        matches!(any_level, Err(CalcError::NoSkillLevel)),
+        "{any_level:?}"
+    );
+}
+
+#[test]
+fn a_base_multiplier_only_in_the_stat_set_applies_to_that_set_alone() {
+    let locus = |stat_set| cold_min_base("FrozenLocusPlayer", Some(2), stat_set);
+    let got = [Some(2), Some(1)].map(locus);
+    assert!(is(&got[0], 10.0 * 1.65), "{got:?}");
+    assert!(is(&got[1], 10.0 * 3.0), "{got:?}");
 }
 
 #[test]
@@ -351,6 +419,7 @@ fn a_type_that_cannot_deal_damage_or_a_skill_that_does_not_hit_writes_zero_hits(
     assert_eq!(rig.stat(HandStat::FireMin), Some(0.0));
     assert_eq!(rig.stat(HandStat::FireCritAverage), Some(0.0));
     assert_eq!(rig.stat(HandStat::FireStoredHitAvg), None);
+    assert_eq!(rig.stat(HandStat::FireEffMult), None);
     assert_eq!(rig.stat(HandStat::PhysicalStoredHitAvg), Some(0.0));
     assert!(rig.skill_flag("Condition:PhysicalIsHighestDamageType"));
     let mut rig = Rig::new(&["spell"], &[("FireMin", ModValue::Number(10.0))]);
@@ -410,6 +479,156 @@ fn damage_effects_and_the_warcry_effect_scale_every_hit() {
 }
 
 #[test]
+fn outside_effective_mode_the_enemy_does_not_mitigate() {
+    let mut rig = fire_spell();
+    rig.actor_mod(ActorRef::Enemy, base("FireResist", 50.0));
+    let unbuffed = stage(BuffMode::Unbuffed, HitDamageConfig::default());
+    rig.run_with(&unbuffed, None).unwrap();
+    assert_eq!(rig.stat(HandStat::FireMin), Some(10.0));
+    assert_eq!(rig.stat(HandStat::FireEffMult), None);
+}
+
+#[test]
+fn resistances_take_penetration_damage_taken_and_the_configs_maximum() {
+    let mut rig = fire_spell();
+    let taken = |name| modifier(name, ModKind::Inc, 10.0);
+    rig.actor_mod(ActorRef::Enemy, base("FireResist", 60.0))
+        .actor_mod(ActorRef::Enemy, base("ElementalResist", 30.0))
+        .actor_mod(ActorRef::Enemy, taken("DamageTaken"))
+        .actor_mod(ActorRef::Enemy, taken("ElementalDamageTaken"))
+        .skill_mod(base("FirePenetration", 15.0))
+        .skill_mod(base("ElementalPenetration", 5.0));
+    rig.run(None).unwrap();
+    let eff = (1.0 + 20.0 / 100.0) * 1.0 * (1.0 - 55.0 / 100.0);
+    assert_eq!(bits(rig.stat(HandStat::FireEffMult)), bits(Some(eff)));
+    let mut config = HitDamageConfig::default();
+    config.enemy_resists[DamageType::Fire] = Some(85.0);
+    rig.run_with(&stage(BuffMode::Effective, config), None)
+        .unwrap();
+    let eff = (1.0 + 20.0 / 100.0) * 1.0 * (1.0 - 65.0 / 100.0);
+    assert_eq!(bits(rig.stat(HandStat::FireEffMult)), bits(Some(eff)));
+}
+
+#[test]
+fn an_override_your_resistance_or_an_ignored_resistance_replace_the_enemys() {
+    let mut rig = fire_spell();
+    let resist_override = modifier("FireResist", ModKind::Override, 20.0);
+    rig.actor_mod(ActorRef::Enemy, base("FireResist", 50.0))
+        .actor_mod(ActorRef::Enemy, resist_override);
+    rig.run(None).unwrap();
+    assert_eq!(rig.stat(HandStat::FireEffMult), Some(0.8));
+    let mut rig = fire_spell();
+    rig.actor_mod(PLAYER, flag("EnemyFireResistEqualToYours"));
+    let budget = &mut rig.budget;
+    rig.state
+        .set_stat(PLAYER, OutStat::FireResist, -10.0, budget)
+        .unwrap();
+    rig.run(None).unwrap();
+    assert_eq!(rig.stat(HandStat::FireEffMult), Some(1.1));
+    let mut rig = fire_spell();
+    rig.actor_mod(ActorRef::Enemy, base("FireResist", 50.0))
+        .skill_mod(flag("IgnoreElementalResistances"));
+    rig.run(None).unwrap();
+    assert_eq!(rig.stat(HandStat::FireEffMult), Some(1.0));
+}
+
+#[test]
+fn hits_may_use_the_lowest_elemental_resistance_and_its_penetration() {
+    let mut rig = fire_spell();
+    rig.actor_mod(ActorRef::Enemy, base("FireResist", 50.0))
+        .actor_mod(ActorRef::Enemy, base("ColdResist", 20.0))
+        .actor_mod(ActorRef::Enemy, base("LightningResist", 30.0))
+        .skill_mod(base("FirePenetration", 30.0))
+        .skill_mod(base("ColdPenetration", 10.0))
+        .skill_mod(flag("ElementalDamageUsesLowestResistance"));
+    rig.run(None).unwrap();
+    assert_eq!(rig.stat(HandStat::FireEffMult), Some(0.9));
+}
+
+#[test]
+fn inverted_resistance_and_ignoring_non_negative_resistance_follow_the_rule() {
+    let mut rig = fire_spell();
+    rig.actor_mod(ActorRef::Enemy, base("FireResist", 40.0))
+        .skill_mod(modifier("HitsInvertEleResChance", ModKind::Chance, 0.5));
+    rig.run(None).unwrap();
+    assert_eq!(rig.stat(HandStat::FireEffMult), Some(1.0));
+    rig.actor_mod(PLAYER, flag("IgnoreNonNegativeEleRes"));
+    rig.run(None).unwrap();
+    assert_eq!(rig.stat(HandStat::FireEffMult), Some(1.2));
+    rig.skill_mod(flag("CannotElePenIgnore"));
+    rig.run(None).unwrap();
+    assert_eq!(rig.stat(HandStat::FireEffMult), Some(1.0));
+}
+
+#[test]
+fn physical_hits_meet_armour_and_physical_damage_reduction() {
+    let mut rig = Rig::spell(&[
+        ("PhysicalMin", ModValue::Number(100.0)),
+        ("PhysicalMax", ModValue::Number(100.0)),
+    ]);
+    rig.pass_stat(None, HandStat::CritMultiplier, 1.0)
+        .actor_mod(ActorRef::Enemy, base("Armour", 1000.0))
+        .actor_mod(ActorRef::Enemy, base("PhysicalDamageReduction", 10.0))
+        .skill_mod(base("ChanceToIgnoreEnemyArmour", 50.0));
+    rig.run(None).unwrap();
+    // 1000 armour against a 100 hit at ratio 10 prevents 50%, half of it ignored.
+    let eff = 1.0 - (10.0 + 50.0 * 0.5) / 100.0;
+    assert_eq!(bits(rig.stat(HandStat::PhysicalEffMult)), bits(Some(eff)));
+    rig.skill_mod(base("ChanceToIgnoreEnemyPhysicalDamageReduction", 40.0));
+    let config = HitDamageConfig {
+        ignore_chance_mode: IgnoreChanceMode::Max,
+        ..HitDamageConfig::default()
+    };
+    rig.run_with(&stage(BuffMode::Effective, config), None)
+        .unwrap();
+    assert_eq!(rig.stat(HandStat::PhysicalEffMult), Some(1.0));
+}
+
+#[test]
+fn breaking_armour_below_zero_to_its_maximum_is_reported_for_physical_hits_only() {
+    let mut rig = fire_spell();
+    rig.actor_mod(PLAYER, flag("Condition:CanArmourBreakBelowZero"))
+        .actor_mod(ActorRef::Enemy, flag("Condition:ArmourBrokenBelowZeroMax"))
+        .pass_stat(None, HandStat::CritMultiplier, 1.0);
+    rig.run(None).unwrap();
+    assert!(rig.state.diagnostics().is_empty());
+    let mut rig = Rig::spell(&[("PhysicalMin", ModValue::Number(10.0))]);
+    rig.actor_mod(PLAYER, flag("Condition:CanArmourBreakBelowZero"))
+        .actor_mod(ActorRef::Enemy, flag("Condition:ArmourBrokenBelowZeroMax"));
+    rig.run(None).unwrap();
+    let kinds: Vec<_> = rig.state.diagnostics().iter().map(|d| &d.kind).collect();
+    let mechanic = enemy::ARMOUR_BREAK_BELOW_ZERO;
+    assert_eq!(kinds, [&crate::DiagnosticKind::Unsupported { mechanic }]);
+}
+
+#[test]
+fn elemental_equilibrium_sets_the_enemys_hit_by_conditions_unless_ignored() {
+    let hit_by_cold = VarId::from_pob("HitByColdDamage");
+    let hit_by_fire = VarId::from_pob("HitByFireDamage");
+    for (equilibrium, cold_after) in [
+        (Equilibrium::CountsHitDamage, false),
+        (Equilibrium::IgnoresHitDamage, true),
+    ] {
+        let mut rig = fire_spell();
+        rig.skill_mod(flag("ElementalEquilibrium"));
+        rig.with_ctx(None, |ctx, _| {
+            ctx.set_condition(ActorRef::Enemy, hit_by_cold, true)
+                .unwrap();
+        });
+        let config = HitDamageConfig {
+            equilibrium,
+            ..HitDamageConfig::default()
+        };
+        rig.run_with(&stage(BuffMode::Effective, config), None)
+            .unwrap();
+        let state = &rig.state;
+        let enemy = ActorRef::Enemy;
+        assert_eq!(state.condition(enemy, &hit_by_fire).unwrap(), !cold_after);
+        assert_eq!(state.condition(enemy, &hit_by_cold).unwrap(), cold_after);
+    }
+}
+
+#[test]
 fn the_highest_damage_type_flag_is_skipped_under_its_override() {
     let mut rig = fire_spell();
     rig.skill_mod(flag("IsHighestDamageTypeOVERRIDE"));
@@ -432,7 +651,7 @@ fn a_pass_without_its_entry_state_or_conversion_table_is_an_error() {
         ),
         "{got:?}"
     );
-    let (state, budget, skill) = new_state(&SPELL, &[]);
+    let (state, budget, skill) = new_state("Probe", &SPELL, &[]);
     let mut rig = Rig {
         state,
         budget,
