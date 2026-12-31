@@ -3,6 +3,15 @@ import { SLOT_NAMES, type SlotName } from "../../lib/build/items.ts";
 
 type MainHand = (slot: SlotName) => ParsedItem | undefined;
 
+const OFF_HAND_TYPES: ReadonlySet<string> = new Set([
+  "Targe",
+  "Buckler",
+  "Crest Shield",
+  "Tower Shield",
+  "Focus",
+  "Sceptre",
+]);
+
 function tagged(item: ParsedItem, tag: string): boolean {
   return item.base?.tags.includes(tag) ?? false;
 }
@@ -13,9 +22,7 @@ function validOffHand(item: ParsedItem, main: ParsedItem | undefined): boolean {
   if (mainType === "Bow") return type === "Quiver";
   if (main !== undefined && !tagged(main, "onehand")) return false;
   return (
-    type === "Shield" ||
-    type === "Focus" ||
-    type === "Sceptre" ||
+    (type !== undefined && OFF_HAND_TYPES.has(type)) ||
     (tagged(item, "one_hand_weapon") &&
       mainType !== "Wand" &&
       mainType !== "Sceptre" &&
@@ -42,9 +49,9 @@ export function isValidForSlot(item: ParsedItem, slot: SlotName, mainHand: MainH
     case "Charm 3":
       return type === "Charm";
     case "Flask 1":
-      return type === "Flask" && item.baseName.includes("Life Flask");
+      return type === "Flask" && item.base?.subType === "Life";
     case "Flask 2":
-      return type === "Flask" && item.baseName.includes("Mana Flask");
+      return type === "Flask" && item.base?.subType === "Mana";
     case "Weapon 1":
     case "Weapon 1 Swap":
       return tagged(item, "onehand") || tagged(item, "twohand");

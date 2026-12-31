@@ -4,14 +4,19 @@ import type { ParsedItem } from "../../engine/contract.ts";
 import type { SlotName } from "../../lib/build/items.ts";
 import { equipTarget, validSlots } from "./slotRules.ts";
 
-function item(type: string, tags: readonly string[] = [], baseName = "Base"): ParsedItem {
+function item(
+  type: string,
+  tags: readonly string[] = [],
+  baseName = "Base",
+  subType: string | null = null,
+): ParsedItem {
   return {
     kind: "Item",
     rarity: "NORMAL",
     name: baseName,
     title: null,
     baseName,
-    base: { type, subType: null, tags },
+    base: { type, subType, tags },
     quality: null,
     itemLevel: null,
     corrupted: false,
@@ -27,7 +32,7 @@ const GREATSWORD = item("Two Hand Sword", ["twohand", "two_hand_weapon", "sword"
 const BOW = item("Bow", ["twohand", "bow"]);
 const WAND = item("Wand", ["onehand", "one_hand_weapon"]);
 const SPEAR = item("Spear", ["onehand", "one_hand_weapon", "spear"]);
-const SHIELD = item("Shield");
+const SHIELD = item("Targe", ["armour", "shield", "targe"]);
 const QUIVER = item("Quiver");
 const RING = item("Ring");
 
@@ -44,9 +49,14 @@ describe("validSlots", () => {
     expect(validSlots(item("Charm"), UNARMED)).toEqual(["Charm 1", "Charm 2", "Charm 3"]);
   });
 
-  it("puts a life flask in Flask 1 and a mana flask in Flask 2", () => {
-    expect(validSlots(item("Flask", [], "Lesser Life Flask"), UNARMED)).toEqual(["Flask 1"]);
-    expect(validSlots(item("Flask", [], "Lesser Mana Flask"), UNARMED)).toEqual(["Flask 2"]);
+  it("puts a life flask in Flask 1 and a mana flask in Flask 2, by the base's sub type", () => {
+    expect(validSlots(item("Flask", [], "Lesser Life Flask", "Life"), UNARMED)).toEqual([
+      "Flask 1",
+    ]);
+    expect(validSlots(item("Flask", [], "Lesser Mana Flask", "Mana"), UNARMED)).toEqual([
+      "Flask 2",
+    ]);
+    expect(validSlots(item("Flask", [], "Lesser Life Flask"), UNARMED)).toEqual([]);
   });
 
   it("puts a two-handed weapon in either main hand only", () => {
@@ -65,6 +75,23 @@ describe("validSlots", () => {
   it("keeps the off hand empty beside a two-handed weapon in that weapon set only", () => {
     expect(validSlots(SHIELD, holding({ "Weapon 1": GREATSWORD }))).toEqual(["Weapon 2 Swap"]);
     expect(validSlots(SHIELD, holding({ "Weapon 1 Swap": GREATSWORD }))).toEqual(["Weapon 2"]);
+  });
+
+  it.each(["Buckler", "Targe", "Crest Shield", "Tower Shield", "Focus", "Sceptre"])(
+    "puts a %s in either off hand only",
+    (type) => {
+      expect(validSlots(item(type), UNARMED)).toEqual(["Weapon 2", "Weapon 2 Swap"]);
+    },
+  );
+
+  it("puts a quarterstaff or a staff in a main hand only, never an old Shield", () => {
+    const quarterstaff = item("Quarterstaff", ["twohand", "two_hand_weapon", "warstaff"]);
+    expect(validSlots(quarterstaff, UNARMED)).toEqual(["Weapon 1", "Weapon 1 Swap"]);
+    expect(validSlots(item("Staff", ["twohand", "staff"]), UNARMED)).toEqual([
+      "Weapon 1",
+      "Weapon 1 Swap",
+    ]);
+    expect(validSlots(item("Shield", ["shield"]), UNARMED)).toEqual([]);
   });
 
   it("takes only a quiver beside a bow", () => {
