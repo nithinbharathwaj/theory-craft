@@ -5,6 +5,7 @@ mod skill;
 pub use skill::OffenceAt;
 
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
+use tc_core::calc::full_dps::FullDpsPass;
 use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult};
 use tc_data::AltQuality;
@@ -486,6 +487,13 @@ impl<'a> StageCtx<'a> {
         source
             .parse(line, self.budget)
             .map_err(|source| self.source_error(source))
+    }
+
+    pub(crate) fn with_full_dps<T>(
+        &mut self,
+        read: impl FnOnce(&[FullDpsPass], &mut RequestBudget) -> Result<T, CalcError>,
+    ) -> Result<T, CalcError> {
+        read(self.state.full_dps(), self.budget)
     }
 
     /// The request's budget, for a library call that meters its own work and memory.

@@ -8,6 +8,7 @@ use tc_core::canon::CanonValue;
 use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 
+use crate::build_output::{FullDpsOutput, SpecTotals};
 use crate::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, DEFAULT_MAIN_SKILL, DamageTaken,
     EhpPools, EstimationStages, HitAvoidance, HitsToDie, KeystoneMerge, Keystones, MaximumHit,
@@ -16,7 +17,7 @@ use crate::perform::{
 use crate::setup::{SetupKey, SetupStages, Setups, new_state, resolve};
 use crate::{
     ActorRef, CalcError, Capture, Diagnostic, EnvSetup, Envs, FullDpsRounds, PassEnv, PassKind,
-    Passes, PerformCall, ScheduleRun, SkillId, State,
+    Passes, PerformCall, ScheduleRun, Scope, SkillId, State,
 };
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
@@ -25,7 +26,6 @@ pub struct Calculation {
     output: CanonValue,
     captures: BudgetedVec<Capture>,
     envs: Envs,
-    full_dps: Vec<FullDpsPass>,
 }
 
 impl Calculation {
@@ -53,7 +53,7 @@ impl Calculation {
     /// and no harvest has a minion actor; both are reported in the diagnostics.
     #[must_use]
     pub fn full_dps(&self) -> &[FullDpsPass] {
-        &self.full_dps
+        self.envs.main().full_dps()
     }
 
     pub(crate) fn state(&self) -> &State {
@@ -128,6 +128,7 @@ pub fn calculate_with(
     let skill = SkillId::new(main_skill.map_or(DEFAULT_MAIN_SKILL, |effect| &effect.skill.id))?;
     let setups = Setups::new(resolved, budget)?;
     let setup = SetupStages::new(build, data, &setups, source);
+    let (full_dps_output, spec_totals) = (FullDpsOutput::new(data), SpecTotals);
     let mut state = new_state(data, EnvSetup::MAIN, budget)?;
     let main = state.add_skill(ActorRef::Player, skill, budget)?;
     let mut passes = Passes::new(Envs::new(state));
@@ -137,6 +138,18 @@ pub fn calculate_with(
     let skip_ehp = PerformCall::new(perform, PerformOptions { skip_ehp: true });
     let skills = setups.get(SetupKey::Main)?.skills();
     let full_dps = FullDpsRounds::new(&setup, skills, skip_ehp).run(&mut passes, data, budget)?;
+    passes
+        .envs_mut()
+        .state_mut(PassEnv::Main)?
+        .set_full_dps(full_dps);
+    let player = Scope::actor(ActorRef::Player);
+    passes.run(
+        |schedule, budget| {
+            schedule.invoke(&full_dps_output, player.clone(), budget)?;
+            schedule.invoke(&spec_totals, player, budget)
+        },
+        budget,
+    )?;
     passes.close(budget)?;
     let ScheduleRun { envs, captures, .. } = passes.finish(budget)?;
     let output = envs.main().stats(ActorRef::Player)?.project(budget)?;
@@ -144,6 +157,5 @@ pub fn calculate_with(
         output,
         captures,
         envs,
-        full_dps,
     })
 }

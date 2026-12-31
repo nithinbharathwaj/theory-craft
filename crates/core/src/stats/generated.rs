@@ -60,13 +60,17 @@ pub enum OutFamily {
     OffenceHandBuffs,
     /// The `OffenceDamageEffects` family of `outputs.toml`.
     OffenceDamageEffects,
+    /// The `FullDps` family of `outputs.toml`.
+    FullDps,
+    /// The `SpecTotals` family of `outputs.toml`.
+    SpecTotals,
     /// The `SkillDps` family of `outputs.toml`.
     SkillDps,
 }
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 29] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -93,6 +97,8 @@ impl OutFamily {
         Self::OffenceHitDamage,
         Self::OffenceHandBuffs,
         Self::OffenceDamageEffects,
+        Self::FullDps,
+        Self::SpecTotals,
         Self::SkillDps,
     ];
 
@@ -126,6 +132,8 @@ impl OutFamily {
             Self::OffenceHitDamage => "OffenceHitDamage",
             Self::OffenceHandBuffs => "OffenceHandBuffs",
             Self::OffenceDamageEffects => "OffenceDamageEffects",
+            Self::FullDps => "FullDps",
+            Self::SpecTotals => "SpecTotals",
             Self::SkillDps => "SkillDps",
         }
     }
@@ -1816,11 +1824,31 @@ pub enum OutStat {
     CullPercent,
     /// PoB's `CullMultiplier`, in family `OffenceDamageEffects`.
     CullMultiplier,
+    /// PoB's `FullDPS`, in family `FullDps`.
+    FullDPS,
+    /// PoB's `FullDotDPS`, in family `FullDps`.
+    FullDotDPS,
+    /// PoB's `ExtraPoints`, in family `SpecTotals`.
+    ExtraPoints,
+    /// PoB's `WeaponSetPassivePoints`, in family `SpecTotals`.
+    WeaponSetPassivePoints,
+    /// PoB's `PassivePointsToWeaponSetPoints`, in family `SpecTotals`.
+    PassivePointsToWeaponSetPoints,
+    /// PoB's `Spec:LifeInc`, in family `SpecTotals`.
+    SpecLifeInc,
+    /// PoB's `Spec:ManaInc`, in family `SpecTotals`.
+    SpecManaInc,
+    /// PoB's `Spec:ArmourInc`, in family `SpecTotals`.
+    SpecArmourInc,
+    /// PoB's `Spec:EvasionInc`, in family `SpecTotals`.
+    SpecEvasionInc,
+    /// PoB's `Spec:EnergyShieldInc`, in family `SpecTotals`.
+    SpecEnergyShieldInc,
 }
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 841] = [
+    pub const ALL: [Self; 851] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -2662,6 +2690,16 @@ impl OutStat {
         Self::TriggerOverlaps,
         Self::CullPercent,
         Self::CullMultiplier,
+        Self::FullDPS,
+        Self::FullDotDPS,
+        Self::ExtraPoints,
+        Self::WeaponSetPassivePoints,
+        Self::PassivePointsToWeaponSetPoints,
+        Self::SpecLifeInc,
+        Self::SpecManaInc,
+        Self::SpecArmourInc,
+        Self::SpecEvasionInc,
+        Self::SpecEnergyShieldInc,
     ];
 
     /// PoB's output key: the projection table.
@@ -3509,6 +3547,16 @@ impl OutStat {
             Self::TriggerOverlaps => "TriggerOverlaps",
             Self::CullPercent => "CullPercent",
             Self::CullMultiplier => "CullMultiplier",
+            Self::FullDPS => "FullDPS",
+            Self::FullDotDPS => "FullDotDPS",
+            Self::ExtraPoints => "ExtraPoints",
+            Self::WeaponSetPassivePoints => "WeaponSetPassivePoints",
+            Self::PassivePointsToWeaponSetPoints => "PassivePointsToWeaponSetPoints",
+            Self::SpecLifeInc => "Spec:LifeInc",
+            Self::SpecManaInc => "Spec:ManaInc",
+            Self::SpecArmourInc => "Spec:ArmourInc",
+            Self::SpecEvasionInc => "Spec:EvasionInc",
+            Self::SpecEnergyShieldInc => "Spec:EnergyShieldInc",
         }
     }
 
@@ -4357,6 +4405,16 @@ impl OutStat {
             Self::TriggerOverlaps => OutFamily::OffenceDamageEffects,
             Self::CullPercent => OutFamily::OffenceDamageEffects,
             Self::CullMultiplier => OutFamily::OffenceDamageEffects,
+            Self::FullDPS => OutFamily::FullDps,
+            Self::FullDotDPS => OutFamily::FullDps,
+            Self::ExtraPoints => OutFamily::SpecTotals,
+            Self::WeaponSetPassivePoints => OutFamily::SpecTotals,
+            Self::PassivePointsToWeaponSetPoints => OutFamily::SpecTotals,
+            Self::SpecLifeInc => OutFamily::SpecTotals,
+            Self::SpecManaInc => OutFamily::SpecTotals,
+            Self::SpecArmourInc => OutFamily::SpecTotals,
+            Self::SpecEvasionInc => OutFamily::SpecTotals,
+            Self::SpecEnergyShieldInc => OutFamily::SpecTotals,
         }
     }
 
@@ -5205,6 +5263,16 @@ impl OutStat {
             Self::TriggerOverlaps => ValueKind::Number,
             Self::CullPercent => ValueKind::Number,
             Self::CullMultiplier => ValueKind::Number,
+            Self::FullDPS => ValueKind::Number,
+            Self::FullDotDPS => ValueKind::Number,
+            Self::ExtraPoints => ValueKind::Number,
+            Self::WeaponSetPassivePoints => ValueKind::Number,
+            Self::PassivePointsToWeaponSetPoints => ValueKind::Number,
+            Self::SpecLifeInc => ValueKind::Number,
+            Self::SpecManaInc => ValueKind::Number,
+            Self::SpecArmourInc => ValueKind::Number,
+            Self::SpecEvasionInc => ValueKind::Number,
+            Self::SpecEnergyShieldInc => ValueKind::Number,
         }
     }
 
@@ -5219,7 +5287,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-static OUT_STAT_BY_NAME: [(&str, OutStat); 841] = [
+static OUT_STAT_BY_NAME: [(&str, OutStat); 851] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -5540,6 +5608,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 841] = [
     ("ExertedAttackMaxHitEffect", OutStat::ExertedAttackMaxHitEffect),
     ("ExertedAttackUptimeRatio", OutStat::ExertedAttackUptimeRatio),
     ("ExertedAttackUptimeRatioCalculated", OutStat::ExertedAttackUptimeRatioCalculated),
+    ("ExtraPoints", OutStat::ExtraPoints),
     ("FireAegis", OutStat::FireAegis),
     ("FireAegisDisplay", OutStat::FireAegisDisplay),
     ("FireAfterReductionTakenHitMulti", OutStat::FireAfterReductionTakenHitMulti),
@@ -5611,6 +5680,8 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 841] = [
     ("FrenzyChargesMin", OutStat::FrenzyChargesMin),
     ("FrostShieldDamageMitigation", OutStat::FrostShieldDamageMitigation),
     ("FrostShieldLife", OutStat::FrostShieldLife),
+    ("FullDPS", OutStat::FullDPS),
+    ("FullDotDPS", OutStat::FullDotDPS),
     ("FullLifePercentage", OutStat::FullLifePercentage),
     ("Gear:Armour", OutStat::GearArmour),
     ("Gear:EnergyShield", OutStat::GearEnergyShield),
@@ -5826,6 +5897,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 841] = [
     ("OffensiveWarcryEffect", OutStat::OffensiveWarcryEffect),
     ("OnlySharedGuard", OutStat::OnlySharedGuard),
     ("OnlySharedMindOverMatter", OutStat::OnlySharedMindOverMatter),
+    ("PassivePointsToWeaponSetPoints", OutStat::PassivePointsToWeaponSetPoints),
     ("PerfectTiming", OutStat::PerfectTiming),
     ("PhysicalAegis", OutStat::PhysicalAegis),
     ("PhysicalAfterReductionTakenHitMulti", OutStat::PhysicalAfterReductionTakenHitMulti),
@@ -5934,6 +6006,11 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 841] = [
     ("SoulGainPreventionDuration", OutStat::SoulGainPreventionDuration),
     ("SoulHasCost", OutStat::SoulHasCost),
     ("SoulLinkMitigation", OutStat::SoulLinkMitigation),
+    ("Spec:ArmourInc", OutStat::SpecArmourInc),
+    ("Spec:EnergyShieldInc", OutStat::SpecEnergyShieldInc),
+    ("Spec:EvasionInc", OutStat::SpecEvasionInc),
+    ("Spec:LifeInc", OutStat::SpecLifeInc),
+    ("Spec:ManaInc", OutStat::SpecManaInc),
     ("SpectreAllyDamageMitigation", OutStat::SpectreAllyDamageMitigation),
     ("Speed", OutStat::Speed),
     ("SpellBlockChance", OutStat::SpellBlockChance),
@@ -6036,6 +6113,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 841] = [
     ("WardPercentHasCost", OutStat::WardPercentHasCost),
     ("WeaponRange", OutStat::WeaponRange),
     ("WeaponRangeMetre", OutStat::WeaponRangeMetre),
+    ("WeaponSetPassivePoints", OutStat::WeaponSetPassivePoints),
     ("allMult", OutStat::AllMult),
     ("chillMinimumThreshold", OutStat::ChillMinimumThreshold),
     ("ehpSectionAnySpecificTypes", OutStat::EhpSectionAnySpecificTypes),
@@ -6064,7 +6142,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 841] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 841] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 851] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -6906,6 +6984,16 @@ pub(crate) static OUT_STAT_NAMES: [&str; 841] = [
     "TriggerOverlaps",
     "CullPercent",
     "CullMultiplier",
+    "FullDPS",
+    "FullDotDPS",
+    "ExtraPoints",
+    "WeaponSetPassivePoints",
+    "PassivePointsToWeaponSetPoints",
+    "Spec:LifeInc",
+    "Spec:ManaInc",
+    "Spec:ArmourInc",
+    "Spec:EvasionInc",
+    "Spec:EnergyShieldInc",
 ];
 
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.

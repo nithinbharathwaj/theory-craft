@@ -55,7 +55,7 @@ pub use pipeline::{FullDpsRounds, Passes, PerformCall, ScheduleRun};
 pub use schedule::{Envs, Progress, Schedule, Scope, Step};
 pub use skill_calc::{CfgSel, SkillCalc, SkillData, SupportGem};
 pub use stage::{DbLayer, OffenceAt, Stage, StageCtx};
-pub use stages::{offence, perform, setup};
+pub use stages::{build_output, offence, perform, setup};
 pub use state::{EffectState, SkillState, State, SupportState};
 pub use stats::StatStore;
 pub use tc_core::stats::{HandStat, Label, OutFamily, OutStat, SkillDpsEntry, ValueKind};

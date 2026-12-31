@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use tc_core::budget::{BudgetedVec, RequestBudget};
+use tc_core::calc::full_dps::FullDpsPass;
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{ActorLink, Modifier, OutputName, VarId};
 use tc_core::stats::OutStat;
@@ -121,6 +122,7 @@ pub struct State {
     alt_quality: AltQuality,
     keystones: BudgetedVec<Box<str>>,
     diagnostics: BudgetedVec<Diagnostic>,
+    full_dps: Vec<FullDpsPass>,
     env: EnvSetup,
 }
 
@@ -144,6 +146,7 @@ impl State {
             alt_quality: AltQuality::Without,
             keystones: BudgetedVec::new(),
             diagnostics: BudgetedVec::new(),
+            full_dps: Vec::new(),
             env,
         }
     }
@@ -528,6 +531,16 @@ impl State {
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
         self.diagnostics.as_slice()
+    }
+
+    /// The harvest of each Full DPS round the root installed, in round order.
+    #[must_use]
+    pub fn full_dps(&self) -> &[FullDpsPass] {
+        &self.full_dps
+    }
+
+    pub(crate) fn set_full_dps(&mut self, passes: Vec<FullDpsPass>) {
+        self.full_dps = passes;
     }
 
     /// The world's handle of `actor`.

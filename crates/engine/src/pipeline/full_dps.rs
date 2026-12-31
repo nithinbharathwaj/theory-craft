@@ -333,7 +333,10 @@ fn harvested(output: &StatStore) -> Harvest {
 
 /// `captureFields`, over an output's numbers by name and whether Lua reads each name as true:
 /// `PoisonDPS` moves under the poison kind the output has, gas cloud first.
-fn captured(value: impl Fn(&str) -> Option<f64>, truthy: impl Fn(&str) -> bool) -> Harvest {
+pub(crate) fn captured(
+    value: impl Fn(&str) -> Option<f64>,
+    truthy: impl Fn(&str) -> bool,
+) -> Harvest {
     let kind = if truthy("GasCloudPoison") {
         PoisonKind::GasCloud
     } else if truthy("NecroticPoison") {
