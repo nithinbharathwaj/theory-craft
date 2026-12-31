@@ -7,10 +7,10 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use tc_build::planner::AscendancyWarning;
+use tc_build::planner::{AscendancyWarning, ImportedGroup};
 use tc_build::{
-    AscendancyId, Attribute, Build, BuildError, ClassId, EffectId, Limits, NodeId, PlannerFault,
-    VariantOverride, WeaponSet,
+    AscendancyId, Attribute, Build, BuildError, ClassId, EffectId, Element, Limits,
+    Node as XmlNode, NodeId, PlannerFault, SocketGroup, VariantOverride, WeaponSet,
 };
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetExceeded, BudgetLimits, Counter};
@@ -148,37 +148,113 @@ fn planner_import_json_out_of_memory_fails_in_the_import_stage() {
     assert_eq!(budget.stage(), "request");
 }
 
+fn children<'e>(element: &'e Element, name: &'e str) -> impl Iterator<Item = &'e Element> {
+    element
+        .children
+        .iter()
+        .filter_map(move |child| match child {
+            XmlNode::Element(child) if child.name == name => Some(child),
+            _ => None,
+        })
+}
+
+fn only<'e>(element: &'e Element, name: &'e str) -> &'e Element {
+    let mut found = children(element, name);
+    let child = found.next().unwrap_or_else(|| panic!("no {name}"));
+    assert!(found.next().is_none(), "more than one {name}");
+    child
+}
+
+fn attribute<'e>(element: &'e Element, name: &str) -> Option<&'e str> {
+    (element.attributes.iter())
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.as_str())
+}
+
+// Behaviour reference: src/Modules/BuildExportPoE2.lua ImportSkills, importGem;
+// src/Classes/SkillsTab.lua ProcessSocketGroup, Save @ 60e8e7c4
+fn assert_saved_groups(saved: &[SocketGroup], groups: &[ImportedGroup<'_>]) {
+    assert_eq!(saved.len(), groups.len());
+    for (saved, group) in saved.iter().zip(groups) {
+        assert_eq!(saved.label.as_deref(), Some(""));
+        assert!(saved.enabled);
+        assert!(!saved.include_in_full_dps);
+        assert_eq!(saved.weapon_sets, [Some(true); 3]);
+        assert!((saved.main_active_skill - 1.0).abs() < f64::EPSILON);
+        let gems: Vec<_> = (saved.gems.iter())
+            .map(|gem| {
+                (
+                    gem.gem_id.as_deref(),
+                    gem.variant_id.as_deref(),
+                    &*gem.name_spec,
+                    gem.level,
+                    gem.quality,
+                    gem.enabled,
+                    gem.enable_global,
+                    gem.count,
+                    gem.corrupted,
+                )
+            })
+            .collect();
+        let want: Vec<_> = (group.gems.iter())
+            .map(|imported| {
+                let gem = imported.gem;
+                (
+                    Some(&*gem.game_id),
+                    Some(&*gem.variant_id),
+                    &*gem.name,
+                    Some(f64::from(gem.natural_max_level)),
+                    Some(0.0),
+                    true,
+                    [true, true],
+                    1.0,
+                    false,
+                )
+            })
+            .collect();
+        assert_eq!(gems, want);
+    }
+}
+
 #[test]
 fn planner_xml_sample_written_by_the_web_loads_as_the_imported_build() {
     let imported = duelist();
     let xml = sample("planner-duelist.xml");
     let build = Build::from_xml(&xml, &Limits::default(), &mut RequestBudget::default()).unwrap();
     assert_eq!(build.passive_spec, imported.import.spec);
-    let gems: Vec<Vec<(Option<&str>, Option<f64>)>> = build
-        .skills
-        .groups
-        .iter()
-        .map(|group| {
-            group
-                .gems
-                .iter()
-                .map(|gem| (gem.gem_id.as_deref(), gem.level))
+
+    let groups = &imported.import.groups;
+    assert_saved_groups(&build.skills.groups, groups);
+
+    let root = tc_build::parse(&xml, &Limits::default(), &mut RequestBudget::default()).unwrap();
+    let skill_set = only(only(&root, "Skills"), "SkillSet");
+    let skill_ids: Vec<Vec<Option<&str>>> = children(skill_set, "Skill")
+        .map(|skill| {
+            children(skill, "Gem")
+                .map(|gem| attribute(gem, "skillId"))
                 .collect()
         })
         .collect();
-    let want: Vec<Vec<(Option<&str>, Option<f64>)>> = imported
-        .import
-        .groups
-        .iter()
+    let want: Vec<Vec<Option<&str>>> = (groups.iter())
         .map(|group| {
-            group
-                .gems
-                .iter()
-                .map(|gem| (Some(&*gem.gem.game_id), Some(f64::from(gem.level))))
+            (group.gems.iter())
+                .map(|gem| Some(&*gem.gem.granted_effect))
                 .collect()
         })
         .collect();
-    assert_eq!(gems, want);
+    assert_eq!(skill_ids, want);
+    let notes: BTreeMap<NodeId, String> =
+        children(only(only(only(&root, "Tree"), "Spec"), "Notes"), "Note")
+            .map(|note| {
+                let id = attribute(note, "nodeId").unwrap().parse().unwrap();
+                let [XmlNode::Text(text)] = note.children.as_slice() else {
+                    panic!("note {id} is not one text run");
+                };
+                (NodeId(id), text.clone())
+            })
+            .collect();
+    assert_eq!(notes, imported.import.notes);
+
     let xml = String::from_utf8(xml).unwrap();
     let calculation = calculate(
         &DATA,
