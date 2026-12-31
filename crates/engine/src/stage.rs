@@ -45,6 +45,11 @@ pub trait Stage: Send + Sync {
     /// [`CalcError::UndeclaredWrite`].
     fn writes(&self) -> &'static [OutFamily];
 
+    /// The layer of each actor's ModDb the stage's mods, conditions and multipliers go to.
+    fn layer(&self) -> DbLayer {
+        DbLayer::Own
+    }
+
     /// Runs one invocation of the stage.
     ///
     /// # Errors
@@ -52,6 +57,18 @@ pub trait Stage: Send + Sync {
     /// Whatever stops the calculation: an exhausted budget, a failed store operation, an
     /// undeclared write.
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError>;
+}
+
+/// Which layer of an actor's ModDb a stage writes (docs/design/notes/0030-full-dps-passes.md
+/// §4).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DbLayer {
+    /// The ModDb itself.
+    #[default]
+    Own,
+    /// The cache an env layered on the main env's keeps under the ModDb across rebuilds, PoB's
+    /// `cachedPlayerDB` and `cachedEnemyDB`; the ModDb itself where the actor has none.
+    Cache,
 }
 
 /// What one stage invocation may read and change.
@@ -65,6 +82,7 @@ pub struct StageCtx<'a> {
     budget: &'a mut RequestBudget,
     stage: StageId,
     writes: &'static [OutFamily],
+    layer: DbLayer,
     invocation: &'a InvocationId,
 }
 
@@ -81,6 +99,7 @@ impl<'a> StageCtx<'a> {
             budget,
             stage: stage.id(),
             writes: stage.writes(),
+            layer: stage.layer(),
             invocation,
         }
     }
@@ -146,7 +165,7 @@ impl<'a> StageCtx<'a> {
     ///
     /// [`CalcError::BudgetExceeded`]; [`CalcError::UnknownActor`].
     pub fn add_mod(&mut self, actor: ActorRef, modifier: Modifier) -> Result<(), CalcError> {
-        let store = self.state.mod_db(actor)?;
+        let store = self.state.write_db(actor, self.layer)?;
         self.budget.reserve_bytes(modifier.heap_bytes())?;
         let added = self.state.world_mut().add_mod(store, modifier, self.budget);
         self.in_stage(added)
@@ -165,7 +184,7 @@ impl<'a> StageCtx<'a> {
         modifier: Modifier,
         scale: f64,
     ) -> Result<(), CalcError> {
-        let store = self.state.mod_db(actor)?;
+        let store = self.state.write_db(actor, self.layer)?;
         self.budget.reserve_bytes(modifier.heap_bytes())?;
         let added = self
             .state
@@ -219,7 +238,7 @@ impl<'a> StageCtx<'a> {
         var: VarId,
         value: bool,
     ) -> Result<(), CalcError> {
-        let store = self.state.mod_db(actor)?;
+        let store = self.state.write_db(actor, self.layer)?;
         let set = self
             .state
             .world_mut()
@@ -238,7 +257,7 @@ impl<'a> StageCtx<'a> {
         var: VarId,
         value: f64,
     ) -> Result<(), CalcError> {
-        let store = self.state.mod_db(actor)?;
+        let store = self.state.write_db(actor, self.layer)?;
         let set = self
             .state
             .world_mut()
@@ -408,6 +427,22 @@ impl<'a> StageCtx<'a> {
     pub(crate) fn add_keystone(&mut self, name: &str) -> Result<(), CalcError> {
         self.budget.reserve_bytes(name.len())?;
         self.state.add_keystone(name.into(), self.budget)
+    }
+
+    pub(crate) fn wipe_mod_db(&mut self, actor: ActorRef) -> Result<(), CalcError> {
+        self.state.wipe_mod_db(actor)
+    }
+
+    pub(crate) fn reset_results(&mut self, actor: ActorRef) -> Result<(), CalcError> {
+        self.state.reset_results(actor)
+    }
+
+    pub(crate) fn renew_skill_lists(&mut self, actor: ActorRef) -> Result<(), CalcError> {
+        self.state.renew_skill_lists(actor, self.budget)
+    }
+
+    pub(crate) fn clear_keystones(&mut self) {
+        self.state.clear_keystones();
     }
 
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {

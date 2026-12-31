@@ -381,6 +381,30 @@ impl World {
         )?)
     }
 
+    /// Empties `store` itself of its mods, conditions and multipliers, keeping its parent and
+    /// class (PoB's `wipeTable` on `mods`, `conditions` and `multipliers`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownStore`] when `store` is not in this world.
+    pub fn wipe_store(&mut self, store: StoreId) -> Result<(), Error> {
+        let store = self.store_mut(store)?;
+        store.mods = Mods::new(store.mods.class());
+        store.conditions = Map::default();
+        store.multipliers = Map::default();
+        Ok(())
+    }
+
+    /// Clears every output stat of `actor`, which `GetStat` reads.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownActor`] when `actor` is not in this world.
+    pub fn clear_stats(&mut self, actor: ActorId) -> Result<(), Error> {
+        self.actor_mut(actor)?.output = Map::default();
+        Ok(())
+    }
+
     /// Appends `modifier` to `store` (PoB's `AddMod` and `NewMod`).
     ///
     /// # Errors
@@ -687,6 +711,7 @@ mod tests {
     use tc_core::model::{KeywordFlags, ModFlags, ModValue};
 
     use super::*;
+    use crate::QueryCfg;
 
     fn budget() -> RequestBudget {
         RequestBudget::default()
@@ -710,6 +735,44 @@ mod tests {
             .precision()
             .of(&ModName::from_pob("Life"), ModKind::Base);
         assert_eq!(digits, Some(4));
+    }
+
+    #[test]
+    fn wipe_store_empties_only_the_store_itself_and_keeps_its_parent() {
+        let mut budget = budget();
+        let mut world = World::new(Precision::new(2).unwrap());
+        let actor = world.add_actor(&mut budget).unwrap();
+        let parent = world
+            .add_store(actor, StoreClass::ModDb, &mut budget)
+            .unwrap();
+        let child = world
+            .add_child_store(parent, StoreClass::ModDb, &mut budget)
+            .unwrap();
+        let var = VarId::from_pob("Var");
+        for store in [parent, child] {
+            let life = modifier("Life", 1.0, "S");
+            world.add_mod(store, life, &mut budget).unwrap();
+            world.set_condition(store, var, true, &mut budget).unwrap();
+            world.set_multiplier(store, var, 2.0, &mut budget).unwrap();
+        }
+        world
+            .set_stat(actor, OutputName::from_pob("Life"), 1.0, &mut budget)
+            .unwrap();
+        world.wipe_store(child).unwrap();
+        world.clear_stats(actor).unwrap();
+
+        assert_eq!(world.buckets(child).unwrap().count(), 0);
+        assert_eq!(world.conditions(child).unwrap().count(), 0);
+        assert_eq!(world.multipliers(child).unwrap().count(), 0);
+        assert_eq!(world.parent_of(child), Ok(Some(parent)));
+        assert_eq!(world.buckets(parent).unwrap().count(), 1);
+        assert_eq!(world.conditions(parent).unwrap().count(), 1);
+        assert_eq!(world.multipliers(parent).unwrap().count(), 1);
+        assert_eq!(world.stats(actor).unwrap().count(), 0);
+        let life = [ModName::from_pob("Life")];
+        let cfg = QueryCfg::default();
+        let sum = world.sum(child, ModKind::Base, &cfg, &life, &mut budget);
+        assert_eq!(sum, Ok(1.0));
     }
 
     #[test]

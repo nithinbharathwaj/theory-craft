@@ -7,8 +7,8 @@ use tc_build::CustomModBlock;
 use tc_core::{ModSource, ParseResult};
 
 use crate::{
-    CalcError, DiagnosticKind, InvocationId, LineOrigin, LineProblem, OutFamily, Stage, StageCtx,
-    StageId,
+    CalcError, DbLayer, DiagnosticKind, InvocationId, LineOrigin, LineProblem, OutFamily, Stage,
+    StageCtx, StageId,
 };
 
 /// Parses each line of each enabled block with the mod source, and adds the mods of every fully
@@ -33,6 +33,10 @@ impl Stage for CustomMods<'_> {
 
     fn writes(&self) -> &'static [OutFamily] {
         &[]
+    }
+
+    fn layer(&self) -> DbLayer {
+        DbLayer::Cache
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {

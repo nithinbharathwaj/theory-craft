@@ -65,6 +65,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "skills.item_granted": "Skills granted by items aren't calculated yet.",
     "skills.minion_buff_name":
       "Buffs named after the minion a skill creates aren't calculated yet.",
+    "skills.skill_data_entry": "Some skill data modifiers can't be read yet, so they're ignored.",
     "skills.stat_map":
       "Some skill gem stats can't be turned into modifiers yet, so they're ignored.",
     "skills.support_contexts":

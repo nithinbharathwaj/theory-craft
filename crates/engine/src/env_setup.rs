@@ -27,4 +27,10 @@ impl EnvSetup {
         mode: CalcMode::Main,
         setup: SetupKey::Main,
     };
+
+    /// The Full DPS env's: [`CalcMode::Calculator`] on [`SetupKey::Main`].
+    pub const FULL_DPS: Self = Self {
+        mode: CalcMode::Calculator,
+        setup: SetupKey::Main,
+    };
 }

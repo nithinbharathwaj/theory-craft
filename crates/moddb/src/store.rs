@@ -54,7 +54,7 @@ pub(crate) enum Mods {
 }
 
 impl Mods {
-    fn new(class: StoreClass) -> Self {
+    pub(crate) fn new(class: StoreClass) -> Self {
         match class {
             StoreClass::ModDb => Self::ByName(Map::default()),
             StoreClass::ModList => Self::Flat(Vec::new()),

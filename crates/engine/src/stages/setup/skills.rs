@@ -27,7 +27,7 @@ use tc_data::GameData;
 
 pub use active::{ActiveEffect, MoteCounts, SupportEffect};
 pub use gems::GemInstance;
-pub(super) use stage::SkillsStage;
+pub(super) use stage::{SkillsStage, set_mote_multipliers};
 
 use self::records::SkillRecords;
 use super::AllocatedNode;

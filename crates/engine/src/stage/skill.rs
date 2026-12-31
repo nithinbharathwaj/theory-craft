@@ -10,7 +10,7 @@ use tc_moddb::{QueryCfg, StoreId, World};
 use super::{StageCtx, metered};
 use crate::ids::by_hand;
 use crate::offence::{OffencePass, PassList};
-use crate::skill_calc::{SkillCalc, entry_bytes};
+use crate::skill_calc::{SkillCalc, SkillData, entry_bytes};
 use crate::weapon::{PassSource, WeaponSource};
 use crate::{
     ActorRef, CalcError, CfgSel, InvocationId, OffenceCall, SkillRef, State, StoredAccuracy,
@@ -240,6 +240,11 @@ impl StageCtx<'_> {
                 stage,
                 key: key.into(),
             })
+    }
+
+    /// Empties `skill`'s `skillData`, giving back what it held.
+    pub(crate) fn take_skill_data(&mut self, skill: &SkillRef) -> Result<SkillData, CalcError> {
+        Ok(std::mem::take(&mut self.state.skill_calc_mut(skill)?.data))
     }
 
     /// Clears `skillData[key]`.

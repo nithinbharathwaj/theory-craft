@@ -11,7 +11,9 @@ use super::new_mod::{
     skill_type,
 };
 use super::tables::{CHARACTER, GAME, Tables};
-use crate::{CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId};
+use crate::{
+    CalcError, DbLayer, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId,
+};
 
 /// Stage 4: the rest of the character's base mods (`CalcSetup.lua:984-1045`), and the
 /// `Unsupported` diagnostics for the build parts setup does not read.
@@ -29,6 +31,10 @@ impl Stage for Character<'_> {
 
     fn writes(&self) -> &'static [OutFamily] {
         &[]
+    }
+
+    fn layer(&self) -> DbLayer {
+        DbLayer::Cache
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {

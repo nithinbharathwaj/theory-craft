@@ -8,6 +8,7 @@ mod custom_mods;
 mod gear;
 pub(in crate::stages) mod new_mod;
 mod prune;
+mod rebuild;
 mod resolve;
 mod setups;
 mod skills;
@@ -31,6 +32,7 @@ use self::character::Character;
 use self::config::Config;
 use self::custom_mods::CustomMods;
 use self::gear::{Gear, Phase};
+use self::rebuild::{SkillDataStage, Wipe};
 use self::skills::SkillsStage;
 use self::tables::Tables;
 use self::tree::Tree;
@@ -40,6 +42,9 @@ use crate::{
 
 /// The checkpoint after setup, per actor: the ModDb `calcs.perform` starts from.
 pub const SETUP_MOD_DB: CheckpointId = CheckpointId::new("SetupModDb");
+
+/// The checkpoint after a rebuild of the Full DPS env, per actor: PoB's `initEnv` exit.
+pub const REBUILT_MOD_DB: CheckpointId = CheckpointId::new("RebuiltModDb");
 
 /// A state with the player and the enemy, linked as `initEnv` links them
 /// (`CalcSetup.lua:899-912`): each is the other's `enemy`, and both reach the player as `player`.
@@ -55,6 +60,29 @@ pub fn new_state(
     env: EnvSetup,
     budget: &mut RequestBudget,
 ) -> Result<State, CalcError> {
+    state_with(data, env, 0, budget)
+}
+
+/// The Full DPS env's state, set up as [`EnvSetup::FULL_DPS`]: as [`new_state`]'s, except that
+/// the player's and the enemy's ModDb each have a cache under them, which the stages of setup
+/// that write the main env's cache in PoB fill (`CalcSetup.lua:987-1077`), and which a
+/// rebuild keeps.
+///
+/// # Errors
+///
+/// As [`new_state`].
+pub fn new_full_dps_state(data: &GameData, budget: &mut RequestBudget) -> Result<State, CalcError> {
+    state_with(data, EnvSetup::FULL_DPS, 1, budget)
+}
+
+/// A state of `env` whose player and enemy have `parents` parent ModDbs, linked as `initEnv`
+/// links them.
+fn state_with(
+    data: &GameData,
+    env: EnvSetup,
+    parents: usize,
+    budget: &mut RequestBudget,
+) -> Result<State, CalcError> {
     let precision =
         Precision::from_table(data.high_precision_mods()).map_err(|source| CalcError::ModDb {
             stage: None,
@@ -62,7 +90,7 @@ pub fn new_state(
         })?;
     let mut state = State::with_env(precision, env);
     for actor in [ActorRef::Player, ActorRef::Enemy] {
-        state.add_actor(actor, budget)?;
+        state.add_layered_actor(actor, parents, budget)?;
     }
     for (from, link, to) in [
         (ActorRef::Player, ActorLink::Enemy, ActorRef::Enemy),
@@ -89,6 +117,8 @@ pub struct SetupStages<'d> {
     tree: Tree<'d>,
     item_bonuses: Gear<'d>,
     skills: SkillsStage<'d>,
+    wipe: Wipe,
+    skill_data: SkillDataStage<'d>,
 }
 
 impl<'d> SetupStages<'d> {
@@ -145,6 +175,8 @@ impl<'d> SetupStages<'d> {
                 build.level.get(),
             ),
             skills: SkillsStage { setups, data },
+            wipe: Wipe,
+            skill_data: SkillDataStage { setups },
         }
     }
 
@@ -182,6 +214,35 @@ impl<'d> SetupStages<'d> {
         }
         for actor in [player, enemy] {
             schedule.checkpoint(SETUP_MOD_DB, Scope::actor(actor), budget)?;
+        }
+        Ok(())
+    }
+
+    /// Appends the rebuild of the Full DPS env after a round to the open pass of `schedule`:
+    /// `setup.wipe`, the setup stages that write each actor's own ModDb, with `setup.skill_data`
+    /// in the slot of the skill setup, then the [`REBUILT_MOD_DB`] checkpoint for the player and
+    /// the enemy.
+    ///
+    /// # Errors
+    ///
+    /// As [`push`](Self::push).
+    pub fn push_rebuild<'s>(
+        &'s self,
+        schedule: &mut Schedule<'s>,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let steps: [&dyn Stage; 5] = [
+            &self.wipe,
+            &self.items,
+            &self.tree,
+            &self.item_bonuses,
+            &self.skill_data,
+        ];
+        for stage in steps {
+            schedule.invoke(stage, Scope::actor(ActorRef::Player), budget)?;
+        }
+        for actor in [ActorRef::Player, ActorRef::Enemy] {
+            schedule.checkpoint(REBUILT_MOD_DB, Scope::actor(actor), budget)?;
         }
         Ok(())
     }

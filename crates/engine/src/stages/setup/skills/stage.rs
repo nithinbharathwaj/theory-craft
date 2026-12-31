@@ -15,7 +15,7 @@ use super::build::{Builder, Effect};
 use super::gem_property::{Ambiguous, BaseNames, GemProperty, Grade, Target, Unreadable};
 use super::mod_list::{GemSource, Taken};
 use super::supports::{GroupGrades, support_level};
-use super::{ActiveEffect, Group, SkillSetup, Unsupported};
+use super::{ActiveEffect, Group, MoteCounts, SkillSetup, Unsupported};
 use crate::stages::setup::Setups;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{
@@ -61,14 +61,7 @@ impl Stage for SkillsStage<'_> {
         let actor = invocation.actor;
         let setup = ctx.setup(self.setups)?;
         let skills = setup.skills();
-        let motes = skills.motes();
-        for (name, count) in [
-            ("StrengthMoteSkillCount", motes.strength),
-            ("DexterityMoteSkillCount", motes.dexterity),
-            ("IntelligenceMoteSkillCount", motes.intelligence),
-        ] {
-            ctx.set_multiplier(actor, VarId::from_pob(name), count)?;
-        }
+        set_mote_multipliers(ctx, actor, skills.motes())?;
         let mut unsupported = Unsupported(skills.unsupported().to_vec());
         if !unsupported.0.contains(&"skills.thorns") && has_thorns_damage(ctx, actor)? {
             unsupported.add("skills.thorns");
@@ -95,6 +88,23 @@ impl Stage for SkillsStage<'_> {
         }
         Ok(())
     }
+}
+
+/// Sets `actor`'s `StrengthMoteSkillCount`, `DexterityMoteSkillCount` and
+/// `IntelligenceMoteSkillCount` multipliers to `motes`.
+pub(in crate::stages::setup) fn set_mote_multipliers(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    motes: MoteCounts,
+) -> Result<(), CalcError> {
+    for (name, count) in [
+        ("StrengthMoteSkillCount", motes.strength),
+        ("DexterityMoteSkillCount", motes.dexterity),
+        ("IntelligenceMoteSkillCount", motes.intelligence),
+    ] {
+        ctx.set_multiplier(actor, VarId::from_pob(name), count)?;
+    }
+    Ok(())
 }
 
 /// Whether the actor's ModDb has `ExtraSupport` or `LinkedSupport` mods, the supports items

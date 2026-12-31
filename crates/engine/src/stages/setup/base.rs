@@ -12,7 +12,7 @@ use super::new_mod::{
     percent_stat, raw, text,
 };
 use super::tables::{CHARACTER, GAME, Tables};
-use crate::{CalcError, InvocationId, OutFamily, Stage, StageCtx, StageId};
+use crate::{CalcError, DbLayer, InvocationId, OutFamily, Stage, StageCtx, StageId};
 
 /// Stage 1: the class's base attributes (`CalcSetup.lua:977-979`).
 #[derive(Debug)]
@@ -27,6 +27,10 @@ impl Stage for ClassAttributes<'_> {
 
     fn writes(&self) -> &'static [OutFamily] {
         &[]
+    }
+
+    fn layer(&self) -> DbLayer {
+        DbLayer::Cache
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
@@ -56,6 +60,10 @@ impl Stage for BaseMods<'_> {
 
     fn writes(&self) -> &'static [OutFamily] {
         &[]
+    }
+
+    fn layer(&self) -> DbLayer {
+        DbLayer::Cache
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
@@ -223,6 +231,10 @@ impl Stage for Level<'_> {
         &[]
     }
 
+    fn layer(&self) -> DbLayer {
+        DbLayer::Cache
+    }
+
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let actor = invocation.actor;
         let level = f64::from(self.level.clamp(1, 100));
@@ -256,6 +268,10 @@ impl Stage for Enemy<'_> {
 
     fn writes(&self) -> &'static [OutFamily] {
         &[]
+    }
+
+    fn layer(&self) -> DbLayer {
+        DbLayer::Cache
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {

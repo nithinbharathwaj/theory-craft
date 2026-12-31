@@ -19,8 +19,8 @@ use crate::offence_call::OffenceCall;
 use crate::skill_calc::SkillCalc;
 use crate::weapon::WeaponSource;
 use crate::{
-    ActiveSkill, ActorRef, Armour, ArmourPiece, ArmourSlot, CalcError, Diagnostic, Hand, SkillId,
-    SkillRef, StatStore,
+    ActiveSkill, ActorRef, Armour, ArmourPiece, ArmourSlot, CalcError, DbLayer, Diagnostic, Hand,
+    SkillId, SkillRef, StatStore,
 };
 
 /// One actor: its handle in the world, its main ModDb and its results.
@@ -29,6 +29,7 @@ struct Actor {
     actor: ActorRef,
     id: ActorId,
     mod_db: StoreId,
+    cache: Option<StoreId>,
     stats: StatStore,
     armour: Armour,
     weapons: [Option<WeaponSource>; 2],
@@ -41,6 +42,7 @@ struct Actor {
 pub struct SkillState {
     id: SkillId,
     actor: ActorRef,
+    base_list: StoreId,
     mod_list: StoreId,
 }
 
@@ -57,10 +59,16 @@ impl SkillState {
         self.actor
     }
 
-    /// The skill's mod list, whose parent is the actor's ModDb.
+    /// The skill's mod list: its base list, or the fresh child of it the current perform made.
     #[must_use]
     pub fn mod_list(&self) -> StoreId {
         self.mod_list
+    }
+
+    /// The skill's base mod list, PoB's `baseSkillModList`, whose parent is the actor's ModDb.
+    #[must_use]
+    pub fn base_list(&self) -> StoreId {
+        self.base_list
     }
 }
 
@@ -202,6 +210,7 @@ impl State {
             actor,
             id,
             mod_db,
+            cache: chain.get(1).copied(),
             stats,
             armour: Armour::default(),
             weapons: [None, None],
@@ -276,6 +285,7 @@ impl State {
         let state = SkillState {
             id,
             actor,
+            base_list: mod_list,
             mod_list,
         };
         self.skill_calcs.reserve(1, budget)?;
@@ -295,6 +305,15 @@ impl State {
             .get(skill.index)
             .filter(|state| state.id == skill.id)
             .ok_or(CalcError::UnknownSkill)
+    }
+
+    /// The skill at `index` of [`skills`](Self::skills), if there is one.
+    pub(crate) fn skill_ref(&self, index: usize) -> Option<SkillRef> {
+        let state = self.skills.as_slice().get(index)?;
+        Some(SkillRef {
+            index,
+            id: state.id.clone(),
+        })
     }
 
     /// The calculation state of `skill`.
@@ -389,6 +408,20 @@ impl State {
     /// [`CalcError::UnknownActor`] when `actor` is not in the state.
     pub fn mod_db(&self, actor: ActorRef) -> Result<StoreId, CalcError> {
         Ok(self.entry(actor)?.mod_db)
+    }
+
+    /// The store `actor`'s writes of `layer` go to: its cache, the nearest parent of its ModDb,
+    /// for [`DbLayer::Cache`] when it has one, else its ModDb.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`] when `actor` is not in the state.
+    pub fn write_db(&self, actor: ActorRef, layer: DbLayer) -> Result<StoreId, CalcError> {
+        let entry = self.entry(actor)?;
+        Ok(match layer {
+            DbLayer::Own => entry.mod_db,
+            DbLayer::Cache => entry.cache.unwrap_or(entry.mod_db),
+        })
     }
 
     /// The results of `actor`.
@@ -636,6 +669,46 @@ impl State {
 
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
         self.alt_quality = alt_quality;
+    }
+
+    /// Empties `actor`'s ModDb itself of its mods, conditions and multipliers; its cache stays.
+    pub(crate) fn wipe_mod_db(&mut self, actor: ActorRef) -> Result<(), CalcError> {
+        let store = self.entry(actor)?.mod_db;
+        request(self.world.wipe_store(store))
+    }
+
+    /// Drops `actor`'s results and its offence call, as each perform starts them anew.
+    pub(crate) fn reset_results(&mut self, actor: ActorRef) -> Result<(), CalcError> {
+        let entry = self.entry_mut(actor)?;
+        entry.stats = StatStore::default();
+        entry.offence = None;
+        let id = entry.id;
+        request(self.world.clear_stats(id))
+    }
+
+    /// Gives each skill of `actor` a fresh, empty mod list under its base list.
+    pub(crate) fn renew_skill_lists(
+        &mut self,
+        actor: ActorRef,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let count = self
+            .skills
+            .iter()
+            .filter(|skill| skill.actor == actor)
+            .count();
+        request(self.world.reserve(0, count, budget))?;
+        for skill in self.skills.iter_mut().filter(|skill| skill.actor == actor) {
+            let list = self
+                .world
+                .add_child_store(skill.base_list, StoreClass::ModList, budget);
+            skill.mod_list = request(list)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn clear_keystones(&mut self) {
+        self.keystones = BudgetedVec::new();
     }
 
     pub(crate) fn add_keystone(

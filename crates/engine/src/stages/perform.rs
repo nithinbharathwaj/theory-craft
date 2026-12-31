@@ -26,6 +26,7 @@ mod mitigation;
 mod pools;
 mod resistances;
 mod shift;
+mod start;
 mod stun;
 mod taken_from_hit;
 pub(in crate::stages) mod unmodelled;
@@ -56,6 +57,8 @@ pub use self::mitigation::Mitigation;
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
 pub use self::stun::Stun;
+
+use self::start::PerformStart;
 pub use self::taken_from_hit::TakenFromHit;
 
 /// The mod names a perform stage reads for output stat `stat`, by the term of the stat's formula
@@ -160,9 +163,10 @@ impl<'s> EstimationStages<'s> {
 }
 
 impl<'s> PerformStages<'s> {
-    /// Appends the steps to the open pass of `schedule`: each stage for the player, inside a
-    /// perform call whose main skill is `main`, then [`AFTER_DEFENCE`] for the player, then,
-    /// unless `options` skip them, the estimations and [`AFTER_DEFENCE_ESTIMATIONS`].
+    /// Appends the steps to the open pass of `schedule`: `perform.start` and each stage for the
+    /// player, inside a perform call whose main skill is `main`, then [`AFTER_DEFENCE`] for the
+    /// player, then, unless `options` skip them, the estimations and
+    /// [`AFTER_DEFENCE_ESTIMATIONS`].
     ///
     /// # Errors
     ///
@@ -176,6 +180,7 @@ impl<'s> PerformStages<'s> {
         budget: &mut RequestBudget,
     ) -> Result<(), CalcError> {
         let scope = Scope::in_perform(ActorRef::Player, main.clone());
+        schedule.invoke(&PerformStart, scope.clone(), budget)?;
         for stage in self.in_order() {
             schedule.invoke(stage, scope.clone(), budget)?;
         }

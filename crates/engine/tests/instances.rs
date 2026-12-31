@@ -17,7 +17,7 @@ use tc_crosscheck::attribution::{
     CheckpointMap, Instance, InstanceKey, Row, Side, parse_instances, parse_trace_captures,
 };
 use tc_engine::perform::{DEFAULT_MAIN_SKILL, EstimationStages, PerformOptions, PerformStages};
-use tc_engine::setup::{SetupStages, Setups, new_state, resolve};
+use tc_engine::setup::{SetupStages, Setups, new_full_dps_state, new_state, resolve};
 use tc_engine::{
     ActorRef, CalcError, Capture, EnvSetup, Envs, InvocationId, OutFamily, OutStat, PassEnv,
     PassKind, Schedule, Stage, StageCtx, StageId, State, Step, instances_json,
@@ -328,13 +328,21 @@ fn m1_schedule<'s>(
     schedule
 }
 
+/// The rows of the committed checkpoint map whose side of ours is in `pass`.
+fn rows_in(pass: &str) -> Vec<Row> {
+    let text = fs::read_to_string(root().join("tests/crosscheck/meta/checkpoint_map.toml"));
+    let map = CheckpointMap::from_toml(&text.unwrap()).unwrap();
+    let rows: Vec<Row> = (map.rows().iter())
+        .filter(|row| row.ours.pass.as_str() == pass)
+        .cloned()
+        .collect();
+    assert!(!rows.is_empty(), "no row in {pass}");
+    rows
+}
+
 #[test]
 fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_key() {
-    let map = CheckpointMap::from_toml(
-        &fs::read_to_string(root().join("tests/crosscheck/meta/checkpoint_map.toml")).unwrap(),
-    )
-    .unwrap();
-    assert!(!map.rows().is_empty());
+    let rows = rows_in("main");
     let budget = &mut RequestBudget::default();
     let build = Xml {
         spec: &format!(r#"{WITCH} nodes="""#),
@@ -356,7 +364,7 @@ fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_k
     let ours = instances(captures.as_slice());
     for Row {
         ours: side, stages, ..
-    } in map.rows()
+    } in &rows
     {
         let stages: Vec<String> = stages.iter().map(ToString::to_string).collect();
         assert_eq!(stages_before(&schedule, side.point.as_str()), stages);
@@ -364,10 +372,52 @@ fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_k
     for id in m1_fixtures() {
         let trace = fs::read(root().join(format!("tests/crosscheck/golden/L4/{id}/trace.json")));
         let pob = parse_trace_captures(&trace.unwrap()).unwrap();
-        for row in map.rows() {
+        for row in &rows {
             let matched = every_mapped(&pob, &row.pob, &row.ours, &ours);
             assert!(matched > 0, "{id}: no PoB instance at {}", row.pob.point);
             every_mapped(&ours, &row.ours, &row.pob, &pob);
         }
+    }
+}
+
+/// PoB's Full DPS pass on `pass-fulldps-two-skills-sorceress-l50` rebuilds its env once, between
+/// its two rounds: our pass of setup, a perform, the rebuild and a perform holds the same
+/// rebuild instances.
+#[test]
+fn every_mapped_pob_rebuild_instance_on_the_two_skill_fixture_has_our_instance() {
+    let rows = rows_in("fulldps");
+    let budget = &mut RequestBudget::default();
+    let build = Xml {
+        spec: &format!(r#"{WITCH} nodes="""#),
+        ..Xml::default()
+    }
+    .build();
+    let resolved = resolve(&build, &DATA, DATA.oracle(), budget).unwrap();
+    let setups = Setups::new(resolved, budget).unwrap();
+    let setup = SetupStages::new(&build, &DATA, &setups, DATA.oracle());
+    let mut state = new_full_dps_state(&DATA, budget).unwrap();
+    let id = tc_engine::SkillId::new(DEFAULT_MAIN_SKILL).unwrap();
+    let main = state.add_skill(ActorRef::Player, id, budget).unwrap();
+    let stages = stages(&STUBS);
+    let skip_ehp = PerformOptions { skip_ehp: true };
+    let mut schedule = Schedule::new();
+    (schedule.begin_pass(PassKind::FullDps, PassEnv::FullDps, budget)).unwrap();
+    setup.push(&mut schedule, budget).unwrap();
+    stages.push(&mut schedule, &main, skip_ehp, budget).unwrap();
+    setup.push_rebuild(&mut schedule, budget).unwrap();
+    stages.push(&mut schedule, &main, skip_ehp, budget).unwrap();
+    schedule.end_pass(budget).unwrap();
+    let mut envs = Envs::new(new_state(&DATA, EnvSetup::MAIN, budget).unwrap());
+    envs.set_full_dps(state);
+    let captures = schedule.run_captured(&mut envs, budget).unwrap();
+    let ours = instances(captures.as_slice());
+    let id = "pass-fulldps-two-skills-sorceress-l50";
+    let trace = fs::read(root().join(format!("tests/crosscheck/golden/L4/{id}/trace.json")));
+    let pob = parse_trace_captures(&trace.unwrap()).unwrap();
+    for row in &rows {
+        let stages: Vec<String> = row.stages.iter().map(ToString::to_string).collect();
+        assert_eq!(stages_before(&schedule, row.ours.point.as_str()), stages);
+        assert_eq!(every_mapped(&pob, &row.pob, &row.ours, &ours), 1);
+        assert_eq!(every_mapped(&ours, &row.ours, &row.pob, &pob), 1);
     }
 }

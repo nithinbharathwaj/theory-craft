@@ -7,7 +7,7 @@ use tc_build::{ConfigSet, ConfigValue};
 use tc_data::{ConfigDefaults, ConfigInput};
 
 use crate::{
-    ActorRef, CalcError, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId,
+    ActorRef, CalcError, DbLayer, DiagnosticKind, InvocationId, OutFamily, Stage, StageCtx, StageId,
 };
 
 /// The inputs the stages read (`setup.character`, offence), which the snapshot need not match.
@@ -28,6 +28,10 @@ impl Stage for Config<'_> {
 
     fn writes(&self) -> &'static [OutFamily] {
         &[]
+    }
+
+    fn layer(&self) -> DbLayer {
+        DbLayer::Cache
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
