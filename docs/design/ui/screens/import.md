@@ -23,7 +23,7 @@ Route `/import`. Shipped in M1-26 as the home screen at `/`; in the 2.0 refresh 
 ```
               ← Start                                        link, body-strong
               Import a build                                 title-screen (28/36)
-              Paste a Path of Building code or XML. Builds stay in this browser.   lead
+              Paste a Path of Building code or XML, or open a planner file. …     lead
               ┌───────────────────────────────────────────────┐
               │ Build code or XML                             │  label, body-strong
               │ ┌───────────────────────────────────────────┐ │
@@ -59,13 +59,18 @@ first. The Panel loses its border and padding (the form sits directly on the pag
 
 | Field | Source | Format |
 |---|---|---|
-| Pasted text | user, or carried over from a paste on Start | Detected: a PoB code (URL-safe base64 + deflate), or XML starting with `<PathOfBuilding2` |
+| Pasted text | user, or carried over from a paste on Start | Detected: a PoB code (URL-safe base64 + deflate), XML starting with `<PathOfBuilding2`, or planner JSON ([planner-import.md](planner-import.md#entry-points)) |
 | Example builds | bundled CC0 fixtures | 3 examples, labelled by class and level |
 
 ## Import flow
 
+A GGG planner file (a `.build` or `.json` file, or text that sniffs as planner JSON; opened,
+dropped or pasted) takes its own flow, with a review step before the build is created: see
+[planner-import.md](planner-import.md).
+
 1. **Paste.** The format is detected on input, and the caption under the box shows "Path of Building
-   code detected" or "XML detected". There is no import yet.
+   code detected", "XML detected" or "Planner file (.build) detected" (the text sniffs as planner
+   JSON by the rule in [planner-import.md](planner-import.md#entry-points)). There is no import yet.
 2. **Import** (button or `Ctrl Enter`). The button enters its loading state and the box goes read-only.
    Steps show inline under the button as a three-step list: "Decoding" → "Reading build" →
    "Calculating". Until the engine is ready the list shows only "Loading engine". The steps carry
@@ -93,8 +98,8 @@ first. The Panel loses its border and padding (the form sits directly on the pag
 
 ## Copy
 
-- Title: "Import a build". Lead: "Paste a Path of Building code or XML. Builds stay in this
-  browser." Content link: "Start".
+- Title: "Import a build". Lead: "Paste a Path of Building code or XML, or open a planner file.
+  Builds stay in this browser." Content link: "Start".
 - Code area label (visible, above the box): "Build code or XML". Placeholder: "Paste a Path of
   Building code or XML".
 - Buttons: "Import build", "Open file…", "Try an example".
@@ -119,7 +124,9 @@ first. The Panel loses its border and padding (the form sits directly on the pag
       uses a tree version theory-craft doesn't support; it currently supports passive tree
       {supported}. Open the build in the current Path of Building, convert or delete that tree, then
       export it again."
-  - Too large (over 2 MB): "This build is too large to import (over 2 MB)."
+  - Too large: "This build is too large to import (over {limit})." `{limit}` is rendered from the
+    fault's `max`: 2 MB for a pasted code (`MAX_CODE_BYTES`, `CodeTooLarge`), 16 MB for XML or an
+    opened file (`MAX_XML_BYTES`, `XmlTooLarge`).
   - Engine error: "The build was read, but the calculation failed. It has been saved; you can try
     again or report the problem." Actions: **Try again**, **Copy error details**.
 - Recent builds and their card menu are specified on [Start](start.md).

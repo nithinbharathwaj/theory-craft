@@ -323,10 +323,21 @@ Three phases, wired by `tc_wasm::import_planner(data, bytes, budget)`. The budge
      `Load`'s, `import_tree` models the difference; the live check is the gate.
 4. **Finish** (`tc-build`). `Draft::finish` returns a `PlannerImport`. `tc-build` cannot name
    `ImportedTree` (`tc-engine` depends on `tc-build`), so it takes plain inputs: the allocated ids
-   with their alloc modes, the pruned ids and the variants. The composition root in `crates/wasm`
-   passes them from the `ImportedTree`.
+   and the variants. The composition root in `crates/wasm` passes them from the `ImportedTree`.
+   - **Weapon sets** are the draft's. `ImportFromNodeList` sets `allocMode = weaponSets[id] or 0`,
+     so an allocated node's alloc mode is the draft spec's weapon set. Pruned ids are not needed:
+     the disconnected nodes are the resolved nodes missing from the allocated ids.
    - **Colour choices** are applied to every noted resolved node, with `SwitchAttributeNode`'s
-     checks: attribute node, index within the options, and `unlockedBy` against `allocated`.
+     checks: an attribute node with an option whose `dn` is the attribute, and `unlockedBy`
+     against `allocated`.
+     - `tc-data` reads neither an option's `dn` nor its `unlockedBy`. The committed data has no
+       `unlockedBy` at all. At `60e8e7c4b` every attribute node lists Strength, Dexterity and
+       Intelligence first, and only options 4 to 6 (Damage, Defences, Cost Efficiency) have
+       `unlockedBy`. The import never picks those options.
+     - So `finish` takes options 1 to 3 as Strength, Dexterity and Intelligence, as the engine
+       already does for overrides, and skips the `unlockedBy` check.
+     - A test on the committed tree pins that the three come first with no `unlockedBy`. If a
+       later pin breaks it, the fix is to read `dn` and `unlockedBy` into `tc-data`.
    - **Strength** is then given to allocated attribute nodes left without an override.
    - **Notes** are kept for every noted resolved node, pruned or not (unless equal to `"Allocate "
      .. attribute`, §2.1).
@@ -503,7 +514,7 @@ run in parallel.
 | **I1** `m7-05a-planner-data` | `crates/data/src/{node,class,skill,game_data}.rs` | `Node::string_id` (`tree.stringId`), ordered `classesStart` per class start, the `DexClass` constant, a gem index by `game_id`; no data regeneration (the fields are already dumped) | unit tests on synthetic and real data; `cargo test -p tc-data` | ∥ |
 | **I2** `m7-05b-planner-read` | `crates/build/src/planner.rs`, `planner/{json,read}.rs`, `limits.rs`, `lib.rs` (`BuildError::InvalidPlanner`, `PlannerFault`) | the dkjson-grammar decoder and Lua-shaped value; `ipairs` holes; `finalEntries` keeping id-less tables; Lua coercions | `json` and `read` fixtures of §8, proptest no-panic; `cargo test -p tc-build` | ∥ |
 | **I3a** `m7-05c-planner-import-tree` | `crates/engine/src/stages/setup/{resolve,mod}.rs`, `import_tree.rs` | public `tc_engine::setup::import_tree`: the replay with one pass; `ImportedTree` with `allocated`, `pruned`, `variants` and `unsupported` | unit tests: another node order gives the same pruned set and its own allocation order, one pass against three, variants, the unsupported refusals; `cargo test -p tc-engine` | ∥ |
-| **I3b** `m7-05d-planner-import` | `crates/build/src/planner/import.rs`, `tests/planner_import.rs` | `draft` (resolution, weapon sets, notes, class, skills) and `Draft::finish` on plain inputs (allocated ids with alloc modes, pruned ids, variants; colour switches with `SwitchAttributeNode`'s checks on every noted node, the Strength default on allocated nodes, notes on every node, disconnected) | `import` fixtures with hand-made finish inputs; `cargo test -p tc-build` | I1, I2 |
+| **I3b** `m7-05d-planner-import` | `crates/build/src/planner/import.rs`, `tests/planner_import.rs` | `draft` (resolution, weapon sets, notes, class, skills) and `Draft::finish` on plain inputs (allocated ids and variants, reusing the draft's weapon sets; colour switches with `SwitchAttributeNode`'s checks on every noted node (option order and no `unlockedBy` pinned by a data test, §4 step 4), the Strength default on allocated nodes, notes on every node, disconnected) | `import` fixtures with hand-made finish inputs; `cargo test -p tc-build` | I1, I2 |
 | **I4** `m7-05e-planner-import-web` | `crates/wasm/src/{planner,js,json}.rs`, `apps/web/src/lib/planner/plannerXml.ts`, `features/import/{OpenFileButton,ImportPage,useFileDrop}.tsx`, `engine/contract.ts` | native `tc_wasm::import_planner` (draft → `import_tree` → finish, passing the `ImportedTree`'s parts to `finish`), `importPlanner`, the XML writer, `.build` accepted by the picker and drop, the warnings shown (UI spec first) | WASM round trip on the real tree, vitest, e2e | I3a, I3b |
 | **I5** `m7-05f-planner-import-live` | `harness/lua/oracle.lua`, `harness/lua/lib/planner.lua`, `tests/crosscheck/schema/oracle-request.v1.json`, `xtask/Cargo.toml` (`tc-wasm`), `xtask/src/crosscheck/planner.rs` | live import check through `tc_wasm::import_planner` (**protected paths**) | `cargo xtask crosscheck planner --import`: all equal | I4, PB-00 |
 | **E1** `m7-05g-planner-slots-data` | `harness/lua/dump_data.lua`, `crates/datagen`, `data/pob-60e8e7c4/planner_slots.*.json`, `crates/data` reader | dump `data.buildFileInventorySlotMap` (**protected; data regenerated with the Docker harness**); best folded into the PB catch-up | `data-drift`; datagen and data tests | PB-00 |

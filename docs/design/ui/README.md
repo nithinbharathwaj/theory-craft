@@ -15,7 +15,7 @@ start here.
 | [a11y-contrast.md](a11y-contrast.md) | WCAG 2.2 contrast of every token pair (generated) and the colour rules |
 | [scripts/contrast.mjs](scripts/contrast.mjs) | The contrast check |
 | [delivery-2.1.md](delivery-2.1.md) | How the 2.0 and 2.1 refresh ships: ordered tasks, each one PR |
-| [screens/](screens/) | [Shell](screens/shell.md), [Start](screens/start.md), [New build](screens/new-build.md), [Import](screens/import.md), [Build overview](screens/build-overview.md), [Stats sidebar](screens/stats-sidebar.md), [Tree](screens/tree.md), [Calcs](screens/calcs.md), [Items](screens/items.md), [Skills](screens/skills.md), [Config](screens/config.md), [About](screens/about.md) |
+| [screens/](screens/) | [Shell](screens/shell.md), [Start](screens/start.md), [New build](screens/new-build.md), [Import](screens/import.md), [Planner file import](screens/planner-import.md), [Build overview](screens/build-overview.md), [Stats sidebar](screens/stats-sidebar.md), [Tree](screens/tree.md), [Calcs](screens/calcs.md), [Items](screens/items.md), [Skills](screens/skills.md), [Config](screens/config.md), [About](screens/about.md) |
 
 **Ground rules**
 
