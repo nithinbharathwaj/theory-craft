@@ -156,6 +156,7 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
     }
 }
 
+/// PoB 0.28.1 adds these options; where the data lacks them, neither side holds their mods.
 #[test]
 fn config_defaults_add_the_life_percentage_flame_scale_and_dark_whisper_mods_as_pob_does() {
     let path = concat!(
@@ -172,8 +173,9 @@ fn config_defaults_add_the_life_percentage_flame_scale_and_dark_whisper_mods_as_
         "Multiplier:LeviathanScale",
         "CurseEffect",
     ] {
-        let ours: serde_json::Value =
-            serde_json::from_str(&mods(state, ActorRef::Player, name).unwrap()).unwrap();
+        let ours = mods(state, ActorRef::Player, name).map_or(serde_json::Value::Null, |text| {
+            serde_json::from_str(&text).unwrap()
+        });
         assert_eq!(
             ours, golden["actors"]["player"]["layers"][0]["mods"][name],
             "{name}"
