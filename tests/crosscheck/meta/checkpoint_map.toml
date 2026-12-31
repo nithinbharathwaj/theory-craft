@@ -86,3 +86,16 @@ stages = [
   "offence.per_second_costs",
 ]
 boundary = "reliable"
+
+# Each Full DPS round's offence, after its perform call (docs/design/notes/0030-full-dps-passes.md
+# §5.1).
+[[map]]
+pob = { point = "offence.exit", actor = "player", pass = "fulldps" }
+ours = { checkpoint = "AfterOffence", actor = "player", pass = "fulldps" }
+stages = [
+  "offence.skill_data", "offence.costs", "offence.conversion", "offence.pass_list",
+  "offence.hit_chance_speed", "offence.combine_speed", "offence.hand_buffs", "offence.crit",
+  "offence.damage_effects", "offence.hit_damage", "offence.average_dps", "offence.combine_dps",
+  "offence.per_second_costs",
+]
+boundary = "reliable"

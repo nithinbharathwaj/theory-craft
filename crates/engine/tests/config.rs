@@ -125,7 +125,6 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="enemyLevel" number="50.5"/>"##,
         r##"<Input name="enemySpeed" number="900"/>"##,
         r##"<Input name="noSuchOption" boolean="false"/>"##,
-        r##"<Input name="repeatMode" string="FINAL"/>"##,
     ];
     for input in reported {
         let envs = set_up(input);
@@ -146,6 +145,9 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="EEIgnoreHitDamage" boolean="true"/>"##,
         r##"<Input name="ChanceToIgnoreEnemyPhysicalDamageReductionMode" string="MAX"/>"##,
         r##"<Input name="repeatMode" string="AVERAGE"/>"##,
+        r##"<Input name="repeatMode" string="FINAL"/>"##,
+        r##"<Input name="repeatMode" string="FINAL_DPS"/>"##,
+        r##"<Input name="repeatMode" string="NONE"/>"##,
         r##"<Placeholder name="enemyLevel" number="1"/>"##,
     ];
     for input in read {

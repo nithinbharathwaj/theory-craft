@@ -18,9 +18,7 @@ use tc_core::canon::{self, CanonValue, TypedPath};
 use tc_core::model::Modifier;
 use tc_engine::build_output::SpecTotals;
 use tc_engine::setup::new_state;
-use tc_engine::{
-    DiagnosticKind, EnvSetup, InvocationId, OutStat, PassKind, Stage, StageCtx, calculate,
-};
+use tc_engine::{EnvSetup, InvocationId, OutStat, PassKind, Stage, StageCtx, calculate};
 
 use common::DATA;
 use common::stage::{PLAYER, run, stats};
@@ -31,12 +29,11 @@ fn golden_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4")
 }
 
-/// One L4 fixture: PoB's player output, ours, and whether we reported `fulldps.offence`.
+/// One L4 fixture: PoB's player output and ours.
 struct Fixture {
     id: String,
     pob: Output,
     ours: Output,
-    offence_unmodelled: bool,
 }
 
 /// Every L4 fixture, calculated once.
@@ -58,16 +55,10 @@ static FIXTURES: LazyLock<Vec<Fixture>> = LazyLock::new(|| {
             let xml = fs::read(dir.join("build.xml")).unwrap();
             let build = Build::from_xml(&xml, &Limits::default(), budget).unwrap();
             let calculation = calculate(&build, &DATA, DATA.oracle(), budget).unwrap();
-            let offence = DiagnosticKind::Unsupported {
-                mechanic: "fulldps.offence",
-            };
-            let offence_unmodelled =
-                (calculation.diagnostics().iter()).any(|diagnostic| diagnostic.kind == offence);
             Fixture {
                 id,
                 pob,
                 ours: flat(calculation.output()),
-                offence_unmodelled,
             }
         })
         .collect()
@@ -104,26 +95,20 @@ fn differing<'f>(
 
 const FULL_DPS: [&str; 3] = ["/SkillDPS", "/FullDPS", "/FullDotDPS"];
 
-/// Every fixture whose rounds need no skill damage gets PoB's `SkillDPS`, `FullDPS` and
-/// `FullDotDPS`; the others are exactly the fixtures with a Full DPS entry, which report
-/// `fulldps.offence` until the rounds calculate their skill's damage.
+/// Every fixture gets PoB's `SkillDPS`, `FullDPS` and `FullDotDPS`, the seven with a Full DPS
+/// entry included, but those the `build_output.full_dps` check of `pin_divergences.toml` lists.
 #[test]
-fn calculate_full_dps_keys_match_every_golden_except_where_rounds_need_offence() {
-    let modelled = FIXTURES
-        .iter()
-        .filter(|fixture| !fixture.offence_unmodelled);
-    let failures = differing(modelled, &FULL_DPS);
-    assert!(failures.is_empty(), "{failures:#?}");
-    let reporting: Vec<&str> = (FIXTURES.iter())
-        .filter(|fixture| fixture.offence_unmodelled)
-        .map(|fixture| fixture.id.as_str())
-        .collect();
-    let with_entries: Vec<&str> = (FIXTURES.iter())
+fn calculate_full_dps_keys_match_every_golden_but_the_pinned_divergences() {
+    let with_entries = (FIXTURES.iter())
         .filter(|fixture| !under(&fixture.pob, &["/SkillDPS/#1"]).is_empty())
-        .map(|fixture| fixture.id.as_str())
-        .collect();
-    assert_eq!(reporting, with_entries);
-    assert_eq!(reporting.len(), 7);
+        .count();
+    assert_eq!(with_entries, 7);
+    let failures = differing(FIXTURES.iter(), &FULL_DPS);
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    let check = known.check("build_output.full_dps").unwrap();
+    if let Err(drift) = check.verify(failures.iter().map(|(id, _)| id)) {
+        panic!("{drift}\n{failures:#?}");
+    }
 }
 
 /// The spec and point totals of every fixture are PoB's, but where the player's ModDb lacks a

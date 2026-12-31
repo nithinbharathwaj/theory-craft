@@ -13,13 +13,8 @@ use tc_moddb::QueryCfg;
 
 use crate::stages::setup::tables::Tables;
 use crate::{
-    CalcError, CalcMode, DiagnosticKind, InvocationId, OutFamily, OutStat, SkillDpsEntry, Stage,
-    StageCtx, StageId,
+    CalcError, CalcMode, InvocationId, OutFamily, OutStat, SkillDpsEntry, Stage, StageCtx, StageId,
 };
-
-/// Reported when a Full DPS round ran without the player's `TotalDPS`: its skill's damage is
-/// not calculated, so the totals leave it out.
-const OFFENCE: &str = "fulldps.offence";
 
 /// `build_output.full_dps`: writes the player's `SkillDPS`, `FullDPS`, `FullDotDPS` from the rounds.
 /// # Errors
@@ -50,21 +45,14 @@ impl Stage for FullDpsOutput<'_> {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let cap = self.tables.constant("misc", "DotDpsCap")?;
-        let (totals, unmodelled) = ctx.with_full_dps(|passes, budget| {
+        let totals = ctx.with_full_dps(|passes, budget| {
             budget.charge_iter(Counter::Iterations, passes.len())?;
             let mut full = FullDps::new();
-            let mut unmodelled = false;
             for pass in passes {
                 full.merge(pass, budget)?;
-                // Only a missing player `TotalDPS` shows that offence did not run. Once rounds
-                // run it, also check the DoT outputs, so a partly modelled round is reported.
-                unmodelled |= pass.player.harvest.total_dps.is_none();
             }
-            Ok((full.finish(cap, budget)?, unmodelled))
+            Ok(full.finish(cap, budget)?)
         })?;
-        if unmodelled {
-            ctx.diagnose(DiagnosticKind::Unsupported { mechanic: OFFENCE })?;
-        }
         let actor = invocation.actor;
         ctx.add_skill_dps(actor)?;
         ctx.charge_iter(totals.skill_dps.len())?;
@@ -164,7 +152,7 @@ mod tests {
     use crate::pipeline::full_dps::captured;
     use crate::setup::new_state;
     use crate::test_data::DATA;
-    use crate::{ActorRef, EnvSetup, PassKind, State, calculate};
+    use crate::{ActorRef, DiagnosticKind, EnvSetup, PassKind, State, calculate};
 
     const KEYS: [&str; 3] = ["/SkillDPS", "/FullDPS", "/FullDotDPS"];
 
@@ -319,7 +307,7 @@ mod tests {
     }
 
     #[test]
-    fn full_dps_output_reports_a_round_without_total_dps_once_and_leaves_it_out() {
+    fn full_dps_output_leaves_out_a_round_without_total_dps_and_reports_nothing() {
         let ignite = Harvest {
             ignite_dps: Some(3.0),
             ..Harvest::default()
@@ -351,6 +339,6 @@ mod tests {
         let kinds: Vec<&DiagnosticKind> = (state.diagnostics().iter())
             .map(|diagnostic| &diagnostic.kind)
             .collect();
-        assert_eq!(kinds, [&DiagnosticKind::Unsupported { mechanic: OFFENCE }]);
+        assert_eq!(kinds, Vec::<&DiagnosticKind>::new());
     }
 }

@@ -87,6 +87,44 @@ fn calculate_full_dps_rounds_after_a_rebuild_match_pob_defence_exit_on_every_mai
     assert_eq!(calculation.full_dps().len(), 2);
 }
 
+/// Each round of `pass-fulldps-two-skills-sorceress-l50` runs its skill's offence after the perform
+/// stages: on every key both write, its `AfterOffence` equals PoB's `offence.exit` of that round,
+/// the second, after a rebuild, included, and the round harvests PoB's `TotalDPS`.
+#[test]
+fn calculate_full_dps_rounds_after_a_rebuild_match_pob_offence_exit_and_total_dps() {
+    let id = "pass-fulldps-two-skills-sorceress-l50";
+    let calculation = calculated(id);
+    let json = instances_json(calculation.captures()).unwrap();
+    let ours = by_key(parse_instances(json.as_bytes()).unwrap());
+    let trace = fs::read(golden(id).join("trace.json")).unwrap();
+    let pob = by_key(parse_trace_captures(&trace).unwrap());
+    let mut total_dps = Vec::new();
+    for skill in ["ArcPlayer", "SparkPlayer"] {
+        let key = |point: &str| format!("{point}|player|{skill}|-|fulldps|1");
+        let (round, pob_round) = (&ours[&key("AfterOffence")], &pob[&key("offence.exit")]);
+        let shared: Vec<&TypedPath> = (pob_round.keys())
+            .filter(|path| round.contains_key(*path))
+            .collect();
+        assert!(shared.len() > 350, "{skill}: {} shared keys", shared.len());
+        let differing: Vec<String> = (shared.iter())
+            .filter(|path| round[**path] != pob_round[**path])
+            .map(|path| {
+                format!(
+                    "{path}: ours {:?}, PoB {:?}",
+                    round[*path], pob_round[*path]
+                )
+            })
+            .collect();
+        assert!(differing.is_empty(), "{skill}: {differing:#?}");
+        let path = TypedPath::parse("/TotalDPS").unwrap();
+        total_dps.push(pob_round[&path].clone());
+    }
+    let harvested: Vec<CanonValue> = (calculation.full_dps().iter())
+        .map(|round| CanonValue::Number(round.player.harvest.total_dps.unwrap()))
+        .collect();
+    assert_eq!(harvested, total_dps);
+}
+
 /// The Full DPS pass reports its own mechanics in the main env, and none whose kind the main
 /// pass already reported, though its setup and rebuild run the same setup stages.
 #[test]
@@ -99,8 +137,12 @@ fn calculate_full_dps_reports_only_diagnostics_the_main_pass_did_not() {
         .collect();
     assert_eq!(
         full_dps,
-        ["fulldps.unmodelled|player|RaiseZombiePlayer|-|fulldps|1 \
-             Unsupported { mechanic: \"fulldps.minion\" }"]
+        [
+            "fulldps.unmodelled|player|RaiseZombiePlayer|-|fulldps|1 \
+             Unsupported { mechanic: \"fulldps.minion\" }",
+            "offence.skill_data|player|RaiseZombiePlayer|-|fulldps|1 \
+             Unsupported { mechanic: \"offence.minion_data\" }"
+        ]
     );
     for (at, diagnostic) in diagnostics.iter().enumerate() {
         let earlier = diagnostics[..at].iter();
@@ -229,8 +271,10 @@ fn calculate_full_dps_skips_living_lightning_bolt_rounds_and_their_rebuilds() {
         [
             "SetupModDb|player|-|-|fulldps|1",
             "AfterDefence|player|ArcPlayer|-|fulldps|1",
+            "AfterOffence|player|ArcPlayer|-|fulldps|1",
             "RebuiltModDb|player|-|-|fulldps|1",
             "AfterDefence|player|SparkPlayer|-|fulldps|1",
+            "AfterOffence|player|SparkPlayer|-|fulldps|1",
         ],
         "{bolts:?}"
     );

@@ -11,7 +11,6 @@ mod passes;
 mod perform_call;
 
 use std::fmt;
-use std::num::NonZeroU32;
 
 use tc_build::Build;
 use tc_core::{ModSource, RequestBudget};
@@ -21,7 +20,7 @@ pub use self::full_dps::FullDpsRounds;
 pub use self::passes::{Passes, ScheduleRun};
 pub use self::perform_call::PerformCall;
 use crate::build_output::{FullDpsOutput, SpecTotals};
-use crate::offence::{Offence, OffenceStages, PassList};
+use crate::offence::{Offence, OffenceStages};
 use crate::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, DamageTaken, EhpPools, EstimationStages,
     HitAvoidance, HitsToDie, KeystoneMerge, Keystones, MaximumHit, MiscBuffs, Mitigation,
@@ -29,8 +28,7 @@ use crate::perform::{
 };
 use crate::setup::{SetupKey, SetupStages, Setups, new_state};
 use crate::{
-    ActorRef, CalcEnv, CalcError, EnvSetup, Envs, InvocationId, OutFamily, PassEnv, PassKind,
-    Scope, SkillRef, Stage, State,
+    ActorRef, CalcEnv, CalcError, EnvSetup, Envs, PassEnv, PassKind, Scope, SkillRef, Stage, State,
 };
 
 /// Every stage of one calculation of a build: setup, the perform stages, offence and the build
@@ -144,9 +142,10 @@ impl<'d> Pipeline<'d> {
     }
 
     /// Runs the calculation: the main pass of setup, then, for the main skill setup chose, the
-    /// perform stages and the player's offence; the Full DPS pass inside it; then the build
-    /// output. An offence error other than the budget's drops what offence wrote and is reported
-    /// as [`DiagnosticKind::Failed`](crate::DiagnosticKind::Failed) (`offence.error`).
+    /// perform stages and the player's offence; the Full DPS pass inside it, each round the
+    /// perform stages and the offence of its skill; then the build output. An offence error
+    /// other than the budget's drops what offence wrote and is reported as
+    /// [`DiagnosticKind::Failed`](crate::DiagnosticKind::Failed) (`offence.error`).
     ///
     /// # Errors
     ///
@@ -185,7 +184,8 @@ pub(crate) struct Calc<'s> {
 
 impl<'s> Calc<'s> {
     /// The main pass on a new main env: setup, a perform call for the main skill setup chose,
-    /// the player's offence when there is one, the Full DPS pass, then the build output.
+    /// the Full DPS pass with a perform call per round, then the build output. Each perform call
+    /// runs the player's offence when there is one.
     pub(crate) fn run(&self, budget: &mut RequestBudget) -> Result<ScheduleRun<'s>, CalcError> {
         let state = new_state(self.data, EnvSetup::MAIN, budget)?;
         let mut passes = Passes::new(Envs::new(state));
@@ -193,14 +193,14 @@ impl<'s> Calc<'s> {
         let push_setup = |schedule: &mut _, budget: &mut _| setup.push(schedule, budget);
         passes.open(PassKind::Main, PassEnv::Main, push_setup, budget)?;
         let main = main_skill(passes.envs().main())?;
-        let call = PerformCall::new(self.perform, PerformOptions::default());
-        call.run(&mut passes, &main, budget)?;
-        if let Some(offence) = self.offence {
-            run_offence(&mut passes, offence, &main, budget)?;
-        }
-        let skip_ehp = PerformCall::new(self.perform, PerformOptions { skip_ehp: true });
+        let call = |skip_ehp| {
+            let call = PerformCall::new(self.perform, PerformOptions { skip_ehp });
+            self.offence
+                .map_or(call, |offence| call.with_offence(offence))
+        };
+        call(false).run(&mut passes, &main, budget)?;
         let skills = self.setups.get(SetupKey::Main)?.skills();
-        let rounds = FullDpsRounds::new(setup, skills, skip_ehp);
+        let rounds = FullDpsRounds::new(setup, skills, call(true));
         let full_dps = rounds.run(&mut passes, self.data, budget)?;
         (passes.envs_mut().state_mut(PassEnv::Main)?).set_full_dps(full_dps);
         let (full_dps_output, player) = (self.full_dps_output, Scope::actor(ActorRef::Player));
@@ -215,54 +215,6 @@ impl<'s> Calc<'s> {
         passes.finish(budget)
     }
 }
-
-/// Pushes the player's offence for `main` onto the top pass of `passes` and runs it: the
-/// disabled path when the skill has `disable`, else the passes its flags give. An offence error
-/// other than the budget's drops what offence wrote and is reported as `offence.error`.
-fn run_offence<'s>(
-    passes: &mut Passes<'s>,
-    offence: OffenceStages<'s>,
-    main: &SkillRef,
-    budget: &mut RequestBudget,
-) -> Result<(), CalcError> {
-    let (kind, env) = passes.top()?;
-    let flags = &passes.envs().state(env)?.skill_calc(main)?.flags;
-    let disabled = flags.contains("disable");
-    let list = PassList::from(flags);
-    let scope = Scope::in_perform(ActorRef::Player, main.clone());
-    let ran = passes.run(
-        |schedule, budget| {
-            if disabled {
-                offence.push_disabled(schedule, &scope, budget)
-            } else {
-                offence.push(schedule, &scope, list, budget)
-            }
-        },
-        budget,
-    );
-    match ran {
-        Ok(()) => Ok(()),
-        Err(err @ CalcError::BudgetExceeded(_)) => Err(err),
-        Err(err) => {
-            let families: Vec<OutFamily> = (offence.in_order().iter())
-                .flat_map(|stage| stage.writes().iter().copied())
-                .collect();
-            let invocation = InvocationId {
-                stage: offence.skill_data.id(),
-                actor: ActorRef::Player,
-                skill: Some(main.clone()),
-                hand: None,
-                pass: kind,
-                occurrence: NonZeroU32::MIN,
-            };
-            passes.fail(invocation, OFFENCE_ERROR, &err, &families, budget)
-        }
-    }
-}
-
-/// The mechanic of the [`DiagnosticKind::Failed`](crate::DiagnosticKind::Failed) an offence
-/// error reports.
-const OFFENCE_ERROR: &str = "offence.error";
 
 /// The player's main skill, as setup chose it.
 pub(crate) fn main_skill(state: &State) -> Result<SkillRef, CalcError> {

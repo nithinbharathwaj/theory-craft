@@ -19,7 +19,6 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "fulldps.living_lightning":
       "Living Lightning bolts aren't counted in Full DPS yet, as their triggers aren't calculated.",
     "fulldps.minion": "Minion damage isn't counted in Full DPS yet.",
-    "fulldps.offence": "Full DPS isn't calculated yet, as skill damage isn't calculated for it.",
     "items.condition_search":
       "Modifiers that depend on which modifiers your equipped items have aren't calculated yet.",
     "items.disablers": "Items that disable other item slots aren't calculated yet.",
