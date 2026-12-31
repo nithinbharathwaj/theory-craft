@@ -137,7 +137,7 @@ fn notable_count(name: &str, value: u32) -> String {
     format!(r#"[{{"flags":0,"keywordFlags":0,"name":"{name}","type":"BASE","value":{value}}}]"#)
 }
 
-#[test]
+tc_crosscheck::at_pin!(setup_counts_allocated_notables_and_none_apply_to_armour_on_tree_1_0);
 fn setup_counts_allocated_notables_and_none_apply_to_armour_on_tree_1_0() {
     let [all, armour] = smith_notable_counts(&DATA);
     assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));

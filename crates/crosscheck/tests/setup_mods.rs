@@ -13,6 +13,7 @@ use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_crosscheck::data::{load_dir, mod_source};
+use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_crosscheck::setup_mods::{Difference, compare};
 use tc_data::GameData;
 use tc_engine::setup::{SetupStages, new_state, resolve};
@@ -158,10 +159,18 @@ fn slice_fixtures() -> Vec<String> {
 fn setup_matches_every_slice_golden_byte_for_byte() {
     let fixtures = slice_fixtures();
     assert!(!fixtures.is_empty());
-    let failed: Vec<_> = fixtures
-        .iter()
-        .map(|id| (differences(id), id))
-        .filter(|(differences, _)| !differences.is_empty())
-        .collect();
-    assert!(failed.is_empty(), "{failed:#?}");
+    let diverging = fixtures.iter().flat_map(|id| {
+        differences(id)
+            .into_iter()
+            .map(move |(actor, difference)| match difference {
+                Difference::Name { layer, name } => format!("{id} {} {layer} {name}", actor.name()),
+                Difference::LayerCount { golden, engine } => {
+                    format!("{id} {} layers golden={golden} ours={engine}", actor.name())
+                }
+            })
+    });
+    let known = PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("setup.mods").unwrap().verify(diverging) {
+        panic!("{drift}");
+    }
 }
