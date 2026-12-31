@@ -78,9 +78,9 @@ Everything runs only in combat (`mode_combat`, the `Combat` condition). In PoB's
 |---|---|
 | Minimum rage | multiplier `Rage` |
 | Fortification | condition `Fortified`; `FortificationStacks`; mods; multiplier `BuffOnSelf` + 1 |
-| Onslaught, Unholy, Chaotic Might, Adrenaline, Convergence, Her Embrace | mods; condition `HerEmbrace` |
+| Onslaught, Unholy, Chaotic Might, Bloodwell, Adrenaline, Convergence, Her Embrace | mods; condition `HerEmbrace`. `Bloodwell` adds none and reports `items.flasks`: its gain scales with mana flask charges |
 | Elusive | `ElusiveEffectMod`; mods; condition `Elusive` |
-| Wither, Incision, Fully Broken Armour | enemy mods; `Condition:CanWither` and own Withered mods |
+| Wither, Incision, Fully Broken Armour | enemy mods; `Condition:CanWither` and own Withered mods. Under `WitheredAddsChaosHitDamageTaken` or `WitheredAddsFireHitDamageTaken`, Wither also adds that hit damage taken from the player's stack (`WitherPlayerEffectStack`) |
 | Blind, Freeze, Unravelling | own mods |
 | Leech at full life or energy shield | conditions `Leeching`, `LeechingLife`, `LeechingEnergyShield` |
 | Rage | the five rage outputs; mods, `Multiplier:Rage`, `Multiplier:RageEffect` and `Condition:HaveMaximumRage` among them |

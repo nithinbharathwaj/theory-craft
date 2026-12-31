@@ -48,6 +48,8 @@ pub(super) fn apply(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
     Ok(())
 }
 
+/// Reports `perform.main_skill_conditions` if the player has an `AbyssalWastingImpliesCondition`
+/// mod and the enemy an `AbyssalWasted` one: PoB's test of it needs the main skill's cfg.
 pub(super) fn abyssal_wasting(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
     if db.actor != ActorRef::Player {
         return Ok(());
