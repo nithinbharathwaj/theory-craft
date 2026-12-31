@@ -12,8 +12,8 @@ fixtures = [
 actors = ["player"]
 keys = [
   "/OffHand/DoubleDamageChance", "/OffHand/DoubleDamageChanceOnCrit", "/OffHand/DoubleDamageEffect",
-  "/OffHand/DpsMultiplier", "/OffHand/ScaledDamageEffect", "/OffHand/TripleDamageChance",
-  "/OffHand/TripleDamageChanceOnCrit", "/OffHand/TripleDamageEffect",
+  "/OffHand/DpsMultiplier", "/OffHand/TripleDamageChance", "/OffHand/TripleDamageChanceOnCrit",
+  "/OffHand/TripleDamageEffect",
 ]
 absent_keys = ["/Minion"]
 
@@ -21,3 +21,4 @@ absent_keys = ["/Minion"]
 entry = "offence.damage_effects"
 exit = ["offence.hit_damage"]
 pass = "main"
+hand = "off-hand"

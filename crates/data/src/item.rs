@@ -5,6 +5,10 @@
 //! a plain JSON string, so the fields read here need no canon decoding. Later tasks read more of
 //! each record as they need it.
 
+// Behaviour reference: src/Modules/CalcPerform.lua doActorAttribsConditions (line 473),
+// src/Classes/ItemsTab.lua IsItemValidForSlot (line 2900) @ 60e8e7c4, which name the shield types
+// that replace `Shield`.
+
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer};
@@ -72,11 +76,20 @@ pub struct Usable {
     pub buff: Box<[Box<str>]>,
 }
 
+/// The item types of shields: `Shield` before PoB 0.28.1, the other four from it on.
+const SHIELD_KINDS: [&str; 5] = ["Shield", "Buckler", "Targe", "Crest Shield", "Tower Shield"];
+
 impl ItemBase {
     /// Whether the base has tag `tag` set.
     #[must_use]
     pub fn has_tag(&self, tag: &str) -> bool {
         self.tags.get(tag).copied().unwrap_or(false)
+    }
+
+    /// Whether the base's type is a shield type.
+    #[must_use]
+    pub fn is_shield(&self) -> bool {
+        SHIELD_KINDS.contains(&&*self.kind)
     }
 }
 
@@ -438,6 +451,25 @@ mod tests {
         let armour = got.armour.unwrap();
         assert_eq!((armour.evasion, armour.armour), (Some(96.0), None));
         assert!(got.has_tag("armour") && !got.has_tag("wand") && !got.has_tag("staff"));
+    }
+
+    #[test]
+    fn item_base_is_shield_holds_for_the_old_and_new_shield_types_only() {
+        let kinds = [
+            ("Shield", true),
+            ("Buckler", true),
+            ("Targe", true),
+            ("Crest Shield", true),
+            ("Tower Shield", true),
+            ("Focus", false),
+            ("Quiver", false),
+            ("shield", false),
+        ];
+        for (kind, want) in kinds {
+            let base = format!(r#"{{"id":"S","name":"S","type":"{kind}"}}"#);
+            let got: ItemBase = serde_json::from_str(&base).unwrap();
+            assert_eq!(got.is_shield(), want, "{kind}");
+        }
     }
 
     #[test]

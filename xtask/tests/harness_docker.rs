@@ -50,7 +50,7 @@ fn repo_root() -> Result<PathBuf> {
 /// Held by the tests that write `.cache/harness/dump_data`, which share that directory.
 static DUMP_DATA: Mutex<()> = Mutex::new(());
 
-const DUMP_FILES: [&str; 17] = [
+const DUMP_FILES: [&str; 18] = [
     "constants.json",
     "enums.json",
     "classes.json",
@@ -67,6 +67,7 @@ const DUMP_FILES: [&str; 17] = [
     "skill_stat_map.jsonl",
     "minions.jsonl",
     "config_defaults.json",
+    "config_options.jsonl",
     "manifest.json",
 ];
 
@@ -311,6 +312,7 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
         ("gems", 1244),
         ("skill_stat_map", 1015),
         ("minions", 641),
+        ("config_options", 675),
     ];
     for (name, count) in items {
         assert_eq!(manifest["counts"][name], count, "{name}");
@@ -319,7 +321,9 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     }
     let skills = fs::read_to_string(dir.join("skills.jsonl"))?;
     assert_eq!(skills.matches(r#"{"$fn":"#).count(), 15);
-    assert_eq!(manifest["counts"]["functions"], 15);
+    let options = fs::read_to_string(dir.join("config_options.jsonl"))?;
+    assert_eq!(options.matches(r#"{"$fn":"#).count(), 553);
+    assert_eq!(manifest["counts"]["functions"], 568);
 
     emitted("dump_data", &[], &DUMP_FILES)?;
     assert!(
@@ -878,7 +882,7 @@ type Lines = std::collections::BTreeMap<String, Value>;
 /// answer with their function's result, and every other record was shown to be unchanged but for
 /// its `bindings` origin. A change of pin, fixtures, `forms` or `bindings` lines updates it.
 const GEN_L1_PARSE_SHA256: &str =
-    "ac874ecafa249241f006d676d9b0f6739dca59b3145ecfa3cb501f297ff851a8";
+    "a2de32311bf3c46085335e828911a3dcbb1cb109e71f655f72c0822dde90eb2f";
 
 fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;

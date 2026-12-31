@@ -248,6 +248,7 @@ tree_version = "0_5"
             "gems.jsonl",
             "skill_stat_map.jsonl",
             "minions.jsonl",
+            "config_options.jsonl",
         ]) {
             fs::copy(fixture.join(entry), dump.join(entry)).unwrap();
         }
@@ -283,7 +284,7 @@ tree_version = "0_5"
         assert!(dir.ends_with("pob-0ed218c5"), "{}", dir.display());
         assert_eq!(fs::read_to_string(data.join("README.md")).unwrap(), "kept");
         let files = read_dir(&dir).unwrap();
-        assert_eq!(files.len(), 22);
+        assert_eq!(files.len(), 23);
         for (dir, want) in [("oracle/", 1), ("parser/", 3)] {
             let count = files.keys().filter(|name| name.starts_with(dir)).count();
             assert_eq!(count, want, "{dir}");

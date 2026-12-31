@@ -11,6 +11,18 @@ pub(super) struct TypeStats {
     pub(super) summed_min_base: HandStat,
     pub(super) summed_max_base: HandStat,
     pub(super) stored_combined: HandStat,
+    pub(super) stored_crit: RangeStats,
+    pub(super) stored_hit: RangeStats,
+    pub(super) crit: RangeStats,
+    pub(super) hit: RangeStats,
+}
+
+/// The range and average of one inner pass.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RangeStats {
+    pub(super) min: HandStat,
+    pub(super) max: HandStat,
+    pub(super) average: HandStat,
 }
 
 /// The stats of `kind`.
@@ -30,6 +42,26 @@ const PHYSICAL: TypeStats = TypeStats {
     summed_min_base: HandStat::PhysicalSummedMinBase,
     summed_max_base: HandStat::PhysicalSummedMaxBase,
     stored_combined: HandStat::PhysicalStoredCombinedAvg,
+    stored_crit: RangeStats {
+        min: HandStat::PhysicalStoredCritMin,
+        max: HandStat::PhysicalStoredCritMax,
+        average: HandStat::PhysicalStoredCritAvg,
+    },
+    stored_hit: RangeStats {
+        min: HandStat::PhysicalStoredHitMin,
+        max: HandStat::PhysicalStoredHitMax,
+        average: HandStat::PhysicalStoredHitAvg,
+    },
+    crit: RangeStats {
+        min: HandStat::PhysicalCritMin,
+        max: HandStat::PhysicalCritMax,
+        average: HandStat::PhysicalCritAverage,
+    },
+    hit: RangeStats {
+        min: HandStat::PhysicalMin,
+        max: HandStat::PhysicalMax,
+        average: HandStat::PhysicalHitAverage,
+    },
 };
 
 const LIGHTNING: TypeStats = TypeStats {
@@ -38,6 +70,26 @@ const LIGHTNING: TypeStats = TypeStats {
     summed_min_base: HandStat::LightningSummedMinBase,
     summed_max_base: HandStat::LightningSummedMaxBase,
     stored_combined: HandStat::LightningStoredCombinedAvg,
+    stored_crit: RangeStats {
+        min: HandStat::LightningStoredCritMin,
+        max: HandStat::LightningStoredCritMax,
+        average: HandStat::LightningStoredCritAvg,
+    },
+    stored_hit: RangeStats {
+        min: HandStat::LightningStoredHitMin,
+        max: HandStat::LightningStoredHitMax,
+        average: HandStat::LightningStoredHitAvg,
+    },
+    crit: RangeStats {
+        min: HandStat::LightningCritMin,
+        max: HandStat::LightningCritMax,
+        average: HandStat::LightningCritAverage,
+    },
+    hit: RangeStats {
+        min: HandStat::LightningMin,
+        max: HandStat::LightningMax,
+        average: HandStat::LightningHitAverage,
+    },
 };
 
 const COLD: TypeStats = TypeStats {
@@ -46,6 +98,26 @@ const COLD: TypeStats = TypeStats {
     summed_min_base: HandStat::ColdSummedMinBase,
     summed_max_base: HandStat::ColdSummedMaxBase,
     stored_combined: HandStat::ColdStoredCombinedAvg,
+    stored_crit: RangeStats {
+        min: HandStat::ColdStoredCritMin,
+        max: HandStat::ColdStoredCritMax,
+        average: HandStat::ColdStoredCritAvg,
+    },
+    stored_hit: RangeStats {
+        min: HandStat::ColdStoredHitMin,
+        max: HandStat::ColdStoredHitMax,
+        average: HandStat::ColdStoredHitAvg,
+    },
+    crit: RangeStats {
+        min: HandStat::ColdCritMin,
+        max: HandStat::ColdCritMax,
+        average: HandStat::ColdCritAverage,
+    },
+    hit: RangeStats {
+        min: HandStat::ColdMin,
+        max: HandStat::ColdMax,
+        average: HandStat::ColdHitAverage,
+    },
 };
 
 const FIRE: TypeStats = TypeStats {
@@ -54,6 +126,26 @@ const FIRE: TypeStats = TypeStats {
     summed_min_base: HandStat::FireSummedMinBase,
     summed_max_base: HandStat::FireSummedMaxBase,
     stored_combined: HandStat::FireStoredCombinedAvg,
+    stored_crit: RangeStats {
+        min: HandStat::FireStoredCritMin,
+        max: HandStat::FireStoredCritMax,
+        average: HandStat::FireStoredCritAvg,
+    },
+    stored_hit: RangeStats {
+        min: HandStat::FireStoredHitMin,
+        max: HandStat::FireStoredHitMax,
+        average: HandStat::FireStoredHitAvg,
+    },
+    crit: RangeStats {
+        min: HandStat::FireCritMin,
+        max: HandStat::FireCritMax,
+        average: HandStat::FireCritAverage,
+    },
+    hit: RangeStats {
+        min: HandStat::FireMin,
+        max: HandStat::FireMax,
+        average: HandStat::FireHitAverage,
+    },
 };
 
 const CHAOS: TypeStats = TypeStats {
@@ -62,4 +154,24 @@ const CHAOS: TypeStats = TypeStats {
     summed_min_base: HandStat::ChaosSummedMinBase,
     summed_max_base: HandStat::ChaosSummedMaxBase,
     stored_combined: HandStat::ChaosStoredCombinedAvg,
+    stored_crit: RangeStats {
+        min: HandStat::ChaosStoredCritMin,
+        max: HandStat::ChaosStoredCritMax,
+        average: HandStat::ChaosStoredCritAvg,
+    },
+    stored_hit: RangeStats {
+        min: HandStat::ChaosStoredHitMin,
+        max: HandStat::ChaosStoredHitMax,
+        average: HandStat::ChaosStoredHitAvg,
+    },
+    crit: RangeStats {
+        min: HandStat::ChaosCritMin,
+        max: HandStat::ChaosCritMax,
+        average: HandStat::ChaosCritAverage,
+    },
+    hit: RangeStats {
+        min: HandStat::ChaosMin,
+        max: HandStat::ChaosMax,
+        average: HandStat::ChaosHitAverage,
+    },
 };
