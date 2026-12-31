@@ -187,7 +187,7 @@ fn check_nodes(text: &str) -> Result<Vec<Value>> {
         .iter()
         .filter_map(|node| node["id"].as_u64())
         .collect();
-    assert_eq!(ids.len(), 5422);
+    assert_eq!(ids.len(), 5459);
     assert!(
         ids.windows(2).all(|pair| pair[0] < pair[1]),
         "ids not ascending"
@@ -200,15 +200,15 @@ fn check_nodes(text: &str) -> Result<Vec<Value>> {
     };
     let flagged = |field: &str| nodes.iter().filter(|node| node[field] == true).count();
     assert_eq!(count("keystoneMod"), 38);
-    assert_eq!(count("options"), 495);
-    assert_eq!(flagged("unknown"), 356);
-    assert_eq!(flagged("extra"), 406);
+    assert_eq!(count("options"), 501);
+    assert_eq!(flagged("unknown"), 352);
+    assert_eq!(flagged("extra"), 382);
     let mod_list_len: usize = nodes
         .iter()
         .filter_map(|node| node["modList"].as_array())
         .map(Vec::len)
         .sum();
-    assert_eq!(mod_list_len, 5900);
+    assert_eq!(mod_list_len, 5992);
 
     // Node 4: its only mod, and PoB's x/y exactly as canon writes them (%.17g).
     let node4 = text
@@ -226,7 +226,7 @@ fn check_nodes(text: &str) -> Result<Vec<Value>> {
 
 /// Checks the manifest against its schema and that each of its node mod paths finds a mod.
 fn check_manifest(manifest: &Value, nodes: &[Value]) -> Result<()> {
-    assert_eq!(manifest["counts"]["nodes"], 5422);
+    assert_eq!(manifest["counts"]["nodes"], 5459);
     let schema: Value = serde_json::from_slice(&fs::read(
         repo_root()?.join("tests/crosscheck/schema/dump-data-manifest.v0.json"),
     )?)?;
@@ -303,16 +303,16 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     assert_eq!(names, expected);
     assert_eq!(manifest["counts"]["classes"], expected.len());
     let items = [
-        ("bases", 1910),
-        ("uniques", 443),
+        ("bases", 1937),
+        ("uniques", 507),
         ("rares", 118),
-        ("item_mods", 10515),
-        ("runes", 318),
-        ("skills", 1842),
-        ("gems", 1244),
-        ("skill_stat_map", 1015),
-        ("minions", 641),
-        ("config_options", 675),
+        ("item_mods", 10632),
+        ("runes", 319),
+        ("skills", 1845),
+        ("gems", 1246),
+        ("skill_stat_map", 1065),
+        ("minions", 642),
+        ("config_options", 672),
     ];
     for (name, count) in items {
         assert_eq!(manifest["counts"][name], count, "{name}");
@@ -320,10 +320,10 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
         assert_eq!(lines.lines().count(), count, "{name}");
     }
     let skills = fs::read_to_string(dir.join("skills.jsonl"))?;
-    assert_eq!(skills.matches(r#"{"$fn":"#).count(), 15);
+    assert_eq!(skills.matches(r#"{"$fn":"#).count(), 20);
     let options = fs::read_to_string(dir.join("config_options.jsonl"))?;
-    assert_eq!(options.matches(r#"{"$fn":"#).count(), 553);
-    assert_eq!(manifest["counts"]["functions"], 568);
+    assert_eq!(options.matches(r#"{"$fn":"#).count(), 549);
+    assert_eq!(manifest["counts"]["functions"], 569);
 
     emitted("dump_data", &[], &DUMP_FILES)?;
     assert!(
