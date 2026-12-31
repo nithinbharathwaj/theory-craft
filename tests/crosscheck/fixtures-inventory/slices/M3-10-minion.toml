@@ -8,19 +8,19 @@ name = "M3-10-minion"
 mode = ["injected"]
 fixtures = ["pass-minion-enemy-witch-l50"]
 actors = ["minion"]
-keys = [
+keys = ["/ManaCostPayablePool"]
+exact_keys = []
+absent_keys = [
   "/ESCost", "/ESPerSecondCost", "/ESPercentPerSecondCost", "/LifeCost", "/LifePerSecondCost",
-  "/LifePercentCost", "/LifePercentPerSecondCost", "/ManaCost", "/ManaCostPayablePool",
-  "/ManaCostRaw", "/ManaPerSecondCost", "/ManaPercentCost", "/ManaPercentPerSecondCost",
-  "/RageCost", "/SoulCost", "/WardCost", "/WardPerSecondCost", "/WardPercentCost",
-]
-exact_keys = [
+  "/LifePercentCost", "/LifePercentPerSecondCost", "/ManaCost", "/ManaCostRaw",
+  "/ManaPerSecondCost", "/ManaPercentCost", "/ManaPercentPerSecondCost", "/RageCost",
+  "/SoulCost", "/WardCost", "/WardPerSecondCost", "/WardPercentCost",
   "/ESHasCost", "/ESPerSecondHasCost", "/ESPercentPerSecondHasCost", "/LifeHasCost",
   "/LifePerSecondHasCost", "/LifePercentHasCost", "/LifePercentPerSecondHasCost", "/ManaHasCost",
   "/ManaPerSecondHasCost", "/ManaPercentHasCost", "/ManaPercentPerSecondHasCost", "/RageHasCost",
   "/SoulHasCost", "/WardHasCost", "/WardPerSecondHasCost", "/WardPercentHasCost",
+  "/Minion",
 ]
-absent_keys = ["/Minion"]
 
 [injected]
 entry = "offence.costs"

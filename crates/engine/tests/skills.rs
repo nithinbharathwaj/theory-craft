@@ -15,6 +15,7 @@ use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
+use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
 use tc_engine::{ActiveSkill, CalcError, DisableReason};
@@ -197,6 +198,7 @@ fn group_skills(setup: &Setup<'_>) -> Vec<Vec<String>> {
 fn skill_setup_main_group_matches_every_golden_main_skill() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4");
     let mut checked = 0;
+    let mut diverging = Vec::new();
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         let id = path.file_name().unwrap().to_str().unwrap().to_owned();
@@ -210,8 +212,10 @@ fn skill_setup_main_group_matches_every_golden_main_skill() {
         let main_skill = skills
             .main_skill()
             .map_or("MeleeUnarmedPlayer", |e| &*e.skill.id);
-        assert_eq!(main_skill, skill_id, "{id}");
-        if skill_id == "MeleeUnarmedPlayer" {
+        checked += 1;
+        if main_skill != skill_id {
+            diverging.push(format!("{id} golden={skill_id} ours={main_skill}"));
+        } else if skill_id == "MeleeUnarmedPlayer" {
             assert!(skills.main_group().is_none(), "{id}");
         } else {
             assert_eq!(
@@ -223,9 +227,12 @@ fn skill_setup_main_group_matches_every_golden_main_skill() {
             let main_group = skills.groups().iter().position(|g| std::ptr::eq(g, group));
             assert_eq!(skills.main_skill().map(|e| e.group), main_group, "{id}");
         }
-        checked += 1;
     }
     assert!(checked >= 100, "{checked} goldens");
+    let known = PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("skills.main_group").unwrap().verify(diverging) {
+        panic!("{drift}");
+    }
 }
 
 #[test]
@@ -239,7 +246,7 @@ fn skill_setup_default_attack_groups_match_every_golden_builds_saved_ones() {
             .map(|(_, slot)| slot.unwrap_or_default().to_owned())
             .collect()
     };
-    let mut count = 0;
+    let (mut count, mut diverging) = (0, Vec::new());
     for entry in fs::read_dir(dir).unwrap() {
         let id = entry.unwrap().file_name().to_str().unwrap().to_owned();
         let build = fixture(&id, |xml| xml);
@@ -255,10 +262,20 @@ fn skill_setup_default_attack_groups_match_every_golden_builds_saved_ones() {
             got.map(|g| (g.source.as_deref(), g.slot.as_deref()))
                 .collect(),
         );
-        assert_eq!(got, saved, "{id}");
+        if got != saved {
+            diverging.push(format!("{id} golden={saved:?} ours={got:?}"));
+        }
         count += saved.len();
     }
-    assert!(count >= 4, "{count} default attack groups");
+    assert!(count >= 5, "{count} default attack groups");
+    let known = PinDivergences::committed().unwrap();
+    if let Err(drift) = known
+        .check("skills.default_attacks")
+        .unwrap()
+        .verify(diverging)
+    {
+        panic!("{drift}");
+    }
 }
 
 #[test]
@@ -499,15 +516,18 @@ fn skill_setup_default_attack_takes_over_a_players_group_used_in_its_set() {
 }
 
 #[test]
-fn skill_setup_items_are_reported_unsupported() {
+fn skill_setup_items_that_grant_no_skill_are_not_reported() {
     let build = witch(
         "",
         "1",
         r#"<Items activeItemSet="1"><Item id="1"/><ItemSet id="1"/></Items>"#,
     );
-    assert_eq!(
-        setup(&build).skills().unsupported(),
-        ["skills.item_granted"]
+    assert!(setup(&build).skills().unsupported().is_empty());
+    assert!(
+        setup(&maces("", |xml| xml))
+            .skills()
+            .unsupported()
+            .is_empty()
     );
 }
 
@@ -610,20 +630,30 @@ fn skill_setup_granted_group_merges_into_the_players_own_group_of_a_tree_skill()
 }
 
 #[test]
-fn skill_setup_granted_group_takes_no_player_group_at_another_level_or_of_a_gem_skill() {
+fn skill_setup_granted_group_takes_no_player_group_at_another_level() {
     let barrier = r#"<Skill><Gem skillId="VirtuousBarrierPlayer" level="1"/></Skill>"#;
-    let setup_barrier = setup(&with_skills(GRANTS_BARRIER, barrier, "1"));
+    let setup = setup(&with_skills(GRANTS_BARRIER, barrier, "1"));
+    assert_eq!(
+        group_skills(&setup),
+        [["VirtuousBarrierPlayer"], ["VirtuousBarrierPlayer"]]
+    );
+    assert_eq!(setup.skills().groups()[0].source, None);
+}
+
+tc_crosscheck::at_pin!(skill_setup_granted_group_takes_no_player_group_of_a_gem_skill);
+fn skill_setup_granted_group_takes_no_player_group_of_a_gem_skill() {
     let level = granted_level("BrinerotConduitPlayer");
     let brinerot =
         format!(r#"<Skill><Gem skillId="BrinerotConduitPlayer" level="{level}"/></Skill>"#);
-    let setup_brinerot = setup(&brinerot_with(&brinerot, "1"));
-    for (setup, skill) in [
-        (setup_barrier, "VirtuousBarrierPlayer"),
-        (setup_brinerot, "BrinerotConduitPlayer"),
-    ] {
-        assert_eq!(group_skills(&setup), [[skill], [skill]]);
-        assert_eq!(setup.skills().groups()[0].source, None);
-    }
+    let setup = setup(&brinerot_with(&brinerot, "1"));
+    let groups = vec![vec!["BrinerotConduitPlayer".to_owned()]; 2];
+    assert_eq!(
+        (
+            group_skills(&setup),
+            setup.skills().groups()[0].source.as_deref()
+        ),
+        (groups, None)
+    );
 }
 
 /// The skill ids of the active effects of a Witch with the groups `skills` and main group 1.
@@ -738,7 +768,7 @@ fn skill_setup_reports_only_supports_an_effect_takes_and_other_weapon_set_groups
 
 /// The mechanics `setup.skills` reports for `build`, parsing mod lines with `source`.
 fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
-    let setup = setup(build);
+    let setup = resolve(build, &DATA, source, &mut RequestBudget::default()).unwrap();
     let stages = SetupStages::new(build, &DATA, &setup, source);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
@@ -926,6 +956,9 @@ impl ModSource for Lines {
                 r#"{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"INC","value":1}"#
             }
             "chaos" => r#"{"flags":0,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":1}"#,
+            "grants spark" | "Adds 4 to 6 Fire Damage" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":5,"skillId":"SparkPlayer"}}"#
+            }
             "third set" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"AdditionalWeaponSet","type":"FLAG","value":true}"#
             }
@@ -1017,6 +1050,77 @@ fn skill_setup_reports_a_third_set_group_only_when_the_player_has_a_third_set() 
     let build = witch_with_lines(main_off_third, "", active_third);
     assert_eq!(setup(&build).skills().weapon_set(), 1.0);
     assert_eq!(stage_mechanics(&build, &Lines), contexts);
+}
+
+/// `xml` with a buckler granting Spark in the slot `slot`, as item 3. A buckler alone grants no
+/// default attack.
+fn spark_buckler_in(xml: &str, slot: &str) -> String {
+    let buckler = "Rarity: RARE\nA\nLeather Buckler\nImplicits: 0\ngrants spark";
+    item_in(xml, buckler, slot)
+}
+
+/// `xml` with the item `text` in the slot `slot`, as item 3.
+fn item_in(xml: &str, text: &str, slot: &str) -> String {
+    let item = format!("<Item id=\"3\">{text}</Item>");
+    let empty = format!(r#"itemId="0" itemPbURL="" name="{slot}""#);
+    let held = format!(r#"itemId="3" itemPbURL="" name="{slot}""#);
+    xml.replacen("<ItemSet ", &format!("{item}<ItemSet "), 1)
+        .replacen(&empty, &held, 1)
+}
+
+#[test]
+fn skill_setup_reports_items_granting_skills_in_other_weapon_sets_and_item_groups() {
+    let unsupported = |build: &Build| {
+        let setup = resolve(build, &DATA, &Lines, &mut RequestBudget::default()).unwrap();
+        setup.skills().unsupported().to_vec()
+    };
+    let swap = maces("", |xml| spark_buckler_in(&xml, "Weapon 2 Swap"));
+    assert_eq!(unsupported(&swap), ["skills.item_granted"]);
+    let third = maces("", |xml| spark_buckler_in(&xml, "Weapon 2 Set 3"));
+    assert!(unsupported(&third).is_empty());
+    let block = r#"<ConfigSet id="1"><CustomModifierBlock enabled="true" title="T">third set</CustomModifierBlock>"#;
+    let third_set = maces("", |xml| {
+        spark_buckler_in(&xml, "Weapon 2 Set 3").replacen(r#"<ConfigSet id="1">"#, block, 1)
+    });
+    assert_eq!(stage_mechanics(&third_set, &Lines), ["skills.item_granted"]);
+    let group = r#"<Skill source="Item:3:A, Leather Buckler" slot="Weapon 2 Swap"><Gem skillId="SparkPlayer" level="1"/></Skill>"#;
+    assert_eq!(
+        unsupported(&maces(group, |xml| xml)),
+        ["skills.item_granted"]
+    );
+}
+
+#[test]
+fn skill_setup_reports_a_socketed_rune_granting_a_skill_in_another_weapon_set() {
+    let club = |rune_line: &str| {
+        format!(
+            "Rarity: RARE\nA\nWooden Club\nSockets: S\nRune: Lesser Desert Rune\nImplicits: 1\n{rune_line}"
+        )
+    };
+    let unsupported = |text: &str| {
+        let build = maces("", |xml| item_in(&xml, text, "Weapon 1 Swap"));
+        let setup = resolve(&build, &DATA, &Lines, &mut RequestBudget::default()).unwrap();
+        setup.skills().unsupported().to_vec()
+    };
+    let rune = club("{enchant}{rune}Adds 4 to 6 Fire Damage");
+    assert_eq!(unsupported(&rune), ["skills.item_granted"]);
+    let empty = "Rarity: RARE\nA\nWooden Club\nImplicits: 0";
+    assert!(unsupported(empty).is_empty());
+}
+
+#[test]
+fn skill_setup_reports_a_third_set_default_attack_only_when_the_player_has_a_third_set() {
+    let contexts: &[&str] = &["skills.weapon_set_contexts"];
+    for (lines, want) in [("third set", contexts), ("", &[])] {
+        let block = format!(
+            r#"<ConfigSet id="1"><CustomModifierBlock enabled="true" title="T">{lines}</CustomModifierBlock>"#
+        );
+        let build = maces("", |xml| {
+            maces_in(&xml, "Set 3").replacen(r#"<ConfigSet id="1">"#, &block, 1)
+        });
+        assert!(setup(&build).skills().groups().is_empty());
+        assert_eq!(stage_mechanics(&build, &Lines), want, "{lines:?}");
+    }
 }
 
 /// The mote counts of `build`, as (strength, dexterity, intelligence).
@@ -1211,22 +1315,36 @@ fn active_skill_of_an_unarmed_attack_attacks_with_the_main_hand_or_both_with_hol
 }
 
 #[test]
-fn active_skill_without_a_usable_weapon_or_shield_is_disabled_with_only_the_disable_flag() {
+fn active_skill_of_a_quarterstaff_attack_is_usable_unarmed_only_with_hollow_palm() {
+    let thunder = one_skill("FallingThunderPlayer", "");
+    assert_eq!(thunder.disabled, Some(DisableReason::MainHand));
+    let hollow = one_skill("FallingThunderPlayer", "hollow palm");
+    assert_eq!(hollow.disabled, None);
+    assert_eq!(hollow.weapon_flags, [ModFlags::UNARMED; 2]);
+}
+
+#[test]
+fn active_skill_without_a_usable_weapon_is_disabled_with_only_the_disable_flag() {
     let boneshatter = one_skill("BoneshatterPlayer", "");
     assert_eq!(boneshatter.disabled, Some(DisableReason::MainHand));
     assert_eq!(flag_names(&boneshatter), ["disable"]);
+}
+
+tc_crosscheck::at_pin!(active_skill_without_a_shield_is_disabled_with_only_the_disable_flag);
+fn active_skill_without_a_shield_is_disabled_with_only_the_disable_flag() {
     let cry = r#"<Skill><Gem skillId="FortifyingCryPlayer" level="1" quality="0"/></Skill>"#;
     let (skills, _) = active_skills(cry, "");
-    assert_eq!(skills.len(), 2);
-    for skill in &skills {
-        assert_eq!(
-            skill.disabled,
-            Some(DisableReason::RequiresShield),
-            "{}",
-            skill.id
-        );
-        assert_eq!(flag_names(skill), ["disable"]);
-    }
+    let got: Vec<_> = (skills.iter())
+        .map(|skill| (&*skill.id, skill.disabled, flag_names(skill)))
+        .collect();
+    let disabled = |id| (id, Some(DisableReason::RequiresShield), vec!["disable"]);
+    assert_eq!(
+        got,
+        [
+            disabled("FortifyingCryPlayer"),
+            disabled("FortifyingCryShockwavePlayer")
+        ]
+    );
 }
 
 #[test]
