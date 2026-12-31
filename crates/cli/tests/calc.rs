@@ -10,24 +10,32 @@ use std::path::Path;
 
 use common::{FIXTURE, assert_failures, repo, stderr, stdout, tc};
 
-fn at_pin(test: &str, body: fn()) {
-    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
-    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
-        panic!("{drift}");
-    }
+fn differing_from_golden(report: &str) -> Vec<String> {
+    let path = repo().join(format!("tests/crosscheck/golden/L4/{FIXTURE}/golden.json"));
+    let golden: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let output = &golden["actors"]["player"]["output"];
+    let lines = report.lines().map(|line| line.split_once(" = ").unwrap());
+    lines
+        .filter(|(key, ours)| match &output[key] {
+            serde_json::Value::Number(golden) => {
+                golden.as_f64().map(f64::to_bits) != ours.parse::<f64>().ok().map(f64::to_bits)
+            }
+            serde_json::Value::Bool(golden) => golden.to_string() != *ours,
+            _ => true,
+        })
+        .map(|(key, ours)| format!("{key} golden={} ours={ours}", output[key]))
+        .collect()
 }
 
 #[test]
 fn tc_calc_fixture_prints_the_player_output_as_its_xml_and_code_do() {
-    at_pin(
-        "tc_calc_fixture_prints_the_player_output_as_its_xml_and_code_do",
-        tc_calc_fixture_prints_the_player_output_as_its_xml_and_code_do_at_pin,
-    );
-}
-
-fn tc_calc_fixture_prints_the_player_output_as_its_xml_and_code_do_at_pin() {
     let out = tc(&repo().join("crates"), &["calc", FIXTURE]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    let diverging = differing_from_golden(stdout(&out));
+    if let Err(drift) = known.check("cli.calc").unwrap().verify(diverging) {
+        panic!("{drift}");
+    }
     insta::assert_snapshot!("calc_empty_warrior_l1", stdout(&out));
 
     let xml_path = repo().join(format!("tests/crosscheck/golden/L4/{FIXTURE}/build.xml"));

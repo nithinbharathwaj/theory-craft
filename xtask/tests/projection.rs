@@ -172,23 +172,10 @@ fn skill_dps_fields() -> Vec<String> {
         .collect()
 }
 
-fn at_pin(test: &str, body: fn()) {
-    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
-    if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
-        panic!("{drift}");
-    }
-}
-
 #[test]
 fn every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it() {
-    at_pin(
-        "every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it",
-        every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it_at_pin,
-    );
-}
-
-fn every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it_at_pin() {
     let fields = skill_dps_fields();
+    let mut diverging = Vec::new();
     for id in active_fixtures() {
         for (path, leaf) in golden(&id) {
             let keys: Vec<&str> = path.split('/').skip(1).collect();
@@ -196,31 +183,33 @@ fn every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it_at_pin
             if !table {
                 continue;
             }
-            assert!(
-                Prefix::find(keys[0]).is_some(),
-                "{id}: {path} has an undeclared prefix"
-            );
-            match keys[..] {
-                ["SkillDPS", index, field] => {
-                    assert!(
-                        index.starts_with('#') && fields.iter().any(|f| f == field),
-                        "{id}: {path}"
-                    );
-                }
-                [source, field] if REQUIREMENT_SOURCES.contains(&source) => {
-                    assert!(REQUIREMENT_FIELDS.contains(&field), "{id}: {path}");
-                }
-                [hand, stat] => {
-                    assert!(
-                        Hand::ALL.iter().any(|h| h.pob_name() == hand),
-                        "{id}: {path}"
-                    );
-                    assert!(HandStat::from_pob(stat).is_some(), "{id}: {path}");
-                }
-                [_] => {}
-                _ => panic!("{id}: {path} is deeper than any declared shape"),
+            let declared = Prefix::find(keys[0]).is_some()
+                && match keys[..] {
+                    ["SkillDPS", index, field] => {
+                        index.starts_with('#') && fields.iter().any(|f| f == field)
+                    }
+                    [source, field] if REQUIREMENT_SOURCES.contains(&source) => {
+                        REQUIREMENT_FIELDS.contains(&field)
+                    }
+                    [hand, stat] => {
+                        Hand::ALL.iter().any(|h| h.pob_name() == hand)
+                            && HandStat::from_pob(stat).is_some()
+                    }
+                    [_] => true,
+                    _ => false,
+                };
+            if !declared {
+                diverging.push(format!("{id}: {path}"));
             }
         }
+    }
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known
+        .check("projection.prefixes")
+        .unwrap()
+        .verify(diverging)
+    {
+        panic!("{drift}");
     }
 }
 
@@ -502,18 +491,11 @@ fn paths_under(projected: &Flat, prefix: &str) -> usize {
 
 #[test]
 fn forward_projection_of_declared_collections_equals_the_golden() {
-    at_pin(
-        "forward_projection_of_declared_collections_equals_the_golden",
-        forward_projection_of_declared_collections_equals_the_golden_at_pin,
-    );
-}
-
-fn forward_projection_of_declared_collections_equals_the_golden_at_pin() {
+    let mut diverging = Vec::new();
     for (expected, golden) in projection_fixtures() {
         let declared = expected.skill_dps.as_deref().unwrap_or_default();
         let output = build(&expected, &skill_dps(declared, &golden), &golden);
-        let differences = differences(&expected, &output, &golden);
-        assert!(differences.is_empty(), "{differences:#?}");
+        diverging.extend(differences(&expected, &output, &golden));
         let projected = canon_of(&output);
         let id = &expected.id;
         for hand in &expected.hands {
@@ -541,6 +523,10 @@ fn forward_projection_of_declared_collections_equals_the_golden_at_pin() {
             let fields = paths_under(&projected, SkillDpsEntry::POB_KEY);
             assert!(fields >= floor, "{id}: {fields} SkillDPS paths");
         }
+    }
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("projection.forward").unwrap().verify(diverging) {
+        panic!("{drift}");
     }
 }
 

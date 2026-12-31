@@ -400,22 +400,10 @@ mod tests {
             assert!(matches!(missing, Err(Error::Data(_))), "{missing:?}");
         }
 
-        fn at_pin(test: &str, body: fn()) {
-            let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
-            if let Err(drift) = known.run(&format!("{}::{test}", file!()), body) {
-                panic!("{drift}");
-            }
-        }
-
-        #[test]
+        tc_crosscheck::at_pin!(
+            compile_a_changed_shared_helper_changes_every_binding_that_reaches_it
+        );
         fn compile_a_changed_shared_helper_changes_every_binding_that_reaches_it() {
-            at_pin(
-                "compile_a_changed_shared_helper_changes_every_binding_that_reaches_it",
-                compile_a_changed_shared_helper_changes_every_binding_that_reaches_it_at_pin,
-            );
-        }
-
-        fn compile_a_changed_shared_helper_changes_every_binding_that_reaches_it_at_pin() {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
@@ -438,15 +426,10 @@ mod tests {
             }
         }
 
-        #[test]
+        tc_crosscheck::at_pin!(
+            parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all
+        );
         fn parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all() {
-            at_pin(
-                "parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all",
-                parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all_at_pin,
-            );
-        }
-
-        fn parse_line_answers_each_committed_oracle_line_as_pob_did_or_not_at_all_at_pin() {
             let files = committed_files();
             let (data, tables) = load(&files);
             let (rules, report) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
