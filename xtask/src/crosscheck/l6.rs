@@ -514,7 +514,7 @@ mod tests {
         let (mut seen, mut refused_faults) = (BTreeSet::new(), BTreeSet::new());
         let mut coverage = Coverage::default();
         let mut grown = 0;
-        for index in 0..60 {
+        for index in 0..DEFAULT_VARIANTS {
             let draw = || {
                 let mut rng = Rng::new(7, index);
                 let at = pick_base(&bases, &mut rng).unwrap();
@@ -556,7 +556,10 @@ mod tests {
             "set_level",
         ];
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), all);
-        assert!(grown > 30, "{grown} of 60 variants on a grown tree");
+        assert!(
+            u64::try_from(grown).unwrap() * 2 > DEFAULT_VARIANTS,
+            "{grown} of {DEFAULT_VARIANTS} variants on a grown tree"
+        );
         assert!(refused_faults.len() >= 3, "{refused_faults:?}");
         assert!(coverage.refused_deallocs_with_dependents > 0, "{coverage}");
         assert!(
