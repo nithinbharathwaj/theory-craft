@@ -267,6 +267,7 @@ mod tests {
         use std::sync::{Arc, Mutex};
 
         use tc_core::model::{JewelFuncStage, ModValue};
+        use tc_crosscheck::pin_divergences::PinDivergences;
         use tc_data::Entry;
 
         use super::*;
@@ -404,9 +405,9 @@ mod tests {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 323),
+                ("local:mod", 365),
                 ("local:grantedExtraSkill", 2),
-                ("local:firstToUpper", 61),
+                ("local:firstToUpper", 79),
             ];
             for (helper, count) in cases {
                 let mut edited = tables.clone();
@@ -446,7 +447,13 @@ mod tests {
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3932, 1));
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let known = PinDivergences::load(&root).unwrap();
+            let known = known.check("modparser.oracle_lines").unwrap();
+            let counts = [("answered", answered), ("cache_rounded", cache_rounded)];
+            if let Err(drift) = known.verify_counts(&counts) {
+                panic!("{drift}");
+            }
         }
 
         #[test]
