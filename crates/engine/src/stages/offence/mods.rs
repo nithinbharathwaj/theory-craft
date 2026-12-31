@@ -525,7 +525,7 @@ mod tests {
             let (data, budget) = (&*crate::test_data::DATA, &mut RequestBudget::default());
             let build =
                 tc_build::Build::from_xml(xml, &tc_build::Limits::default(), budget).unwrap();
-            let setup = crate::setup::resolve(&build, data, budget).unwrap();
+            let setup = crate::setup::resolve(&build, data, data.oracle(), budget).unwrap();
             let env = crate::CalcEnv::new(&build, data, &setup).unwrap();
             let stages = crate::setup::SetupStages::new(&build, data, &setup, &env, data.oracle());
             let mut state = crate::setup::new_state(data, budget).unwrap();
