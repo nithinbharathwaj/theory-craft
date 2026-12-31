@@ -449,6 +449,14 @@ name = "OffenceDamageEffects"
 scope = "actor"
 numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
 
+# Behaviour reference: CalcOffence.lua calcs.offence § average damage and DPS, burst damage
+# (lines 4800-4817) @ 868135ae
+[[family]]
+name = "OffenceDps"
+scope = "actor"
+numbers = ["AverageBurstDamage"]
+flags = ["ShowBurst"]
+
 # Behaviour reference: Calcs.lua calcs.buildOutput § Full DPS (lines 529-533) @ 60e8e7c4b
 [[family]]
 name = "FullDps"
