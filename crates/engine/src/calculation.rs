@@ -3,6 +3,7 @@
 
 use tc_build::Build;
 use tc_core::budget::BudgetedVec;
+use tc_core::calc::full_dps::FullDpsPass;
 use tc_core::canon::CanonValue;
 use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
@@ -12,10 +13,10 @@ use crate::perform::{
     EhpPools, EstimationStages, HitAvoidance, HitsToDie, KeystoneMerge, Keystones, MaximumHit,
     MiscBuffs, Mitigation, PerformOptions, PerformStages, Pools, Resistances, Stun, TakenFromHit,
 };
-use crate::setup::{SetupStages, Setups, new_state, resolve};
+use crate::setup::{SetupKey, SetupStages, Setups, new_state, resolve};
 use crate::{
-    ActorRef, CalcError, Capture, Diagnostic, EnvSetup, Envs, PassEnv, PassKind, Passes,
-    PerformCall, ScheduleRun, SkillId, State,
+    ActorRef, CalcError, Capture, Diagnostic, EnvSetup, Envs, FullDpsRounds, PassEnv, PassKind,
+    Passes, PerformCall, ScheduleRun, SkillId, State,
 };
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
@@ -24,6 +25,7 @@ pub struct Calculation {
     output: CanonValue,
     captures: BudgetedVec<Capture>,
     envs: Envs,
+    full_dps: Vec<FullDpsPass>,
 }
 
 impl Calculation {
@@ -45,6 +47,12 @@ impl Calculation {
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
         self.envs.main().diagnostics()
+    }
+
+    /// The harvest of each Full DPS round, in round order.
+    #[must_use]
+    pub fn full_dps(&self) -> &[FullDpsPass] {
+        &self.full_dps
     }
 
     pub(crate) fn state(&self) -> &State {
@@ -100,8 +108,8 @@ pub fn calculate(
 }
 
 /// Calculates `build` on `data` with `perform` in the perform slots: resolves the build, then runs
-/// one main pass of the setup steps and `perform`'s steps for the main skill, capturing
-/// each checkpoint, and projects the player's output.
+/// the main pass of the setup steps and `perform`'s steps for the main skill, with the Full DPS
+/// pass inside it, capturing each checkpoint, and projects the player's output.
 ///
 /// # Errors
 ///
@@ -125,6 +133,9 @@ pub fn calculate_with(
     let push_setup = |schedule: &mut _, budget: &mut _| setup.push(schedule, budget);
     passes.open(PassKind::Main, PassEnv::Main, push_setup, budget)?;
     PerformCall::new(perform, PerformOptions::default()).run(&mut passes, &main, budget)?;
+    let skip_ehp = PerformCall::new(perform, PerformOptions { skip_ehp: true });
+    let skills = setups.get(SetupKey::Main)?.skills();
+    let full_dps = FullDpsRounds::new(&setup, skills, skip_ehp).run(&mut passes, data, budget)?;
     passes.close(budget)?;
     let ScheduleRun { envs, captures, .. } = passes.finish(budget)?;
     let output = envs.main().stats(ActorRef::Player)?.project(budget)?;
@@ -132,5 +143,6 @@ pub fn calculate_with(
         output,
         captures,
         envs,
+        full_dps,
     })
 }

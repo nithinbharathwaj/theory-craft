@@ -51,7 +51,7 @@ pub use ids::{
     SkillRef, StageId,
 };
 pub use offence_call::{OffenceCall, StoredAccuracy};
-pub use pipeline::{Passes, PerformCall, ScheduleRun};
+pub use pipeline::{FullDpsRounds, Passes, PerformCall, ScheduleRun};
 pub use schedule::{Envs, Progress, Schedule, Scope, Step};
 pub use skill_calc::{CfgSel, SkillCalc, SkillData, SupportGem};
 pub use stage::{DbLayer, OffenceAt, Stage, StageCtx};

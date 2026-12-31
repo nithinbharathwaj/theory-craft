@@ -51,6 +51,8 @@ pub struct SocketGroup {
     pub weapon_sets: [Option<bool>; 3],
     /// The index of the group's main skill among its active skills, from 1.
     pub main_active_skill: f64,
+    /// The group's count, PoB2's `groupCount`; `None` where Lua reads nil.
+    pub group_count: Option<f64>,
     /// The gems, in order.
     pub gems: Vec<SavedGem>,
 }
@@ -181,6 +183,7 @@ fn load_skill(
         slot: text(skill, "slot", budget)?,
         weapon_sets: [flag("set1"), flag("set2"), set3],
         main_active_skill: lua_number(attr(skill, "mainActiveSkill")).unwrap_or(1.0),
+        group_count: lua_number(attr(skill, "groupCount")),
         gems,
     };
     if flag("removed") == Some(true) {

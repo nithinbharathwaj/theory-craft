@@ -156,6 +156,8 @@ pub struct Group<'d> {
     pub weapon_sets: [bool; 3],
     /// The index of the group's main skill among its active skills, from 1.
     pub main_active_skill: f64,
+    /// The group's count, PoB2's `groupCount`, if it has one.
+    pub count: Option<f64>,
     /// Whether the group's skills take no supports.
     pub no_supports: bool,
     /// The gems, in order.
@@ -184,6 +186,7 @@ impl<'d> Group<'d> {
             weapon_sets: granted::slot_sets(saved.source.as_deref(), saved.slot.as_deref())
                 .unwrap_or_else(|| weapon_sets(saved.weapon_sets)),
             main_active_skill: saved.main_active_skill,
+            count: saved.group_count,
             no_supports: false,
             gems,
         })
@@ -198,6 +201,7 @@ impl<'d> Group<'d> {
             include_in_full_dps: false,
             weapon_sets: [true; 3],
             main_active_skill: 1.0,
+            count: None,
             no_supports: false,
             gems: Vec::new(),
         }

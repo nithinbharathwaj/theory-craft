@@ -16,6 +16,9 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "defence.reserved_pool_aura": "Auras based on reserved life or mana aren't calculated yet.",
     "defence.resist_conversion": "Converting one resistance to another isn't calculated yet.",
     "defence.skill_reservation": "Reservation by skills isn't calculated yet.",
+    "fulldps.living_lightning":
+      "Living Lightning bolts aren't counted in Full DPS yet, as their triggers aren't calculated.",
+    "fulldps.minion": "Minion damage isn't counted in Full DPS yet.",
     "items.disablers": "Items that disable other item slots aren't calculated yet.",
     "items.explode": "Items that make enemies explode aren't calculated yet.",
     "items.extra_slots":

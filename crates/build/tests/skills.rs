@@ -43,7 +43,7 @@ fn labels(section: &str) -> Vec<String> {
 fn from_xml_reads_a_group_and_its_gem() {
     let skills = skills(
         r#"<Skills><SkillSet id="1"><Skill enabled="true" includeInFullDPS="true" label="L"
-        mainActiveSkill="2" set1="true" set2="false" slot="Weapon 1" source="Tree:635">
+        mainActiveSkill="2" groupCount="3" set1="true" set2="false" slot="Weapon 1" source="Tree:635">
         <Gem gemId="Metadata/Arc" variantId="Arc" skillId="Ignored" nameSpec="Arc" level="20"
         quality="10" enabled="false" enableGlobal1="false" enableGlobal2="true" count="2"
         corrupted="true" corruptLevel="1" skillPart="3" skillStageCount="7" statSetIndex="9">
@@ -62,7 +62,10 @@ fn from_xml_reads_a_group_and_its_gem() {
     );
     // set3 is absent and set2 is false, so PoB2 reads set3 as false.
     assert_eq!(group.weapon_sets, [Some(true), Some(false), Some(false)]);
-    assert_eq!(group.main_active_skill, 2.0);
+    assert_eq!(
+        (group.main_active_skill, group.group_count),
+        (2.0, Some(3.0))
+    );
     let [gem] = group.gems.as_slice() else {
         panic!("{group:?}");
     };
@@ -102,7 +105,7 @@ fn from_xml_defaults_absent_group_and_gem_attributes_as_pob_does() {
     let group = &skills.groups[0];
     assert!(group.enabled && !group.include_in_full_dps && group.label.is_none());
     assert_eq!(group.weapon_sets, [None, None, None]);
-    assert_eq!(group.main_active_skill, 1.0);
+    assert_eq!((group.main_active_skill, group.group_count), (1.0, None));
     let [first, second] = group.gems.as_slice() else {
         panic!("{group:?}");
     };

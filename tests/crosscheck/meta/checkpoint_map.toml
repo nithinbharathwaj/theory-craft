@@ -25,6 +25,28 @@ stages = [
 ]
 boundary = "coupled"
 
+# Each Full DPS round's perform call, which skips the defence estimations
+# (docs/design/notes/0030-full-dps-passes.md §5).
+[[map]]
+pob = { point = "defence.exit", actor = "player", pass = "fulldps" }
+ours = { checkpoint = "AfterDefence", actor = "player", pass = "fulldps" }
+stages = [
+  "perform.start",
+  "perform.keystones",
+  "perform.attributes",
+  "perform.keystones_after_buffs",
+  "perform.charges",
+  "perform.misc_buffs",
+  "defence.armour_items",
+  "defence.pools",
+  "defence.resists",
+  "defence.block",
+  "defence.base_defences",
+  "defence.hit_avoidance",
+  "defence.mitigation",
+]
+boundary = "coupled"
+
 # The defence estimations step (design notes 0032 §2 and 0033 §2). PoB writes recoup, degens and
 # net regeneration that no stage models (note 0033 §5), so the row stays coupled and compares
 # slice keys only.

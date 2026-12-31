@@ -32,6 +32,8 @@ pub struct GemInstance<'d> {
     pub enabled: bool,
     /// Whether the gem's first and second skills apply their global effects.
     pub enable_global: [bool; 2],
+    /// The number of copies, PoB2's `count`.
+    pub count: f64,
     /// Whether the gem is corrupted.
     pub corrupted: bool,
     /// The level corruption adds.
@@ -80,6 +82,7 @@ impl<'d> GemInstance<'d> {
             quality: saved.quality.unwrap_or(f64::NAN),
             enabled: saved.enabled,
             enable_global: saved.enable_global,
+            count: saved.count,
             corrupted: saved.corrupted,
             corrupt_level: saved.corrupt_level,
             skill_stage_count: saved.skill_stage_count,
@@ -110,6 +113,7 @@ impl<'d> GemInstance<'d> {
             quality: 0.0,
             enabled: true,
             enable_global: [true, true],
+            count: 1.0,
             corrupted: false,
             corrupt_level: 0.0,
             skill_stage_count: None,
