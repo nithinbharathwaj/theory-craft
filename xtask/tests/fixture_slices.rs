@@ -227,6 +227,13 @@ fn slice_v1_requires_injected_points_exactly_when_a_slice_runs_injected() -> Res
     let points =
         "injected = { entry = \"offence.entry\", exit = [\"offence.exit\"], pass = \"main\" }\n";
     schema.validate(&slice("\"injected\"", points)?)?;
+    for hand in ["skill", "main-hand", "off-hand"] {
+        let points = format!(
+            "injected = {{ entry = \"offence.entry\", exit = [\"offence.exit\"], pass = \"main\", \
+             hand = \"{hand}\" }}\n"
+        );
+        schema.validate(&slice("\"injected\"", &points)?)?;
+    }
     schema.validate(&slice("\"oracle\"", "")?)?;
     for (mode, points) in [
         ("\"injected\"", ""),
@@ -242,6 +249,11 @@ fn slice_v1_requires_injected_points_exactly_when_a_slice_runs_injected() -> Res
         (
             "\"injected\"",
             "injected = { entry = \"offence.entry\", exit = [], pass = \"main\" }\n",
+        ),
+        (
+            "\"injected\"",
+            "injected = { entry = \"offence.entry\", exit = [\"offence.exit\"], pass = \"main\", \
+             hand = \"both\" }\n",
         ),
     ] {
         assert!(
