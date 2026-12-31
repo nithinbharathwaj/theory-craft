@@ -259,8 +259,8 @@ fn failures_on(
                 .map(|(path, verdict)| format!("{id} {} {path:?}: {verdict:?}", slice.name)),
         );
         if diagnostics == Diagnostics::Fail {
-            let diagnostics = run.diagnostics().iter();
-            failures.extend(diagnostics.map(|d| format!("{id} {}: {d:?}", slice.name)));
+            let found = run.diagnostics().iter();
+            failures.extend(found.map(|d| format!("{id} {}: {d:?}", slice.name)));
         }
     }
     failures
