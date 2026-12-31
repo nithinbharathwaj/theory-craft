@@ -1,8 +1,8 @@
 //! The "Generic Ailments" to "Elemental Ailments" sections of `specialModList`
 //! (design note 0007 §7.4, M2-18).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 3869, 3876, 3882, 3892, 3910,
-// 3920, 3923, 3926, 3929, 3990, 3992, 4001, 4002, 4038, 4043) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 4000, 4007, 4013, 4023, 4041,
+// 4051, 4054, 4057, 4060, 4121, 4123, 4132, 4133, 4174, 4179) @ 60e8e7c4
 
 use tc_core::ParseResult;
 use tc_core::model::{KeywordFlags, ModFlags};
@@ -31,7 +31,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^targets can be affected by %+(%d+) of your poisons at the same time$",
-        "cc9afbf218834f2a",
+        "5afb1bae53a62c85",
         &Mods([flag("PoisonCanStack"), stat("PoisonStacks").base(num())]),
     ),
     Binding::special(
@@ -191,26 +191,26 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%a+) damage from hits ?a?l?s?o? contributes to (%a+%s*%a*) buildup$",
-        "d0b8a40e57776e73",
+        "0c2d1effbbcbea1e",
         &Mods([stat_field(Concat(&[Upper("", Cap(1), "Can"), Camel(Cap(2))])).flag()]),
     ),
     Binding::special(
         "^all damage with this weapon causes (%a+%s*%a*) buildup$",
-        "10ffd38dd0a75156",
+        "f4c3ed7bbdbf78fc",
         &Mods([stat_field(Concat(&[Str("Can"), Camel(Cap(1))]))
             .flag()
             .tag(while_("{Hand}Attack"))]),
     ),
     Binding::special(
         "^all damage from hits with this weapon contributes to (%a+%s*%a*) buildup$",
-        "a9f9a65cdb47b1f5",
+        "654755fecb634bfe",
         &Mods([stat_field(Concat(&[Str("Can"), Camel(Cap(1))]))
             .flag()
             .tag(while_("{Hand}Attack"))]),
     ),
     Binding::special(
         "^(%a+) damage is pinning$",
-        "907a9733be51f16e",
+        "5694091083219b33",
         &Mods([stat_upper("", Cap(1), "CanPin").flag()]),
     ),
     Binding::special(
@@ -220,7 +220,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^modifiers to stun buildup apply to freeze buildup instead for (%a+)$",
-        "86cabc5c4fbc5235",
+        "f72e36c502ba1832",
         &Mods([
             flag("FreezeBuildupInsteadOfStunBuildup").tag(table(&[
                 ("type", Str("SkillName")),
@@ -241,7 +241,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^immun[ei]t?y? to elemental ailments while on consecrated ground if you have at least (%d+) devotion$",
-        "ea2d0c48b8667673",
+        "d313c75ae9c70c6c",
         &Mods([flag("ElementalAilmentImmune")
             .tag(while_("OnConsecratedGround"))
             .tags(&[table(&[

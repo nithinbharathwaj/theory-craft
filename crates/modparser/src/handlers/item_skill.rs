@@ -1,8 +1,8 @@
 //! The "Item local modifiers" to "Self hit dmg" sections of `specialModList`
 //! (design note 0007 §7.4, M2-16).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 3571, 3597, 3631, 3632, 3633,
-// 3634, 3635, 3636, 3638, 3639) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 3684, 3716, 3750, 3751, 3752,
+// 3753, 3754, 3755, 3757, 3758) @ 60e8e7c4
 
 use tc_core::ParseResult;
 use tc_core::model::{ModFlags, ModValue};

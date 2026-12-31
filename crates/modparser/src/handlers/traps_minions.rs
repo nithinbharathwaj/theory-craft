@@ -1,13 +1,13 @@
 //! The "Traps, Mines" to "Minions" sections of `specialModList`
 //! (design note 0007 §7.4, M2-21).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 4744, 4749, 4754, 4761, 4762,
-// 4763, 4768, 4780, 4785, 4786, 4787, 4788, 4789, 4796, 4819, 4928, 4929, 4931) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 4887, 4892, 4897, 4904, 4905,
+// 4906, 4911, 4924, 4929, 4930, 4931, 4932, 4933, 4940, 4963, 5072, 5073, 5075) @ 60e8e7c4
 
 use tc_core::model::{KeywordFlags, ModFlags};
 
 use super::Binding;
-use super::combinators::Field::{Arg, Bool, Str, ToNumber};
+use super::combinators::Field::{Arg, Str, ToNumber};
 use super::combinators::Source::{Cap, First};
 use super::combinators::{Mods, TagLit, flag, lit, num, per, skill_type, stat, table};
 
@@ -61,11 +61,10 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^temporary minion skills have %+(%d+) to limit of minions summoned$",
-        "b2119e431906785d",
+        "dc1ea705fc2329a3",
         &Mods([stat("ActiveMinionLimit").base(num()).tag(table(&[
             ("type", Str("BaseFlag")),
             ("baseFlag", Str("duration")),
-            ("neg", Bool(true)),
         ]))]),
     ),
     Binding::special(
@@ -106,7 +105,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^totems reserve (%d+) spirit each$",
-        "567a4de3a3aea79a",
+        "40c3cb7a3003c191",
         &Mods([
             flag("AncestralBond"),
             stat("ExtraSpirit")

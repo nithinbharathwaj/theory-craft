@@ -128,11 +128,11 @@ fn grouped() -> Scores {
     let ring = json!([{"flags": 0, "keywordFlags": 0, "name": "AdditionalRingSlot",
         "type": "FLAG", "value": true}]);
     let bounty = json!([{"flags": 0, "keywordFlags": 0, "name": "ExtraSkill", "type": "LIST",
-        "value": {"level": 20, "skillId": "SupportLifeFlaskPlayer"}}]);
+        "value": {"level": 20, "skillId": "MalicePlayer"}}]);
     let mut ring = record("+1 Ring Slot", &ring);
     ring["special_pattern"] = json!("^%+1 ring slot$");
     ring["form"] = json!(null);
-    let mut bounty = record("Grants Skill: Level 20 Life Bounty", &bounty);
+    let mut bounty = record("Grants Skill: Level 20 Malice", &bounty);
     bounty["special_pattern"] = json!("^grants skill: level (%d+) (.+)$");
     bounty["form"] = json!(null);
     bounty["origin"] = json!(["gem", "unique"]);

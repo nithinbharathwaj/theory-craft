@@ -401,8 +401,13 @@ return {
 	{ list = "specialModList", pattern = "^grants (%d+)%% increased elemental damage per (%d+)%% quality$", lines = {
 		"Grants 1% increased Elemental Damage per 2% Quality", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^grants skill: (%D+)$", lines = {
+		"Grants Skill: Burning Inscription",
+	} },
 	{ list = "specialModList", pattern = "^grants skill: level (%d+) (.+)$", lines = {
 		"Grants Skill: Level 20 Malice", -- Data/ModCache.lua
+		"Grants Skill: Level 11 Load Graven Stakes", -- Data/ModCache.lua
+		"Grants Skill: Level 1 Bone Shrapnel",
 	} },
 	{ list = "specialModList", pattern = "^has (%d+) to (%d+) (%a+) damage, %+(%d+) to %+(%d+) per boss's face broken$", lines = {
 		"Has 9 to 14 Fire damage, +3 to +5 per Boss's Face Broken", -- Data/ModCache.lua

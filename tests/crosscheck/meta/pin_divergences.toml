@@ -56,7 +56,6 @@ tests = [
   { id = "crates/cli/tests/diff.rs::tc_diff_matching_fixture_reports_no_divergence_and_succeeds", catch_up = ["C11"], fails_with = "assertion `left == right` failed: \n  left: (Some(3), \"fixture empty-warrior-l1: 104 records pass, 3 do not\\n  FAIL player /Spirit\\n  FAIL player /SpiritUnreserved\\n  FAIL player setup-mods\\nfirst divergence: none\\ncandidate stages at a coupled boundary: ours AfterDefence|player|MeleeUnarmedPlayer|-|main|1, PoB defence.exit|player|MeleeUnarmedPlayer|-|main|1\\n  stages: perform.keystones, perform.attributes, perform.keystones_after_buffs, perform.charges, perform.misc_buffs, defence.pools, defence.resists, defence.base_defences\\n  /Spirit FAIL: PoB 0, ours 1\\n    PoB writers: Modules/CalcPerform.lua:1671, Modules/CalcDefence.lua:101\\n  /SpiritUnreserved FAIL: PoB 0, ours 1\\n    PoB writers: Modules/CalcDefence.lua:369\\n\")\n right: (Some(0), \"fixture empty-warrior-l1: 109 records pass, 0 do not\\nfirst divergence: none\\n\")", reason = "empty-warrior-l1 diverges on /Spirit and /SpiritUnreserved (CalcDefence.lua:100-101, 369) and its setup mods (C1)" },
   { id = "crates/crosscheck/tests/injected.rs::the_off_hand_buffs_capture_decodes_as_captured", catch_up = ["C18"], fails_with = 'called `Result::unwrap()` on an `Err` value: Invalid { field: "hand stat", value: "MainHand/Str(?AftershockEffect?)" }', reason = "outputs.toml does not declare /MainHand/AftershockEffect (CalcOffence.lua:4341-4344)" },
   { id = "crates/crosscheck/tests/injected.rs::the_average_dps_capture_decodes_as_captured", catch_up = ["C18"], fails_with = 'called `Result::unwrap()` on an `Err` value: Invalid { field: "hand stat", value: "MainHand/Str(?AftershockEffect?)" }', reason = "outputs.toml does not declare /MainHand/AftershockEffect (CalcOffence.lua:4341-4344)" },
-  { id = "crates/crosscheck/tests/l1_parser.rs::score_passes_each_grouped_line_overall_and_in_its_form", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: (Tally { pass: 2, divergence: 0, unanswered: 1, errored: 0, wrong: 0 }, Some(Tally { pass: 1, divergence: 0, unanswered: 1, errored: 0, wrong: 0 }))\n right: (Tally { pass: 3, divergence: 0, unanswered: 0, errored: 0, wrong: 0 }, Some(Tally { pass: 2, divergence: 0, unanswered: 0, errored: 0, wrong: 0 }))", reason = '"Grants Skill: Level 20 Malice" goes through grantedExtraSkill (ModParser.lua:2281, 3795), which the parser does not answer yet' },
   { id = "crates/crosscheck/tests/parser_coverage.rs::render_committed_report_is_current", catch_up = ["C19"], fails_with = 'called `Result::unwrap()` on an `Err` value: Invalid { field: "stale handler", value: "parser:jewelFuncList/(?d+)?? increased effect of non?-keystone passive skills in radius/func" }', reason = "the non-keystone radius jewel handler is bound to the old jewelFuncList entry (ModParser.lua:7450-7632 moved and changed)" },
   { id = "crates/engine/tests/resolve.rs::resolve_with_an_alternate_class_start_variant_reports_it_unsupported", catch_up = ["C2"], fails_with = "assertion `left == right` failed\n  left: []\n right: [\"tree.alternate_class_start\"]", reason = "the class start of PoB 0.28.1 (PassiveSpec.lua:784-799)" },
   { id = "crates/engine/tests/setup.rs::setup_counts_no_allocated_notable_that_applies_to_armour_on_tree_1_0", catch_up = ["C2"], fails_with = "assertion `left == right` failed\n  left: Some(\"[{\\\"flags\\\":0,\\\"keywordFlags\\\":0,\\\"name\\\":\\\"Multiplier:AllocatedConnectedNotable\\\",\\\"type\\\":\\\"BASE\\\",\\\"value\\\":2}]\")\n right: None", reason = "the 0.28.1 tree marks Smith body armour nodes, so a connected-notable count applies (CalcSetup.lua:1195)" },
@@ -131,10 +130,10 @@ diverging = [
 name = "modparser.oracle_lines"
 owner = "crates/modparser/src/driver.rs"
 diverging = [
-  { id = "changed 45 sha256=65671d41e64aeea3", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 45 bindings" },
-  { id = "stale 5 sha256=686d51c59f99d66d", catch_up = ["C19"], reason = "the radius jewel bindings name jewelFuncList entries ModParser.lua 0.28.1 no longer has (ModParser.lua:7295-7632)" },
+  { id = "changed 26 sha256=0207fab5f29c3fdd", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 26 bindings" },
+  { id = "stale 4 sha256=f9287e3e86c06ace", catch_up = ["C19"], reason = "the radius jewel bindings name jewelFuncList entries ModParser.lua 0.28.1 no longer has (ModParser.lua:7295-7632)" },
 ]
-counts = { answered = 4075, cache_rounded = 1 }
+counts = { answered = 4200, cache_rounded = 1 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
@@ -238,9 +237,9 @@ diverging = [
 name = "modparser.shared_helpers"
 owner = "crates/modparser/src/driver.rs"
 diverging = [
-  { id = "local:firstToUpper: changed 117, grants changed true, stale 5", catch_up = ["C19"], reason = "45 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 5 name functions it no longer has" },
-  { id = "local:grantedExtraSkill: changed 45, grants changed true, stale 5", catch_up = ["C19"], reason = "45 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 5 name functions it no longer has" },
-  { id = "local:mod: changed 375, grants changed true, stale 5", catch_up = ["C19"], reason = "45 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 5 name functions it no longer has" },
+  { id = "local:firstToUpper: changed 104, grants changed false, stale 4", catch_up = ["C19"], reason = "26 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 4 name functions it no longer has" },
+  { id = "local:grantedExtraSkill: changed 28, grants changed true, stale 4", catch_up = ["C19"], reason = "26 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 4 name functions it no longer has" },
+  { id = "local:mod: changed 375, grants changed true, stale 4", catch_up = ["C19"], reason = "26 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 4 name functions it no longer has" },
 ]
 
 # Each golden whose main skill is not ours, as `<fixture> golden=<skill> ours=<skill>`.

@@ -1,8 +1,8 @@
 //! The "Extra skill/support" to "Crit" sections of `specialModList`
 //! (design note 0007 §7.4, M2-17).
 
-// Behaviour reference: Modules/ModParser.lua extraSupport (lines 2254-2288) and specialModList
-// (lines 3675, 3676, 3678, 3679) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua extraSupport (lines 2324-2358) and specialModList
+// (lines 3794, 3795, 3797, 3798) @ 60e8e7c4
 
 use tc_core::ParseResult;
 use tc_core::canon::CanonValue;
@@ -16,22 +16,22 @@ use crate::tag::lua_tag;
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^grants skill: (%D+)$",
-        "4769eaddc92f0de6",
+        "5377823aa98489ee",
         &extra_skill(Cap(1), lit(1.0)),
     ),
     Binding::special(
         "^grants skill: level (%d+) (.+)$",
-        "afba95ce2c3ad4a9",
+        "89d56fb6c1c3215d",
         &extra_skill(Cap(2), num()),
     ),
     Binding::special(
         "^socketed [%a+]* ?gems a?r?e? ?supported by level (%d+) (.+)$",
-        "a7dc2dce81c96ef0",
+        "e6f2aef413f37abd",
         &socketed_supported,
     ),
     Binding::special(
         "^skills from equipped (.+) are supported by level (%d+) (.+)$",
-        "a88a71229d1110f1",
+        "41fbfbf97165c909",
         &equipped_supported,
     ),
 ];
@@ -162,15 +162,27 @@ mod tests {
         grants_within(name, &mut RequestBudget::default()).unwrap()
     }
 
-    fn grants_within(name: &str, budget: &mut RequestBudget) -> Result<ParseResult, HandlerError> {
+    /// A gem id lookup of Fireball, and its skill.
+    fn fireball() -> (ParserTables, GemData) {
         let mut tables = ParserTables::default();
         tables
             .gem_id_lookup
             .insert("fireball".into(), "FireballPlayer".into());
+        let skill = SkillRecord {
+            id: "FireballPlayer".into(),
+            name: "Fireball".into(),
+            support: false,
+            base_type_name: None,
+        };
+        (tables, GemData::from_records(&[skill], &[]))
+    }
+
+    fn grants_within(name: &str, budget: &mut RequestBudget) -> Result<ParseResult, HandlerError> {
+        let (tables, gems) = fireball();
         let mut cx = HandlerCx {
             budget,
             tables: &tables,
-            gems: &GemData::default(),
+            gems: &gems,
         };
         let captures = [Captured::Text(name.as_bytes().into())];
         let grants = bound_special(BINDINGS, "^grants skill: (%D+)$");
@@ -221,13 +233,11 @@ mod tests {
 
     #[test]
     fn grants_skill_level_passes_the_level_of_its_first_capture() {
-        let mut tables = ParserTables::default();
-        let gem = ("fireball".into(), "FireballPlayer".into());
-        tables.gem_id_lookup.insert(gem.0, gem.1);
+        let (tables, gems) = fireball();
         let mut cx = HandlerCx {
             budget: &mut RequestBudget::default(),
             tables: &tables,
-            gems: &GemData::default(),
+            gems: &gems,
         };
         let captures = ["20", "fireball skill"].map(|text| Captured::Text(text.as_bytes().into()));
         let grants = bound_special(BINDINGS, "^grants skill: level");
@@ -268,6 +278,7 @@ mod tests {
             id: id.into(),
             name: name.into(),
             support,
+            base_type_name: None,
         });
         let gem = GemRecord {
             id: "Gems/ArcSupport".into(),
@@ -276,6 +287,7 @@ mod tests {
             additional_granted_effects: ["ArcEchoSupport", "ArcMissing", "ArcNova"]
                 .map(Box::from)
                 .into(),
+            secondary_effect_name: None,
         };
         let gems = GemData::from_records(&skills, &[gem]);
         let mut cx = HandlerCx {
