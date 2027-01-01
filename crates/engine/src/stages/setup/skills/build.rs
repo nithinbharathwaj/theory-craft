@@ -5,6 +5,8 @@
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1161, 2563-2584);
 // src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList (lines 507-591, 699-754)
 // @ 868135ae. No skill is a minion's; `skillPart` is left out of the skill cfg.
+// Behaviour reference: src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList
+// (line 553) @ 60e8e7c4, for the weapon types a skill that requires a shield ignores.
 
 use tc_core::budget::Counter;
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, VarId};
@@ -208,6 +210,9 @@ impl<'d> Builder<'d> {
             let skill_state = (&mut cfg, &mut flags);
             (buffs, data) = self.fill_mod_list(list, active, &taken, skill_state, unsupported)?;
         }
+        if !buffs.is_empty() {
+            unsupported.add("skills.buffs");
+        }
         let mut calc = SkillCalc::new(flags.clone(), data, cfg, hand_cfgs);
         (calc.level, calc.stat_set) = (whole(level), whole(effect.stat_set));
         calc.supports = supports.iter().map(Taken::support_gem).collect();
@@ -354,7 +359,8 @@ impl<'d> Builder<'d> {
         }
         let main_hand_martial =
             self.grenades_use_main_hand && has_type(types, GRENADE) && has_type(types, ATTACK);
-        let lists = weapon_lists(skill, supports, main_hand_martial);
+        let own_types = !main_hand_martial && !has_type(types, REQUIRES_SHIELD);
+        let lists = weapon_lists(skill, supports, own_types);
         let mut hand = |weapon: &Weapon<'d>| {
             weapon_flags(weapon, &lists).unwrap_or_else(|_| {
                 unsupported.add("skills.weapon_flag");
@@ -459,9 +465,9 @@ impl<'d> Builder<'d> {
 fn weapon_lists<'s>(
     skill: &'s Skill,
     supports: &[&'s Skill],
-    martial: bool,
+    own_types: bool,
 ) -> Vec<&'s [Box<str>]> {
-    let own = (!martial).then_some(&*skill.weapon_types);
+    let own = own_types.then_some(&*skill.weapon_types);
     let theirs = supports.iter().map(|support| &*support.weapon_types);
     own.into_iter()
         .chain(theirs)
