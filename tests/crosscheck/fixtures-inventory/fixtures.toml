@@ -18,7 +18,17 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "custom-deflection-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "custom-mana-spirit-druid-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "custom-mitigation-warrior-l50"
 level = "L4"
 status = "active"
 
@@ -303,6 +313,16 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "gear-item-condition-magic-smith-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-item-condition-normal-smith-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "gear-jewellery-mods-mercenary-l50"
 level = "L4"
 status = "active"
@@ -383,6 +403,12 @@ trace_state = true
 
 [[fixture]]
 id = "offence-detonation-limit-earthquake-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-weapon-set-two-warrior-l50"
 level = "L4"
 status = "active"
 trace_state = true

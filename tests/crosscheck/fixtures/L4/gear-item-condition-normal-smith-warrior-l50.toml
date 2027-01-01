@@ -1,0 +1,19 @@
+# A Smith of Kitava with Smith's Masterwork (9988) and Kitavan Engraving (60913, Body Armour
+# grants 15% increased maximum Life), wearing a normal Rusted Cuirass: the notable's mod reads the
+# item in the Body Armour slot and applies while it is normal.
+# Control: gear-item-condition-magic-smith-warrior-l50.
+schema = "fixture-l4.v1"
+id = "gear-item-condition-normal-smith-warrior-l50"
+description = "Level 50 Smith of Kitava with Kitavan Engraving and a normal body armour"
+mechanics = ["gear.item_conditions"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "Smith of Kitava", level = 50 }
+tree = { nodes = [9988, 60913] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Rusted Cuirass
+"""
