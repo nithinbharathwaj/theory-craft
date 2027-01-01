@@ -237,7 +237,7 @@ fn setup_resist_penalty_takes_the_saved_input() {
         let state = envs.main();
         let fire = player_mods(state, "FireResist").unwrap();
         let want = format!(
-            r#"[{{"flags":0,"keywordFlags":0,"name":"FireResist","source":"Base","type":"BASE","value":{want}}},"#
+            r#"[{{"flags":0,"keywordFlags":0,"name":"FireResist","source":"Base","type":"BASE","value":{want}}}"#
         );
         assert!(fire.starts_with(&want), "{input}: {fire}");
         assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
