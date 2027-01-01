@@ -1375,11 +1375,13 @@ fn active_skill_of_a_concoction_replaces_the_unarmed_attack_with_its_own_attack_
         );
         assert!(!flags.contains(&"weapon2Attack"), "{lines}: {flags:?}");
         assert_eq!(concoction.weapon_flags, [ModFlags::empty(); 2], "{lines}");
-        assert_eq!(concoction.attack_time, Some(714.0), "{lines}");
+        let calc = one_skill_calc("ExplosiveConcoctionPlayer", lines, "");
+        assert_eq!(calc.data.number("attackTime"), Some(714.0), "{lines}");
     }
     let palm = one_skill("CracklingPalmPlayer", "");
     assert!(!flag_names(&palm).contains(&"replaceUnarmed"));
-    assert_eq!(palm.attack_time, None);
+    let calc = one_skill_calc("CracklingPalmPlayer", "", "");
+    assert_eq!(calc.data.number("attackTime"), None);
 }
 
 #[test]
@@ -1415,21 +1417,19 @@ fn active_skill_that_throws_or_is_triggered_by_a_trap_has_the_trap_keyword() {
 }
 
 #[test]
-fn active_skill_takes_its_levels_attack_times_unless_disabled() {
-    let hand = one_skill("HandOfChayulaPlayer", "hollow palm");
-    assert_eq!(hand.disabled, None);
-    assert_eq!(
-        (hand.attack_time, hand.additional_attack_time),
-        (None, Some(0.5))
-    );
-    let disabled = one_skill("HandOfChayulaPlayer", "");
-    assert_eq!(disabled.disabled, Some(DisableReason::MainHand));
-    assert_eq!(disabled.additional_attack_time, None);
-    let redirection = one_skill("RedirectionPlayer", "hollow palm");
-    assert_eq!(redirection.disabled, None);
-    assert_eq!(redirection.attack_time, Some(750.0));
-    let disabled = one_skill("RedirectionPlayer", "");
-    assert_eq!(disabled.attack_time, None);
+fn skill_calc_takes_its_levels_attack_times_unless_disabled() {
+    let times = |gem, lines| {
+        let calc = one_skill_calc(gem, lines, "");
+        let data = &calc.data;
+        let times = (data.number("attackTime"), data.number("additionalAttackTime"));
+        (calc.flags.contains("disable"), times)
+    };
+    let hand = "HandOfChayulaPlayer";
+    assert_eq!(times(hand, "hollow palm"), (false, (None, Some(0.5))));
+    assert_eq!(times(hand, ""), (true, (None, None)));
+    let redirection = "RedirectionPlayer";
+    assert_eq!(times(redirection, "hollow palm"), (false, (Some(750.0), None)));
+    assert_eq!(times(redirection, ""), (true, (None, None)));
 }
 
 #[test]

@@ -40,6 +40,7 @@ pub(super) fn set_level(data: &mut SkillData, level: &SkillLevel, stat_set: Opti
     for (key, value) in [
         ("attackTime", level.attack_time),
         ("attackSpeedMultiplier", level.attack_speed_multiplier),
+        ("additionalAttackTime", level.additional_attack_time),
         ("cooldown", level.cooldown),
         ("storedUses", level.stored_uses),
     ] {
@@ -79,7 +80,7 @@ pub(super) fn set_listed(
     }
 }
 
-fn set_number(data: &mut SkillData, key: &str, value: f64) {
+pub(super) fn set_number(data: &mut SkillData, key: &str, value: f64) {
     let set = data.set(key, ModValue::Number(value));
     debug_assert!(set.is_ok(), "a number is skill data");
 }

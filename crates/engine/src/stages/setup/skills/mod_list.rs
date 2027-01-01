@@ -88,6 +88,8 @@ pub(super) struct Active<'s> {
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
     pub(super) inherited: Option<f64>,
+    /// The attack time a concoction sets before its level's, `skillData.attackTime`.
+    pub(super) attack_time: Option<f64>,
 }
 
 /// What every instance of the list is built with besides its skill and grade.
@@ -131,6 +133,9 @@ pub(super) fn build(
 ) -> Result<Filled, CalcError> {
     list.charge(supports.len())?;
     let mut data = skill_data::start(active.inherited.is_some());
+    if let Some(time) = active.attack_time {
+        skill_data::set_number(&mut data, "attackTime", time);
+    }
     for support in supports {
         add_support(list, instancing, support, &mut data, unsupported)?;
     }
