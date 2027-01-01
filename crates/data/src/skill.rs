@@ -551,7 +551,7 @@ mod tests {
     fn skill_read_gives_support_and_calculation_fields() {
         let json = ARC.replacen(
             r#""support":false"#,
-            r##""addFlags":{"totem":true},"baseTypeName":"Arc Staff","gemFamily":["Chain","Arc"],"grantsThornsDamage":true,"ignoreMinionTypes":true,"minionSkillTypes":{"#3":true,"#1":true},"skillTotemId":5,"support":true,"supportContext":"spell""##,
+            r##""addFlags":{"totem":true},"baseTypeName":"Arc Staff","gemFamily":["Chain","Arc"],"grantsThornsDamage":true,"ignoreMinionTypes":true,"minionList":["RaisedZombie"],"minionSkillTypes":{"#3":true,"#1":true},"skillTotemId":5,"support":true,"supportContext":"spell""##,
             1,
         );
         let arc = read(&json, skill).unwrap();
@@ -565,8 +565,10 @@ mod tests {
         assert!(arc.grants_thorns_damage && arc.ignore_minion_types);
         let minion = arc.minion_skill_types.iter().map(|t| t.pob_value());
         assert_eq!(minion.collect::<Vec<_>>(), [1.0, 3.0]);
+        assert_eq!(&*arc.minion_list, [Box::from("RaisedZombie")]);
         let bare = read(ARC, skill).unwrap();
         assert!(bare.minion_skill_types.is_empty());
+        assert!(bare.minion_list.is_empty());
         assert_eq!((bare.support_context, bare.skill_totem_id), (None, None));
         assert!(bare.gem_family.is_empty() && bare.add_flags.is_empty());
         for (from, to, want) in [
