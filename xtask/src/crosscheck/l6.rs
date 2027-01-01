@@ -513,10 +513,8 @@ mod tests {
         let pools = Pools::new(&data, fixture_config(root(), &bases).unwrap());
         let (mut seen, mut refused_faults) = (BTreeSet::new(), BTreeSet::new());
         let mut coverage = Coverage::default();
-        let mut grown = 0_u64;
-        // Enough draws that the coverage below holds when fixtures are added.
-        let variants = 200;
-        for index in 0..variants {
+        let mut grown = 0;
+        for index in 0..DEFAULT_VARIANTS {
             let draw = || {
                 let mut rng = Rng::new(7, index);
                 let at = pick_base(&bases, &mut rng).unwrap();
@@ -528,7 +526,7 @@ mod tests {
             let (at, variant) = draw();
             assert_eq!((at, &variant), (draw().0, &draw().1), "variant {index}");
             let base = &bases[at];
-            grown += u64::from(base.build.passive_spec.nodes.len() >= GROWN_TREE);
+            grown += usize::from(base.build.passive_spec.nodes.len() >= GROWN_TREE);
             let max = generate::MAX_GROW + generate::MAX_OPS;
             assert!(
                 (1..=max).contains(&variant.ops.len()),
@@ -559,8 +557,8 @@ mod tests {
         ];
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), all);
         assert!(
-            grown * 2 > variants,
-            "{grown} of {variants} variants on a grown tree"
+            u64::try_from(grown).unwrap() * 2 > DEFAULT_VARIANTS,
+            "{grown} of {DEFAULT_VARIANTS} variants on a grown tree"
         );
         assert!(refused_faults.len() >= 3, "{refused_faults:?}");
         assert!(coverage.refused_deallocs_with_dependents > 0, "{coverage}");

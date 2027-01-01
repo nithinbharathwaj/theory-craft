@@ -324,7 +324,7 @@ const OWN_CONDITIONS: [&str; 4] = ["FullLife", "LowLife", "LowMana", "LowSpirit"
 
 /// Reports `defence.pool_feedback` unsupported when a mod the stage reads has a tag that reads a
 /// condition the stage sets, or an output that no step before the stage writes: anything but the
-/// attributes', the empty charm slots, the unmodelled steps' (reported apart) and the maximum of a
+/// attributes', the empty charm slots, the armour items', the unmodelled steps' (reported apart) and the maximum of a
 /// pool before the mod's own (a Mana mod reading `Life`). PoB evaluates the
 /// pools four times, interleaved with `calcs.defence`, so such a read sees an earlier call's or a
 /// later stage's value, which one evaluation does not reproduce.
@@ -345,6 +345,7 @@ fn report_feedback(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
                         | OutFamily::Charges
                         | OutFamily::Warcry
                         | OutFamily::MiscBuffs
+                        | OutFamily::ArmourItems
                 )
             });
             !earlier_pool && !before && !unmodelled::is_output(name)

@@ -8,6 +8,7 @@ mode = ["oracle", "parser"]
 fixtures = [
   "gear-armour-body-warrior-l50", "gear-armour-local-warrior-l50", "gear-es-helmet-sorceress-l50",
   "gear-es-local-sorceress-l50", "gear-evasion-boots-ranger-l50", "gear-evasion-local-ranger-l50",
+  "gear-item-condition-magic-smith-warrior-l50", "gear-item-condition-normal-smith-warrior-l50",
   "gear-jewellery-mods-mercenary-l50", "gear-requirements-witch-l50",
   "gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50",
   "gear-shield-buckler-ranger-l50", "gear-shield-crest-witch-l50",
