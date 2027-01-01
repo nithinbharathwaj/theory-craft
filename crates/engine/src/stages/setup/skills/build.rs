@@ -208,6 +208,9 @@ impl<'d> Builder<'d> {
             let skill_state = (&mut cfg, &mut flags);
             (buffs, data) = self.fill_mod_list(list, active, &taken, skill_state, unsupported)?;
         }
+        if !buffs.is_empty() {
+            unsupported.add("skills.buffs");
+        }
         let mut calc = SkillCalc::new(flags.clone(), data, cfg, hand_cfgs);
         (calc.level, calc.stat_set) = (whole(level), whole(effect.stat_set));
         calc.supports = supports.iter().map(Taken::support_gem).collect();
