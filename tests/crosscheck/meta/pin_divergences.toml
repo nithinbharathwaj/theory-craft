@@ -315,9 +315,6 @@ diverging = [
 name = "skills.calc"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
-  { id = 'BoneshatterPlayer: data: ours SkillData({"doubleHitsWhenDualWielding": Number(1.0)}), PoB SkillData({"additionalAttackTime": Number(0.45), "doubleHitsWhenDualWielding": Number(1.0)})', items = ["pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-double-warrior-l50"], catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
-  { id = 'port-attacks-dual-wield-alternating-warrior-l50 ArmourBreakerPlayer: data: ours SkillData({}), PoB SkillData({"additionalAttackTime": Number(0.15)})', catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
-  { id = 'port-skills-barrage-spiral-volley-ranger-l50 SpiralVolleyPlayer: data: ours SkillData({"extraBaseProjectiles": Number(24.0), "radius": Number(60.0)}), PoB SkillData({"additionalAttackTime": Number(0.4), "extraBaseProjectiles": Number(24.0), "radius": Number(60.0)})', catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
   { id = "MeleeBowPlayer: not set up", items = ["port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50", "port-attacks-heavy-bow-crit-chance-ranger-l50", "port-attacks-heavy-bow-crit-damage-ranger-l50", "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50", "port-attacks-inevitable-crit-zero-chance-ranger-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
   { id = "MeleeQuarterstaffPlayer: not set up", items = ["port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50", "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", "port-attacks-integrated-efficiency-damage-mercenary-l50", "port-attacks-integrated-efficiency-speed-mercenary-l50", "port-skills-culmination-combo-cap-monk-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
 ]
@@ -403,7 +400,7 @@ name = "offence.average_dps"
 owner = "crates/engine/tests/offence_average_dps.rs"
 diverging = [
 ]
-counts = { "M3-15-main-hand" = 21, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
+counts = { "M3-15-main-hand" = 22, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
 
 # Each traced skill with items whose hand or mod flags differ from PoB's, as `<fixture> <skill>:
 # <differences>`, and how many skills it checks.
