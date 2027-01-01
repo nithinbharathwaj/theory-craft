@@ -287,6 +287,7 @@ const fn cost_stats(resource: Resource) -> CostStats {
             S::ManaPercentCost,
             Some(S::ManaPercentCostRaw),
         ),
+        Resource::EsPercent => (S::ESPercentHasCost, S::ESPercentCost, None),
         Resource::LifePercent => (S::LifePercentHasCost, S::LifePercentCost, None),
         Resource::WardPercent => (S::WardPercentHasCost, S::WardPercentCost, None),
         Resource::ManaPerMinute => (
