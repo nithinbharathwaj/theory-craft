@@ -89,6 +89,7 @@ fn parse(text: &str) -> Result<Item, ItemError> {
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
         runes: RuneCatalog::new(&runes),
+        displays: &[],
     };
     let budget = &mut RequestBudget::default();
     tc_item::parse(text, &data, &Effect, &Limits::default(), budget)
