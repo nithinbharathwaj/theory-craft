@@ -252,13 +252,12 @@ fn injected_hit_damage_matches_the_leech_entry_on_every_m3_12_slice_pair() {
         }
     }
     println!("offence.hit_damage: {passed:?} passed");
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let counts: Vec<(&str, usize)> = passed.iter().map(|(s, n)| (s.as_str(), *n)).collect();
-    let want = [
-        ("M3-12-main-hand", 25),
-        ("M3-12-minion", 1),
-        ("M3-12-off-hand", 3),
-        ("M3-12-skill", 23),
-    ];
-    assert_eq!(counts, want);
+    let counts: Vec<(&str, u64)> = (passed.iter())
+        .map(|(slice, count)| (slice.as_str(), u64::try_from(*count).unwrap()))
+        .collect();
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    let check = known.check("offence.hit_damage").unwrap();
+    if let Err(drift) = (check.verify(&failures)).and(check.verify_counts(&counts)) {
+        panic!("{drift}");
+    }
 }

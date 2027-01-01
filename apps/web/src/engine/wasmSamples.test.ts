@@ -11,6 +11,8 @@ import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 const SAMPLES = new URL("../../../../crates/wasm/tests/samples/", import.meta.url);
 const ENGINE_SOURCE = new URL("../../../../crates/engine/src/", import.meta.url);
 const BARE_MECHANICS = ["skills", "party"];
+/** File names in engine sources and tests, such as fixture paths, which are not mechanic ids. */
+const FILE_NAME = /\.(?:json|lua|toml|txt|xml)$/;
 
 const IN_EVERY_BUILD: readonly NumericOutputKey[] = [
   "Str",
@@ -116,7 +118,7 @@ describe("engine contract samples", () => {
     const dotted = Array.from(
       source.matchAll(/(?<!check\()"([a-z]+\.[a-z_]+)"/g),
       (m) => m[1],
-    ).filter((id) => id !== undefined && !stages.has(id) && !id.endsWith(".json"));
+    ).filter((id) => id !== undefined && !stages.has(id) && !FILE_NAME.test(id));
     const mechanics = new Set([...BARE_MECHANICS, ...dotted]);
 
     expect([...mechanics].filter((id) => id !== undefined && !MECHANIC_MESSAGES.has(id))).toEqual(
