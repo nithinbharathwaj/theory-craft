@@ -202,6 +202,8 @@ impl Reads<'_> {
             | TagKind::SocketedIn(_)
             | TagKind::ItemCondition(_)
             | TagKind::Global
+            | TagKind::GlobalEffect(_)
+            | TagKind::IgnoreCond
             | TagKind::Unknown(_) => false,
         }
     }

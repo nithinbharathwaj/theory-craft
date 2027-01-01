@@ -6,12 +6,14 @@
 // Behaviour reference: ModStore.lua ModStoreClass:EvalMod (global limits, lines 1071-1082),
 // ModStoreClass:ScaleAddMod (unscalable, lines 84-88) @ 0ed218c5
 
+mod effect;
 mod fields;
 mod gear;
 mod payload;
 mod scale;
 mod skill;
 
+pub use effect::{EffectStack, EffectType, GlobalEffectTag};
 pub use gear::{ItemConditionTag, ItemSearch, ItemSlots, SocketedInTag, Sockets};
 pub use payload::{
     ActorConditionTag, ActorLink, Amount, ConditionTag, Limit, LimitMode, MultiplierTag,
@@ -132,6 +134,10 @@ pub enum TagKind {
     /// `Global`: no payload. Any tag keeps an item's mod from being local, so this one only
     /// marks a mod global.
     Global,
+    /// `GlobalEffect`.
+    GlobalEffect(Box<GlobalEffectTag>),
+    /// `IgnoreCond`: no payload. Only PoB's config tab reads it.
+    IgnoreCond,
     /// A tag kept as its raw table, with why it is not typed.
     Unknown(RawTag),
 }
@@ -191,6 +197,19 @@ impl Tag {
             table.insert_field(UNSCALABLE, ModValue::Bool(true));
         }
         encode_table(&table)
+    }
+}
+
+impl Tag {
+    /// Whether the tag's type is `GlobalEffect`, typed or kept raw (PoB's
+    /// `tag.type == "GlobalEffect"`).
+    #[must_use]
+    pub fn is_global_effect(&self) -> bool {
+        match &self.kind {
+            TagKind::GlobalEffect(_) => true,
+            TagKind::Unknown(raw) => effect::is_raw_global_effect(&raw.table),
+            _ => false,
+        }
     }
 }
 

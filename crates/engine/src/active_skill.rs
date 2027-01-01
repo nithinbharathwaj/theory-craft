@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use tc_core::model::{KeywordFlags, LuaTable, ModFlags, Modifier, SkillTypeId};
+use tc_core::model::{EffectType, GlobalEffectTag, KeywordFlags, ModFlags, Modifier, SkillTypeId};
 use tc_data::{GameData, Gem, Skill};
 
 use crate::{CalcError, SkillRef};
@@ -67,11 +67,11 @@ pub enum DisableReason {
 #[non_exhaustive]
 pub struct SkillBuff {
     /// The `GlobalEffect` tag's `effectType`, such as `Buff` or `Debuff`.
-    pub effect_type: Box<str>,
+    pub effect_type: EffectType,
     /// The tag's `effectName`, else the skill's name.
     pub name: Box<str>,
     /// The `GlobalEffect` tag of the mod that made the buff, whose fields configure it.
-    pub tag: LuaTable,
+    pub tag: GlobalEffectTag,
     /// Whether that mod came from the active skill itself, PoB's `activeSkillBuff`.
     pub from_active_skill: bool,
     /// The buff's mods, a `BASE` or `INC` mod with the same parameters as an earlier one added
@@ -119,10 +119,7 @@ impl ActiveSkill {
                     .mods
                     .iter()
                     .map(|m| size_of::<Modifier>() + m.heap_bytes());
-                size_of::<SkillBuff>()
-                    + buff.name.len()
-                    + buff.effect_type.len()
-                    + mods.sum::<usize>()
+                size_of::<SkillBuff>() + buff.name.len() + mods.sum::<usize>()
             })
             .sum();
         buffs

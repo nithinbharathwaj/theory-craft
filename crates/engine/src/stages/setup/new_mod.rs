@@ -1,15 +1,14 @@
 //! Mods built as PoB's `NewMod` builds them (`ModTools.lua` `createMod`), and the tags setup puts
 //! on them.
 
-// Behaviour reference: src/Modules/ModTools.lua modLib.createMod, modLib.setSource @ 0ed218c5
+// Behaviour reference: src/Modules/ModTools.lua modLib.createMod, modLib.setSource @ 0ed218c5;
+// modLib.compareModParams (lines 144-157) @ 868135ae
 
 use tc_core::model::{
-    ActorConditionTag, ActorLink, Amount, ConditionTag, KeywordFlags, Limit, LimitMode, LuaTable,
-    ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number,
-    OneOrList, OutputName, PerStatTag, PercentStatTag, SkillTypeId, SkillTypeTag, Source, TableKey,
-    Tag, TagKind, VarId,
+    ActorConditionTag, ActorLink, Amount, ConditionTag, KeywordFlags, Limit, LimitMode, ModFlags,
+    ModKind, ModName, ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, Number, OneOrList,
+    OutputName, PerStatTag, PercentStatTag, SkillTypeId, SkillTypeTag, Source, Tag, TagKind, VarId,
 };
-use tc_core::model::{Fallback, RawTag};
 
 /// A mod under construction: `NewMod(name, type, value, source, flags, keywordFlags, tags...)`.
 pub(in crate::stages) struct NewMod(Modifier);
@@ -95,11 +94,6 @@ impl From<ModValue> for Value {
     fn from(value: ModValue) -> Self {
         Self(value)
     }
-}
-
-/// A Lua string value.
-pub(super) fn text(value: &str) -> ModValue {
-    ModValue::Str(value.into())
 }
 
 fn var(name: &str) -> VarId {
@@ -223,6 +217,15 @@ pub(super) fn percent_stat(stat: &str, percent: f64) -> TagKind {
     }))
 }
 
+/// `modLib.compareModParams`: the same name, type, flags, keyword flags and tags.
+pub(in crate::stages) fn same_params(a: &Modifier, b: &Modifier) -> bool {
+    a.name == b.name
+        && a.kind == b.kind
+        && a.flags == b.flags
+        && a.keyword_flags == b.keyword_flags
+        && a.tags == b.tags
+}
+
 /// `{ type = "SkillType", skillType = id }`.
 pub(super) fn skill_type(id: SkillTypeId) -> TagKind {
     TagKind::SkillType(SkillTypeTag {
@@ -236,18 +239,5 @@ pub(super) fn not_skill_type(id: SkillTypeId) -> TagKind {
     TagKind::SkillType(SkillTypeTag {
         types: Some(OneOrList::One(id)),
         neg: true,
-    })
-}
-
-/// A tag the model keeps raw, such as `IgnoreCond`, from its fields.
-pub(super) fn raw(fields: &[(&str, ModValue)]) -> TagKind {
-    let mut table = LuaTable::new();
-    for (key, value) in fields {
-        let inserted = table.insert(TableKey::Str((*key).into()), value.clone());
-        debug_assert!(inserted.is_ok(), "only a nested mod is keyed `mod`");
-    }
-    TagKind::Unknown(RawTag {
-        table,
-        reason: Fallback::Deferred,
     })
 }

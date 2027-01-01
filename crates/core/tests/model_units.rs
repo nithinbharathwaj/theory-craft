@@ -597,7 +597,7 @@ fn only_a_nested_mod_can_hold_key_mod() {
 #[test]
 fn shared_tag_fields_move_into_the_tag() {
     let tag = object(vec![
-        (key("type"), CanonValue::Str("GlobalEffect".into())),
+        (key("type"), CanonValue::Str("DisablesItem".into())),
         (key("globalLimit"), CanonValue::Number(100.0)),
         (key("globalLimitKey"), CanonValue::Str("K".into())),
         (key("unscalable"), CanonValue::Bool(true)),

@@ -6,12 +6,13 @@
 
 use tc_core::calc::pob_math::lua::{self, tostring};
 use tc_core::model::{
-    ActorLink, LuaTable, ModKind, ModValue, Modifier, NameMatch, Number, OneOrList, OutputName,
-    SkillIdTag, SkillNameTag, SkillTypeId, StatAmount, StatThresholdTag, TableKey, TagKind,
+    ActorLink, EffectType, GlobalEffectTag, LuaTable, ModKind, ModValue, Modifier, NameMatch,
+    Number, OneOrList, OutputName, SkillIdTag, SkillNameTag, SkillTypeId, StatAmount,
+    StatThresholdTag, TableKey, TagKind,
 };
 use tc_data::{ConfigInput, ConfigOption};
 
-use super::super::new_mod::{NewMod, actor_condition, condition, raw, skill_type, text};
+use super::super::new_mod::{NewMod, actor_condition, condition, skill_type};
 use super::super::tables::Tables;
 use super::options::RULES;
 use crate::{ActorRef, CalcError};
@@ -135,7 +136,7 @@ pub(super) enum Src {
 pub(super) enum T {
     Cond(&'static str),
     ActorCond(ActorLink, &'static str, bool),
-    GlobalEffect(Option<&'static str>, Option<&'static str>),
+    GlobalEffect(Option<EffectType>, Option<&'static str>),
     SkillName(&'static str, NameMatch, bool),
     SkillId(&'static str),
     SkillType(&'static str),
@@ -228,7 +229,10 @@ impl Spec {
             }
             Val::EnableSkill => {
                 let mut table = LuaTable::new();
-                for (key, value) in [("key", text("enable")), ("value", ModValue::Bool(true))] {
+                for (key, value) in [
+                    ("key", ModValue::Str("enable".into())),
+                    ("value", ModValue::Bool(true)),
+                ] {
                     let inserted = table.insert(TableKey::Str(key.into()), value);
                     debug_assert!(inserted.is_ok(), "only a nested mod is keyed `mod`");
                 }
@@ -274,10 +278,11 @@ impl T {
                 tag
             }
             Self::GlobalEffect(effect_type, effect_name) => {
-                let mut fields = vec![("type", text("GlobalEffect"))];
-                fields.extend(effect_type.map(|value| ("effectType", text(value))));
-                fields.extend(effect_name.map(|value| ("effectName", text(value))));
-                raw(&fields)
+                TagKind::GlobalEffect(Box::new(GlobalEffectTag {
+                    effect_type,
+                    effect_name: effect_name.map(Box::from),
+                    ..GlobalEffectTag::default()
+                }))
             }
             Self::SkillName(name, matching, summon) => TagKind::SkillName(SkillNameTag {
                 names: OneOrList::One(name.into()),
@@ -304,7 +309,7 @@ impl T {
                     upper: false,
                 }))
             }
-            Self::IgnoreCond => raw(&[("type", text("IgnoreCond"))]),
+            Self::IgnoreCond => TagKind::IgnoreCond,
         })
     }
 }

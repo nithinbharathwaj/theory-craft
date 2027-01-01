@@ -13,12 +13,13 @@ use proptest::test_runner::{Config, RngSeed};
 use tc_core::canon::{self, CanonKey, CanonValue, IntKey};
 use tc_core::model::{
     ActorConditionTag, ActorLink, Amount, AnyOfTag, BaseFlagTag, ConditionTag, DistanceRampTag,
-    Fallback, FnRef, GlobalLimit, ItemConditionTag, ItemSearch, ItemSlots, KeywordFlagAndTag,
-    KeywordFlags, Limit, LimitMode, LimitTag, LuaTable, ModFlagOrTag, ModFlags, ModKind, ModName,
-    ModValue, Modifier, MultiplierTag, MultiplierThresholdTag, NameMatch, Number, Numeral,
-    OneOrList, OutputName, PerStatTag, PercentStatTag, RampPoint, RawTag, SkillIdTag, SkillNameTag,
-    SkillTypeId, SkillTypeTag, SocketedInTag, Sockets, Source, StatAmount, StatId,
-    StatThresholdTag, TableKey, Tag, TagKind, VarId,
+    EffectStack, EffectType, Fallback, FnRef, GlobalEffectTag, GlobalLimit, ItemConditionTag,
+    ItemSearch, ItemSlots, KeywordFlagAndTag, KeywordFlags, Limit, LimitMode, LimitTag, LuaTable,
+    ModFlagOrTag, ModFlags, ModKind, ModName, ModValue, Modifier, MultiplierTag,
+    MultiplierThresholdTag, NameMatch, Number, Numeral, OneOrList, OutputName, PerStatTag,
+    PercentStatTag, RampPoint, RawTag, SkillIdTag, SkillNameTag, SkillTypeId, SkillTypeTag,
+    SocketedInTag, Sockets, Source, StatAmount, StatId, StatThresholdTag, TableKey, Tag, TagKind,
+    VarId,
 };
 
 const TWO_53: u64 = 1 << 53;
@@ -137,7 +138,48 @@ fn upper_limit() -> impl Strategy<Value = Option<Limit>> {
 
 /// Every typed kind, with every field drawn independently.
 fn typed_kind() -> impl Strategy<Value = TagKind> {
-    prop_oneof![var_kind(), stat_kind(), skill_kind(), gear_kind()]
+    prop_oneof![
+        var_kind(),
+        stat_kind(),
+        skill_kind(),
+        gear_kind(),
+        effect_kind()
+    ]
+}
+
+/// `GlobalEffect` and `IgnoreCond`, which `EvalMod` ignores.
+fn effect_kind() -> impl Strategy<Value = TagKind> {
+    let switches = [any::<bool>(), any::<bool>(), any::<bool>(), any::<bool>()];
+    let maybe_var = || proptest::option::of(var());
+    let kind = proptest::option::of(prop::sample::select(EffectType::ALL.to_vec()));
+    let stack = proptest::option::of(
+        (var(), proptest::option::of(amount())).prop_map(|(var, limit)| EffectStack { var, limit }),
+    );
+    let names = (
+        kind,
+        proptest::option::of(text()),
+        maybe_var(),
+        maybe_var(),
+        maybe_var(),
+    );
+    let effect = (names, stack, switches).prop_map(
+        |((effect_type, effect_name, cond, enemy_cond, mod_cond), stack, switches)| {
+            let [allow_totem_buff, apply_not_player, apply_minions, remnant] = switches;
+            TagKind::GlobalEffect(Box::new(GlobalEffectTag {
+                effect_type,
+                effect_name,
+                cond,
+                enemy_cond,
+                mod_cond,
+                stack,
+                allow_totem_buff,
+                apply_not_player,
+                apply_minions,
+                remnant,
+            }))
+        },
+    );
+    prop_oneof![effect, Just(TagKind::IgnoreCond)]
 }
 
 /// The typed kinds that read conditions and multipliers.
@@ -388,7 +430,7 @@ fn gear_kind() -> impl Strategy<Value = TagKind> {
 
 /// A raw tag as decoding leaves it: a deferred or unrecognised type, the reason matching it.
 fn raw_kind() -> impl Strategy<Value = TagKind> {
-    let kind = prop::sample::select(vec!["InSlot", "GlobalEffect", "Bogus"]);
+    let kind = prop::sample::select(vec!["InSlot", "DisablesItem", "Bogus"]);
     (kind, text()).prop_map(|(kind, var)| {
         let mut table = LuaTable::new();
         let typ = ModValue::Str(kind.into());

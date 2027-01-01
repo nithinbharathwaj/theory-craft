@@ -3,7 +3,7 @@
 // Behaviour reference: Data.lua processMod (lines 74-99) and skillStatMapMeta (lines 964-977),
 // CalcActiveSkill.lua mergeStatSet (lines 87-88) @ 868135ae
 
-use tc_core::model::{ModValue, TableKey, Tag, TagKind};
+use tc_core::model::Tag;
 
 use crate::skill::StatSet;
 use crate::stat_map::{MapPart, StatMap, StatMapping};
@@ -31,13 +31,7 @@ pub(super) fn inherits_global_effect(stat_sets: &[StatSet], global: &StatMap) ->
 /// Whether one of the entry's own mods has a `GlobalEffect` tag.
 fn maps_to_global_effect(mapping: &StatMapping) -> bool {
     mapping.parts.iter().any(|part| match part {
-        MapPart::Mod(template) => template.tags.iter().any(is_global_effect),
+        MapPart::Mod(template) => template.tags.iter().any(Tag::is_global_effect),
         MapPart::Group { .. } | MapPart::Invalid { .. } => false,
     })
-}
-
-/// Whether `tag` is PoB's `GlobalEffect`, which stays an untyped tag.
-fn is_global_effect(tag: &Tag) -> bool {
-    matches!(&tag.kind, TagKind::Unknown(raw)
-        if raw.table.get(&TableKey::Str("type".into())) == Some(&ModValue::Str("GlobalEffect".into())))
 }

@@ -7,13 +7,14 @@
 // @ 868135ae. No minion is created yet (M5-15), so an effect name PoB would complete with the
 // minion's name is `skills.minion_buff_name`.
 
-use tc_core::model::{LuaTable, ModKind, ModValue, Modifier, TableKey, TagKind, VarId};
+use tc_core::model::{EffectType, GlobalEffectTag, ModKind, ModValue, Modifier, TagKind};
 use tc_data::Skill;
 use tc_moddb::{ModLookup, QueryCfg};
 
 use super::Unsupported;
-use super::instance_mods::{ModSink, is_global_effect};
+use super::instance_mods::ModSink;
 use super::mod_list::SkillModList;
+use crate::stages::setup::new_mod::same_params;
 use crate::{CalcError, SkillBuff};
 
 /// What becomes of a mod of the list.
@@ -21,9 +22,9 @@ enum Fate {
     Keep,
     Drop,
     Buff {
-        effect_type: Box<str>,
+        effect_type: EffectType,
         name: Box<str>,
-        tag: LuaTable,
+        tag: GlobalEffectTag,
     },
 }
 
@@ -34,8 +35,8 @@ pub(super) fn separate(
     cfg: &QueryCfg,
     unsupported: &mut Unsupported,
 ) -> Result<Vec<SkillBuff>, CalcError> {
-    let tags: Vec<Option<LuaTable>> = (list.ctx.state().skill_mods(&list.skill)?.iter())
-        .map(|m| first_global_effect(m).cloned())
+    let tags: Vec<Option<Effect>> = (list.ctx.state().skill_mods(&list.skill)?.iter())
+        .map(first_global_effect)
         .collect();
     list.charge(tags.len())?;
     let mut fates = Vec::with_capacity(tags.len());
@@ -85,26 +86,30 @@ fn fate(
     list: &mut SkillModList<'_, '_>,
     skill: &Skill,
     cfg: &QueryCfg,
-    tag: Option<LuaTable>,
+    tag: Option<Effect>,
     unsupported: &mut Unsupported,
 ) -> Result<Fate, CalcError> {
-    let Some(tag) = tag else {
-        return Ok(Fate::Keep);
+    let tag = match tag {
+        None => return Ok(Fate::Keep),
+        Some(Effect::Raw) => {
+            unsupported.add("skills.global_effect_shape");
+            return Ok(Fate::Drop);
+        }
+        Some(Effect::Typed(tag)) => tag,
     };
-    if let Some(var) = text(&tag, "modCond") {
-        let var = VarId::from_pob(var);
+    if let Some(var) = &tag.mod_cond {
         let store = list.store;
         let holds = list.ctx.query(|world, budget| {
-            world.condition(store, &var, cfg, ModLookup::VarsAndMods, budget)
+            world.condition(store, var, cfg, ModLookup::VarsAndMods, budget)
         })?;
         if holds != Some(true) {
             return Ok(Fate::Drop);
         }
     }
-    let Some(effect_type) = text(&tag, "effectType").map(Box::from) else {
+    let Some(effect_type) = tag.effect_type else {
         return Ok(Fate::Keep);
     };
-    let name: Box<str> = text(&tag, "effectName").unwrap_or(&skill.name).into();
+    let name: Box<str> = tag.effect_name.as_deref().unwrap_or(&skill.name).into();
     if name.contains("{0}") || name.starts_with("Companion") || name.starts_with("Spectre") {
         unsupported.add("skills.minion_buff_name");
     }
@@ -118,14 +123,8 @@ fn fate(
 /// Adds `modifier` to a `BASE` or `INC` mod of `mods` with the same parameters, else appends
 /// it.
 fn merge_into(mods: &mut Vec<Modifier>, modifier: Modifier) {
-    let same = mods.iter_mut().find(|d| {
-        matches!(d.kind, ModKind::Base | ModKind::Inc)
-            && d.name == modifier.name
-            && d.kind == modifier.kind
-            && d.flags == modifier.flags
-            && d.keyword_flags == modifier.keyword_flags
-            && d.tags == modifier.tags
-    });
+    let same = (mods.iter_mut())
+        .find(|d| matches!(d.kind, ModKind::Base | ModKind::Inc) && same_params(d, &modifier));
     if let Some(dest) = same
         && let (ModValue::Number(a), ModValue::Number(b)) = (&dest.value, &modifier.value)
     {
@@ -135,23 +134,17 @@ fn merge_into(mods: &mut Vec<Modifier>, modifier: Modifier) {
     mods.push(modifier);
 }
 
-/// The raw table of the mod's first `GlobalEffect` tag.
-fn first_global_effect(modifier: &Modifier) -> Option<&LuaTable> {
-    modifier
-        .tags
-        .iter()
-        .find(|tag| is_global_effect(tag))
-        .and_then(|tag| match &tag.kind {
-            TagKind::Unknown(raw) => Some(&raw.table),
-            _ => None,
-        })
+enum Effect {
+    Typed(GlobalEffectTag),
+    Raw,
 }
 
-fn text<'t>(table: &'t LuaTable, field: &str) -> Option<&'t str> {
-    match table.get(&TableKey::Str(field.into())) {
-        Some(ModValue::Str(text)) => Some(text),
-        _ => None,
-    }
+fn first_global_effect(modifier: &Modifier) -> Option<Effect> {
+    let tag = modifier.tags.iter().find(|tag| tag.is_global_effect())?;
+    Some(match &tag.kind {
+        TagKind::GlobalEffect(effect) => Effect::Typed((**effect).clone()),
+        _ => Effect::Raw,
+    })
 }
 
 #[cfg(test)]

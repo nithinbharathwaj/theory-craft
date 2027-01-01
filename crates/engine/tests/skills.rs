@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
+use tc_core::model::{EffectType, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_data::AltQuality;
@@ -985,6 +985,10 @@ impl ModSource for Lines {
                 owned = global_effect("Life", 1, "Buff", "Other");
                 &owned
             }
+            "banner life" => {
+                owned = global_effect("Life", 1, "Banner", "Banner");
+                &owned
+            }
             "gemling quality" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"GemlingQuality","type":"FLAG","value":true}"#
             }
@@ -1573,7 +1577,10 @@ fn skill_mod_list_global_effects_leave_for_the_skills_buffs() {
     let [buff] = &*contagion.buffs else {
         panic!("one buff: {:?}", contagion.buffs);
     };
-    assert_eq!((&*buff.effect_type, &*buff.name), ("Debuff", "Contagion"));
+    assert_eq!(
+        (buff.effect_type, &*buff.name),
+        (EffectType::Debuff, "Contagion")
+    );
     assert!(buff.from_active_skill);
     for m in global {
         assert!(buff.mods.contains(m), "{m:?}");
@@ -1637,20 +1644,39 @@ fn skill_mod_list_stage_counts_are_the_saved_count_above_the_minimum_capped_by_t
 }
 
 #[test]
+fn skill_buffs_drop_a_global_effect_of_an_unknown_type_and_report_it() {
+    let group = r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0"/></Skill>"#;
+    let build = witch_with_lines(group, "banner life\nother life", "");
+    assert_eq!(
+        stage_mechanics(&build, &Lines),
+        ["skills.global_effect_shape"]
+    );
+    let fireball = one_skill("FireballPlayer", "banner life\nother life");
+    let names: Vec<_> = fireball.buffs.iter().map(|b| &*b.name).collect();
+    assert_eq!(names, ["Other"]);
+    let envs = run_with(&build, &Lines);
+    let state = envs.get(PassEnv::Main);
+    let list = state
+        .skill_mods(&state.effects()[0].skill.mod_list)
+        .unwrap();
+    assert!(list.iter().all(|m| m.name.to_pob() != "Life"), "{list:?}");
+}
+
+#[test]
 fn skill_buffs_gather_global_effects_by_name_merging_base_mods_into_the_first() {
     let contagion = one_skill(
         "ContagionPlayer",
         "contagion debuff\naura life\naura life\nother life",
     );
     let buffs: Vec<_> = (contagion.buffs.iter())
-        .map(|b| (&*b.name, &*b.effect_type, b.from_active_skill))
+        .map(|b| (&*b.name, b.effect_type, b.from_active_skill))
         .collect();
     assert_eq!(
         buffs,
         [
-            ("Contagion", "Debuff", true),
-            ("Aura", "Buff", false),
-            ("Other", "Buff", false)
+            ("Contagion", EffectType::Debuff, true),
+            ("Aura", EffectType::Buff, false),
+            ("Other", EffectType::Buff, false)
         ]
     );
     let summary = |buff: usize| -> Vec<(String, ModValue, Option<String>)> {

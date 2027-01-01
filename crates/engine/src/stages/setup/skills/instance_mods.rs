@@ -98,7 +98,7 @@ fn add_base_mods(
 ) -> Result<(), CalcError> {
     sink.charge(set.base_mods.len())?;
     for modifier in &set.base_mods {
-        if !only_globals || modifier.tags.iter().any(is_global_effect) {
+        if !only_globals || modifier.tags.iter().any(Tag::is_global_effect) {
             sink.add(modifier.clone())?;
         }
     }
@@ -290,19 +290,12 @@ fn parent_absent_tag() -> Tag {
 
 /// `isGlobalEffect`: whether a mod of the part has a `GlobalEffect` tag.
 fn part_is_global(part: &MapPart) -> bool {
-    let tags_global = |template: &ModTemplate| template.tags.iter().any(is_global_effect);
+    let tags_global = |template: &ModTemplate| template.tags.iter().any(Tag::is_global_effect);
     match part {
         MapPart::Mod(template) => tags_global(template),
         MapPart::Group { mods, .. } => mods.iter().any(tags_global),
         MapPart::Invalid { .. } => false,
     }
-}
-
-/// Whether `tag` is PoB's `GlobalEffect`, which the tag model keeps raw.
-pub(super) fn is_global_effect(tag: &Tag) -> bool {
-    matches!(&tag.kind, TagKind::Unknown(raw)
-        if raw.table.get(&TableKey::Str("type".into()))
-            == Some(&ModValue::Str("GlobalEffect".into())))
 }
 
 #[cfg(test)]

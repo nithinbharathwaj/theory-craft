@@ -64,6 +64,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Copies of a support gem at the same level can't be compared yet when one has no quality.",
     "skills.gem_variant":
       "Some gems with more than one version can't be told apart yet, so they're ignored.",
+    "skills.global_effect_shape":
+      "Some skill buffs and effects have a shape that isn't read yet, so they're ignored.",
     "skills.granted_unknown":
       "Some skills granted by passives aren't in the game data yet, so they're ignored.",
     "skills.instance_stats": "Some skill gem stats can't be worked out yet, so they're ignored.",

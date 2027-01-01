@@ -326,6 +326,8 @@ fn typed_name(kind: &TagKind) -> &'static str {
         TagKind::SocketedIn(_) => "SocketedIn",
         TagKind::ItemCondition(_) => "ItemCondition",
         TagKind::Global => "Global",
+        TagKind::GlobalEffect(_) => "GlobalEffect",
+        TagKind::IgnoreCond => "IgnoreCond",
         TagKind::Unknown(_) => "Unknown",
     }
 }

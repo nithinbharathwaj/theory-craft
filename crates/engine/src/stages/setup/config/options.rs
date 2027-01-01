@@ -2,7 +2,7 @@
 
 // Behaviour reference: src/Modules/ConfigOptions.lua configSettings § apply functions @ 868135ae
 
-use tc_core::model::{ActorLink, ModKind, NameMatch};
+use tc_core::model::{ActorLink, EffectType, ModKind, NameMatch};
 
 use super::rules::{Choice, Group, Rule, Scale, Spec, Src, T, Val, Values, When};
 use crate::ActorRef::{self, Enemy, Player};
@@ -308,7 +308,7 @@ pub(super) static RULES: &[Rule] = &[
                 .source("ArmourBreak")
                 .tags(&[
                     T::Cond("ArmourFullyBroken"),
-                    T::GlobalEffect(Some("Debuff"), Some("ArmourBreak")),
+                    T::GlobalEffect(Some(EffectType::Debuff), Some("ArmourBreak")),
                     T::ActorCond(ActorLink::Enemy, "CanArmourBreakBelowZero", true),
                 ]),
         ],
@@ -449,7 +449,7 @@ const fn touched(name: &'static str, factor: f64, stacks: &'static str) -> Spec 
     Spec {
         source: Src::Stacks(stacks),
         ..spec(Player, name, ModKind::Inc, scaled(Some(10.0), 0.0, factor)).tags(&[
-            T::GlobalEffect(Some("Debuff"), None),
+            T::GlobalEffect(Some(EffectType::Debuff), None),
             T::Cond("AffectedByGloriousMadness"),
         ])
     }

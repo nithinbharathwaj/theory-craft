@@ -4,12 +4,12 @@
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initModDB (lines 26-111), calcs.initEnv
 // (lines 968-985, 1044-1046) @ 868135ae
 
-use tc_core::model::{ActorLink, ModFlags, ModKind, VarId};
+use tc_core::model::{ActorLink, ModFlags, ModKind, TagKind, VarId};
 use tc_data::Class;
 
 use super::new_mod::{
     NewMod, actor_condition, condition, multiplier, multiplier_threshold, not_condition,
-    percent_stat, raw, text,
+    percent_stat,
 };
 use super::tables::{CHARACTER, GAME, Tables};
 use crate::{CalcError, InvocationId, OutFamily, Stage, StageCtx, StageId};
@@ -153,10 +153,9 @@ impl BaseMods<'_> {
                         .actor(ActorLink::Enemy)
                         .into(),
                 ),
-            NewMod::flag("Condition:Burning")
-                .tags([raw(&[("type", text("IgnoreCond"))]), condition("Ignited")]),
+            NewMod::flag("Condition:Burning").tags([TagKind::IgnoreCond, condition("Ignited")]),
             NewMod::flag("Condition:Poisoned").tags([
-                raw(&[("type", text("IgnoreCond"))]),
+                TagKind::IgnoreCond,
                 multiplier_threshold("PoisonStack", 1.0),
             ]),
             NewMod::base("ShockBase", game("BaseShockMagnitude")?)
