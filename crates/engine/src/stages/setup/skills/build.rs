@@ -332,6 +332,7 @@ impl<'d> Builder<'d> {
                 base_effectiveness: self.base_effectiveness,
             },
             global: self.data.skill_stat_map(),
+            quarterstaff: self.data.quarterstaff_type(),
         }
     }
 

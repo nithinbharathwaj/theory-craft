@@ -94,6 +94,8 @@ pub(super) struct Active<'s> {
 pub(super) struct Instancing<'s> {
     pub(super) instance: tc_data::Instance,
     pub(super) global: &'s tc_data::StatMap,
+    /// The data's weapon type of quarterstaves.
+    pub(super) quarterstaff: &'s str,
 }
 
 impl Instancing<'_> {
@@ -162,7 +164,7 @@ pub(super) fn build(
         unsupported.add("skills.empower");
     }
     let multi_stage = add_stages(list, active, cfg)?;
-    if hollow_palm_damage(list, active.skill, cfg)? {
+    if hollow_palm_damage(list, active.skill, instancing.quarterstaff, cfg)? {
         unsupported.add("skills.hollow_palm_damage");
     }
     let listed = list_values(list, cfg, "SkillData")?;
@@ -208,10 +210,11 @@ fn add_stages(
 
 /// Whether Hollow Palm Technique adds its physical damage to the skill: its actor has the
 /// `HollowPalm` condition, it is not a One Hand Mace skill using Facebreaker's item damage, and
-/// it is a Staff skill or has `UseHollowPalmDamage`.
+/// it is a quarterstaff skill or has `UseHollowPalmDamage`.
 fn hollow_palm_damage(
     list: &mut SkillModList<'_, '_>,
     skill: &Skill,
+    quarterstaff: &str,
     cfg: &QueryCfg,
 ) -> Result<bool, CalcError> {
     let state = list.ctx.state();
@@ -224,7 +227,7 @@ fn hollow_palm_damage(
     if uses("One Hand Mace") && list_flag(list, &nil, "UseFacebreakerItemDamage")? {
         return Ok(false);
     }
-    Ok(uses("Staff") || list_flag(list, cfg, "UseHollowPalmDamage")?)
+    Ok(uses(quarterstaff) || list_flag(list, cfg, "UseHollowPalmDamage")?)
 }
 
 /// `skillModList:Flag(cfg, name)`.
