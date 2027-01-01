@@ -4,13 +4,15 @@ import { describe, expect, it } from "vitest";
 
 import { describeImportFailure } from "../features/import/importErrors.ts";
 import { toCalcResult } from "./adapt.ts";
-import { CalcResultSchema, type NumericOutputKey } from "./contract.ts";
+import { CalcResultSchema, ItemReadListSchema, type NumericOutputKey } from "./contract.ts";
 import { MECHANIC_MESSAGES } from "./mechanics.ts";
 import { RawCalculationSchema, RawEngineErrorSchema } from "./wasmPayload.ts";
 
 const SAMPLES = new URL("../../../../crates/wasm/tests/samples/", import.meta.url);
 const ENGINE_SOURCE = new URL("../../../../crates/engine/src/", import.meta.url);
 const BARE_MECHANICS = ["skills", "party"];
+/** File names in engine sources and tests, such as fixture paths, which are not mechanic ids. */
+const FILE_NAME = /\.(?:json|lua|toml|txt|xml)$/;
 
 const IN_EVERY_BUILD: readonly NumericOutputKey[] = [
   "Str",
@@ -65,11 +67,16 @@ describe("engine contract samples", () => {
     if (name.startsWith("result-")) {
       const raw = RawCalculationSchema.parse(sample(name));
       expect(CalcResultSchema.safeParse(toCalcResult(raw, 1)).success).toBe(true);
+    } else if (name.startsWith("items-")) {
+      expect(ItemReadListSchema.parse(sample(name)).map((read) => read.kind)).toEqual([
+        "Item",
+        "Unreadable",
+      ]);
     } else if (name.startsWith("error-")) {
       const failure = RawEngineErrorSchema.parse(sample(name));
       expect(describeImportFailure(failure, "xml", "0_5")).not.toBe("");
     } else {
-      throw new Error(`${name} is neither result-*.json nor error-*.json; classify it`);
+      throw new Error(`${name} is not result-*.json, items-*.json or error-*.json; classify it`);
     }
   });
 
@@ -108,7 +115,7 @@ describe("engine contract samples", () => {
     const dotted = Array.from(
       source.matchAll(/(?<!check\()"([a-z]+\.[a-z_]+)"/g),
       (m) => m[1],
-    ).filter((id) => id !== undefined && !stages.has(id) && !id.endsWith(".json"));
+    ).filter((id) => id !== undefined && !stages.has(id) && !FILE_NAME.test(id));
     const mechanics = new Set([...BARE_MECHANICS, ...dotted]);
 
     expect([...mechanics].filter((id) => id !== undefined && !MECHANIC_MESSAGES.has(id))).toEqual(

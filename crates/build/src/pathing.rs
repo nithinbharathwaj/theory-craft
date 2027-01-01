@@ -9,7 +9,7 @@ use tc_core::RequestBudget;
 use tc_core::budget::{Counter, reserve_btree_entry};
 
 use crate::model::reserve_items;
-use crate::ops::{Role, connected, modes};
+use crate::ops::{Role, connected, inferred, modes, settle};
 use crate::{Build, BuildError, EffectId, NodeId, Op, OpFault, PassiveSpec, Tree};
 
 /// The stage pathing charges the request budget as.
@@ -25,6 +25,7 @@ pub struct Paths<'t> {
     modes: BTreeMap<NodeId, u8>,
     choices: BTreeMap<NodeId, EffectId>,
     visits: BTreeMap<NodeId, Visit>,
+    prune: Vec<Op>,
 }
 
 /// How the search reached a node.
@@ -41,41 +42,45 @@ struct Visit {
 // BuildAllDependsAndPaths § detached quest reward nodes, alternateClassStartNodes (lines 224-253,
 // 2258-2263, 2280-2284) @ 60e8e7c4
 impl<'t> Paths<'t> {
-    /// Searches the paths from `build`'s allocation, charging `budget` as stage `build.pathing`.
-    /// They describe that allocation only: make a new `Paths` after applying ops.
+    /// Searches the paths from `build`'s allocation as PoB2 loads it, charging `budget` as stage
+    /// `build.pathing`. `jewel_sockets` are the tree's sockets holding a jewel that changes PoB2's
+    /// roots or prune. They describe that allocation only: make a new `Paths` after applying ops.
     ///
     /// # Errors
     ///
-    /// [`BuildError::InvalidOp`] with [`OpFault::Unmodelled`], or
+    /// [`BuildError::InvalidOp`] with [`OpFault::Unmodelled`] or [`OpFault::NotAllocatable`], or
     /// [`BuildError::BudgetExceeded`].
     pub fn new(
         build: &Build,
         tree: &'t Tree,
+        jewel_sockets: &BTreeSet<NodeId>,
         budget: &mut RequestBudget,
     ) -> Result<Self, BuildError> {
         staged(budget, |budget| {
             build.items_modelled()?;
             let spec = build.passive_spec.as_loaded(tree, budget)?;
-            Self::search(&spec, tree, budget)
+            let Loaded {
+                modes,
+                choices,
+                ops,
+                ..
+            } = load(&spec, tree, jewel_sockets, budget)?;
+            let mut paths = Self {
+                tree,
+                modes,
+                choices,
+                visits: BTreeMap::new(),
+                prune: ops,
+            };
+            paths.search(budget)?;
+            Ok(paths)
         })
     }
 
-    fn search(
-        spec: &PassiveSpec,
-        tree: &'t Tree,
-        budget: &mut RequestBudget,
-    ) -> Result<Self, BuildError> {
-        let modes = modes(spec);
-        let choices = tree.choices(&spec.variant_overrides);
-        modelled(tree, &modes, &choices)?;
-        let mut paths = Self {
-            tree,
-            modes,
-            choices,
-            visits: BTreeMap::new(),
-        };
-        budget.reserve_bytes(size_of_val(spec.nodes.as_slice()))?;
-        let roots: VecDeque<NodeId> = (paths.modes.keys())
+    fn search(&mut self, budget: &mut RequestBudget) -> Result<(), BuildError> {
+        let tree = self.tree;
+        budget.reserve_bytes(size_of::<NodeId>().saturating_mul(self.modes.len()))?;
+        let roots: VecDeque<NodeId> = (self.modes.keys())
             .copied()
             .filter(|&id| tree.node(id).is_ok())
             .collect();
@@ -85,32 +90,32 @@ impl<'t> Paths<'t> {
                 root: id,
                 previous: None,
             };
-            paths.visit(id, root, budget)?;
+            self.visit(id, root, budget)?;
         }
         for (&id, node) in &tree.nodes {
-            if node.detached() && !paths.modes.contains_key(&id) {
+            if node.detached() && !self.modes.contains_key(&id) {
                 let alone = Visit {
                     distance: 1,
                     root: id,
                     previous: None,
                 };
-                paths.visit(id, alone, budget)?;
+                self.visit(id, alone, budget)?;
             }
         }
         // PoB2's 0-1 BFS is a plain BFS here: every allocated node is a start and is never
         // relaxed again, so every relaxed step weighs 1 (design note 0019 §2).
-        paths.spread(roots, budget)?;
-        let starts = tree.alternate_starts(&paths.modes, budget)?;
+        self.spread(roots, budget)?;
+        let starts = tree.alternate_starts(&self.modes, budget)?;
         for &id in &starts {
             let root = Visit {
                 distance: 0,
                 root: id,
                 previous: None,
             };
-            paths.visit(id, root, budget)?;
+            self.visit(id, root, budget)?;
         }
-        paths.spread(starts.into_iter().collect(), budget)?;
-        Ok(paths)
+        self.spread(starts.into_iter().collect(), budget)?;
+        Ok(())
     }
 
     fn spread(
@@ -214,8 +219,9 @@ impl<'t> Paths<'t> {
         Some(path)
     }
 
-    /// The ops that allocate `node` as PoB2's `AllocNode` does in normal allocation: one
-    /// [`Op::Alloc`] per node of its path, the one next to the tree first.
+    /// The ops that allocate `node` as PoB2's `AllocNode` does in normal allocation: the
+    /// [`Op::SetVariant`]s and [`Op::Dealloc`]s of the changes PoB2 makes when loading the build,
+    /// then one [`Op::Alloc`] per node of its path, the one next to the tree first.
     /// Refuses, rather than approximates, a path from a weapon set (design note 0019 §5).
     ///
     /// # Errors
@@ -242,7 +248,9 @@ impl<'t> Paths<'t> {
             return Err(OpFault::OnlyWeaponSet.into());
         }
         let path = self.path(node).unwrap_or_default();
-        Ok(path.into_iter().rev().map(Op::Alloc).collect())
+        let mut ops = self.prune.clone();
+        ops.extend(path.into_iter().rev().map(Op::Alloc));
+        Ok(ops)
     }
 }
 
@@ -261,6 +269,7 @@ pub fn dealloc(
     build: &Build,
     tree: &Tree,
     node: NodeId,
+    jewel_sockets: &BTreeSet<NodeId>,
     budget: &mut RequestBudget,
 ) -> Result<Vec<Op>, BuildError> {
     staged(budget, |budget| {
@@ -270,25 +279,19 @@ pub fn dealloc(
         if !spec.nodes.contains(&node) {
             return Err(OpFault::NotAllocated.into());
         }
-        let mut modes = modes(spec);
-        let mut choices = tree.choices(&spec.variant_overrides);
-        modelled(tree, &modes, &choices)?;
-        let unlocked: Vec<NodeId> = modes
-            .keys()
-            .copied()
-            .filter(|&id| {
-                id == node
-                    || tree
-                        .node(id)
-                        .is_ok_and(|n| n.unlock_constraint.contains(&node))
-            })
-            .collect();
-        for id in unlocked {
-            modes.remove(&id);
-            choices.remove(&id);
+        let Loaded {
+            modes,
+            choices,
+            mut ops,
+            mut scratch,
+        } = load(spec, tree, jewel_sockets, budget)?;
+        if !modes.contains_key(&node) {
+            return Err(OpFault::NotAllocated.into());
         }
-        let kept = settle(tree, modes, &choices, budget)?;
-        deallocs(spec, tree, node, &kept, budget)
+        let depends = depends(tree, &modes, node, budget)?;
+        let (kept, _) = rebuild(spec, tree, modes, choices, &depends, budget)?;
+        ops.extend(deallocs(&mut scratch, tree, node, &kept, budget)?);
+        Ok(ops)
     })
 }
 
@@ -309,6 +312,7 @@ pub fn set_variant(
     tree: &Tree,
     node: NodeId,
     effect: EffectId,
+    jewel_sockets: &BTreeSet<NodeId>,
     budget: &mut RequestBudget,
 ) -> Result<Vec<Op>, BuildError> {
     staged(budget, |budget| {
@@ -316,13 +320,17 @@ pub fn set_variant(
             return Err(OpFault::UnknownVariant.into());
         }
         let spec = &*build.passive_spec.as_loaded(tree, budget)?;
-        let modes = modes(spec);
-        let mut choices = tree.choices(&spec.variant_overrides);
+        let Loaded {
+            modes,
+            mut choices,
+            mut ops,
+            mut scratch,
+        } = load(spec, tree, jewel_sockets, budget)?;
         choices.insert(node, effect);
-        modelled(tree, &modes, &choices)?;
+        modelled(tree, &modes, &choices, jewel_sockets)?;
         build.items_modelled()?;
-        let kept = settle(tree, modes, &choices, budget)?;
-        let mut ops = deallocs(spec, tree, node, &kept, budget)?;
+        let (kept, _) = rebuild(spec, tree, modes, choices, &BTreeSet::new(), budget)?;
+        ops.extend(deallocs(&mut scratch, tree, node, &kept, budget)?);
         reserve_items(&mut ops, 1, budget)?;
         ops.push(Op::SetVariant { node, effect });
         Ok(ops)
@@ -339,21 +347,23 @@ fn staged<T>(
     out
 }
 
-/// Refuses an allocation whose nodes change PoB2's roots: an `AllocateFromNodeRadius` node, or a
-/// variant chosen with `AlternateClassStart`.
+/// Refuses an allocation whose nodes change PoB2's roots: an allocated socket of `jewel_sockets`,
+/// an `AllocateFromNodeRadius` node, or a variant chosen with `AlternateClassStart`.
 fn modelled(
     tree: &Tree,
     modes: &BTreeMap<NodeId, u8>,
     choices: &BTreeMap<NodeId, EffectId>,
+    jewel_sockets: &BTreeSet<NodeId>,
 ) -> Result<(), OpFault> {
-    let unmodelled = modes.keys().any(|id| {
-        tree.node(*id).is_ok_and(|node| {
-            node.radius_leap
-                || choices
-                    .get(id)
-                    .is_some_and(|e| node.alternate_start_variants.contains(e))
-        })
-    });
+    let unmodelled = jewel_sockets.iter().any(|id| modes.contains_key(id))
+        || modes.keys().any(|id| {
+            tree.node(*id).is_ok_and(|node| {
+                node.radius_leap
+                    || choices
+                        .get(id)
+                        .is_some_and(|e| node.alternate_start_variants.contains(e))
+            })
+        });
     if unmodelled {
         Err(OpFault::Unmodelled)
     } else {
@@ -361,55 +371,151 @@ fn modelled(
     }
 }
 
-/// The nodes of `modes` a rebuild keeps: it deallocates the nodes whose variant requirement is
-/// not met, then those with no path to a start. Nodes the tree does not have are kept.
-// Behaviour reference: src/Classes/PassiveSpec.lua BuildAllDependsAndPaths (lines 1610-1615,
-// 2000-2170) @ 868135ae
-fn settle(
+type Allocation = (BTreeMap<NodeId, u8>, BTreeMap<NodeId, EffectId>);
+
+struct Loaded {
+    modes: BTreeMap<NodeId, u8>,
+    choices: BTreeMap<NodeId, EffectId>,
+    ops: Vec<Op>,
+    scratch: PassiveSpec,
+}
+
+// Behaviour reference: src/Classes/PassiveSpec.lua ImportFromNodeList, BuildAllDependsAndPaths
+// (lines 429-493, 1610-1615, 2000-2170) @ 868135ae
+fn load(
+    spec: &PassiveSpec,
+    tree: &Tree,
+    jewel_sockets: &BTreeSet<NodeId>,
+    budget: &mut RequestBudget,
+) -> Result<Loaded, BuildError> {
+    let modes = modes(spec);
+    let mut choices = tree.choices(&spec.variant_overrides);
+    modelled(tree, &modes, &choices, jewel_sockets)?;
+    let inferred = inferred(tree, &modes, &choices, budget)?;
+    for (&node, &effect) in &inferred {
+        reserve_btree_entry::<NodeId, EffectId>(budget)?;
+        choices.insert(node, effect);
+    }
+    modelled(tree, &modes, &choices, jewel_sockets)?;
+    let (modes, choices) = rebuild(spec, tree, modes, choices, &BTreeSet::new(), budget)?;
+    budget.reserve_bytes(size_of_val(spec.nodes.as_slice()))?;
+    let mut scratch = spec.clone();
+    let mut ops = match spec.nodes.iter().find(|id| !modes.contains_key(id)) {
+        Some(&origin) => match deallocs(&mut scratch, tree, origin, &modes, budget) {
+            Err(BuildError::InvalidOp(OpFault::HasDependents)) => {
+                return Err(OpFault::Unmodelled.into());
+            }
+            ops => ops?,
+        },
+        None => Vec::new(),
+    };
+    reserve_items(&mut ops, inferred.len(), budget)?;
+    for (&node, &effect) in inferred.iter().filter(|(node, _)| modes.contains_key(node)) {
+        scratch
+            .set_variant(node, effect, tree, budget)
+            .map_err(|_| OpFault::Unmodelled)?;
+        ops.push(Op::SetVariant { node, effect });
+    }
+    Ok(Loaded {
+        modes,
+        choices,
+        ops,
+        scratch,
+    })
+}
+
+// Behaviour reference: src/Classes/PassiveSpec.lua DeallocNode, DeallocSingleNode,
+// BuildAllDependsAndPaths (lines 1150-1178, 1610-1615, 2000-2170) @ 868135ae
+fn rebuild(
+    spec: &PassiveSpec,
     tree: &Tree,
     mut modes: BTreeMap<NodeId, u8>,
-    choices: &BTreeMap<NodeId, EffectId>,
+    mut choices: BTreeMap<NodeId, EffectId>,
+    depends: &BTreeSet<NodeId>,
+    budget: &mut RequestBudget,
+) -> Result<Allocation, BuildError> {
+    let before: Vec<NodeId> = modes.keys().copied().collect();
+    modes.retain(|id, _| !depends.contains(id));
+    let kept = settle(tree, &modes, &choices, budget)?;
+    modes.retain(|id, _| kept.contains(id));
+    let removed: BTreeSet<NodeId> = before.into_iter().filter(|id| !kept.contains(id)).collect();
+    choices.retain(|id, _| !removed.contains(id));
+    budget.charge_iter(
+        Counter::Iterations,
+        removed.len().saturating_add(modes.len()),
+    )?;
+    let kept_override = removed.iter().any(|id| {
+        !depends.contains(id)
+            && spec.attribute_overrides.contains_key(id)
+            && tree.node(*id).is_ok_and(|node| node.attribute)
+    });
+    let locked = modes.keys().any(|id| {
+        tree.node(*id).is_ok_and(|node| {
+            node.unlock_constraint.iter().any(|c| removed.contains(c))
+                || node
+                    .requirement_parent()
+                    .is_some_and(|p| removed.contains(&p))
+        })
+    });
+    if kept_override || locked {
+        return Err(OpFault::Unmodelled.into());
+    }
+    Ok((modes, choices))
+}
+
+// Behaviour reference: src/Classes/PassiveSpec.lua BuildAllDependsAndPaths (lines 1743-1751,
+// 2000-2060) @ 868135ae
+fn depends(
+    tree: &Tree,
+    modes: &BTreeMap<NodeId, u8>,
+    node: NodeId,
     budget: &mut RequestBudget,
 ) -> Result<BTreeSet<NodeId>, BuildError> {
-    budget.charge_iter(Counter::Iterations, modes.len())?;
-    let unmet: Vec<NodeId> = modes
+    for _ in 0..modes.len().saturating_mul(4) {
+        reserve_btree_entry::<NodeId, u8>(budget)?;
+    }
+    let mut out: BTreeSet<NodeId> = modes
         .keys()
         .copied()
         .filter(|&id| {
-            tree.node(id).is_ok_and(|node| {
-                node.requirement_unmet(&|parent| modes.contains_key(&parent), choices)
-            })
+            id == node
+                || tree
+                    .node(id)
+                    .is_ok_and(|n| n.unlock_constraint.contains(&node))
         })
         .collect();
-    for id in unmet {
-        modes.remove(&id);
-    }
-    let mut kept = connected(tree, &modes, budget)?;
-    kept.extend(modes.keys().filter(|id| tree.node(**id).is_err()));
-    Ok(kept)
+    let mode = modes.get(&node).copied().unwrap_or(0);
+    let mut passable: BTreeMap<NodeId, u8> = modes
+        .iter()
+        .filter(|&(_, &m)| m == 0 || (mode > 0 && m == mode))
+        .map(|(&id, &m)| (id, m))
+        .collect();
+    let before = connected(tree, &passable, budget)?;
+    passable.remove(&node);
+    let after = connected(tree, &passable, budget)?;
+    out.extend(before.difference(&after));
+    Ok(out)
 }
 
-/// [`Op::Dealloc`]s that take `spec` to `kept`, each applicable in turn: the nodes farthest from
+/// [`Op::Dealloc`]s that take `scratch` to `kept`, each applied to it in turn: the nodes farthest from
 /// `origin` first, and of those that do not apply yet, the next.
 fn deallocs(
-    spec: &PassiveSpec,
+    scratch: &mut PassiveSpec,
     tree: &Tree,
     origin: NodeId,
-    kept: &BTreeSet<NodeId>,
+    kept: &BTreeMap<NodeId, u8>,
     budget: &mut RequestBudget,
 ) -> Result<Vec<Op>, BuildError> {
-    let mut pending: Vec<NodeId> = spec
+    let mut pending: Vec<NodeId> = scratch
         .nodes
         .iter()
         .copied()
-        .filter(|id| !kept.contains(id))
+        .filter(|id| !kept.contains_key(id))
         .collect();
     pending.sort_unstable();
     pending.dedup();
     let distance = distances(tree, origin, &pending, budget)?;
     pending.sort_by_key(|id| std::cmp::Reverse(distance.get(id).copied().unwrap_or(u32::MAX)));
-    budget.reserve_bytes(size_of_val(spec.nodes.as_slice()))?;
-    let mut scratch = spec.clone();
     let mut ops = Vec::new();
     reserve_items(&mut ops, pending.len(), budget)?;
     // Distance does not capture every dependency (unlock constraints, variant requirements,
@@ -470,8 +576,9 @@ mod tests {
     /// Main tree: start 1; 2 and 3 linked to it, both to 4; 5 past 4; 6 past 5, unlocked by 2; 7
     /// a fixed node past 3; 8 past 6. Ascendancy `A`: start 10, 11 past it, 12 past 11, 9 a main
     /// node past 11 only. Variant node 20 by 1, with variants 100 and 200; 21 past it needs 200,
-    /// 22 past 21. Multiple-choice node 30 by 1, with option 31, which lets paths start from start
-    /// 40; 41 past 40, 42 past 41.
+    /// 22 past 21; 23 past 20 has a requirement naming no variant, which is never met.
+    /// Multiple-choice node 30 by 1, with option 31, which lets paths start from start 40; 41 past
+    /// 40, 42 past 41.
     fn tree() -> Tree {
         let mut tree = Tree::default();
         for (id, role, linked) in [
@@ -487,11 +594,12 @@ mod tests {
             (10, Role::Start, &[11]),
             (11, Role::Allocatable, &[9, 10, 12]),
             (12, Role::Allocatable, &[11]),
-            (20, Role::Allocatable, &[1, 21]),
+            (20, Role::Allocatable, &[1, 21, 23]),
             (21, Role::Allocatable, &[20, 22]),
             (22, Role::Allocatable, &[21]),
-            (23, Role::Allocatable, &[]),
+            (23, Role::Allocatable, &[20]),
             (24, Role::Allocatable, &[2]),
+            (25, Role::Allocatable, &[]),
             (30, Role::Allocatable, &[1, 31]),
             (31, Role::Fixed, &[30, 32]),
             (32, Role::Allocatable, &[31, 33]),
@@ -509,7 +617,8 @@ mod tests {
         }
         nodes.get_mut(&NodeId(20)).unwrap().variants = Box::new([EffectId(100), EffectId(200)]);
         nodes.get_mut(&NodeId(21)).unwrap().requirement = requirement(20, Some(200));
-        nodes.get_mut(&NodeId(23)).unwrap().free = true;
+        nodes.get_mut(&NodeId(23)).unwrap().requirement = requirement(20, None);
+        nodes.get_mut(&NodeId(25)).unwrap().free = true;
         nodes.get_mut(&NodeId(24)).unwrap().only_weapon_set = true;
         nodes.get_mut(&NodeId(30)).unwrap().multiple_choice = true;
         let option = nodes.get_mut(&NodeId(31)).unwrap();
@@ -517,6 +626,8 @@ mod tests {
         option.alternate_starts = Box::new([NodeId(40)]);
         tree
     }
+
+    const NO_JEWELS: &BTreeSet<NodeId> = &BTreeSet::new();
 
     const CHOICE_200: &str =
         r#"<Overrides><VariantOverride nodeId="20" effectId="200"/></Overrides>"#;
@@ -561,7 +672,7 @@ mod tests {
     fn path_takes_the_first_shortest_route_in_link_order() {
         let tree = tree();
         let b = build("1", "");
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(5)), Some(ids(&[5, 4, 2])));
         assert_eq!(paths.distance(NodeId(5)), Some(3));
         assert_eq!(paths.path(NodeId(1)), Some(Vec::new()));
@@ -575,10 +686,10 @@ mod tests {
     fn path_from_a_normal_root_wins_a_tie_with_a_weapon_set_root() {
         let tree = tree();
         let b = build("1,2,3", r#"<WeaponSet1 nodes="2"/>"#);
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.alloc(NodeId(4)).unwrap(), [Op::Alloc(NodeId(4))]);
         let only_set = build("1,2", r#"<WeaponSet1 nodes="2"/>"#);
-        let paths = Paths::new(&only_set, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&only_set, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(fault(paths.alloc(NodeId(4))), OpFault::WeaponSetBranch);
     }
 
@@ -586,11 +697,11 @@ mod tests {
     fn path_leaves_an_ascendancy_only_from_an_allocated_node() {
         let tree = tree();
         let b = build("1,10", "");
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(12)), Some(ids(&[12, 11])));
         assert_eq!(paths.path(NodeId(9)), None);
         let grown = build("1,10,11", "");
-        let paths = Paths::new(&grown, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&grown, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(9)), Some(ids(&[9])));
     }
 
@@ -598,14 +709,14 @@ mod tests {
     fn path_neither_enters_nor_leaves_a_locked_node() {
         let tree = tree();
         let b = build("1,3,4,5", "");
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(6)), None);
         assert_eq!(fault(paths.alloc(NodeId(6))), OpFault::Locked);
         let unlocked = build("1,2,4,5", "");
-        let paths = Paths::new(&unlocked, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&unlocked, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(8)), Some(ids(&[8, 6])));
         let stranded = build("1,3,4,5,6", "");
-        let paths = Paths::new(&stranded, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&stranded, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(8)), None);
         assert_eq!(fault(paths.alloc(NodeId(8))), OpFault::NoPath);
     }
@@ -614,11 +725,11 @@ mod tests {
     fn path_enters_a_requirement_node_only_while_its_variant_is_chosen() {
         let tree = tree();
         let unchosen = build("1,20", "");
-        let paths = Paths::new(&unchosen, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&unchosen, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(fault(paths.alloc(NodeId(22))), OpFault::NoPath);
         assert_eq!(fault(paths.alloc(NodeId(21))), OpFault::Locked);
         let chosen = build("1,20", CHOICE_200);
-        let paths = Paths::new(&chosen, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&chosen, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(22)), Some(ids(&[22, 21])));
     }
 
@@ -626,7 +737,7 @@ mod tests {
     fn path_to_an_unallocated_variant_node_gives_it_its_first_variant() {
         let tree = tree();
         let b = build("1", "");
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         let ops = paths.alloc(NodeId(20)).unwrap();
         let mut grown = b.clone();
         grown
@@ -651,7 +762,7 @@ mod tests {
             tree.nodes.insert(NodeId(id), node(role, &linked));
         }
         let b = build("1", "");
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.distance(NodeId(UNREACHED)), Some(UNREACHED - 1));
         assert_eq!(paths.distance(NodeId(last)), None);
     }
@@ -660,7 +771,7 @@ mod tests {
     fn alloc_refuses_a_node_it_cannot_reach_or_allocate() {
         let tree = tree();
         let b = build("1,3", "");
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(fault(paths.alloc(NodeId(99))), OpFault::UnknownNode);
         assert_eq!(fault(paths.alloc(NodeId(7))), OpFault::NotAllocatable);
         assert_eq!(fault(paths.alloc(NodeId(3))), OpFault::AlreadyAllocated);
@@ -673,9 +784,12 @@ mod tests {
         leap.nodes.get_mut(&NodeId(3)).unwrap().radius_leap = true;
         let b = build("1,3", "");
         let budget = &mut RequestBudget::default();
-        assert_eq!(fault(Paths::new(&b, &leap, budget)), OpFault::Unmodelled);
         assert_eq!(
-            fault(dealloc(&b, &leap, NodeId(3), budget)),
+            fault(Paths::new(&b, &leap, NO_JEWELS, budget)),
+            OpFault::Unmodelled
+        );
+        assert_eq!(
+            fault(dealloc(&b, &leap, NodeId(3), NO_JEWELS, budget)),
             OpFault::Unmodelled
         );
         let mut seeker = tree();
@@ -686,36 +800,172 @@ mod tests {
             .alternate_start_variants = Box::new([EffectId(200)]);
         let chosen = build("1,20", CHOICE_200);
         assert_eq!(
-            fault(Paths::new(&chosen, &seeker, budget)),
+            fault(Paths::new(&chosen, &seeker, NO_JEWELS, budget)),
             OpFault::Unmodelled
         );
         let unchosen = build("1,20", "");
-        assert!(Paths::new(&unchosen, &seeker, budget).is_ok());
-        let switch = set_variant(&unchosen, &seeker, NodeId(20), EffectId(200), budget);
+        assert!(Paths::new(&unchosen, &seeker, NO_JEWELS, budget).is_ok());
+        let jewel = BTreeSet::from([NodeId(3)]);
+        let tree = tree();
+        assert_eq!(
+            fault(Paths::new(&b, &tree, &jewel, budget)),
+            OpFault::Unmodelled
+        );
+        assert_eq!(
+            fault(dealloc(&b, &tree, NodeId(3), &jewel, budget)),
+            OpFault::Unmodelled
+        );
+        let switch = set_variant(&unchosen, &tree, NodeId(20), EffectId(200), &jewel, budget);
+        assert!(switch.is_ok());
+        let in_unallocated = BTreeSet::from([NodeId(2)]);
+        assert!(Paths::new(&b, &tree, &in_unallocated, budget).is_ok());
+        let switch = set_variant(
+            &unchosen,
+            &seeker,
+            NodeId(20),
+            EffectId(200),
+            NO_JEWELS,
+            budget,
+        );
         assert_eq!(fault(switch), OpFault::Unmodelled);
+    }
+
+    #[test]
+    fn alloc_first_deallocates_the_nodes_pob_prunes_on_load() {
+        let tree = tree();
+        let b = build("1,5", "");
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.distance(NodeId(5)), Some(3));
+        let ops = paths.alloc(NodeId(4)).unwrap();
+        assert_eq!(
+            ops,
+            [
+                Op::Dealloc(NodeId(5)),
+                Op::Alloc(NodeId(2)),
+                Op::Alloc(NodeId(4))
+            ]
+        );
+        assert_eq!(applied(b, &ops, &tree), [1, 2, 4]);
+    }
+
+    #[test]
+    fn dealloc_of_a_node_pob_prunes_on_load_is_refused() {
+        let b = build("1,5", "");
+        let pruned = dealloc(
+            &b,
+            &tree(),
+            NodeId(5),
+            NO_JEWELS,
+            &mut RequestBudget::default(),
+        );
+        assert_eq!(fault(pruned), OpFault::NotAllocated);
+    }
+
+    #[test]
+    fn pathing_first_sets_the_variant_pob_infers_on_load() {
+        let tree = tree();
+        let b = build("1,20,21", "");
+        let budget = &mut RequestBudget::default();
+        let inferred = Op::SetVariant {
+            node: NodeId(20),
+            effect: EffectId(200),
+        };
+        let paths = Paths::new(&b, &tree, NO_JEWELS, budget).unwrap();
+        let ops = paths.alloc(NodeId(22)).unwrap();
+        assert_eq!(ops, [inferred.clone(), Op::Alloc(NodeId(22))]);
+        assert_eq!(applied(b.clone(), &ops, &tree), [1, 20, 21, 22]);
+        let ops = dealloc(&b, &tree, NodeId(21), NO_JEWELS, budget).unwrap();
+        assert_eq!(ops, [inferred, Op::Dealloc(NodeId(21))]);
+    }
+
+    #[test]
+    fn load_deallocates_unmet_requirement_nodes_before_setting_inferred_variants() {
+        let tree = tree();
+        let b = build("1,20,21,23", "");
+        let budget = &mut RequestBudget::default();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, budget).unwrap();
+        let ops = paths.alloc(NodeId(22)).unwrap();
+        let inferred = Op::SetVariant {
+            node: NodeId(20),
+            effect: EffectId(200),
+        };
+        assert_eq!(
+            ops,
+            [Op::Dealloc(NodeId(23)), inferred, Op::Alloc(NodeId(22))]
+        );
+        assert_eq!(applied(b.clone(), &ops, &tree), [1, 20, 21, 22]);
+        let ops = dealloc(&b, &tree, NodeId(21), NO_JEWELS, budget).unwrap();
+        assert_eq!(applied(b, &ops, &tree), [1, 20]);
+    }
+
+    #[test]
+    fn a_weapon_set_node_cut_off_by_a_normal_dealloc_is_pruned_not_a_dependent() {
+        let mut tree = tree();
+        tree.nodes.get_mut(&NodeId(4)).unwrap().attribute = true;
+        let set = r#"<WeaponSet1 nodes="4"/>"#;
+        let budget = &mut RequestBudget::default();
+        let plain = build("1,2,4", set);
+        let ops = dealloc(&plain, &tree, NodeId(2), NO_JEWELS, budget).unwrap();
+        assert_eq!(applied(plain, &ops, &tree), [1]);
+        let with_override = build(
+            "1,2,4",
+            r#"<WeaponSet1 nodes="4"/>
+            <Overrides><AttributeOverride strNodes="" dexNodes="4" intNodes=""/></Overrides>"#,
+        );
+        let cut = dealloc(&with_override, &tree, NodeId(2), NO_JEWELS, budget);
+        assert_eq!(fault(cut), OpFault::Unmodelled);
+    }
+
+    #[test]
+    fn pruning_an_attribute_override_outside_the_dealloc_is_unmodelled() {
+        let mut tree = tree();
+        tree.nodes.get_mut(&NodeId(22)).unwrap().attribute = true;
+        let b = build(
+            "1,20,21,22",
+            r#"<Overrides><VariantOverride nodeId="20" effectId="200"/>
+            <AttributeOverride strNodes="" dexNodes="22" intNodes=""/></Overrides>"#,
+        );
+        let budget = &mut RequestBudget::default();
+        let switch = set_variant(&b, &tree, NodeId(20), EffectId(100), NO_JEWELS, budget);
+        assert_eq!(fault(switch), OpFault::Unmodelled);
+        let ops = dealloc(&b, &tree, NodeId(20), NO_JEWELS, budget).unwrap();
+        assert_eq!(applied(b, &ops, &tree), [1]);
+    }
+
+    #[test]
+    fn cutting_off_an_unlocking_node_its_locked_nodes_outlive_is_unmodelled() {
+        let mut tree = tree();
+        tree.nodes.get_mut(&NodeId(5)).unwrap().unlock_constraint = Box::new([NodeId(12)]);
+        let b = build("1,3,4,5,10,11,12", "");
+        let budget = &mut RequestBudget::default();
+        let cut = dealloc(&b, &tree, NodeId(11), NO_JEWELS, budget);
+        assert_eq!(fault(cut), OpFault::Unmodelled);
+        let ops = dealloc(&b, &tree, NodeId(12), NO_JEWELS, budget).unwrap();
+        assert_eq!(applied(b, &ops, &tree), [1, 3, 4, 10, 11]);
     }
 
     #[test]
     fn path_to_a_free_node_linked_to_none_is_the_node_alone() {
         let tree = tree();
         let b = build("1", "");
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
-        assert_eq!(paths.path(NodeId(23)), Some(ids(&[23])));
-        assert_eq!(paths.distance(NodeId(23)), Some(1));
-        let ops = paths.alloc(NodeId(23)).unwrap();
-        assert_eq!(ops, [Op::Alloc(NodeId(23))]);
-        assert_eq!(applied(b, &ops, &tree), [1, 23]);
-        let allocated = build("1,23", "");
-        let paths = Paths::new(&allocated, &tree, &mut RequestBudget::default()).unwrap();
-        assert_eq!(paths.path(NodeId(23)), Some(Vec::new()));
-        assert_eq!(fault(paths.alloc(NodeId(23))), OpFault::AlreadyAllocated);
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.path(NodeId(25)), Some(ids(&[25])));
+        assert_eq!(paths.distance(NodeId(25)), Some(1));
+        let ops = paths.alloc(NodeId(25)).unwrap();
+        assert_eq!(ops, [Op::Alloc(NodeId(25))]);
+        assert_eq!(applied(b, &ops, &tree), [1, 25]);
+        let allocated = build("1,25", "");
+        let paths =
+            Paths::new(&allocated, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
+        assert_eq!(paths.path(NodeId(25)), Some(Vec::new()));
+        assert_eq!(fault(paths.alloc(NodeId(25))), OpFault::AlreadyAllocated);
     }
 
     #[test]
     fn alloc_refuses_an_only_weapon_set_node_with_a_path() {
         let tree = tree();
         let b = build("1", "");
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(24)), Some(ids(&[24, 2])));
         assert_eq!(fault(paths.alloc(NodeId(24))), OpFault::OnlyWeaponSet);
     }
@@ -727,12 +977,13 @@ mod tests {
     fn path_steps_from_an_imported_choice() {
         let tree = tree();
         let b = build("1,30", IMPORT_31);
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(33)), Some(ids(&[33, 32])));
         let ops = paths.alloc(NodeId(33)).unwrap();
         assert_eq!(applied(b, &ops, &tree), [1, 30, 31, 32, 33]);
         let unimported = build("1,30", "");
-        let paths = Paths::new(&unimported, &tree, &mut RequestBudget::default()).unwrap();
+        let paths =
+            Paths::new(&unimported, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(33)), Some(ids(&[33, 32, 31])));
     }
 
@@ -740,13 +991,14 @@ mod tests {
     fn path_starts_from_the_class_start_an_allocated_option_grants() {
         let tree = tree();
         let b = build("1,30", IMPORT_31);
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(42)), Some(ids(&[42, 41])));
         let ops = paths.alloc(NodeId(42)).unwrap();
         assert_eq!(ops, [41, 42].map(|id| Op::Alloc(NodeId(id))));
         assert_eq!(applied(b, &ops, &tree), [1, 30, 31, 41, 42]);
         let ungranted = build("1,30", "");
-        let paths = Paths::new(&ungranted, &tree, &mut RequestBudget::default()).unwrap();
+        let paths =
+            Paths::new(&ungranted, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(fault(paths.alloc(NodeId(41))), OpFault::NoPath);
     }
 
@@ -762,7 +1014,7 @@ mod tests {
     fn path_from_a_granted_class_start_replaces_a_longer_path_from_the_tree() {
         let tree = tree_with_33_by_41();
         let b = build("1,30", IMPORT_31);
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(41)), Some(ids(&[41])));
         assert_eq!(paths.path(NodeId(42)), Some(ids(&[42, 41])));
         assert_eq!(paths.distance(NodeId(42)), Some(2));
@@ -771,7 +1023,8 @@ mod tests {
         let ops = paths.alloc(NodeId(42)).unwrap();
         assert_eq!(ops, [41, 42].map(|id| Op::Alloc(NodeId(id))));
         let ungranted = build("1,30", "");
-        let paths = Paths::new(&ungranted, &tree, &mut RequestBudget::default()).unwrap();
+        let paths =
+            Paths::new(&ungranted, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.path(NodeId(42)), Some(ids(&[42, 41, 33, 32, 31])));
     }
 
@@ -780,7 +1033,7 @@ mod tests {
         let tree = tree_with_33_by_41();
         let set = format!(r#"{IMPORT_31}<WeaponSet1 nodes="32,33"/>"#);
         let b = build("1,30,32,33", &set);
-        let paths = Paths::new(&b, &tree, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.visits[&NodeId(41)].root, NodeId(40));
         assert_eq!(paths.alloc(NodeId(41)).unwrap(), [Op::Alloc(NodeId(41))]);
         let mut ungranting = tree;
@@ -789,7 +1042,7 @@ mod tests {
             .get_mut(&NodeId(31))
             .unwrap()
             .alternate_starts = Box::default();
-        let paths = Paths::new(&b, &ungranting, &mut RequestBudget::default()).unwrap();
+        let paths = Paths::new(&b, &ungranting, NO_JEWELS, &mut RequestBudget::default()).unwrap();
         assert_eq!(paths.visits[&NodeId(41)].root, NodeId(33));
         assert_eq!(fault(paths.alloc(NodeId(41))), OpFault::WeaponSetBranch);
     }
@@ -799,12 +1052,12 @@ mod tests {
         let tree = tree();
         let budget = &mut RequestBudget::default();
         let b = build("1,30,41,42", IMPORT_31);
-        let ops = dealloc(&b, &tree, NodeId(41), budget).unwrap();
+        let ops = dealloc(&b, &tree, NodeId(41), NO_JEWELS, budget).unwrap();
         assert_eq!(ops, [42, 41].map(|id| Op::Dealloc(NodeId(id))));
         let mut single = b.clone();
         let refused = single.apply(&Op::Dealloc(NodeId(41)), &tree, budget);
         assert_eq!(fault(refused), OpFault::HasDependents);
-        let ops = dealloc(&b, &tree, NodeId(42), budget).unwrap();
+        let ops = dealloc(&b, &tree, NodeId(42), NO_JEWELS, budget).unwrap();
         assert_eq!(applied(b, &ops, &tree), [1, 30, 31, 41]);
     }
 
@@ -814,10 +1067,10 @@ mod tests {
         let budget = &mut RequestBudget::default();
         let b = build("1,30", IMPORT_31);
         assert_eq!(
-            fault(dealloc(&b, &tree, NodeId(30), budget)),
+            fault(dealloc(&b, &tree, NodeId(30), NO_JEWELS, budget)),
             OpFault::NotAllocatable
         );
-        let ops = dealloc(&build("1,30", ""), &tree, NodeId(30), budget).unwrap();
+        let ops = dealloc(&build("1,30", ""), &tree, NodeId(30), NO_JEWELS, budget).unwrap();
         assert_eq!(ops, [Op::Dealloc(NodeId(30))]);
     }
 
@@ -830,6 +1083,7 @@ mod tests {
             &tree,
             NodeId(20),
             EffectId(200),
+            NO_JEWELS,
             &mut RequestBudget::default(),
         );
         let switch = Op::SetVariant {
@@ -843,7 +1097,14 @@ mod tests {
     fn dealloc_removes_the_nodes_cut_off_farthest_first() {
         let tree = tree();
         let b = build("1,2,4,5,6,8", "");
-        let ops = dealloc(&b, &tree, NodeId(4), &mut RequestBudget::default()).unwrap();
+        let ops = dealloc(
+            &b,
+            &tree,
+            NodeId(4),
+            NO_JEWELS,
+            &mut RequestBudget::default(),
+        )
+        .unwrap();
         assert_eq!(ops, [8, 6, 5, 4].map(|id| Op::Dealloc(NodeId(id))));
         assert_eq!(applied(b, &ops, &tree), [1, 2]);
     }
@@ -852,7 +1113,14 @@ mod tests {
     fn dealloc_keeps_nodes_with_another_route() {
         let tree = tree();
         let b = build("1,2,3,4,5", "");
-        let ops = dealloc(&b, &tree, NodeId(2), &mut RequestBudget::default()).unwrap();
+        let ops = dealloc(
+            &b,
+            &tree,
+            NodeId(2),
+            NO_JEWELS,
+            &mut RequestBudget::default(),
+        )
+        .unwrap();
         assert_eq!(ops, [Op::Dealloc(NodeId(2))]);
     }
 
@@ -860,7 +1128,14 @@ mod tests {
     fn dealloc_removes_the_nodes_it_unlocks_and_those_cut_off_with_them() {
         let tree = tree();
         let b = build("1,2,3,4,5,6,8", "");
-        let ops = dealloc(&b, &tree, NodeId(2), &mut RequestBudget::default()).unwrap();
+        let ops = dealloc(
+            &b,
+            &tree,
+            NodeId(2),
+            NO_JEWELS,
+            &mut RequestBudget::default(),
+        )
+        .unwrap();
         assert_eq!(applied(b, &ops, &tree), [1, 3, 4, 5]);
         assert_eq!(ops.last(), Some(&Op::Dealloc(NodeId(2))));
     }
@@ -869,7 +1144,14 @@ mod tests {
     fn dealloc_of_a_variant_node_removes_its_requirement_nodes_first() {
         let tree = tree();
         let b = build("1,20,21,22", CHOICE_200);
-        let ops = dealloc(&b, &tree, NodeId(20), &mut RequestBudget::default()).unwrap();
+        let ops = dealloc(
+            &b,
+            &tree,
+            NodeId(20),
+            NO_JEWELS,
+            &mut RequestBudget::default(),
+        )
+        .unwrap();
         assert_eq!(ops, [22, 21, 20].map(|id| Op::Dealloc(NodeId(id))));
         assert_eq!(applied(b, &ops, &tree), [1]);
     }
@@ -880,20 +1162,20 @@ mod tests {
         let budget = &mut RequestBudget::default();
         let b = build("1,3", "");
         assert_eq!(
-            fault(dealloc(&b, &tree, NodeId(99), budget)),
+            fault(dealloc(&b, &tree, NodeId(99), NO_JEWELS, budget)),
             OpFault::UnknownNode
         );
         assert_eq!(
-            fault(dealloc(&b, &tree, NodeId(1), budget)),
+            fault(dealloc(&b, &tree, NodeId(1), NO_JEWELS, budget)),
             OpFault::NotAllocatable
         );
         assert_eq!(
-            fault(dealloc(&b, &tree, NodeId(2), budget)),
+            fault(dealloc(&b, &tree, NodeId(2), NO_JEWELS, budget)),
             OpFault::NotAllocated
         );
         let fixed = build("1,3,7", "");
         assert_eq!(
-            fault(dealloc(&fixed, &tree, NodeId(3), budget)),
+            fault(dealloc(&fixed, &tree, NodeId(3), NO_JEWELS, budget)),
             OpFault::NotAllocatable
         );
     }
@@ -903,7 +1185,7 @@ mod tests {
         let tree = tree();
         let budget = &mut RequestBudget::default();
         let b = build("1,20,21,22", CHOICE_200);
-        let ops = set_variant(&b, &tree, NodeId(20), EffectId(100), budget).unwrap();
+        let ops = set_variant(&b, &tree, NodeId(20), EffectId(100), NO_JEWELS, budget).unwrap();
         let switch = Op::SetVariant {
             node: NodeId(20),
             effect: EffectId(100),
@@ -913,7 +1195,14 @@ mod tests {
             [Op::Dealloc(NodeId(22)), Op::Dealloc(NodeId(21)), switch]
         );
         assert_eq!(applied(b, &ops, &tree), [1, 20]);
-        let unknown = set_variant(&build("1", ""), &tree, NodeId(20), EffectId(300), budget);
+        let unknown = set_variant(
+            &build("1", ""),
+            &tree,
+            NodeId(20),
+            EffectId(300),
+            NO_JEWELS,
+            budget,
+        );
         assert_eq!(fault(unknown), OpFault::UnknownVariant);
     }
 
@@ -925,7 +1214,7 @@ mod tests {
         let b = build("1,2,4,5", "");
         let limits = BudgetLimits::default().with(Counter::Iterations, 1);
         let mut budget = RequestBudget::new(limits);
-        let err = dealloc(&b, &tree, NodeId(4), &mut budget).unwrap_err();
+        let err = dealloc(&b, &tree, NodeId(4), NO_JEWELS, &mut budget).unwrap_err();
         let BuildError::BudgetExceeded(BudgetExceeded { stage, .. }) = err else {
             panic!("{err:?}");
         };

@@ -16,7 +16,7 @@ use common::{DATA, build_xml};
 
 fn edit(xml: &str, edit: TreeEdit) -> Result<Value, String> {
     let tree = Tree::new(&DATA);
-    edit_json(
+    let ops: Result<Value, String> = edit_json(
         &DATA,
         DATA.oracle(),
         &tree,
@@ -25,8 +25,24 @@ fn edit(xml: &str, edit: TreeEdit) -> Result<Value, String> {
         &mut RequestBudget::default(),
     )
     .map(|json| serde_json::from_str(&json).unwrap())
-    .map_err(|error| error.to_json())
+    .map_err(|error| error.to_json());
+    if let Ok(ops) = &ops {
+        conforms(&ops["ops"]);
+    }
+    ops
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+fn conforms(ops: &Value) {
+    let schema: Value =
+        serde_json::from_str(&common::text("tests/crosscheck/schema/l6-ops.v1.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    let errors: Vec<String> = validator.iter_errors(ops).map(|e| e.to_string()).collect();
+    assert!(errors.is_empty(), "{ops}: {errors:?}");
+}
+
+#[cfg(target_arch = "wasm32")]
+fn conforms(_: &Value) {}
 
 #[test]
 fn edit_json_writes_the_path_ops_and_path_json_the_path() {
@@ -59,6 +75,15 @@ fn edit_json_writes_the_path_ops_and_path_json_the_path() {
         .map(|id| json!({"op": "alloc", "node_id": id}))
         .collect();
     assert_eq!(ops, json!({ "ops": alloc }));
+}
+
+#[test]
+fn edit_json_of_a_dealloc_writes_l6_ops() {
+    let xml = build_xml("tree-life-witch-l90");
+    let ops = edit(&xml, TreeEdit::Dealloc(4203)).unwrap();
+    let ops = ops["ops"].as_array().unwrap();
+    assert!(ops.iter().all(|op| op["op"] == "dealloc"), "{ops:?}");
+    assert!(ops.contains(&json!({"op": "dealloc", "node_id": 4203})));
 }
 
 #[test]
