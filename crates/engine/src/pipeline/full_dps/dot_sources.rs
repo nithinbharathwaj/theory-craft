@@ -1,8 +1,9 @@
 // Behaviour reference: Modules/Calcs.lua harvestFields (line 152); Modules/CalcOffence.lua
-// calcs.offence § can deal damage over time (line 2577), § damaging ailments (lines 5546-5554),
-// § flat ailment chance on hit and on crit (lines 5884-5901), § scaling ailment chance (lines 5967-5999), § decay
-// (line 6335), § burning ground (lines 6380-6381), § skill damage over time (lines 6454-6466)
-// @ 868135ae
+// calcs.offence § can deal damage over time (line 2577), § canDoAilment (lines 5348-5365),
+// § damaging ailments (lines 5546-5554), § flat ailment chance on hit and on crit
+// (lines 5884-5901), § scaling ailment chance (lines 5967-5999), § damaging ailment types
+// (lines 6019-6030), § decay (line 6335), § burning ground (lines 6380-6381), § skill damage
+// over time (lines 6454-6466) @ 868135ae
 
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
 use tc_core::model::{ModKind, ModName, VarId};
@@ -10,6 +11,7 @@ use tc_data::GameData;
 
 use crate::offence::hit_damage::stats::type_stats;
 use crate::offence::mods::Mods;
+use crate::offence::speed::enemy_of;
 use crate::offence::{OffencePass, PassList};
 use crate::{
     CalcError, CfgSel, DiagnosticKind, InvocationId, OffenceAt, OutFamily, SkillData, Stage,
@@ -24,18 +26,39 @@ const FLAT_CHANCE: [&str; 2] = ["Bleed", "Poison"];
 struct DamagingAilment<'d> {
     scales_from: &'d [DamageType],
     cannot: [ModName; 1],
+    type_cannot: DamageTypeMap<[ModName; 1]>,
+    can: DamageTypeMap<[ModName; 2]>,
     chance: Option<FlatChance>,
+}
+
+impl DamagingAilment<'_> {
+    fn carried_by(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        at: &OffenceAt,
+        skill: Mods,
+        kind: DamageType,
+    ) -> Result<bool, CalcError> {
+        if self.scales_from.contains(&kind) {
+            Ok(!skill.flag(ctx, at.cfg(), &self.type_cannot[kind])?)
+        } else {
+            skill.flag(ctx, at.cfg(), &self.can[kind])
+        }
+    }
 }
 
 #[derive(Debug)]
 struct FlatChance {
     base: [ModName; 2],
     overridden: [ModName; 1],
+    enemy: [ModName; 1],
     critical_strike: VarId,
 }
 
 impl FlatChance {
     fn any(&self, ctx: &mut StageCtx<'_>, at: &OffenceAt, skill: Mods) -> Result<bool, CalcError> {
+        let enemy = Mods::actor(ctx, enemy_of(ctx, at.actor)?)?;
+        let enemy = enemy.sum(ctx, ModKind::Base, CfgSel::Nil, &self.enemy)?;
         let calc = ctx.skill_calc(&at.skill)?;
         let pass = match at.hand {
             Some(hand) => calc
@@ -47,7 +70,7 @@ impl FlatChance {
         for crit in [false, true] {
             cfg.set_skill_condition(self.critical_strike, crit);
             let given = CfgSel::Given(&cfg);
-            if skill.sum(ctx, ModKind::Base, given, &self.base)? > 0.0
+            if skill.sum(ctx, ModKind::Base, given, &self.base)? + enemy > 0.0
                 || (skill.override_value(ctx, given, &self.overridden)?).is_some()
             {
                 return Ok(true);
@@ -76,15 +99,23 @@ impl<'d> DotSources<'d> {
             .filter(|ailment| ailment.damage_type.is_some())
             .map(|ailment| {
                 let name = &*ailment.name;
+                let named = |kind: DamageType, verb: &str| {
+                    ModName::from_pob(&format!("{}{verb}{name}", kind.name()))
+                };
                 DamagingAilment {
                     scales_from: &ailment.scales_from,
                     cannot: [ModName::from_pob(&format!("Cannot{name}"))],
+                    type_cannot: DamageTypeMap::from_fn(|kind| [named(kind, "Cannot")]),
+                    can: DamageTypeMap::from_fn(|kind| {
+                        [named(kind, "Can"), ModName::from_pob(&format!("Can{name}"))]
+                    }),
                     chance: FLAT_CHANCE.contains(&name).then(|| FlatChance {
                         base: [
                             ModName::from_pob(&format!("{name}Chance")),
                             ModName::from_pob("AilmentChance"),
                         ],
                         overridden: [ModName::from_pob(&format!("{name}Chance"))],
+                        enemy: [ModName::from_pob(&format!("Self{name}Chance"))],
                         critical_strike: VarId::from_pob("CriticalStrike"),
                     }),
                 }
@@ -142,12 +173,17 @@ fn inflicts(
     skill: Mods,
     ailment: &DamagingAilment<'_>,
 ) -> Result<bool, CalcError> {
-    ctx.charge_iter(ailment.scales_from.len())?;
+    ctx.charge_iter(DamageType::ALL.len())?;
     let mut damage = false;
-    for &kind in ailment.scales_from {
+    for kind in DamageType::ALL {
         let stats = type_stats(kind);
+        let mut dealt = false;
         for stat in [stats.stored_hit.max, stats.stored_crit.max] {
-            damage |= ctx.pass_stat(at, stat)?.is_some_and(|value| value > 0.0);
+            dealt |= ctx.pass_stat(at, stat)?.is_some_and(|value| value > 0.0);
+        }
+        if dealt && ailment.carried_by(ctx, at, skill, kind)? {
+            damage = true;
+            break;
         }
     }
     if !damage || skill.flag(ctx, at.cfg(), &ailment.cannot)? {

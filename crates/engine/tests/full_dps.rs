@@ -234,20 +234,45 @@ fn calculate_full_dps_rounds_harvest_every_field_pob_merges_but_the_listed_unsup
     assert_eq!(missing, listed);
 }
 
-/// The oracle, and for the line `crit bleed` a Bleed chance that holds only on a critical hit,
-/// which no line of the oracle gives.
-struct CritBleed;
+/// The oracle, and for each line of `CUSTOM` its mod, which no line of the oracle gives.
+struct Custom;
 
-impl ModSource for CritBleed {
+const CUSTOM: [(&str, &str); 6] = [
+    (
+        "crit bleed",
+        r##"{"#1":{"type":"Condition","var":"CriticalStrike"},"flags":0,"keywordFlags":0,"name":"BleedChance","type":"BASE","value":25}"##,
+    ),
+    (
+        "fire dot",
+        r#"{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"FireDot","value":50}}"#,
+    ),
+    (
+        "burning ground",
+        r#"{"flags":0,"keywordFlags":0,"name":"DropsBurningGround","type":"BASE","value":50}"#,
+    ),
+    (
+        "no dot",
+        r#"{"flags":0,"keywordFlags":0,"name":"DealNoDamageOverTime","type":"FLAG","value":true}"#,
+    ),
+    (
+        "lightning ignites",
+        r#"{"flags":0,"keywordFlags":0,"name":"LightningCanIgnite","type":"FLAG","value":true}"#,
+    ),
+    (
+        "enemy bleeds",
+        r#"{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"SelfBleedChance","type":"BASE","value":25}}}"#,
+    ),
+];
+
+impl ModSource for Custom {
     fn parse(
         &self,
         line: &str,
         budget: &mut RequestBudget,
     ) -> Result<Option<ParseResult>, tc_core::Error> {
-        if line != "crit bleed" {
+        let Some((_, json)) = CUSTOM.iter().find(|(custom, _)| *custom == line) else {
             return DATA.oracle().parse(line, budget);
-        }
-        let json = r##"{"#1":{"type":"Condition","var":"CriticalStrike"},"flags":0,"keywordFlags":0,"name":"BleedChance","type":"BASE","value":25}"##;
+        };
         let modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
         Ok(Some(ParseResult {
             mods: Some(vec![modifier]),
@@ -256,28 +281,62 @@ impl ModSource for CritBleed {
     }
 }
 
-/// A Bleed chance on critical hits only gives Boneshatter's round a Bleed, as PoB reads the
-/// chance on crit with the crit condition forced: the round reports `fulldps.ailments`.
-#[test]
-fn calculate_full_dps_reports_ailments_for_a_bleed_chance_on_critical_hits_only() {
-    let id = "pass-dual-wield-maces-warrior-l50";
+/// The invocations of each Full DPS round that reports `fulldps.ailments` for fixture `id` with the custom
+/// mod lines `lines`.
+fn ailment_rounds(id: &str, lines: &[&str]) -> Vec<String> {
     let xml = fs::read_to_string(golden(id).join("build.xml")).unwrap();
     let block = r#"<CustomModifierBlock enabled="true" title="Default">"#;
     assert!(xml.contains(block));
-    let xml = xml.replacen(block, &format!("{block}crit bleed"), 1);
+    let xml = xml.replacen(block, &format!("{block}{}", lines.join("\n")), 1);
     let budget = &mut RequestBudget::default();
     let build = Build::from_xml(xml.as_bytes(), &Limits::default(), budget).unwrap();
-    let calculation = calculate(&build, &DATA, &CritBleed, budget).unwrap();
+    let calculation = calculate(&build, &DATA, &Custom, budget).unwrap();
     let ailments = DiagnosticKind::Unsupported {
         mechanic: "fulldps.ailments",
     };
-    let reported: Vec<String> = (calculation.diagnostics().iter())
+    (calculation.diagnostics().iter())
         .filter(|diagnostic| diagnostic.kind == ailments)
-        .map(|diagnostic| diagnostic.invocation.to_string())
-        .collect();
+        .map(|diagnostic| {
+            assert_eq!(diagnostic.invocation.pass, PassKind::FullDps);
+            assert_eq!(diagnostic.invocation.stage.name(), "fulldps.dot_sources");
+            diagnostic.invocation.to_string()
+        })
+        .collect()
+}
+
+const WARRIOR: &str = "pass-dual-wield-maces-warrior-l50";
+const SORCERESS: &str = "pass-fulldps-two-skills-sorceress-l50";
+
+/// A Bleed chance on critical hits only gives Boneshatter's round a Bleed, as PoB reads the
+/// chance on crit with the crit condition forced.
+#[test]
+fn calculate_full_dps_reports_ailments_for_a_bleed_chance_on_critical_hits_only() {
+    assert_eq!(ailment_rounds(WARRIOR, &["crit bleed"]).len(), 1);
+}
+
+/// The enemy's own chance to be bled, `SelfBleedChance`, gives Boneshatter's round a Bleed.
+#[test]
+fn calculate_full_dps_reports_ailments_for_the_enemys_chance_to_be_bled() {
+    assert_eq!(ailment_rounds(WARRIOR, &["enemy bleeds"]).len(), 1);
+}
+
+/// Lightning damage that can ignite gives the lightning skills' rounds an Ignite, though Ignite
+/// scales from Fire only by default.
+#[test]
+fn calculate_full_dps_reports_ailments_for_lightning_damage_that_can_ignite() {
+    assert_eq!(ailment_rounds(SORCERESS, &["lightning ignites"]).len(), 2);
+}
+
+/// A skill's own Fire DoT in its skill data, and a burning ground, report every round, unless
+/// the player deals no damage over time.
+#[test]
+fn calculate_full_dps_reports_ailments_for_skill_dot_and_burning_ground_but_not_without_dot() {
+    assert_eq!(ailment_rounds(SORCERESS, &[]).len(), 0);
+    assert_eq!(ailment_rounds(SORCERESS, &["fire dot"]).len(), 2);
+    assert_eq!(ailment_rounds(SORCERESS, &["burning ground"]).len(), 2);
     assert_eq!(
-        reported,
-        ["fulldps.dot_sources|player|BoneshatterPlayer|-|fulldps|1"]
+        ailment_rounds(SORCERESS, &["fire dot", "burning ground", "no dot"]).len(),
+        0
     );
 }
 

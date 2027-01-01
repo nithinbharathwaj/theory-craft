@@ -734,7 +734,7 @@ pub(super) fn names<const N: usize>(names: [&str; N]) -> [ModName; N] {
     names.map(ModName::from_pob)
 }
 
-pub(super) fn enemy_of(ctx: &StageCtx<'_>, actor: ActorRef) -> Result<ActorRef, CalcError> {
+pub(crate) fn enemy_of(ctx: &StageCtx<'_>, actor: ActorRef) -> Result<ActorRef, CalcError> {
     let enemy = ctx.state().resolve(actor, ActorLink::Enemy);
     enemy.ok_or(CalcError::UnknownActor {
         actor: ActorRef::Enemy,
