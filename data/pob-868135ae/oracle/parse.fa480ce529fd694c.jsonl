@@ -111,6 +111,7 @@
 {"line":"+12% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":12}],"origin":"tree"}
 {"line":"+13 to all Attributes","mods":[{"flags":0,"keywordFlags":0,"name":"Str","type":"BASE","value":13},{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":13},{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":13},{"flags":0,"keywordFlags":0,"name":"All","type":"BASE","value":13}],"origin":"tree"}
 {"line":"+13% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":13}],"origin":"tree"}
+{"line":"+15 Mana gained when you Block","mods":[{"flags":0,"keywordFlags":0,"name":"ManaOnBlock","type":"BASE","value":15}],"origin":"fixture"}
 {"extra":"  if you've used a Skill that Requires Glory in the past 20 seconds ","line":"+15 maximum Rage if you've used a Skill that Requires Glory in the past 20 seconds","mods":[{"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":15}],"origin":"tree"}
 {"line":"+15 to Dexterity","mods":[{"flags":0,"keywordFlags":0,"name":"Dex","type":"BASE","value":15}],"origin":"tree"}
 {"line":"+15 to Intelligence","mods":[{"flags":0,"keywordFlags":0,"name":"Int","type":"BASE","value":15}],"origin":"tree"}
@@ -126,6 +127,7 @@
 {"line":"+15% to Cold and Lightning Resistances per Equipped Item with a Fire Resistance Modifier","mods":[{"#1":{"type":"Multiplier","var":"FireResistModItem"},"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":15},{"#1":{"type":"Multiplier","var":"FireResistModItem"},"flags":0,"keywordFlags":0,"name":"LightningResist","type":"BASE","value":15}],"origin":"bindings"}
 {"line":"+15% to Fire Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":15}],"origin":"fixture"}
 {"line":"+15% to all Elemental Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalResist","type":"BASE","value":15}],"origin":"fixture"}
+{"line":"+150 to Deflection Rating","mods":[{"flags":0,"keywordFlags":0,"name":"DeflectionRating","type":"BASE","value":150}],"origin":"fixture"}
 {"line":"+150% to Cold Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":150}],"origin":"fixture"}
 {"line":"+16 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":16}],"origin":"tree"}
 {"line":"+17% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":17}],"origin":"fixture"}
@@ -249,6 +251,7 @@
 {"line":"+6% of Armour also applies to Elemental Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToFireDamageTaken","type":"BASE","value":6},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToColdDamageTaken","type":"BASE","value":6},{"flags":0,"keywordFlags":0,"name":"ArmourAppliesToLightningDamageTaken","type":"BASE","value":6}],"origin":"tree"}
 {"line":"+6% to Thorns Critical Hit Chance","mods":[{"flags":32,"keywordFlags":0,"name":"CritChance","type":"BASE","value":6}],"origin":"tree"}
 {"line":"+60 to Armour","mods":[{"flags":0,"keywordFlags":0,"name":"Armour","type":"BASE","value":60}],"origin":"fixture"}
+{"line":"+600 to Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Evasion","type":"BASE","value":600}],"origin":"fixture"}
 {"line":"+7 to Maximum Rage","mods":[{"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":7}],"origin":"tree"}
 {"line":"+7% to Chaos Resistance","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosResist","type":"BASE","value":7}],"origin":"tree"}
 {"line":"+7% to Fire and Cold Resistances per Equipped Item with a Lightning Resistance Modifier","mods":[{"#1":{"type":"Multiplier","var":"LightningResistModItem"},"flags":0,"keywordFlags":0,"name":"FireResist","type":"BASE","value":7},{"#1":{"type":"Multiplier","var":"LightningResistModItem"},"flags":0,"keywordFlags":0,"name":"ColdResist","type":"BASE","value":7}],"origin":"fixture"}
@@ -334,6 +337,7 @@
 {"extra":" to Aggravate Bleeding on targets you Hit  ","line":"10% chance to Aggravate Bleeding on targets you Hit with Attacks","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":" to Aggravate Bleeding on targets you Hit  Martial Weapons have 30% reduced  ","line":"10% chance to Aggravate Bleeding on targets you Hit with Attacks Martial Weapons have 30% reduced Attribute Requirements","mods":[{"flags":0,"keywordFlags":65536,"name":"StrRequirement","type":"BASE","value":10},{"flags":0,"keywordFlags":65536,"name":"DexRequirement","type":"BASE","value":10},{"flags":0,"keywordFlags":65536,"name":"IntRequirement","type":"BASE","value":10}],"origin":"tree"}
 {"extra":" to Aggravate Bleeding on targets you Hit  Martial Weapons have 30% reduced  Life Leech recovers based on your Fire damage as well as Physical damage ","line":"10% chance to Aggravate Bleeding on targets you Hit with Attacks Martial Weapons have 30% reduced Attribute Requirements Life Leech recovers based on your Fire damage as well as Physical damage","mods":[{"flags":0,"keywordFlags":65536,"name":"StrRequirement","type":"BASE","value":10},{"flags":0,"keywordFlags":65536,"name":"DexRequirement","type":"BASE","value":10},{"flags":0,"keywordFlags":65536,"name":"IntRequirement","type":"BASE","value":10}],"origin":"tree"}
+{"line":"10% chance to Avoid Fire Damage from Hits","mods":[{"flags":0,"keywordFlags":0,"name":"AvoidFireDamageChance","type":"BASE","value":10}],"origin":"fixture"}
 {"line":"10% chance to Defend with 200% of Armour","mods":[{"#1":{"type":"Condition","var":"ArmourMax"},"flags":0,"keywordFlags":0,"name":"ArmourDefense","source":"Armour Mastery: Max Calc","type":"MAX","value":100},{"#1":{"type":"Condition","var":"ArmourAvg"},"flags":0,"keywordFlags":0,"name":"ArmourDefense","source":"Armour Mastery: Average Calc","type":"MAX","value":10},{"#1":{"neg":true,"type":"Condition","var":"ArmourMax"},"#2":{"neg":true,"type":"Condition","var":"ArmourAvg"},"flags":0,"keywordFlags":0,"name":"ArmourDefense","source":"Armour Mastery: Min Calc","type":"MAX","value":0}],"origin":"tree"}
 {"line":"10% chance to Defend with Double your Armour for each time you've been Hit by an Enemy Recently, up to 50%","mods":[{"#1":{"type":"Condition","var":"ArmourMax"},"flags":0,"keywordFlags":0,"name":"ArmourDefense","source":"Armour Mastery: Max Calc","type":"MAX","value":100},{"#1":{"type":"Condition","var":"ArmourAvg"},"#2":{"limit":5,"type":"Multiplier","var":"BeenHitRecently"},"flags":0,"keywordFlags":0,"name":"ArmourDefense","source":"Armour Mastery: Average Calc","type":"MAX","value":10},{"#1":{"neg":true,"type":"Condition","var":"ArmourMax"},"#2":{"neg":true,"type":"Condition","var":"ArmourAvg"},"#3":{"limit":5,"type":"Multiplier","var":"BeenHitRecently"},"flags":0,"keywordFlags":0,"name":"ArmourDefense","source":"Armour Mastery: Min Calc","type":"MAX","value":0}],"origin":"bindings"}
 {"line":"10% chance to Gain Arcane Surge when you deal a Critical Hit","mods":[{"#1":{"type":"Condition","var":"CritRecently"},"flags":0,"keywordFlags":0,"name":"Condition:ArcaneSurge","type":"FLAG","value":true}],"origin":"tree"}
@@ -1593,6 +1597,7 @@
 {"line":"36% increased Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"FireDamage","type":"INC","value":36}],"origin":"fixture"}
 {"line":"36% increased Mana Cost Efficiency","mods":[{"flags":0,"keywordFlags":0,"name":"ManaCostEfficiency","type":"INC","value":36}],"origin":"fixture"}
 {"extra":" seconds after being d by an Enemy Hit, take Damage equal to 30% of that Hit's Damage ","line":"4 seconds after being Damaged by an Enemy Hit, take Damage equal to 30% of that Hit's Damage","mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"BASE","value":4}],"origin":"tree"}
+{"line":"4% additional Elemental Damage Reduction","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalDamageReduction","type":"BASE","value":4}],"origin":"fixture"}
 {"line":"4% chance for Spell Skills to fire 2 additional Projectiles","mods":[{"flags":2,"keywordFlags":0,"name":"TwoAdditionalProjectilesChance","type":"BASE","value":4}],"origin":"tree"}
 {"extra":" that if you would gain Rage , you instead gain up to your  ","line":"4% chance that if you would gain Rage on Hit, you instead gain up to your maximum Rage","mods":[{"flags":4,"keywordFlags":0,"name":"MaximumRage","type":"BASE","value":4}],"origin":"tree"}
 {"line":"4% faster start of Energy Shield Recharge","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldRechargeFaster","type":"INC","value":4}],"origin":"tree"}
@@ -1737,6 +1742,7 @@
 {"extra":"% Surpassing chance for Slam Skills to cause an Aftershock ","line":"5% Surpassing chance for Slam Skills to cause an Aftershock","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":"% Surpassing chance for Slam Skills you use yourself to cause an Aftershock ","line":"5% Surpassing chance for Slam Skills you use yourself to cause an Aftershock","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":"% Surpassing chance per monster Power for Freeze you inflict to be Consumable +1 time before being removed ","line":"5% Surpassing chance per monster Power for Freeze you inflict to be Consumable +1 time before being removed","mods":{"$t":"empty"},"origin":"tree"}
+{"line":"5% additional Physical Damage Reduction from Hits","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageReductionWhenHit","type":"BASE","value":5}],"origin":"fixture"}
 {"extra":"  to Maim on Hit  ","line":"5% chance for Attacks to Maim on Hit against Bleeding Enemies","mods":{"$t":"empty"},"origin":"tree"}
 {"line":"5% chance to Gain Arcane Surge when you deal a Critical Hit","mods":[{"#1":{"type":"Condition","var":"CritRecently"},"flags":0,"keywordFlags":0,"name":"Condition:ArcaneSurge","type":"FLAG","value":true}],"origin":"tree"}
 {"extra":" to create an additional Remnant ","line":"5% chance to create an additional Remnant","mods":{"$t":"empty"},"origin":"tree"}
@@ -2009,6 +2015,7 @@
 {"line":"75% of Damage Converted to Fire Damage","mods":[{"flags":0,"keywordFlags":0,"name":"DamageConvertToFire","type":"BASE","value":75}],"origin":"tree"}
 {"extra":"% Surpassing chance for Mace Slam Skills you use yourself to cause an Aftershock ","line":"8% Surpassing chance for Mace Slam Skills you use yourself to cause an Aftershock","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":"% Surpassing chance for Slam Skills you use yourself to cause an Aftershock ","line":"8% Surpassing chance for Slam Skills you use yourself to cause an Aftershock","mods":{"$t":"empty"},"origin":"tree"}
+{"line":"8% additional Physical Damage Reduction","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageReduction","type":"BASE","value":8}],"origin":"fixture"}
 {"line":"8% faster start of Energy Shield Recharge","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldRechargeFaster","type":"INC","value":8}],"origin":"tree"}
 {"line":"8% increased Accuracy Rating","mods":[{"flags":0,"keywordFlags":0,"name":"Accuracy","type":"INC","value":8}],"origin":"tree"}
 {"extra":" Archon Buff  ","line":"8% increased Archon Buff duration","mods":[{"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":8}],"origin":"tree"}
@@ -2841,6 +2848,7 @@
 {"line":"Gain Deflection Rating equal to 10% of Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"EvasionGainAsDeflection","type":"BASE","value":10}],"origin":"tree"}
 {"line":"Gain Deflection Rating equal to 12% of Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"EvasionGainAsDeflection","type":"BASE","value":12}],"origin":"tree"}
 {"line":"Gain Deflection Rating equal to 20% of Armour","mods":[{"flags":0,"keywordFlags":0,"name":"ArmourGainAsDeflection","type":"BASE","value":20}],"origin":"tree"}
+{"line":"Gain Deflection Rating equal to 30% of Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"EvasionGainAsDeflection","type":"BASE","value":30}],"origin":"fixture"}
 {"line":"Gain Deflection Rating equal to 4% of Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"EvasionGainAsDeflection","type":"BASE","value":4}],"origin":"tree"}
 {"line":"Gain Deflection Rating equal to 5% of Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"EvasionGainAsDeflection","type":"BASE","value":5}],"origin":"tree"}
 {"line":"Gain Deflection Rating equal to 6% of Evasion Rating","mods":[{"flags":0,"keywordFlags":0,"name":"EvasionGainAsDeflection","type":"BASE","value":6}],"origin":"tree"}
@@ -3210,6 +3218,7 @@
 {"line":"Maximum Damage Reduction for any Damage Type is 50%","mods":[{"flags":0,"keywordFlags":0,"name":"DamageReductionMax","type":"MAX","value":50}],"origin":"bindings"}
 {"line":"Maximum Energy Shield cannot be Converted","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldCannotBeConverted","type":"FLAG","value":true}],"origin":"fixture"}
 {"line":"Maximum Energy Shield is 1","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"OVERRIDE","value":1}],"origin":"bindings"}
+{"line":"Maximum Fire Damage Reduction is 3%","mods":[{"flags":0,"keywordFlags":0,"name":"FireDamageReductionMax","type":"MAX","value":3}],"origin":"fixture"}
 {"line":"Maximum Life is 1","mods":[{"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}],"origin":"tree"}
 {"line":"Maximum Physical Damage Reduction is 50%","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageReductionMax","type":"MAX","value":50}],"origin":"tree"}
 {"line":"Meta Skills gain 0% reduced Energy","mods":[{"#1":{"skillType":122,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"EnergyGenerated","type":"INC","value":{"$f":"-0"}}],"origin":"bindings"}
@@ -3374,6 +3383,7 @@
 {"line":"Poisons you inflict deal Damage 5% faster","mods":[{"flags":0,"keywordFlags":0,"name":"PoisonFaster","type":"INC","value":5}],"origin":"tree"}
 {"extra":"Prevent +15% of Damage from Deflected Critical Hits ","line":"Prevent +15% of Damage from Deflected Critical Hits","origin":"tree"}
 {"line":"Prevent +3% of Damage from Deflected Hits","mods":[{"flags":0,"keywordFlags":0,"name":"DeflectEffect","type":"BASE","value":3}],"origin":"tree"}
+{"line":"Prevent +5% of Damage from Deflected Hits","mods":[{"flags":0,"keywordFlags":0,"name":"DeflectEffect","type":"BASE","value":5}],"origin":"fixture"}
 {"line":"Prevent +6% of Damage from Deflected Hits","mods":[{"flags":0,"keywordFlags":0,"name":"DeflectEffect","type":"BASE","value":6}],"origin":"tree"}
 {"extra":"Prevent 0.5% of Life Loss from Hits per Rage, up to a maximum of 50%, then lose ","line":"Prevent 0.5% of Life Loss from Hits per Rage, up to a maximum of 50%, then lose","origin":"tree"}
 {"extra":"Prevent 0.5% of Life Loss from Hits per Rage, up to a maximum of 50%, then lose that much Life over 4 seconds ","line":"Prevent 0.5% of Life Loss from Hits per Rage, up to a maximum of 50%, then lose that much Life over 4 seconds","origin":"tree"}
@@ -3842,6 +3852,7 @@
 {"extra":"You secretly entered the Lord's Labyrinth, taking its defences for your own: Trigger Dart Traps when one of your Hazards detonate ","line":"You secretly entered the Lord's Labyrinth, taking its defences for your own: Trigger Dart Traps when one of your Hazards detonate","origin":"tree"}
 {"extra":"You secretly entered the Lord's Labyrinth, taking its defences for your own: Trigger Dart Traps when one of your Hazards detonate Grants Skill: Dart Traps ","line":"You secretly entered the Lord's Labyrinth, taking its defences for your own: Trigger Dart Traps when one of your Hazards detonate Grants Skill: Dart Traps","origin":"tree"}
 {"line":"You take 15% of damage from Blocked Hits","mods":[{"flags":0,"keywordFlags":0,"name":"BlockEffect","type":"BASE","value":15}],"origin":"tree"}
+{"line":"You take 40% of Damage from Blocked Hits","mods":[{"flags":0,"keywordFlags":0,"name":"BlockEffect","type":"BASE","value":40}],"origin":"fixture"}
 {"line":"You take 450 Chaos Damage per second for 3 seconds on Kill","mods":[{"#1":{"type":"Condition","var":"KilledLast3Seconds"},"flags":0,"keywordFlags":0,"name":"ChaosDegen","type":"BASE","value":450}],"origin":"bindings"}
 {"line":"You take 50% reduced Extra Damage from Critical Hits while you have no Power Charges","mods":[{"#1":{"stat":"PowerCharges","threshold":0,"type":"StatThreshold","upper":true},"flags":0,"keywordFlags":0,"name":"ReduceCritExtraDamage","type":"BASE","value":50}],"origin":"bindings"}
 {"extra":"Your Attacks   ","line":"Your Attacks cost +7 Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldCost","type":"BASE","value":7}],"origin":"forms"}
@@ -3877,6 +3888,7 @@
 {"extra":"Your Totems grant Onslaught to allies in their Presence if they have been Summoned for 4 seconds ","line":"Your Totems grant Onslaught to allies in their Presence if they have been Summoned for 4 seconds","origin":"tree"}
 {"extra":"Your Warcries cause your Molten Fissures to Aftershock ","line":"Your Warcries cause your Molten Fissures to Aftershock","origin":"tree"}
 {"line":"Your base Energy Shield Recharge Delay is 10 seconds","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldRechargeBase","type":"OVERRIDE","value":10}],"origin":"bindings"}
+{"line":"Your chance to Block is Lucky","mods":[{"flags":0,"keywordFlags":0,"name":"BlockChanceIsLucky","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"ProjectileBlockChanceIsLucky","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"SpellBlockChanceIsLucky","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"SpellProjectileBlockChanceIsLucky","type":"FLAG","value":true}],"origin":"fixture"}
 {"line":"Your maximum Energy Shield is equal to 250% of your Strength","mods":[{"#1":{"percent":250,"stat":"Str","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"OVERRIDE","value":1}],"origin":"fixture"}
 {"line":"Your maximum Energy Shield is equal to 300% of your Strength","mods":[{"#1":{"percent":300,"stat":"Str","type":"PercentStat"},"flags":0,"keywordFlags":0,"name":"EnergyShield","type":"OVERRIDE","value":1}],"origin":"fixture"}
 {"extra":"Your next Strike Skill is Vampirically Boosted after using a Life Flask ","line":"Your next Strike Skill is Vampirically Boosted after using a Life Flask","origin":"tree"}
