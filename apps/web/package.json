@@ -18,7 +18,7 @@
     "dev": "pnpm generate && pnpm engine && vite",
     "build": "pnpm generate && pnpm engine && tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b",
+    "typecheck": "pnpm tokens:build && tsc -b",
     "lint": "eslint --flag unstable_native_nodejs_ts_config . && prettier --check .",
     "format": "prettier --write .",
     "test": "pnpm generate && vitest run",
@@ -29,6 +29,7 @@
   "dependencies": {
     "comlink": "4.4.2",
     "lucide-react": "1.89.0",
+    "pixi.js": "8.24.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router": "8.5.3",

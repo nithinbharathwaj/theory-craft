@@ -8,12 +8,13 @@ use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 
 use crate::perform::{
-    Attributes, BaseDefences, Charges, DEFAULT_MAIN_SKILL, KeystoneMerge, Keystones, MiscBuffs,
-    PerformStages, Pools, Resistances,
+    ArmourItems, Attributes, BaseDefences, Block, Charges, DEFAULT_MAIN_SKILL, KeystoneMerge,
+    Keystones, MiscBuffs, Mitigation, PerformStages, Pools, Resistances,
 };
 use crate::setup::{SetupStages, new_state, resolve};
 use crate::{
-    ActorRef, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId, State,
+    ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId,
+    State,
 };
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
@@ -63,7 +64,8 @@ pub fn calculate(
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
     let (attributes, pools) = (Attributes::new(data), Pools::new(data));
-    let (resistances, base_defences) = (Resistances::new(data), BaseDefences::new());
+    let (resistances, block) = (Resistances::new(data), Block::new(data));
+    let (base_defences, mitigation) = (BaseDefences::new(), Mitigation::new(data));
     let keystones = Keystones::new(data, source, KeystoneMerge::Start);
     let keystones_after_buffs = Keystones::new(data, source, KeystoneMerge::AfterBuffs);
     let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
@@ -74,8 +76,11 @@ pub fn calculate(
         charges: &charges,
         misc_buffs: &misc_buffs,
         pools: &pools,
+        armour_items: &ArmourItems,
         resistances: &resistances,
+        block: &block,
         base_defences: &base_defences,
+        mitigation: &mitigation,
     };
     calculate_with(build, data, source, perform, budget)
 }
@@ -96,7 +101,8 @@ pub fn calculate_with(
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
     let resolved = resolve(build, data, source, budget)?;
-    let setup = SetupStages::new(build, data, &resolved, source);
+    let env = CalcEnv::new(build, data, &resolved);
+    let setup = SetupStages::new(build, data, &resolved, &env, source);
     let mut state = new_state(data, budget)?;
     let main_skill = resolved.skills().main_skill();
     let skill = SkillId::new(main_skill.map_or(DEFAULT_MAIN_SKILL, |effect| &effect.skill.id))?;

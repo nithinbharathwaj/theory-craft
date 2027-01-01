@@ -85,6 +85,14 @@
         },
         "pass": {
           "$ref": "#/$defs/name"
+        },
+        "hand": {
+          "description": "the pass of the entry instances the slice runs from: skill (no hand), main-hand or off-hand; required exactly when the entry point is per pass",
+          "enum": [
+            "skill",
+            "main-hand",
+            "off-hand"
+          ]
         }
       }
     },
