@@ -93,14 +93,6 @@ impl Rig {
         self
     }
 
-    fn output(&mut self, name: &str, value: f64) -> &mut Self {
-        let id = self.state.actor_id(PLAYER).unwrap();
-        let world = self.state.world_mut();
-        let name = OutputName::from_pob(name);
-        world.set_stat(id, name, value, &mut self.budget).unwrap();
-        self
-    }
-
     fn mechanics(&self) -> Vec<&'static str> {
         (self.state.diagnostics().iter())
             .filter_map(|diagnostic| match diagnostic.kind {
@@ -639,7 +631,7 @@ fn detonating(limit: Option<f64>) -> Rig {
     let mut rig = Rig::new("FireballPlayer", &[], &data);
     rig.actor_stat(OutStat::DetonationTime, 4.0);
     if let Some(limit) = limit {
-        rig.output("ActiveEarthquakeLimit", limit);
+        rig.actor_stat(OutStat::ActiveEarthquakeLimit, limit);
     }
     rig
 }
@@ -678,7 +670,7 @@ fn combine_a_caps_the_combined_attack_time_by_the_detonation_limit() {
     let data = [("hitRateLimitedByDetonation", ModValue::Bool(true))];
     let mut rig = Rig::new("BoneshatterPlayer", &DUAL, &data);
     rig.actor_stat(OutStat::DetonationTime, 4.0)
-        .output("ActiveEarthquakeLimit", 2.0)
+        .actor_stat(OutStat::ActiveEarthquakeLimit, 2.0)
         .hands(AttackHands::Both, [1.0, 0.25]);
     for hand in Hand::ALL {
         rig.run(&stage(), Some(hand)).unwrap();
@@ -693,8 +685,8 @@ fn combine_a_caps_the_combined_attack_time_by_the_detonation_limit() {
 #[test]
 fn plague_bearer_releases_at_most_once_per_full_charge() {
     let mut rig = Rig::new("FireballPlayer", &[], &[]);
-    rig.output("PlagueBearerStored", 500.0)
-        .output("PlagueBearerChargeTime", 4.0);
+    rig.actor_stat(OutStat::PlagueBearerStored, 500.0)
+        .actor_stat(OutStat::PlagueBearerChargeTime, 4.0);
     rig.run(&stage(), None).unwrap();
     assert_eq!(rig.stat(OutStat::Speed), Some(0.25));
     assert_eq!(rig.stat(OutStat::Time), Some(4.0));
@@ -703,7 +695,7 @@ fn plague_bearer_releases_at_most_once_per_full_charge() {
 #[test]
 fn plague_bearer_without_a_source_never_releases() {
     let mut rig = Rig::new("FireballPlayer", &[], &[]);
-    rig.output("PlagueBearerStored", 0.0);
+    rig.actor_stat(OutStat::PlagueBearerStored, 0.0);
     rig.run(&stage(), None).unwrap();
     assert_eq!(rig.stat(OutStat::Speed), Some(0.0));
     assert_eq!(rig.stat(OutStat::Time), Some(0.0));
