@@ -11,6 +11,7 @@ element = ["Fire", "Cold", "Lightning", "Chaos"]
 pool = ["Life", "Mana", "Spirit"]
 damage = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
 leech = ["Life", "Mana", "EnergyShield"]
+slot = ["Helmet", "Gloves", "Boots", "Body Armour", "Weapon 2"]
 cost = [
   "Mana", "Life", "ES", "Ward", "Soul", "Rage", "ManaPercent", "LifePercent", "WardPercent",
   "ManaPerSecond", "LifePerSecond", "WardPerSecond", "ManaPercentPerSecond",
@@ -125,6 +126,8 @@ scope = "actor"
 numbers = [
   "WardOnAllArmourItems", "EnergyShieldOnAllArmourItems", "ArmourOnAllArmourItems",
   "EvasionOnAllArmourItems",
+  "WardOn{slot}", "EnergyShieldOn{slot}", "ArmourOn{slot}", "EvasionOn{slot}",
+  "LowestOfArmourAndEvasionOn{slot}",
 ]
 
 # Behaviour reference: CalcDefence.lua calcs.defence § Block (lines 1003-1078) @ 868135ae
