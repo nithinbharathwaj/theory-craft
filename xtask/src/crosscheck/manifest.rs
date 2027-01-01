@@ -110,21 +110,28 @@ mod tests {
         fs::write(dir.path().join("L4/b/golden.json"), "{}").unwrap();
         fs::write(dir.path().join("L4/B.txt"), "").unwrap();
         fs::write(dir.path().join(NAME), "old").unwrap();
-        let text = render(&lock(), dir.path()).unwrap();
-        let expected = concat!(
-            "{\n",
-            "  \"schema\": \"golden-manifest.v1\",\n",
-            "  \"pob\": {\n",
-            "    \"commit\": \"868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9\",\n",
-            "    \"image\": \"sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf\",\n",
-            "    \"harness_version\": 1,\n",
-            "    \"tree_version\": \"1_0\"\n",
-            "  },\n",
-            "  \"files\": {\n",
-            "    \"L4/B.txt\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n",
-            "    \"L4/b/golden.json\": \"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"\n",
-            "  }\n",
-            "}\n",
+        let lock = lock();
+        let text = render(&lock, dir.path()).unwrap();
+        let expected = format!(
+            concat!(
+                "{{\n",
+                "  \"schema\": \"golden-manifest.v1\",\n",
+                "  \"pob\": {{\n",
+                "    \"commit\": \"{commit}\",\n",
+                "    \"image\": \"{image}\",\n",
+                "    \"harness_version\": {harness},\n",
+                "    \"tree_version\": \"{tree}\"\n",
+                "  }},\n",
+                "  \"files\": {{\n",
+                "    \"L4/B.txt\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n",
+                "    \"L4/b/golden.json\": \"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"\n",
+                "  }}\n",
+                "}}\n",
+            ),
+            commit = lock.commit,
+            image = lock.image_digest(),
+            harness = lock.harness_version,
+            tree = lock.tree_version,
         );
         assert_eq!(text, expected);
     }

@@ -656,6 +656,23 @@ describe("createBuildStore editBuild", () => {
     expect(store.getState().build?.input.text).toBe(`${XML}b`);
   });
 
+  it("returns undefined for an edit another calculation overtakes", async () => {
+    const first = deferred<CalcResult>();
+    const replies = [() => Promise.resolve(RESULT), () => first.promise];
+    const { engine } = recording(() => replies.shift()?.() ?? Promise.resolve(RESULT));
+    let ids = 0;
+    const store = createBuildStore({ engine, newId: () => `b${String(++ids)}` });
+    await store.getState().importBuild({ format: "xml", text: XML });
+
+    const edit = store.getState().editBuild("b1", (xml) => `${xml}a`);
+    await expect.poll(() => replies.length).toBe(0);
+    const other = await store.getState().importBuild({ format: "xml", text: XML });
+    first.resolve(RESULT);
+
+    expect(await edit).toBeUndefined();
+    expect(store.getState().build).toBe(other);
+  });
+
   it("rejects an edit of a build that is not open", async () => {
     const store = createBuildStore({ engine: fakeEngine() });
 

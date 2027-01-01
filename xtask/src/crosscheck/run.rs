@@ -166,7 +166,7 @@ fn run_luapat(root: &Path) -> Result<()> {
 }
 
 /// The one generated data directory under `data/`.
-fn data_dir(root: &Path) -> Result<PathBuf> {
+pub(crate) fn data_dir(root: &Path) -> Result<PathBuf> {
     let dirs = crate::data::generated_dirs(&root.join("data"))?;
     let [dir] = dirs.as_slice() else {
         bail!("data/ holds {} generated directories, not one", dirs.len());

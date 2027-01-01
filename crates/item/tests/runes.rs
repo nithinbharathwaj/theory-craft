@@ -23,7 +23,12 @@ const BASES: &str = r#"[
 {"id":"Targe1","name":"Studded Targe","req":{},"type":"Shield","subType":"Armour/Evasion","armour":{}},
 {"id":"Crest1","name":"Omen Crest","req":{},"type":"Shield","subType":"Armour/Energy Shield","armour":{}},
 {"id":"Staff1","name":"Long Quarterstaff","req":{},"type":"Staff","subType":"Warstaff","weapon":{"AttackRateBase":1.4,"CritChanceBase":10,"PhysicalMax":10,"PhysicalMin":6,"Range":13}},
-{"id":"Wand1","name":"Bone Wand","req":{},"type":"Wand","tags":{"wand":true}}
+{"id":"Wand1","name":"Bone Wand","req":{},"type":"Wand","tags":{"wand":true}},
+{"id":"Tower2","name":"Oak Tower Shield","req":{},"type":"Tower Shield","subType":"Armour","armour":{}},
+{"id":"Buckler2","name":"Oak Buckler","req":{},"type":"Buckler","subType":"Evasion","armour":{}},
+{"id":"Targe2","name":"Oak Targe","req":{},"type":"Targe","subType":"Armour/Evasion","armour":{}},
+{"id":"Crest2","name":"Oak Crest Shield","req":{},"type":"Crest Shield","subType":"Armour/Energy Shield","armour":{}},
+{"id":"Staff2","name":"Oak Quarterstaff","req":{},"type":"Quarterstaff","weapon":{"AttackRateBase":1.4,"CritChanceBase":10,"PhysicalMax":10,"PhysicalMin":6,"Range":13}}
 ]"#;
 
 const RUNES: &str = r##"[
@@ -227,6 +232,11 @@ fn a_base_takes_the_lines_of_its_specific_type() {
         ("Omen Crest", "crest shield line"),
         ("Long Quarterstaff", "quarterstaff line"),
         ("Bone Wand", "caster line"),
+        ("Oak Tower Shield", "tower shield line"),
+        ("Oak Buckler", "buckler line"),
+        ("Oak Targe", "targe line"),
+        ("Oak Crest Shield", "crest shield line"),
+        ("Oak Quarterstaff", "quarterstaff line"),
     ] {
         let item = parse(&format!(
             "Rarity: Normal\n{base}\nSockets: S\nRune: Probe Rune\nImplicits: 0"

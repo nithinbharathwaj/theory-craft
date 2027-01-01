@@ -54,3 +54,11 @@ must not list a key as exact in one slice and not in another.
 
 `tc eval --protocol 1` is the candidate the crosscheck gate runs in its sandbox
 ([crosscheck.md §14.2](design/crosscheck.md)); it is not meant to be run by hand.
+
+## `cargo xtask crosscheck pathing`
+
+`cargo xtask crosscheck pathing [--seed <u64>] [--steps <n>]` makes `<n>` seeded allocations,
+deallocations and variant switches (default 500, seed 0) from the active L4 fixtures, both with
+`tc_build::pathing` and with PoB in the live oracle (needs Docker). It prints one outcome per edit
+and, on a mismatch, the ops that led to it; it fails unless every edit matches
+([design note 0019 §7](design/notes/0019-tree-pathing.md)).

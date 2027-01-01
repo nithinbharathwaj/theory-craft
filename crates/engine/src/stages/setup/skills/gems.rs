@@ -42,6 +42,8 @@ pub struct GemInstance<'d> {
     pub stat_sets: Vec<(Box<str>, f64)>,
     /// Whether a passive tree node grants the gem.
     pub from_tree: bool,
+    /// Whether an item grants the gem, as a weapon grants its default attack.
+    pub from_item: bool,
     /// Whether the gem takes no supports, as a granted skill may.
     pub no_supports: bool,
 }
@@ -87,6 +89,7 @@ impl<'d> GemInstance<'d> {
                 .map(|(skill, index)| (skill.as_str().into(), *index))
                 .collect(),
             from_tree: false,
+            from_item: false,
             no_supports: false,
         };
         if instance.gem.is_none() && instance.skill_id.is_none() && saved.name_spec.trim() != "" {
@@ -112,6 +115,7 @@ impl<'d> GemInstance<'d> {
             skill_stage_count: None,
             stat_sets: Vec::new(),
             from_tree: true,
+            from_item: false,
             no_supports,
         }
     }
@@ -223,6 +227,11 @@ pub(super) fn valid_level(skill: &Skill, gem: Option<&Gem>, level: f64) -> Optio
 
 /// The skill's level `level`, if it is an integer the skill has.
 pub(super) fn level_of(skill: &Skill, level: f64) -> Option<&SkillLevel> {
+    skill.levels.get(level_number(level)?)
+}
+
+/// `level` as a table index: a whole number from 1.
+pub(super) fn level_number(level: f64) -> Option<u32> {
     if level.fract() != 0.0 || !(1.0..=f64::from(u32::MAX)).contains(&level) {
         return None;
     }
@@ -231,7 +240,7 @@ pub(super) fn level_of(skill: &Skill, level: f64) -> Option<&SkillLevel> {
         clippy::cast_sign_loss,
         reason = "level is an integer in the u32 range, checked above"
     )]
-    skill.levels.get(level as u32)
+    Some(level as u32)
 }
 
 /// Lua's `#levels`: the count of levels 1 to n without a gap, 0 without level 1, and `None` for

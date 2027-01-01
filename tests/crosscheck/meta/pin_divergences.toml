@@ -1,0 +1,256 @@
+# What each stage or parser test measures to differ from PoB at `pob_commit`, and the tallies it
+# pins. crates/crosscheck/src/pin_divergences.rs reads it; unknown fields are rejected.
+#
+# Top level
+#   schema      "pin-divergences.v1".
+#   pob_commit  The PoB commit all of it was measured at. It must equal `commit` in
+#               harness/pob.lock.toml; a pin bump re-measures the file and sets it.
+#   tests       Optional list of tests expected to fail at the pin (see "Failing tests").
+#
+# [[check]]
+#   name       Unique and not blank.
+#   owner      Repository path of the test that reads the check; its source must contain
+#              `check("<name>")`.
+#   diverging  Optional list of the ids the owner measures differing from PoB. The check fails
+#              when a listed id is not measured (stale), a measured id is not listed, or an id is
+#              measured other than `count` times.
+#   counts     Optional `{ <name> = <integer> }` tallies. The measured and listed names and values
+#              must be identical: a tally that moves, or is on one side only, fails.
+#
+# `diverging` entry
+#   id        Required, not blank, unique in its list after `items` expansion. The comment above
+#             each check gives its form.
+#   reason    Required, not blank.
+#   catch_up  Optional list of non-blank tags. A stale id's message ends
+#             "(remove it in <tags, comma-separated>)".
+#   count     How many times exactly the id is measured. Default 1; 0 is rejected.
+#   items     Optional. The entry then stands for one id per item, `<item> <id>`, and `count`
+#             must be 1. Either a list of items (not empty, none blank or repeated), or
+#             { slices = [...], except = [...] }: the union of the `fixtures` of those slices in
+#             tests/crosscheck/fixtures-inventory/slices/, less `except` (optional). Rejected:
+#             no slices, a slice without fixtures, an `except` name not in the union (or listed
+#             twice), and an `except` that leaves no fixture.
+#
+# Failing tests
+#   tests = [{ id = "<path>::<fn>", reason = "...", fails_with = "...", catch_up = [...] }]
+#   above the first [[check]], or [[tests]] tables. `id` is the repository path of the source file
+#   and the test function. That file defines `fn <fn>() {` without `#[test]` and invokes
+#   `tc_crosscheck::at_pin!(<fn>);`. `reason` and `catch_up` are as above. `count` other than 1
+#   and `items` are rejected. `fails_with` (required, only here) must equal the whole message of
+#   the test's first panic. The test fails once it passes (stale) or panics with another message.
+#   Everything after that first panic goes unchecked, so the body of `fn <fn>` holds at most one
+#   assertion macro (a name with `assert`, or `panic!`, `unreachable!`, `todo!`, `unimplemented!`)
+#   and none in a loop or a closure (`PinDivergences::asserts_once`). The functions it calls and
+#   its `unwrap`s, `expect`s and `?`s stay unchecked: keep what is checked after the failing one
+#   out of the test. Key differences a test gathers in a [[check]] instead, as the table tests of
+#   `gear.off_hand` and `modparser.shared_helpers` do.
+#
+# Digest ids
+#   A set of lines too long to list is keyed as `<n> sha256=<hex>`
+#   (`pin_divergences::digest`): the line count and the first 16 hex digits of the SHA-256 of the
+#   lines in order, each ended by a newline.
+schema = "pin-divergences.v1"
+pob_commit = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9"
+
+# Fixtures whose crit captures cannot match yet, and the captures that match or are blocked.
+[[check]]
+name = "offence.crit"
+owner = "crates/engine/tests/offence_crit.rs"
+diverging = [
+  { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
+]
+counts = { passed = 77, blocked = 2 }
+
+# Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
+# the stage cannot read yet.
+[[check]]
+name = "offence.skill_data"
+owner = "crates/engine/tests/offence_skill_data.rs"
+diverging = [
+  { id = 'pass-minion-enemy-witch-l50 offence.entry|player|RaiseZombiePlayer|-|main|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-enemy-witch-l50 offence.entry|player|RaiseZombiePlayer|-|main|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|fulldps|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|fulldps|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|skill|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
+  { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|skill|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
+  { id = 'port-attacks-integrated-efficiency-crit-chance-mercenary-l50 offence.entry|player|MeleeQuarterstaffPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-crit-chance-mercenary-l50 offence.entry|player|FallingThunderPlayer|-|skill|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-damage-mercenary-l50 offence.entry|player|MeleeQuarterstaffPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-damage-mercenary-l50 offence.entry|player|FallingThunderPlayer|-|skill|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-speed-mercenary-l50 offence.entry|player|MeleeQuarterstaffPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-integrated-efficiency-speed-mercenary-l50 offence.entry|player|FallingThunderPlayer|-|skill|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
+  { id = 'port-attacks-spell-damage-to-attacks-witch-l50 offence.entry|player|MeleeUnarmedPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of spell damage applying to attacks" },
+]
+
+# Each offence call whose outputs differ from PoB's after loop A or combine A, as
+# `<fixture> <call>: <each output as "loop A <path>" or "combine A at <point> <path>", by ", ">`,
+# or `<fixture> <call>: <error>` when its state does not decode.
+[[check]]
+name = "offence.speed"
+owner = "crates/engine/tests/offence_speed.rs"
+diverging = [
+  { id = "port-attacks-integrated-efficiency-speed-mercenary-l50 player|FallingThunderPlayer|skill|1: loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-attacks-integrated-efficiency-speed-mercenary-l50 player|MeleeQuarterstaffPlayer|main|1: loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|fulldps|1: loop A /ChannelSpeed, loop A /ChannelTime, loop A /HitSpeed, loop A /HitTime, combine A at offence.hand_buffs /ChannelSpeed, combine A at offence.hand_buffs /ChannelTime, combine A at offence.hand_buffs /HitSpeed, combine A at offence.hand_buffs /HitTime", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|main|1: loop A /ChannelSpeed, loop A /ChannelTime, loop A /HitSpeed, loop A /HitTime, combine A at offence.hand_buffs /ChannelSpeed, combine A at offence.hand_buffs /ChannelTime, combine A at offence.hand_buffs /HitSpeed, combine A at offence.hand_buffs /HitTime", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+  { id = "port-skills-flicker-strike-power-charges-monk-l50 player|FlickerStrikePlayer|main|1: loop A /MainHand/AverageBurstHits, loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, combine A at offence.hand_buffs /MainHand/AverageBurstHits, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
+]
+
+# Of the committed oracle lines, those the parser answers, and those it answers only as ModCache
+# rounds them; the bindings whose function changed or is gone, as `changed <n> sha256=<digest>`
+# and `stale <n> sha256=<digest>` of their keys; and each line it answers wrong, as `wrong: <line>`.
+[[check]]
+name = "modparser.oracle_lines"
+owner = "crates/modparser/src/driver.rs"
+counts = { answered = 3906, cache_rounded = 1 }
+
+# The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
+# baseline/oracle/L4.tsv names the fixtures.
+[[check]]
+name = "l4.oracle"
+owner = "crates/cli/tests/l4_oracle.rs"
+
+# Each failing M1 slice key, as `<fixture> <slice> <key>: <verdict>`.
+[[check]]
+name = "wasm.m1_slices"
+owner = "crates/wasm/tests/m1_slices.rs"
+
+# The committed API samples that are no longer the payload the API writes, and each output stat
+# of a result sample that is not its golden's, as `<sample> output/<stat> golden=<PoB's> ours=<ours>`.
+[[check]]
+name = "wasm.samples"
+owner = "crates/wasm/tests/samples.rs"
+
+# The result fields, as `<field> golden=<oracle's> ours=<parser's>` with `output/<stat>` for an
+# output stat, our parser's answers change from the oracle's.
+[[check]]
+name = "wasm.parser_parity"
+owner = "crates/wasm/tests/calculate.rs"
+
+# Each `setup-mods` difference of the M1-17, M1-31 and M2-30 fixtures and tree-charms-shaman-l90,
+# as `<fixture> <actor> <layer> <mod name>`.
+[[check]]
+name = "setup.mods"
+owner = "crates/crosscheck/tests/setup_mods.rs"
+
+# Each failing M1-19 key or diagnostic, as `<fixture> <slice> <key>: <verdict>`.
+[[check]]
+name = "m1.pools"
+owner = "crates/crosscheck/tests/m1_slices.rs"
+
+# Each M1 perform key or diagnostic that differs from PoB's defence.exit, as
+# `<fixture> <slice> <key>: <verdict>`.
+[[check]]
+name = "m1.defence_exit"
+owner = "crates/crosscheck/tests/m1_slices.rs"
+
+# Each off-hand case whose item is equipped otherwise than PoB equips it, as
+# `<main hand base> + <off-hand rarity> <base>: equipped=<ours>`.
+[[check]]
+name = "gear.off_hand"
+owner = "crates/engine/tests/gear.rs"
+
+# Each shared parser helper whose changed source changes not exactly the bindings reaching it, as
+# `<helper>: changed <n>, grants changed <bool>, stale <n>`.
+[[check]]
+name = "modparser.shared_helpers"
+owner = "crates/modparser/src/driver.rs"
+
+# Each golden whose main skill is not ours, as `<fixture> golden=<skill> ours=<skill>`.
+[[check]]
+name = "skills.main_group"
+owner = "crates/engine/tests/skills.rs"
+
+# Each golden build whose saved default attack slots are not ours, as
+# `<fixture> golden=<slots> ours=<slots>`.
+[[check]]
+name = "skills.default_attacks"
+owner = "crates/engine/tests/skills.rs"
+
+# Each traced player skill whose skill calc differs from PoB's or that we do not set up, as
+# `<fixture> <skill>: <differences>`, and how many skills it checks.
+[[check]]
+name = "skills.calc"
+owner = "crates/engine/tests/skills.rs"
+counts = { checked = 49 }
+
+# Each node or option whose walked mods differ from the oracle's, as
+# `node <node> <option>: <the mod names that differ>`.
+[[check]]
+name = "setup.walk"
+owner = "crates/engine/src/stages/setup/walk.rs"
+
+# Each mapped instance key the other side lacks, as `<fixture> no instance <key>`.
+[[check]]
+name = "instances.m1"
+owner = "crates/engine/tests/instances.rs"
+
+# Each entry instance whose costs differ, as `<key> (<fixture>): <why>`, and how many match.
+[[check]]
+name = "offence.costs"
+owner = "crates/engine/tests/offence_costs.rs"
+counts = { passed = 71 }
+
+# Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
+# many match in each slice.
+[[check]]
+name = "offence.damage_effects"
+owner = "crates/engine/tests/offence_damage_effects.rs"
+counts = { "M3-15-damage-effects-main-hand" = 25, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 3, "M3-15-damage-effects-skill" = 23 }
+
+# Each entry instance whose hit damage differs, as `<slice> <fixture> <entry>: <why>`, and how many
+# match in each slice.
+[[check]]
+name = "offence.hit_damage"
+owner = "crates/engine/tests/offence_hit_damage.rs"
+counts = { "M3-12-main-hand" = 25, "M3-12-minion" = 1, "M3-12-off-hand" = 3, "M3-12-skill" = 23 }
+
+# Each entry instance whose hand buffs differ, as `<slice> <fixture> <entry>: <why>`, and how many
+# match in each slice.
+[[check]]
+name = "offence.hand_buffs"
+owner = "crates/engine/tests/offence_hand_buffs.rs"
+counts = { "M3-15-hand-buffs-main-hand" = 25, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-off-hand" = 3, "M3-15-hand-buffs-skill" = 23 }
+
+# Each entry instance whose average or combined DPS differs, as `<slice> <fixture> <entry>: <why>`,
+# and how many match in each slice.
+[[check]]
+name = "offence.average_dps"
+owner = "crates/engine/tests/offence_average_dps.rs"
+counts = { "M3-15-main-hand" = 22, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
+
+# Each traced skill with items whose hand or mod flags differ from PoB's, as `<fixture> <skill>:
+# <differences>`, and how many skills it checks.
+[[check]]
+name = "weapons.flags"
+owner = "crates/engine/tests/weapons.rs"
+counts = { checked = 29 }
+
+# Each path a golden writes under a declared table that is not declared.
+[[check]]
+name = "projection.declared"
+owner = "crates/engine/tests/projection.rs"
+
+# Each table path a golden writes whose prefix or field is not declared.
+[[check]]
+name = "projection.prefixes"
+owner = "xtask/tests/projection.rs"
+
+# The paths of each declared table the projection gets wrong, as `<fixture>: /<table>: ` and the
+# digest of their `<fixture>: <path>: ours <v>, PoB <v>` lines, and each declared table it leaves
+# empty or fills, as `<fixture>: <table> ...`.
+[[check]]
+name = "projection.forward"
+owner = "xtask/tests/projection.rs"
+
+# Each line of `tc calc empty-warrior-l1` that is not the golden's, as
+# `<key> golden=<value> ours=<value>`.
+[[check]]
+name = "cli.calc"
+owner = "crates/cli/tests/calc.rs"
+
+# Each committed file measured at a PoB commit other than the lock's, as `<path> <pob_commit>` with
+# the path from tests/crosscheck/.
+[[check]]
+name = "pin.stamps"
+owner = "crates/crosscheck/tests/pin_divergences.rs"

@@ -9,6 +9,7 @@ use crate::{MAX_CAPTURES, MAX_DEPTH, PatError, Search, has_specials};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Analysis {
     literal: Vec<u8>,
+    captures: usize,
 }
 
 impl Analysis {
@@ -16,6 +17,12 @@ impl Analysis {
     #[must_use]
     pub fn literal(&self) -> &[u8] {
         &self.literal
+    }
+
+    /// How many captures every match gives; 0 for a plain search.
+    #[must_use]
+    pub fn captures(&self) -> usize {
+        self.captures
     }
 }
 
@@ -84,6 +91,7 @@ pub fn analyse(pattern: &[u8], search: Search) -> Result<Analysis, PatError> {
     if search == Search::Plain || !has_specials(pattern) {
         return Ok(Analysis {
             literal: pattern.to_vec(),
+            captures: 0,
         });
     }
     let pattern = Pattern::new(pattern);
@@ -155,6 +163,7 @@ pub fn analyse(pattern: &[u8], search: Search) -> Result<Analysis, PatError> {
     }
     Ok(Analysis {
         literal: runs.into_longest(),
+        captures: captures.len(),
     })
 }
 
@@ -202,10 +211,19 @@ mod tests {
 
     #[test]
     fn analyse_plain_or_without_specials_takes_the_whole_pattern() {
-        let plain = analyse(b"a.(b", Search::Plain).unwrap();
-        assert_eq!(plain.literal(), b"a.(b");
+        let plain = analyse(b"a.(b)", Search::Plain).unwrap();
+        assert_eq!((plain.literal(), plain.captures()), (&b"a.(b)"[..], 0));
         let no_specials = analyse(b"a)b]\0c", Search::Pattern).unwrap();
         assert_eq!(no_specials.literal(), b"a)b]\0c");
+    }
+
+    #[test]
+    fn analyse_counts_text_and_position_captures_but_not_escaped_parentheses() {
+        let cases = [("abc", 0), ("%(a%)", 0), ("[(]a", 0), ("(a)()(b(c))", 4)];
+        for (pattern, want) in cases {
+            let got = analyse(pattern.as_bytes(), Search::Pattern).unwrap();
+            assert_eq!(got.captures(), want, "{pattern:?}");
+        }
     }
 
     #[test]

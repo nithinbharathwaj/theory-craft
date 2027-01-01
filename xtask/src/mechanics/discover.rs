@@ -50,7 +50,7 @@ pub(super) fn run(root: &Path, args: &[&str]) -> Result<()> {
     freshness::apply(
         root,
         &[Rendered {
-            path: MANIFEST,
+            path: MANIFEST.to_owned(),
             text,
         }],
         mode,

@@ -16,6 +16,7 @@ pub mod headline_keys;
 pub mod mechanics;
 pub mod model_roundtrip;
 pub mod numerics;
+pub mod parser_handlers;
 pub mod parser_sections;
 pub mod pob;
 pub mod schema;

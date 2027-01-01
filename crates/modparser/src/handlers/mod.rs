@@ -11,6 +11,7 @@ mod ascendancy_c;
 mod bleed_poison_deflection;
 mod buffs;
 mod combinators;
+mod coverage;
 mod explode_keystones;
 mod extra_skill_conversion_crit;
 mod fingerprint;
@@ -31,6 +32,7 @@ use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::model::Modifier;
 use tc_core::{ParseResult, RequestBudget};
 use tc_data::{Entry, Fragment, HandlerRef, ParserTables};
+use tc_luapat::{Search, analyse};
 
 use crate::Error;
 use crate::scan::Captured;
@@ -39,6 +41,8 @@ use fingerprint::{fingerprint, globals};
 pub(crate) use gem_data::GemData;
 
 pub(crate) use combinators::skill_type_tag;
+pub(crate) use coverage::coverage;
+pub use coverage::{BindingState, FunctionCoverage, HandlerCoverage};
 
 /// A `specialModList` function: the whole line to PoB's two return values. It charges the
 /// budget for the mods it returns.
@@ -287,6 +291,12 @@ pub(crate) fn bound_special(bindings: &[Binding], part: &str) -> &'static dyn Sp
     }
 }
 
+/// Whether PoB calls the function of the `jewelFuncList` entry `pattern`: whether the pattern
+/// captures.
+pub(crate) fn called(pattern: &str) -> bool {
+    analyse(pattern.as_bytes(), Search::Pattern).is_ok_and(|shape| shape.captures() > 0)
+}
+
 /// The handler tasks of `specialModList` functions (design note 0007 §7.4), each with the index
 /// of its last `parser_sections.toml` section.
 const SPECIAL_GROUPS: [(&str, usize); 13] = [
@@ -314,6 +324,24 @@ pub fn handler_group(section: Option<usize>) -> &'static str {
         .and_then(|index| SPECIAL_GROUPS.iter().find(|&&(_, last)| index <= last))
         .unwrap_or(&remaining);
     task
+}
+
+/// The handler group of the `preFlagList` and `modTagList` functions.
+pub const FRAGMENTS: &str = "M2-10 fragments";
+
+/// The handler group of the `jewelFuncList` functions PoB calls at parse time.
+pub(crate) const RADIUS_JEWELS: &str = "M5-20 radius_jewels";
+
+/// The handler group of a `specialModList` function defined at `site` (`<file>:<line>`): the
+/// group of the section of `sections` (the first and last lines of each `parser_sections.toml`
+/// section) that holds its line, `M2-23 remaining` outside every section.
+#[must_use]
+pub fn special_group(site: &str, sections: &[(u64, u64)]) -> &'static str {
+    let line = (site.rsplit_once(':')).and_then(|(_, line)| line.parse::<u64>().ok());
+    let section = line.and_then(|line| {
+        (sections.iter()).position(|&(first, last)| (first..=last).contains(&line))
+    });
+    handler_group(section)
 }
 
 /// The fingerprint of the globals every binding is written against (design note 0007 §7.3).
@@ -411,19 +439,33 @@ impl<'t> Registry<'t> {
         Self::new(GROUPS, GLOBALS, tables)
     }
 
-    fn handler(&mut self, function: &HandlerRef) -> Option<Handler> {
+    /// The binding of `function` and, when it is current, its handler.
+    fn lookup(&mut self, function: &HandlerRef) -> (BindingState, Option<Handler>) {
         let Some(binding) = self.by_key.get(&*function.key) else {
-            self.report.unbound.push(function.key.clone());
-            return None;
+            return (BindingState::Unbound, None);
         };
         self.found.insert(function.key.to_string());
         if !self.globals
             || fingerprint(self.functions, &function.key).as_deref() != Some(binding.digest)
         {
-            self.report.changed.push(function.key.clone());
-            return None;
+            return (BindingState::Changed, None);
         }
-        Some(binding.handler)
+        (BindingState::Bound, Some(binding.handler))
+    }
+
+    /// The binding of `function`, without reporting it.
+    pub(crate) fn state(&mut self, function: &HandlerRef) -> BindingState {
+        self.lookup(function).0
+    }
+
+    fn handler(&mut self, function: &HandlerRef) -> Option<Handler> {
+        let (state, handler) = self.lookup(function);
+        match state {
+            BindingState::Bound => {}
+            BindingState::Changed => self.report.changed.push(function.key.clone()),
+            BindingState::Unbound => self.report.unbound.push(function.key.clone()),
+        }
+        handler
     }
 
     /// `entry` with its function bound to a special handler.
@@ -454,11 +496,12 @@ impl<'t> Registry<'t> {
         }
     }
 
-    /// The site of the closure the `jewelFuncList` function `function` returns, when a current
-    /// handler binds it. A function no handler binds is not reported: PoB calls only an entry
-    /// whose pattern captures, and gives the function of an entry matched by its key as is.
-    pub(crate) fn jewel(&mut self, function: &HandlerRef) -> Option<&'static str> {
-        if !self.by_key.contains_key(&*function.key) {
+    /// The site of the closure the function of the `jewelFuncList` entry `pattern` returns,
+    /// when a current handler binds it. PoB calls only an entry whose pattern captures, and gives
+    /// the function of an entry matched by its key as is: such a function is not reported, and a
+    /// handler bound to it stays stale.
+    pub(crate) fn jewel(&mut self, pattern: &str, function: &HandlerRef) -> Option<&'static str> {
+        if !self.by_key.contains_key(&*function.key) || !called(pattern) {
             return None;
         }
         match self.handler(function)? {
@@ -667,6 +710,53 @@ mod tests {
             tables.enums.insert("ModFlag".into(), attack);
         });
         assert_eq!(added, BTreeSet::from([SPECIAL, TAG, CHANGED, ALONE]));
+    }
+
+    #[test]
+    fn special_group_is_the_group_of_the_section_holding_its_line() {
+        let sections = [(10, 19), (20, 29)];
+        let cases = [
+            ("M.lua:9", "M2-23 remaining"),
+            ("M.lua:10", "M2-11 explode_keystones"),
+            ("M.lua:19", "M2-11 explode_keystones"),
+            ("M.lua:20", "M2-11 explode_keystones"),
+            ("M.lua:30", "M2-23 remaining"),
+            ("M.lua", "M2-23 remaining"),
+        ];
+        for (site, want) in cases {
+            assert_eq!(special_group(site, &sections), want, "{site}");
+        }
+    }
+
+    #[test]
+    fn registry_jewel_binds_only_an_entry_whose_pattern_captures() {
+        const RING: &str = "parser:jewelFuncList/(%d+) ring/func";
+        const EXACT: &str = "parser:jewelFuncList/exact/func";
+        let functions: BTreeMap<Box<str>, HandlerRef> = [RING, EXACT]
+            .map(|key| {
+                let record = HandlerRef {
+                    key: key.into(),
+                    ..function()
+                };
+                (record.key.clone(), record)
+            })
+            .into();
+        let digest = |key| Box::leak(fingerprint(&functions, key).unwrap().into_boxed_str());
+        let group: &'static [Binding] = Box::leak(Box::new([
+            Binding::jewel("(%d+) ring", digest(RING), "M.lua:9"),
+            Binding::jewel("exact", digest(EXACT), "M.lua:9"),
+        ]));
+        let groups: &'static [&'static [Binding]] = Box::leak(Box::new([group]));
+        let tables = tables(functions.clone());
+        let mut registry = Registry::new(groups, written(), &tables).unwrap();
+        assert_eq!(
+            registry.jewel("(%d+) ring", &functions[RING]),
+            Some("M.lua:9")
+        );
+        assert_eq!(registry.jewel("exact", &functions[EXACT]), None);
+        let report = registry.finish();
+        assert_eq!(report.stale, [EXACT]);
+        assert!(report.unbound.is_empty() && report.changed.is_empty());
     }
 
     #[test]

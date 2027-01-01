@@ -8,8 +8,8 @@ use anyhow::{Context, Result, bail};
 use xtask::crosscheck::{self, HostProducer};
 use xtask::{
     assets, class_art, codegen, coverage_check, data, deps_check, doc_examples, fixture, harness,
-    headline_keys, mechanics, model_roundtrip, numerics, parser_sections, pob, stages,
-    trace_aggregate, trace_mods,
+    headline_keys, mechanics, model_roundtrip, numerics, parser_handlers, parser_sections, pob,
+    stages, trace_aggregate, trace_mods,
 };
 
 const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-check <summary.json> \
@@ -18,12 +18,14 @@ const USAGE: &str = "usage: cargo xtask <deps-check | doc-examples | coverage-ch
                      | crosscheck <regen --level L4 | install --level L4 | manifest | producers \
                        | repro --runs N [--producer <name>…] \
                        | run --kind l0-numerics|l0-helpers|l0-moddb|l0-luapat|l1-parser|l3-items [--target native|wasm32] \
-                       | live | l6 [--seed <u64>] [--variants <n>]> \
+                       | live | l6 [--seed <u64>] [--variants <n>] \
+                       | pathing [--seed <u64>] [--steps <n>]> \
                      | fixture <add-build [--write] --build <file> --id <id> --consent <consent id> \
                        --derived-repros <true|false> | check-l5> \
                      | model-roundtrip [--dir <dump directory>] | data <regen | check> \
                      | trace aggregate [--check] | trace mods | stages scan [--check] \
                      | headline-keys [--check] | parser-sections [--check] \
+                     | parser-handlers [--check | --list] \
                      | codegen [--check] | class-art [--check] \
                      | mechanics <discover [--check] | check> \
                      | assets [--pob <checkout>] [--check] \
@@ -51,6 +53,7 @@ fn main() -> Result<()> {
         ["crosscheck", "run", rest @ ..] => crosscheck::run::command(&root, rest),
         ["crosscheck", "live", rest @ ..] => crosscheck::live::run(&root, rest),
         ["crosscheck", "l6", rest @ ..] => crosscheck::l6::run(&root, rest),
+        ["crosscheck", "pathing", rest @ ..] => crosscheck::pathing::run(&root, rest),
         ["fixture", "add-build", rest @ ..] => fixture::l5::add_build(&root, rest),
         ["fixture", "check-l5"] => fixture::l5::check(&root),
         ["model-roundtrip", rest @ ..] => model_roundtrip::run(&root, rest),
@@ -60,6 +63,8 @@ fn main() -> Result<()> {
         ["stages", "scan", "--check"] => stages::run(&root, &["--check"]),
         ["headline-keys", "--check"] => headline_keys::run(&root, &["--check"]),
         ["parser-sections", "--check"] => parser_sections::run(&root, &["--check"]),
+        ["parser-handlers", "--check"] => parser_handlers::run(&root, &["--check"]),
+        ["parser-handlers", "--list"] => parser_handlers::run(&root, &["--list"]),
         ["codegen", "--check"] => codegen::run(&root, &["--check"]),
         ["class-art", rest @ ..] => class_art::run(&root, rest),
         ["mechanics", "discover", "--check"] => mechanics::run(&root, &["discover", "--check"]),

@@ -77,7 +77,8 @@ fn alloc_then_dealloc_of_each_node_next_to_a_fixture_tree_restores_it() {
         let mut candidates: Vec<NodeId> = allocated
             .iter()
             .filter_map(|node| data.node(tc_data::NodeId::new(node.0)))
-            .flat_map(|node| node.linked.iter().map(|link| NodeId(link.get())))
+            .flat_map(|node| node.linked.iter())
+            .map(|link| NodeId(link.get()))
             .filter(|node| !allocated.contains(node))
             .collect();
         candidates.sort_unstable();

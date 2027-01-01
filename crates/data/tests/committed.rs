@@ -18,6 +18,13 @@ use tc_data::{
     NodeKind, NodeOptions, ParserTables, PatternList, Skill,
 };
 
+#[test]
+fn committed_lock_names_the_committed_data_directory() {
+    let lock = std::fs::read_to_string(common::repo().join(tc_data::POB_LOCK)).unwrap();
+    let path = tc_data::locked_data_path(&lock).unwrap();
+    assert_eq!(common::repo().join(path), common::committed_dir());
+}
+
 fn files() -> BTreeMap<String, Vec<u8>> {
     common::read_files(&common::committed_dir())
 }
@@ -41,8 +48,9 @@ fn encode(modifier: &Modifier) -> String {
 fn committed_data_loads_with_the_counts_of_its_manifest() {
     let data = load(&files());
     let counts = data.manifest().counts;
-    assert_eq!((counts.classes, counts.nodes), (10, 5422));
-    assert_eq!((data.classes().len(), data.nodes().len()), (10, 5422));
+    let loaded = (data.classes().len(), data.nodes().len());
+    assert_eq!(loaded, (counts.classes, counts.nodes));
+    assert_eq!(loaded, (10, 5422));
     let dir = common::committed_dir();
     let name = dir.file_name().unwrap().to_str().unwrap();
     assert_eq!(name, format!("pob-{}", &data.manifest().pob_commit[..8]));
@@ -79,12 +87,37 @@ fn committed_weapon_tables_hold_pobs_weapon_types_and_unarmed_weapons() {
     assert_eq!((max(6), max(1), max(5)), (Some(8.0), Some(5.0), None));
 }
 
+// Behaviour reference: src/Data/CharacterMeleeSkills.lua, src/Modules/Data.lua
+// (lines 1130-1140) @ 868135ae
+#[test]
+fn committed_default_attacks_name_pobs_resolved_gems() {
+    let data = load(&files());
+    let gems = |main, off| {
+        let attacks = data.default_attacks(main, off).unwrap();
+        attacks
+            .gems
+            .iter()
+            .map(Option::as_deref)
+            .collect::<Vec<_>>()
+    };
+    let mace_mace = "Metadata/Items/Gems/SkillGemPlayerDefaultMaceMace";
+    assert_eq!(gems("One Hand Mace", "One Hand Mace"), [Some(mace_mace)]);
+    assert_eq!(gems("Two Hand Mace", "One Hand Mace"), [Some(mace_mace)]);
+    assert_eq!(gems("Claw", "Claw"), [None]);
+    assert_eq!(gems("Spear", "Unarmed").len(), 2);
+    assert!(data.default_attacks("Unarmed", "Unarmed").is_none());
+    assert_eq!(
+        data.gem(mace_mace).map(|gem| &*gem.name),
+        Some("Mace Strike")
+    );
+}
+
 // Behaviour reference: src/Data/Minions.lua RaisedZombie and SummonedRagingSpirit,
 // src/Data/Spectres.lua Cocoon3Spectre, src/Data/Skills/act_int.lua RaiseZombiePlayer @ 868135ae
 #[test]
 fn committed_minions_hold_pobs_minions_and_spectres() {
     let data = load(&files());
-    assert_eq!(data.manifest().counts.minions, 641);
+    assert_eq!(data.minions().len(), data.manifest().counts.minions);
     assert_eq!(data.minions().len(), 641);
     let zombie = data.minion("RaisedZombie").unwrap();
     assert_eq!(
@@ -132,9 +165,12 @@ fn committed_minions_hold_pobs_minions_and_spectres() {
     );
     assert_eq!(cocoon.spectre_reservation, 90.0);
     let raise = data.skill("RaiseZombiePlayer").unwrap().unwrap();
-    assert_eq!(&*raise.minion_list, ["RaisedZombie".into()]);
+    assert_eq!(
+        raise.minion_list.as_deref(),
+        Some(&["RaisedZombie".into()][..])
+    );
     let fireball = data.skill("FireballPlayer").unwrap().unwrap();
-    assert!(fireball.minion_list.is_empty());
+    assert_eq!(fireball.minion_list, None);
 }
 
 // Behaviour reference: src/Data/Costs.lua, src/Data/Misc.lua data.monsterLifeTable,
@@ -249,6 +285,13 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
             8415, 8478, 9988, 13437, 18262, 18378, 28254, 32805, 46444, 49122
         ]
     );
+    let options: Vec<u32> = data
+        .nodes()
+        .iter()
+        .filter(|node| node.multiple_choice_option)
+        .map(|node| node.id.get())
+        .collect();
+    assert_eq!(options, [37, 1718, 49874]);
     let constrained = |node: &Node| !node.unlock_constraint.is_empty();
     assert_eq!(count(&data, constrained), 213);
     let hollowkeeper = data
@@ -701,10 +744,17 @@ fn constant(name: &str) -> String {
 }
 
 /// The model's constants of `F`, masks included.
-fn constants<F: Flags<Bits = u64>>() -> BTreeMap<String, u64> {
-    (F::FLAGS.iter())
+fn constants<F: Flags<Bits = u64>>(
+    dumped: &BTreeMap<String, u64>,
+    renamed: &[(&str, &str)],
+) -> BTreeMap<String, u64> {
+    let mut constants: BTreeMap<String, u64> = (F::FLAGS.iter())
         .map(|flag| (flag.name().to_owned(), flag.value().bits()))
-        .collect()
+        .collect();
+    for &(old, new) in renamed {
+        constants.remove(if dumped.contains_key(new) { old } else { new });
+    }
+    constants
 }
 
 #[test]
@@ -718,8 +768,13 @@ fn committed_flag_globals_equal_the_model_flag_constants() {
             .map(|(name, &value)| (constant(name), value))
             .collect()
     };
-    assert_eq!(dumped("ModFlag"), constants::<ModFlags>());
-    assert_eq!(dumped("KeywordFlag"), constants::<KeywordFlags>());
+    let (mod_flags, keyword_flags) = (dumped("ModFlag"), dumped("KeywordFlag"));
+    let mod_constants = constants::<ModFlags>(&mod_flags, &ModFlags::RENAMED);
+    assert_eq!(mod_flags, mod_constants);
+    assert_eq!(
+        keyword_flags,
+        constants::<KeywordFlags>(&keyword_flags, &[])
+    );
     assert_eq!(tables.enums["SkillType"].len(), 338);
 }
 
