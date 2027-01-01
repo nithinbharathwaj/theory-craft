@@ -180,8 +180,7 @@ owner = "crates/crosscheck/tests/m1_slices.rs"
 [[check]]
 name = "m1.defence_exit"
 owner = "crates/crosscheck/tests/m1_slices.rs"
-diverging = [
-]
+diverging = []
 
 # Each off-hand case whose item is equipped otherwise than PoB equips it, as
 # `<main hand base> + <off-hand rarity> <base>: equipped=<ours>`.
@@ -203,26 +202,7 @@ diverging = [
 name = "skills.main_group"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
-  { id = "golden=Melee2HMacePlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = ["port-itemmods-jarngreipr-melee-weapon-warrior-l50"] },
-  { id = "golden=MeleeBowPlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = [
-    "port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50",
-    "port-attacks-heavy-bow-crit-chance-ranger-l50",
-    "port-attacks-heavy-bow-crit-damage-ranger-l50",
-    "port-attacks-inevitable-crit-bifurcated-ranger-l50",
-    "port-attacks-inevitable-crit-ranger-l50",
-    "port-attacks-inevitable-crit-zero-chance-ranger-l50", "port-itemmods-ironbound-ranger-l90",
-  ] },
-  { id = "golden=MeleeQuarterstaffPlayer ours=FallingThunderPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = [
-    "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
-    "port-attacks-integrated-efficiency-damage-mercenary-l50",
-    "port-attacks-integrated-efficiency-speed-mercenary-l50",
-  ] },
-  { id = "golden=MeleeQuarterstaffPlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = [
-    "port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50",
-    "port-itemparse-attribute-converted-monk-l90", "port-skills-culmination-combo-cap-monk-l50",
-  ] },
   { id = "golden=RedbladeForgePlayer ours=MeleeUnarmedPlayer", catch_up = ["C6"], reason = "the tree grants RedbladeForgePlayer, PoB's main skill there (CalcSetup.lua:249-250)", items = ["tree-variant-conflict-duelist-l50"] },
-  { id = "golden=ShieldBlockPlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = ["custom-mitigation-warrior-l50", "gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50", "gear-spell-block-warrior-l50"] },
 ]
 
 # Each golden build whose saved default attack slots are not ours, as
@@ -230,40 +210,14 @@ diverging = [
 [[check]]
 name = "skills.default_attacks"
 owner = "crates/engine/tests/skills.rs"
-diverging = [
-  { id = 'golden=["Weapon 1"] ours=[]', catch_up = ["C5"], reason = "PoB 0.28.1 grants each weapon set's default attacks from its items (CalcSetup.lua:1984-2003, itemLib.getDefaultSkills)", items = [
-    "offence-conversion-skill-global-ranger-l50", "port-attacks-crit-damage-ranger-l50",
-    "port-attacks-crit-damage-static-ranger-l50", "port-attacks-drillneck-pierce-ranger-l50",
-    "port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50",
-    "port-attacks-heavy-bow-crit-chance-ranger-l50",
-    "port-attacks-heavy-bow-crit-damage-ranger-l50",
-    "port-attacks-inevitable-crit-bifurcated-ranger-l50",
-    "port-attacks-inevitable-crit-ranger-l50",
-    "port-attacks-inevitable-crit-zero-chance-ranger-l50",
-    "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
-    "port-attacks-integrated-efficiency-damage-mercenary-l50",
-    "port-attacks-integrated-efficiency-speed-mercenary-l50",
-    "port-attacks-local-crit-spell-base-monk-l50", "port-attacks-local-crit-spell-local-monk-l50",
-    "port-itemmods-ironbound-ranger-l90", "port-itemmods-jarngreipr-melee-weapon-warrior-l50",
-    "port-itemparse-attribute-converted-monk-l90", "port-skills-barrage-ice-shot-ranger-l50",
-    "port-skills-barrage-spiral-volley-ranger-l50", "port-skills-culmination-combo-cap-monk-l50",
-    "port-skills-flicker-strike-power-charges-monk-l50",
-  ] },
-  { id = 'golden=["Weapon 2"] ours=[]', catch_up = ["C5"], reason = "PoB 0.28.1 grants each weapon set's default attacks from its items (CalcSetup.lua:1984-2003, itemLib.getDefaultSkills)", items = ["custom-mitigation-warrior-l50", "gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50", "gear-spell-block-warrior-l50"] },
-]
+diverging = []
 
 # Each traced player skill whose skill calc differs from PoB's or that we do not set up, as
 # `<fixture> <skill>: <differences>`, and how many skills it checks.
 [[check]]
 name = "skills.calc"
 owner = "crates/engine/tests/skills.rs"
-diverging = [
-  { id = 'BoneshatterPlayer: data: ours SkillData({"doubleHitsWhenDualWielding": Number(1.0)}), PoB SkillData({"additionalAttackTime": Number(0.45), "doubleHitsWhenDualWielding": Number(1.0)})', items = ["pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-double-warrior-l50"], catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
-  { id = 'port-attacks-dual-wield-alternating-warrior-l50 ArmourBreakerPlayer: data: ours SkillData({}), PoB SkillData({"additionalAttackTime": Number(0.15)})', catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
-  { id = 'port-skills-barrage-spiral-volley-ranger-l50 SpiralVolleyPlayer: data: ours SkillData({"extraBaseProjectiles": Number(24.0), "radius": Number(60.0)}), PoB SkillData({"additionalAttackTime": Number(0.4), "extraBaseProjectiles": Number(24.0), "radius": Number(60.0)})', catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
-  { id = "MeleeBowPlayer: not set up", items = ["port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50", "port-attacks-heavy-bow-crit-chance-ranger-l50", "port-attacks-heavy-bow-crit-damage-ranger-l50", "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50", "port-attacks-inevitable-crit-zero-chance-ranger-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
-  { id = "MeleeQuarterstaffPlayer: not set up", items = ["port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50", "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", "port-attacks-integrated-efficiency-damage-mercenary-l50", "port-attacks-integrated-efficiency-speed-mercenary-l50", "port-skills-culmination-combo-cap-monk-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
-]
+diverging = []
 counts = { checked = 49 }
 
 # Each node or option whose walked mods differ from the oracle's, as
@@ -335,8 +289,7 @@ counts = { "M3-15-hand-buffs-main-hand" = 25, "M3-15-hand-buffs-minion" = 1, "M3
 [[check]]
 name = "offence.average_dps"
 owner = "crates/engine/tests/offence_average_dps.rs"
-diverging = [
-]
+diverging = []
 counts = { "M3-15-main-hand" = 22, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
 
 # Each traced skill with items whose hand or mod flags differ from PoB's or that we do not set
@@ -344,10 +297,6 @@ counts = { "M3-15-main-hand" = 22, "M3-15-main-hand-bifurcated" = 2, "M3-15-main
 [[check]]
 name = "weapons.flags"
 owner = "crates/engine/tests/weapons.rs"
-diverging = [
-  { id = 'MeleeBowPlayer: ["not set up"]', items = ["port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50", "port-attacks-heavy-bow-crit-chance-ranger-l50", "port-attacks-heavy-bow-crit-damage-ranger-l50", "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50", "port-attacks-inevitable-crit-zero-chance-ranger-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
-  { id = 'MeleeQuarterstaffPlayer: ["not set up"]', items = ["port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50", "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", "port-attacks-integrated-efficiency-damage-mercenary-l50", "port-attacks-integrated-efficiency-speed-mercenary-l50", "port-skills-culmination-combo-cap-monk-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
-]
 counts = { checked = 29 }
 
 # Each path a golden writes under a declared table that is not declared.
@@ -359,8 +308,7 @@ owner = "crates/engine/tests/projection.rs"
 [[check]]
 name = "projection.prefixes"
 owner = "xtask/tests/projection.rs"
-diverging = [
-]
+diverging = []
 
 # The paths of each declared table the projection gets wrong, as `<fixture>: /<table>: ` and the
 # digest of their `<fixture>: <path>: ours <v>, PoB <v>` lines, and each declared table it leaves
