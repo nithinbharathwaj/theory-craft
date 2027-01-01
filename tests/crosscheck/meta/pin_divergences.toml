@@ -79,7 +79,7 @@ owner = "crates/engine/tests/offence_crit.rs"
 diverging = [
   { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
 ]
-counts = { passed = 84, blocked = 2 }
+counts = { passed = 98, blocked = 2 }
 
 # Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
 # the stage cannot read yet.
@@ -135,7 +135,7 @@ diverging = [
   { id = "wrong: Banners also grant +25% to all Elemental Resistances for affected targets", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
   { id = "wrong: Banners also grant 10% increased Damage", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
 ]
-counts = { answered = 3464, cache_rounded = 0 }
+counts = { answered = 3468, cache_rounded = 0 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
@@ -143,9 +143,9 @@ counts = { answered = 3464, cache_rounded = 0 }
 name = "l4.oracle"
 owner = "crates/cli/tests/l4_oracle.rs"
 diverging = [
-  { id = "setup-mods: FAIL", count = 119, catch_up = ["C1", "C11", "C2"], reason = "AilmentThreshold reads LifeBeforeChaosInoculation (CalcSetup.lua:70), Condition:Poisoned PoisonStacks (CalcSetup.lua:81), Soul Eater gives Speed 1 and WarcrySpeed (CalcSetup.lua:1018-1020), quest rewards as tree nodes (CalcSetup.lua:394/401)" },
-  { id = "/Spirit: FAIL", count = 77, catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)" },
-  { id = "/SpiritUnreserved: FAIL", count = 75, catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)" },
+  { id = "setup-mods: FAIL", count = 127, catch_up = ["C1", "C11", "C2"], reason = "AilmentThreshold reads LifeBeforeChaosInoculation (CalcSetup.lua:70), Condition:Poisoned PoisonStacks (CalcSetup.lua:81), Soul Eater gives Speed 1 and WarcrySpeed (CalcSetup.lua:1018-1020), quest rewards as tree nodes (CalcSetup.lua:394/401)" },
+  { id = "/Spirit: FAIL", count = 78, catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)" },
+  { id = "/SpiritUnreserved: FAIL", count = 76, catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)" },
 ]
 
 # Each failing M1 slice key, as `<fixture> <slice> <key>: <verdict>`.
@@ -247,6 +247,7 @@ diverging = [
 name = "skills.main_group"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
+  { id = "golden=Melee1HMacePlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = ["loadout-mace-tower-shield-warrior-l50"] },
   { id = "golden=Melee2HMacePlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = ["port-itemmods-jarngreipr-melee-weapon-warrior-l50"] },
   { id = "golden=MeleeBowPlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = [
     "port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50",
@@ -276,7 +277,8 @@ name = "skills.default_attacks"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
   { id = 'golden=["Weapon 1"] ours=[]', catch_up = ["C5"], reason = "PoB 0.28.1 grants each weapon set's default attacks from its items (CalcSetup.lua:1984-2003, itemLib.getDefaultSkills)", items = [
-    "offence-conversion-skill-global-ranger-l50", "port-attacks-crit-damage-ranger-l50",
+    "loadout-weapon-set-two-witch-l50", "offence-conversion-skill-global-ranger-l50",
+    "port-attacks-crit-damage-ranger-l50",
     "port-attacks-crit-damage-static-ranger-l50", "port-attacks-drillneck-pierce-ranger-l50",
     "port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50",
     "port-attacks-heavy-bow-crit-chance-ranger-l50",
@@ -293,6 +295,7 @@ diverging = [
     "port-skills-barrage-spiral-volley-ranger-l50", "port-skills-culmination-combo-cap-monk-l50",
     "port-skills-flicker-strike-power-charges-monk-l50",
   ] },
+  { id = 'golden=["Weapon 1", "Weapon 2"] ours=[]', catch_up = ["C5"], reason = "PoB 0.28.1 grants each weapon set's default attacks from its items (CalcSetup.lua:1984-2003, itemLib.getDefaultSkills)", items = ["loadout-mace-tower-shield-warrior-l50"] },
   { id = 'golden=["Weapon 2"] ours=[]', catch_up = ["C5"], reason = "PoB 0.28.1 grants each weapon set's default attacks from its items (CalcSetup.lua:1984-2003, itemLib.getDefaultSkills)", items = ["custom-mitigation-warrior-l50", "gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50", "gear-spell-block-warrior-l50"] },
 ]
 
@@ -305,10 +308,11 @@ diverging = [
   { id = 'BoneshatterPlayer: data: ours SkillData({"doubleHitsWhenDualWielding": Number(1.0)}), PoB SkillData({"additionalAttackTime": Number(0.45), "doubleHitsWhenDualWielding": Number(1.0)})', items = ["pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-double-warrior-l50"], catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
   { id = 'port-attacks-dual-wield-alternating-warrior-l50 ArmourBreakerPlayer: data: ours SkillData({}), PoB SkillData({"additionalAttackTime": Number(0.15)})', catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
   { id = 'port-skills-barrage-spiral-volley-ranger-l50 SpiralVolleyPlayer: data: ours SkillData({"extraBaseProjectiles": Number(24.0), "radius": Number(60.0)}), PoB SkillData({"additionalAttackTime": Number(0.4), "extraBaseProjectiles": Number(24.0), "radius": Number(60.0)})', catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
+  { id = "Melee1HMacePlayer: not set up", items = ["loadout-mace-tower-shield-warrior-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
   { id = "MeleeBowPlayer: not set up", items = ["port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50", "port-attacks-heavy-bow-crit-chance-ranger-l50", "port-attacks-heavy-bow-crit-damage-ranger-l50", "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50", "port-attacks-inevitable-crit-zero-chance-ranger-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
   { id = "MeleeQuarterstaffPlayer: not set up", items = ["port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50", "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", "port-attacks-integrated-efficiency-damage-mercenary-l50", "port-attacks-integrated-efficiency-speed-mercenary-l50", "port-skills-culmination-combo-cap-monk-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
 ]
-counts = { checked = 49 }
+counts = { checked = 57 }
 
 # Each node or option whose walked mods differ from the oracle's, as
 # `node <node> <option>: <the mod names that differ>`.
@@ -356,7 +360,7 @@ diverging = [
   { id = 'offence.costs|minion|MinionMeleeStep|-|main|1 (pass-minion-enemy-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
   { id = 'offence.costs|minion|MinionMeleeStep|-|skill|1 (pass-minion-fulldps-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
 ]
-counts = { passed = 75 }
+counts = { passed = 84 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.
@@ -398,10 +402,11 @@ counts = { "M3-15-main-hand" = 21, "M3-15-main-hand-bifurcated" = 2, "M3-15-main
 name = "weapons.flags"
 owner = "crates/engine/tests/weapons.rs"
 diverging = [
+  { id = 'Melee1HMacePlayer: ["not set up"]', items = ["loadout-mace-tower-shield-warrior-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
   { id = 'MeleeBowPlayer: ["not set up"]', items = ["port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50", "port-attacks-heavy-bow-crit-chance-ranger-l50", "port-attacks-heavy-bow-crit-damage-ranger-l50", "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50", "port-attacks-inevitable-crit-zero-chance-ranger-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
   { id = 'MeleeQuarterstaffPlayer: ["not set up"]', items = ["port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50", "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", "port-attacks-integrated-efficiency-damage-mercenary-l50", "port-attacks-integrated-efficiency-speed-mercenary-l50", "port-skills-culmination-combo-cap-monk-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
 ]
-counts = { checked = 29 }
+counts = { checked = 36 }
 
 # Each path a golden writes under a declared table that is not declared.
 [[check]]

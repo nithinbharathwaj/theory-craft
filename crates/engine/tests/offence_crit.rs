@@ -16,8 +16,8 @@ use tc_crosscheck::attribution::{Instance, InstanceKey, parse_trace_captures};
 use tc_crosscheck::compare::ulp_distance;
 use tc_crosscheck::injected::checkpoint_with;
 use tc_crosscheck::pin_divergences::PinDivergences;
-use tc_engine::offence::PassList;
 use tc_engine::offence::crit::Crit;
+use tc_engine::offence::pass_list::ConfigurePasses;
 use tc_engine::testkit::ctx_from_checkpoint;
 use tc_engine::{
     ActorRef, CalcEnv, Hand, HandStat, InvocationId, OffenceAt, OutStat, PassKind, Stage, State,
@@ -162,7 +162,8 @@ fn output_of(instance: &Instance) -> BTreeMap<String, CanonValue> {
         .collect()
 }
 
-/// Runs the stage, built from the env, from `case`'s state; the outputs that differ from PoB's.
+/// Runs the pass list, then the stage, both built from the env, from `case`'s state; the
+/// outputs that differ from PoB's.
 fn run(bytes: &[u8], case: &Case<'_>) -> Vec<String> {
     let key = &case.crit.key;
     let actor = actor(key.actor.as_str());
@@ -174,6 +175,7 @@ fn run(bytes: &[u8], case: &Case<'_>) -> Vec<String> {
     };
     let env = CalcEnv::try_from(checkpoint.env.as_ref().unwrap()).unwrap();
     let stage = &Crit::new(&DATA, env.buffs, env.offence.crit_repeat).unwrap();
+    let pass_list = &ConfigurePasses::new(&DATA, env.class_id);
     let entry = checkpoint
         .actors
         .iter_mut()
@@ -184,23 +186,24 @@ fn run(bytes: &[u8], case: &Case<'_>) -> Vec<String> {
         .map(|(name, value)| (OutputName::from_pob(&name), value))
         .collect();
     let mut injected = ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()).unwrap();
-    let skill = injected.skill().unwrap().clone();
     let invocation = InvocationId {
         stage: stage.id(),
         actor,
-        skill: Some(skill.clone()),
+        skill: Some(injected.skill().unwrap().clone()),
         hand,
         pass: pass_kind(key.pass.as_str()),
         occurrence: key.occurrence,
     };
     let at = OffenceAt::of(&invocation).unwrap();
-    let mut ctx = injected.ctx(stage, &invocation);
-    let flags = ctx.skill_calc(&skill).unwrap().flags.clone();
-    let passes = PassList::from(&flags);
-    if let PassList::Attack(_) = passes {
-        let sources = Hand::ALL.map(|hand| ctx.weapon(actor, hand).unwrap().cloned());
-        ctx.set_passes(actor, &skill, passes, sources).unwrap();
+    let configure = InvocationId {
+        stage: pass_list.id(),
+        hand: None,
+        ..invocation.clone()
+    };
+    if let Err(err) = pass_list.run(&mut injected.ctx(pass_list, &configure), &configure) {
+        return vec![format!("pass list: {err}")];
     }
+    let mut ctx = injected.ctx(stage, &invocation);
     if let Some(hand) = hand {
         for (name, value) in numbers(&crit_output, &format!("/{}/", hand.pob_name())) {
             if let Some(stat) = HandStat::from_pob(&name) {

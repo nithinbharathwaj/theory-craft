@@ -224,5 +224,5 @@ fn the_entry_states_table_gives_each_pass_its_summed_base_damage() {
     }
     assert!(failures.is_empty(), "{failures:#?}");
     let total: usize = compared.iter().map(|(_, exits)| exits).sum();
-    assert_eq!((compared.len(), total), (49, 86), "{compared:#?}");
+    assert_eq!((compared.len(), total), (57, 100), "{compared:#?}");
 }
