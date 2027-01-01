@@ -10,9 +10,11 @@ use tc_core::canon::{CanonKey, TypedPath};
 
 use crate::numerics::lexer::{Kind, Token};
 
-/// Names that hold an output table or a record of one: every alias PoB takes
-/// (`local output = actor.output`, `cfg.skillStats`) and the nested records the trace proxies.
-const OUTPUT_TABLES: &[&str] = &["output", "MainHand", "OffHand", "Minion", "skillStats"];
+/// Names that hold an output table: `output`, and the locals the scan finds bound to one.
+const OUTPUT_TABLES: &[&str] = &["output"];
+/// Records of an output, counted only as fields (`x.MainHand`, `cfg.skillStats`): PoB also uses a
+/// bare local `skillStats` for an ordinary stats table (`CalcActiveSkill.lua`:533/614 at 60e8e7c4b).
+const OUTPUT_FIELDS: &[&str] = &["MainHand", "OffHand", "Minion", "skillStats"];
 /// Global functions that see a proxy as an empty table (crosscheck.md §7.1): Lua's, and the
 /// iterating helpers of PoB's `Modules/Common.lua`.
 const RAW_FUNCTIONS: &[&str] = &[
@@ -161,7 +163,8 @@ impl<'a> Names<'a> {
             return is_symbol(tokens, end, &[")"]).then_some(end + 1);
         }
         let (last, end) = name_chain(tokens, at)?;
-        (self.outputs.contains(last) && !is_symbol(tokens, end, CONTINUATIONS)).then_some(end)
+        let output = self.outputs.contains(last) || (end > at + 1 && OUTPUT_FIELDS.contains(&last));
+        (output && !is_symbol(tokens, end, CONTINUATIONS)).then_some(end)
     }
 }
 
@@ -440,6 +443,7 @@ mod tests {
         "x = isValueInTable(output.MainHand, 1)",
         "for k in pairsYield(output) do end",
         "x = #output > 0",
+        "local stats = cfg.skillStats\nfor k in pairs(stats) do end",
     ];
 
     #[test]
@@ -460,7 +464,8 @@ mod tests {
         let src = "t_insert(output[k .. 'WarningList'], v)\nfor _ in pairs(output.SkillDPS) do end\n\
                    n = #output.List\nfoo.pairs(output)\nself:pairs(output)\nlocal q = next(x)\n\
                    q(output)\nx = pairs(outputs)\nlocal out = output.List\nfor _ in pairs(out) do end\n\
-                   for k, v in next, list do end\nt_insert(list, output)";
+                   for k, v in next, list do end\nt_insert(list, output)\n\
+                   local skillStats = calc(x)\nfor k in pairs(skillStats) do end\nn = #MainHand";
         let findings = scan(src);
         assert!(findings.raw_access.is_empty(), "{:?}", findings.raw_access);
     }
