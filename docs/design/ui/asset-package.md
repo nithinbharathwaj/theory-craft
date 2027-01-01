@@ -9,7 +9,7 @@ sha256 and fetched at build time. Without it the app runs in fallback mode.
 
 The package is built from the **data pin**, `harness/pob.lock.toml` (commit and `tree_version`),
 not from the class art lock. The engine's tree data comes from that pin's tree version (`1_0` at
-`868135ae`), and the renderer must draw the same nodes with the same icon names, so the art must
+`60e8e7c4b`), and the renderer must draw the same nodes with the same icon names, so the art must
 come from the same tree. The art pin `0ed218c5` has no `1_0` tree at all.
 
 Class art keeps its own pipeline and lock ([class-art.md](class-art.md)) for now. Moving it into
@@ -21,18 +21,25 @@ All read with `git cat-file` at the pinned commit, so the checkout's working tre
 
 | Group | Source | What is read |
 |---|---|---|
-| Tree atlases | `src/TreeData/<v>/tree.lua` `spriteCoords` | Each WebP atlas it names (`skills`, `frame`, `group-background`, `mastery-effect-active`, `background`, `background-<class>`) and each sprite's rectangle |
+| Tree art | `src/TreeData/<v>/tree.lua` `ddsCoords` | Each zstd DDS texture array it names (`skills`, `group-background`, `ascendancy-background`, `mastery-active-effect`, `jewel-sockets`, `legion`, `oils`; BC1, BC7 and RGBA8) and each name's place in it |
 | Tree connectors | `tree.lua` `assets` | Each asset name's PNG (`Character_orbit_*`, `CharacterAscendancy_orbit_*`, `CharacterPlanned_orbit_*`) |
 | Gem icons | `src/Data/Skills/SkillAssets.lua` `ddsCoords` | The `gem-icons_*` texture arrays (BC1 and RGBA8) and each icon's layer |
 | UI images | `src/Assets/*.png` | Every PNG: passive and item headers, separators, slot icons `icon_<slot>`, frames |
 
 `tree.lua` and `SkillAssets.lua` are generated, literal-only Lua files. `tc_datagen::assets::read_literal`
 reads them as data: `return` and nested tables of strings, numbers and booleans. Nothing is evaluated,
-and any other construct fails the build with its line. A tree version whose `ddsCoords` is not empty
-(the older DDS tree format, `0_5` and before) fails the build too.
+and any other construct fails the build with its line. A `tree.lua` with a non-empty `spriteCoords`
+(WebP atlases, as at `868135ae`) fails the build too.
 
-Not included: the gem backgrounds (`gem-backgrounds_*`, about 25 MB of tooltip art no screen uses) and
-`src/Assets/*.dds.zst` (monster categories).
+In `ddsCoords`, a name maps to a layer of its array, counted from 1, or to an `[x, y, w, h, layer]`
+rectangle of one.
+
+Not included:
+
+- the `skills-disabled_*` arrays: every name in them is also in the `skills_*` array of the same
+  size, which wins the lookup by name;
+- the gem backgrounds (`gem-backgrounds_*`, tooltip art no screen uses);
+- `src/Assets/*.dds.zst` (monster categories).
 
 ## Output
 
@@ -47,52 +54,54 @@ holds plain files with no directory, so its sha256 does not depend on the name:
 - `assets-manifest.json`;
 - `NOTICE-ASSETS.md`: the credit, the ADR 0004 disclaimer, the source repository and commit,
   "These images are not covered by theory-craft's MIT licence.", and Path of Building's MIT notice,
-  since the tree atlases are redistributed from its repository;
+  since the tree art is redistributed from its repository;
 - WebP files named `<group>-<name>[-half].<sha256 first 16 hex>.webp`.
 
 | Group | Full scale | Half scale |
 |---|---|---|
-| Tree atlases | PoB's WebP, byte for byte | Re-encoded, lossy quality 85 |
+| Tree and gem texture arrays | Grid atlases of each array's named layers, cells in layer order, lossy quality 85 | The same grid halved |
 | Tree connectors | Lossy quality 85 | Lossy quality 85 |
-| Gem icons | One grid atlas per array, at most 4,096 px wide, cells in layer order, lossy quality 85 | The same grid halved |
 | UI images | Lossless | None |
+
+An atlas is at most 4,096 × 4,096 px, unless a single layer is larger. An array whose layers do not
+fit one atlas is split into pages `<name>-1`, `<name>-2`, …; otherwise its atlas is `<name>`, where
+`<name>` is the array's file name without `.dds.zst`.
 
 Half scale is the alpha-weighted mean of each 2×2 block; it feeds the tree's LOD 1 and 2
 ([tree-style.md §6](tree-style.md)). A sprite's half-scale rectangle is its full one divided by 2.
 
-### Measured at `868135ae`
+### Measured at `60e8e7c4b`
 
-316 files, 20 MB unpacked: tree 14.8 MB, gem icons 2.4 MB, UI images 1.7 MB. The archive is 18.7 MB.
-Two tree atlases exceed 4,096 px at full scale (`group-background` 4,000 × 2,000 is within it;
-`background-witch` is 4,500 × 3,000); the renderer uses their half scale where a GPU limits textures
-to 4,096.
+369 files, 40.2 MB unpacked: tree 35.6 MB, gem icons 2.5 MB, UI images 1.7 MB. The archive is
+38.7 MB. No atlas or image is wider or taller than 4,096 px at full scale.
 
 ### `assets-manifest.json`
 
 ```json
 {
   "schema": "assets-manifest.v1",
-  "pob": { "repo": "PathOfBuildingCommunity/PathOfBuilding-PoE2", "commit": "868135ae…", "treeVersion": "1_0" },
+  "pob": { "repo": "PathOfBuildingCommunity/PathOfBuilding-PoE2", "commit": "60e8e7c4…", "treeVersion": "1_0" },
   "credit": "Art © Grinding Gear Games",
   "atlases": {
-    "tree/skills": {
-      "width": 1176, "height": 1606,
-      "full": "tree-skills.a1b2….webp", "half": "tree-skills-half.c3d4….webp",
-      "sprites": { "Art/2DArt/SkillIcons/passives/LightningDamagenode.png": { "x": 0, "y": 0, "w": 49, "h": 49 } }
+    "tree/skills_128_128_BC1": {
+      "width": 4096, "height": 1920,
+      "full": "tree-skills_128_128_bc1.a1b2….webp", "half": "tree-skills_128_128_bc1-half.c3d4….webp",
+      "sprites": { "Art/2DArt/SkillIcons/passives/AcolyteofChayula/AcolyteOfChayulaBreachWalk.dds": { "x": 128, "y": 0, "w": 128, "h": 128 } }
     },
+    "tree/ascendancy-background_1500_1500_BC7-1": { "…": "…" },
     "gems/gem-icons_64_64_BC1": { "…": "…" }
   },
   "images": {
     "tree/Character_orbit_normal1": { "width": 1333, "height": 1333, "full": "…", "half": "…" },
     "ui/icon_amulet": { "width": 16, "height": 16, "full": "…" }
   },
-  "treeAssets": { "Orbit1Normal": "tree/Character_orbit_normal1" },
-  "sources": { "src/TreeData/1_0/skills.webp": "<sha256>" }
+  "treeAssets": { "CharacterOrbit9Normal": "tree/Character_orbit_normal1" },
+  "sources": { "src/TreeData/1_0/skills_64_64_BC1.dds.zst": "<sha256>" }
 }
 ```
 
 - Sprites are keyed by the names PoB's tables use, so a node's `icon`, a `nodeOverlay` frame name or a
-  skill's gem `icon` finds its sprite directly.
+  skill's gem `icon` finds its sprite directly, whichever atlas holds it.
 - `treeAssets` maps each `tree.lua` asset name to its image.
 - `sources` lists every input with its sha256.
 
@@ -137,14 +146,20 @@ the `visual:fallback` suite never fetch the package.
 This replaces the `0_5` sources of [tree-style.md §9](tree-style.md#9-asset-mode-mapping); the
 renderer's layers are unchanged.
 
-| Element | Package source |
+Look up each sprite with `sprite("tree", name)`; the array in the second column is where it comes
+from.
+
+| Element | Array: name |
 |---|---|
-| Background | `tree/background` → `Background2` (tiled) |
-| Ascendancy regions and class start art | `tree/background-<class>` → `class<Class>:Class<n>` |
-| Tree backdrop | `tree/group-background` → `BGTree` / `BGTreeActive` |
-| Node icons | `tree/skills`, keyed by `node.icon`. `1_0` has no separate disabled atlas: PoB draws the same icon in every state and the frame shows the state |
-| Frames | `tree/frame`, keyed by the `nodeOverlay` names |
-| Group centre art and notable effect art | `tree/mastery-effect-active`, keyed by `activeEffectImage` |
+| Class and ascendancy art | `ascendancy-background_1500`: `Classes<name>`, from the class's or ascendancy's `background.image` |
+| Tree backdrop | `ascendancy-background_4008`: `BGTree`, `BGTreeActive` |
+| Node icons | `skills`: `node.icon` |
+| Frames | `group-background`: the `nodeOverlay` names |
+| Group centre art | `group-background`: the group's `background.image` |
+| Masteries and notable effect art | `mastery-active-effect`: `activeEffectImage` |
+| Jewel art | `jewel-sockets`: the unique's title or the jewel's base name |
+| Timeless jewel art and nodes | `legion` |
+| Anointment oils | `oils` |
 | Edges | `images` through `treeAssets` |
 | Tooltip headers | `ui/*passiveheader{left,middle,right}` |
 | Item headers, separators and slot icons | `ui/itemsheader*`, `ui/itemsseparator*`, `ui/icon_<slot>` |
