@@ -12,8 +12,8 @@ use tc_core::RequestBudget;
 use tc_core::canon::{CanonKey, CanonValue};
 use tc_core::model::{Modifier, VarId};
 use tc_engine::perform::{
-    Attributes, BaseDefences, Charges, KeystoneMerge, Keystones, MiscBuffs, PerformStages, Pools,
-    Resistances, SpeedMods,
+    ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
+    PerformStages, Pools, Resistances, SpeedMods,
 };
 use tc_engine::{
     ActorRef, CalcError, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId, State,
@@ -163,7 +163,8 @@ fn movement_speed_equal_to_linked_players_reports_party() {
 #[test]
 fn speed_mods_match_every_l4_golden_after_the_perform_stages() {
     let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
-    let (resistances, base_defences) = (Resistances::new(&DATA), BaseDefences::new());
+    let (resistances, block) = (Resistances::new(&DATA), Block::new(&DATA));
+    let base_defences = BaseDefences::new();
     let speed = SpeedMods::new(&DATA);
     let keystones = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::Start);
     let after_buffs = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::AfterBuffs);
@@ -183,7 +184,9 @@ fn speed_mods_match_every_l4_golden_after_the_perform_stages() {
             charges: &charges,
             misc_buffs: &misc_buffs,
             pools: &pools,
+            armour_items: &ArmourItems,
             resistances: &resistances,
+            block: &block,
             base_defences: &base_defences,
             speed: &speed,
         };
