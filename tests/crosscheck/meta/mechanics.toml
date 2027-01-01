@@ -84,6 +84,7 @@ cases = [
   { fixture = "custom-attributes-huntress-l1", control = "empty-huntress-l1" },
   { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
   { fixture = "custom-mana-spirit-druid-l50", control = "empty-druid-l50" },
+  { fixture = "aura-purity-of-fire-sorceress-l50", control = "empty-sorceress-l50" },
 ]
 
 [[mechanic]]
@@ -697,6 +698,12 @@ cases = [
   { fixture = "port-skills-barrage-spiral-volley-ranger-l50", control = "port-skills-barrage-ice-shot-ranger-l50" },
   { fixture = "port-skills-fractional-count-fulldps-sorceress-l50", control = "empty-sorceress-l50" },
 ]
+
+[[mechanic]]
+id = "perform.buffs"
+description = "A self aura's mods scaled by aura effect and Magnitudes, and added to the player"
+task = "M5-02"
+cases = [{ fixture = "aura-purity-of-fire-sorceress-l50", control = "empty-sorceress-l50" }]
 
 # The mapping of tests/crosscheck/meta/mechanic_discovery.toml: each entry is matched by exactly
 # one mapping. `cargo xtask mechanics check` lists the entries no mapping matches yet.

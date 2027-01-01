@@ -17,13 +17,14 @@ use tc_crosscheck::data::{load_dir, mod_source};
 use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
+use tc_engine::offence::BuffMode;
 use tc_engine::perform::{
-    AFTER_DEFENCE, ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones,
-    MiscBuffs, PerformStages, Pools, Resistances,
+    AFTER_DEFENCE, ArmourItems, Attributes, BaseDefences, Block, Buffs, Charges, KeystoneMerge,
+    Keystones, MiscBuffs, PerformStages, Pools, Resistances,
 };
 use tc_engine::{
-    ActorRef, CalcError, Calculation, InvocationId, OutFamily, OutStat, Stage, StageCtx, StageId,
-    calculate_with,
+    ActorRef, CalcError, Calculation, DiagnosticKind, InvocationId, OutFamily, OutStat, Stage,
+    StageCtx, StageId, calculate_with,
 };
 
 fn repo() -> PathBuf {
@@ -80,9 +81,11 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 6]) 
     let keystones = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::Start);
     let after_buffs = Keystones::new(&DATA, mod_source(&DATA), KeystoneMerge::AfterBuffs);
     let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
+    let buffs = Buffs::new(&DATA, BuffMode::Effective);
     let perform = PerformStages {
         keystones: &keystones,
         attributes: attributes.as_ref(),
+        buffs: &buffs,
         keystones_after_buffs: &after_buffs,
         charges: &charges,
         misc_buffs: &misc_buffs,
@@ -367,4 +370,18 @@ fn charge_warcry_and_misc_buff_keys_match_every_m1_golden_byte_for_byte() {
     };
     let failures = failures_on(&perform, m1_20, golden_output, Diagnostics::Fail);
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn slice_m5_02_aura_resistance_keys_match_the_golden_and_pob_defence_exit() {
+    for expected in [golden_output, pob_defence_exit] {
+        let failures = failures_against("M5-02-auras", m1_20, expected, Diagnostics::Ignore);
+        assert!(failures.is_empty(), "{failures:#?}");
+    }
+    let run = run("aura-purity-of-fire-sorceress-l50", m1_20);
+    let kinds: Vec<&DiagnosticKind> = run.diagnostics().iter().map(|d| &d.kind).collect();
+    let reservation = DiagnosticKind::Unsupported {
+        mechanic: "defence.skill_reservation",
+    };
+    assert_eq!(kinds, [&reservation]);
 }

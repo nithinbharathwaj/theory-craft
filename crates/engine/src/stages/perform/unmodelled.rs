@@ -15,10 +15,10 @@ use tc_core::model::{
 };
 
 use super::db::Db;
-use crate::{CalcError, DiagnosticKind, OutFamily, OutStat, StageCtx};
+use crate::{CalcError, DiagnosticKind, OutFamily, OutStat, SkillRef, StageCtx};
 
 /// The `Unsupported` mechanic a read of an unmodelled variable reports.
-const MECHANIC: &str = "perform.charges_misc_buffs";
+pub(super) const MECHANIC: &str = "perform.charges_misc_buffs";
 
 /// How a rule names variables: one name, or every name with a prefix or a suffix, for the names
 /// PoB builds from a buff's, aura's or curse's name.
@@ -298,6 +298,33 @@ fn report_reads_also(
         ctx.diagnose(DiagnosticKind::Unsupported { mechanic: MECHANIC })?;
     }
     Ok(())
+}
+
+pub(super) fn is_condition(name: &str) -> bool {
+    matches(name, &CONDITIONS)
+}
+
+fn is_multiplier(name: &str) -> bool {
+    matches(name, &MULTIPLIERS)
+}
+
+pub(super) const UNSET: Reads<'static> = Reads {
+    condition: &is_condition,
+    multiplier: &is_multiplier,
+    output: &is_output,
+};
+
+pub(super) fn skill_reads(
+    ctx: &mut StageCtx<'_>,
+    skill: &SkillRef,
+    names: &[&str],
+) -> Result<bool, CalcError> {
+    let count = ctx.state().skill_mods(skill)?.len();
+    ctx.charge_iter(count)?;
+    let mods = ctx.state().skill_mods(skill)?;
+    let named =
+        |m: &&Modifier| matches!(&m.name, ModName::Stat(stat) if names.contains(&stat.pob_name()));
+    Ok(mods.iter().filter(named).any(|m| UNSET.modifier(m)))
 }
 
 /// Whether `name` is an output of [`OUTPUTS`], which a step before `calcs.defence` writes.

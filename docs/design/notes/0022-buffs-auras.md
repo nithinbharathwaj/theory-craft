@@ -84,28 +84,32 @@ when two non-Vaal guards are active, so that case is reported (§4).
 
 | Mechanic | When |
 |---|---|
-| `perform.curses_debuffs` | a `Debuff` or `AuraDebuff` buff in effective mode, a `Curse` or `CurseBuff` buff, or an aura's `ExtraAuraDebuffEffect` (M5-03) |
+| `perform.curses_debuffs` | a `Debuff`, `AuraDebuff`, `Curse` or `CurseBuff` buff in any mode, or an aura's `ExtraAuraDebuffEffect` in effective mode (M5-03) |
 | `perform.warcry_buffs` | a `Warcry` buff (M5-19) |
-| `perform.totem_auras` | an aura or extra aura while the main skill is a totem's |
 | `perform.remnant_buffs` | a skill that generates remnants with Breach flame chaos gain, whose purple flame buff `getSkillBuffs` builds in the loop |
 | `perform.guard_order` | two guards that are not Vaal, and no Vaal Molten Shell |
+| `perform.guards` | until M5-02c, a `Guard` buff that reaches the player |
+| `perform.extra_auras` | until M5-02c, any `ExtraAura` mod on the player's ModDB, in every buff mode |
 | `perform.buff_keystones` | a buff adds a `Keystone` mod, which PoB's second merge reads |
-| `perform.charges_misc_buffs` | a scale or buff mod reads a value a later perform step sets (the existing unmodelled scan) |
+| `perform.charges_misc_buffs` | a buff's `cond`, or a scale mod on the ModDB or the skill mod list, reads a value an unmodelled step before the loop sets (the existing unmodelled scan) |
 
-`Link` buffs, minion buffs, party exports and allies' auras do not change the player's output.
+A totem's skill, and the totem copies of auras a totem main skill gets, are already reported as
+`skills.totem_base` by skill setup. `Link` buffs, minion buffs, party exports and allies' auras
+do not change the player's output.
 The party is `party` (design note 0003 §2), and minions are M5-15's.
 
 ## 5. Delivery
 
 - **M5-02a**: this note and the typed payloads (§2).
-- **M5-02b**: the stage with steps 2 and 3, and the diagnostics of §4.
-- **M5-02c**: steps 1 and 4.
+- **M5-02b**: the stage with steps 2 and 3 for `Buff` and `Aura`, and the diagnostics of §4.
+  Until M5-02c, guards and extra auras are reported (§4), and herald reads by the unmodelled scan.
+- **M5-02c**: the guards of steps 2 and 3, and steps 1 and 4.
 
 Each slice keeps every L4 fixture at its golden or reports the mechanic it lacks.
 
 ## 6. Tests
 
 Unit tests cover each step: scale and merge, guard slots, extra auras, each diagnostic, and the
-typed payload round trip and misfits. An L4 fixture with a self aura (Purity of Fire) and an
-aura effect mod pins the scale and `ScaleAddMod`'s rounding against PoB's `defence.exit`, with
-`empty-sorceress-l50` as its control.
+typed payload round trip and misfits. The L4 fixture `aura-purity-of-fire-sorceress-l50`, a
+self aura with increased aura magnitudes, pins the scale and `ScaleAddMod`'s truncation against
+PoB's `defence.exit`, with `empty-sorceress-l50` as its control.

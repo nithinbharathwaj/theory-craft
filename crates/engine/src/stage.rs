@@ -165,6 +165,16 @@ impl<'a> StageCtx<'a> {
         self.in_stage(added)
     }
 
+    pub(crate) fn scaled(&self, modifier: Modifier, scale: f64) -> Result<Modifier, CalcError> {
+        let precision = self.state.world().precision();
+        self.in_stage(tc_moddb::scaled(
+            modifier,
+            scale,
+            Rounding::Truncate,
+            precision,
+        ))
+    }
+
     /// Adds a skill used by `actor`, with an empty mod list under the actor's ModDb.
     pub(crate) fn add_skill(
         &mut self,

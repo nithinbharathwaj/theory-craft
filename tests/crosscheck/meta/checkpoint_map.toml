@@ -10,6 +10,7 @@ ours = { checkpoint = "AfterDefence", actor = "player", pass = "main" }
 stages = [
   "perform.keystones",
   "perform.attributes",
+  "perform.buffs",
   "perform.keystones_after_buffs",
   "perform.charges",
   "perform.misc_buffs",

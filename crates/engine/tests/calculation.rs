@@ -71,6 +71,7 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
     let perform = PerformStages {
         keystones: &stubs[0],
         attributes: &stubs[1],
+        buffs: &Stub("perform.buffs", None),
         keystones_after_buffs: &stubs[2],
         charges: &stubs[3],
         misc_buffs: &stubs[4],
@@ -198,6 +199,7 @@ fn calculate_with_floors_a_reservation_multiplier_more_to_its_four_data_digits()
     let perform = PerformStages {
         keystones: &stubs[0],
         attributes: &ReservationMore,
+        buffs: &Stub("perform.buffs", None),
         keystones_after_buffs: &stubs[1],
         charges: &stubs[2],
         misc_buffs: &stubs[3],

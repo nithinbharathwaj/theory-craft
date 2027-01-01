@@ -10,6 +10,7 @@ mod armour_items;
 mod attributes;
 mod base_defences;
 mod block;
+mod buffs;
 mod charges;
 mod charms;
 mod db;
@@ -34,6 +35,7 @@ pub use self::armour_items::ArmourItems;
 pub use self::attributes::Attributes;
 pub use self::base_defences::BaseDefences;
 pub use self::block::Block;
+pub use self::buffs::Buffs;
 pub use self::charges::Charges;
 pub use self::keystones::{KeystoneMerge, Keystones};
 pub use self::misc::MiscBuffs;
@@ -74,6 +76,8 @@ pub struct PerformStages<'s> {
     pub keystones: &'s dyn Stage,
     /// Attributes and the conditions derived from them (`perform.attributes`).
     pub attributes: &'s dyn Stage,
+    /// The skills' buffs, guards and auras on the player (`perform.buffs`).
+    pub buffs: &'s dyn Stage,
     /// The keystone merge after buffs (`perform.keystones_after_buffs`).
     pub keystones_after_buffs: &'s dyn Stage,
     /// Charges (`perform.charges`).
@@ -113,10 +117,11 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE, scope, budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 10] {
+    fn in_order(&self) -> [&'s dyn Stage; 11] {
         [
             self.keystones,
             self.attributes,
+            self.buffs,
             self.keystones_after_buffs,
             self.charges,
             self.misc_buffs,

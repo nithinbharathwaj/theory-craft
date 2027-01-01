@@ -8,6 +8,11 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "aura-purity-of-fire-sorceress-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "custom-attributes-huntress-l1"
 level = "L4"
 status = "active"

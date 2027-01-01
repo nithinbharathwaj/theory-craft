@@ -45,11 +45,17 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "offence.skill_type_stats":
       "Stats of traps, mines, totems, brands, warcries, corpses, remnants and hazards aren't calculated yet.",
     "offence.warcries": "Warcry and exert effects on your attacks aren't calculated yet.",
+    "perform.buff_keystones": "Keystones granted by buffs aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
+    "perform.curses_debuffs": "Curses and debuffs from your skills aren't calculated yet.",
+    "perform.extra_auras": "Extra auras granted by passives or items aren't calculated yet.",
+    "perform.guards": "Guard skills aren't calculated yet.",
     "perform.keystones_legacy": "Keystones from legacy passive trees aren't calculated yet.",
     "perform.main_skill_conditions":
       "Effects that depend on your main skill aren't calculated yet.",
+    "perform.remnant_buffs": "Buffs from remnants your skills create aren't calculated yet.",
     "perform.shrines": "Shrine effects aren't calculated yet.",
+    "perform.warcry_buffs": "Warcry buffs aren't calculated yet.",
     "skill.embedded_function":
       "Some skill effects that PoB computes with its own code aren't calculated yet.",
     "skills.empower": "Effects added to empowered skills aren't calculated yet.",

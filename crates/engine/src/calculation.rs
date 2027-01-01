@@ -7,9 +7,10 @@ use tc_core::canon::CanonValue;
 use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 
+use crate::offence::BuffMode;
 use crate::perform::{
-    ArmourItems, Attributes, BaseDefences, Block, Charges, DEFAULT_MAIN_SKILL, KeystoneMerge,
-    Keystones, MiscBuffs, PerformStages, Pools, Resistances,
+    ArmourItems, Attributes, BaseDefences, Block, Buffs, Charges, DEFAULT_MAIN_SKILL,
+    KeystoneMerge, Keystones, MiscBuffs, PerformStages, Pools, Resistances,
 };
 use crate::setup::{SetupStages, new_state, resolve};
 use crate::{
@@ -69,9 +70,11 @@ pub fn calculate(
     let keystones = Keystones::new(data, source, KeystoneMerge::Start);
     let keystones_after_buffs = Keystones::new(data, source, KeystoneMerge::AfterBuffs);
     let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
+    let buffs = Buffs::new(data, BuffMode::Effective);
     let perform = PerformStages {
         keystones: &keystones,
         attributes: &attributes,
+        buffs: &buffs,
         keystones_after_buffs: &keystones_after_buffs,
         charges: &charges,
         misc_buffs: &misc_buffs,

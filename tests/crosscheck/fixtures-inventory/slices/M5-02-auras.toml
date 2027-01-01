@@ -1,0 +1,11 @@
+# Buff and aura stage (PLAN M5-02): the resistances a self aura grants, scaled by the aura's
+# effect and truncated as ScaleAddMod adds them, before the resistance stage reads them.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M5-02-auras"
+mode = ["oracle"]
+fixtures = ["aura-purity-of-fire-sorceress-l50"]
+actors = ["player"]
+keys = ["/FireResist", "/FireResistTotal", "/FireResistOverCap", "/FireResistOver75"]
+exact_keys = []
+absent_keys = []

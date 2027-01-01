@@ -21,9 +21,10 @@ use tc_crosscheck::l4::{self, Applicability, Golden, Policy, Slice};
 use tc_crosscheck::records::{Actor, Assertion, ItemId, RecordKey, Status};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
+use tc_engine::offence::BuffMode;
 use tc_engine::perform::{
-    ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
-    PerformStages, Pools, Resistances,
+    ArmourItems, Attributes, BaseDefences, Block, Buffs, Charges, KeystoneMerge, Keystones,
+    MiscBuffs, PerformStages, Pools, Resistances,
 };
 use tc_engine::{Stage, calculate_with, instances_json};
 
@@ -304,6 +305,7 @@ fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
     PerformStageSet {
         keystones: Keystones::new(data, mod_source(data), KeystoneMerge::Start),
         attributes: Attributes::new(data),
+        buffs: Buffs::new(data, BuffMode::Effective),
         keystones_after_buffs: Keystones::new(data, mod_source(data), KeystoneMerge::AfterBuffs),
         charges: Charges::new(),
         misc_buffs: MiscBuffs::new(),
@@ -319,6 +321,7 @@ fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
 struct PerformStageSet<'d> {
     keystones: Keystones<'d>,
     attributes: Attributes<'d>,
+    buffs: Buffs<'d>,
     keystones_after_buffs: Keystones<'d>,
     charges: Charges,
     misc_buffs: MiscBuffs,
@@ -334,6 +337,7 @@ impl PerformStageSet<'_> {
         PerformStages {
             keystones: &self.keystones,
             attributes: &self.attributes,
+            buffs: &self.buffs,
             keystones_after_buffs: &self.keystones_after_buffs,
             charges: &self.charges,
             misc_buffs: &self.misc_buffs,
@@ -349,8 +353,9 @@ impl PerformStageSet<'_> {
 fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
     let set = perform_stages(data);
     let perform = set.slots();
-    let stages: [&dyn Stage; 8] = [
+    let stages: [&dyn Stage; 9] = [
         perform.attributes,
+        perform.buffs,
         perform.charges,
         perform.misc_buffs,
         perform.armour_items,

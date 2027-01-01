@@ -108,6 +108,10 @@ oracle	L4	armour-warrior-l90	player	/TotemLightningResistTotal	PASS
 oracle	L4	armour-warrior-l90	player	/Tribute	PASS
 oracle	L4	armour-warrior-l90	player	/Ward	PASS
 oracle	L4	armour-warrior-l90	player	setup-mods	PASS
+oracle	L4	aura-purity-of-fire-sorceress-l50	player	/FireResist	PASS
+oracle	L4	aura-purity-of-fire-sorceress-l50	player	/FireResistOver75	PASS
+oracle	L4	aura-purity-of-fire-sorceress-l50	player	/FireResistOverCap	PASS
+oracle	L4	aura-purity-of-fire-sorceress-l50	player	/FireResistTotal	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/Armour	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/ArmourDefense	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/CappingES	PASS
