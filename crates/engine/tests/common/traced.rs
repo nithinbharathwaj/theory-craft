@@ -9,7 +9,7 @@ use tc_crosscheck::attribution::parse_trace_captures;
 use tc_crosscheck::injected::checkpoint_with;
 use tc_engine::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
-    PerformStages, Pools, Resistances, SpeedMods,
+    Mitigation, PerformStages, Pools, Resistances, SpeedMods,
 };
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::testkit::Checkpoint;
@@ -87,7 +87,7 @@ pub fn run_perform_xml(xml: &str) -> Envs {
     let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
     let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
     let (resistances, block) = (Resistances::new(&DATA), Block::new(&DATA));
-    let base_defences = BaseDefences::new();
+    let (base_defences, mitigation) = (BaseDefences::new(), Mitigation::new(&DATA));
     let speed = SpeedMods::new(&DATA);
     let keystones = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::Start);
     let after_buffs = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::AfterBuffs);
@@ -103,6 +103,7 @@ pub fn run_perform_xml(xml: &str) -> Envs {
         resistances: &resistances,
         block: &block,
         base_defences: &base_defences,
+        mitigation: &mitigation,
         speed: &speed,
     };
     let mut envs = Envs::new(new_state(&DATA, budget).unwrap());
