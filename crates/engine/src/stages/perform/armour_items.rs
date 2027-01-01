@@ -41,7 +41,7 @@ impl Stage for ArmourItems {
     }
 
     /// Per piece in slot order, each defence it has above 0 adds to its total and is written
-    /// for the slot, a body armour's with [`body_doubled`]; then the lower of the slot's armour
+    /// for the slot, a body armour's with `body_doubled`; then the lower of the slot's armour
     /// and evasion. A defence no piece has stays unwritten, as in PoB.
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         ctx.charge_iter(ArmourSlot::ALL.len())?;

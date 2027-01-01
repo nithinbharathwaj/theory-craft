@@ -24,7 +24,7 @@
 | What `skipEHP` skips: the defence estimations of player and minion, the spectre and companion ally life pools | `Modules/CalcPerform.lua:3808`, `:3817`, `:3715`, `:3725` |
 | The cache: every perform ends by caching its main skill under its uuid, per mode | `CalcPerform.lua:4016`, `Modules/Common.lua:913-976` (`cacheSkillUUID`, `cacheData`) |
 | Per perform, each player skill gets a fresh mod list over its base list; minion skills are rebuilt | `CalcPerform.lua:1433-1441` |
-| The in-place rebuild: ModDBs wiped (Hollow Palm kept), cached parent DBs reused, nodes, items and skills kept, each skill's `skillData` re-derived | `Modules/CalcSetup.lua:463-545` (`wipeEnv`), `:873-1080`, `:2764-2788` |
+| The in-place rebuild: ModDBs wiped (60e8e7c4b keeps Hollow Palm; the pin 868135ae wipes it), cached parent DBs reused, nodes, items and skills kept, each skill's `skillData` re-derived | `Modules/CalcSetup.lua:463-545` (`wipeEnv`), `:873-1080`, `:2764-2788` |
 | An entry's name and count | `Modules/CalcActiveSkill.lua:282-297`, `CalcDefence.lua:157-181` |
 
 **State of the code (2026-12-30, `main` and the queued M5 lanes).** `PassKind` already has
@@ -43,8 +43,8 @@ PoB runs every Full DPS round on **one env, rebuilt in place** after each round 
 
 1. **Kept:** the skill list and every skill object: `SkillCalc` (flags, cfgs), the base skill
    mod list (offence's `ReplaceMod` falls through to it, note 0015 §6), the weapon data, the
-   allocated nodes, the item mods, each skill's minion spec (note 0028) and the `HollowPalm`
-   condition (`CalcSetup.lua:465`, `:483-485`).
+   allocated nodes, the item mods and each skill's minion spec (note 0028). 60e8e7c4b also keeps
+   the `HollowPalm` condition (`CalcSetup.lua:465`, `:483-485`); the pin 868135ae wipes it.
 2. **Wiped and rebuilt:** the player, enemy and minion child ModDBs with their conditions and
    multipliers, and every output (perform resets them). The parent DBs stay as cached.
 3. **Re-derived** (`CalcSetup.lua:2764-2788`), for each skill, last write wins:
@@ -57,6 +57,7 @@ PoB runs every Full DPS round on **one env, rebuilt in place** after each round 
       lacked is cleared even if a mod set it: `manaReservationPercent`, `cooldown`,
       `storedUses`, `CritChance`, `attackTime`, `attackSpeedMultiplier`,
       `additionalAttackTime`, `soulPreventionDuration`, `totemLevel`, `damageEffectiveness`.
+      The pin 868135ae keeps nine: it has no `additionalAttackTime`.
 
    Any other write (offence's, the reservation keys, `inheritsGemLevel`, `totemBase`) is lost
    unless a mod re-creates it.
@@ -114,7 +115,8 @@ through the ten kept keys; skill flags and the base list survive whole. A round 
   from the child, which changes float sums, so this layering is required, not an optimisation.
   The minion gets no cached parent: `env.minion` is nil inside `initEnv` (`:1075`).
 - **Rebuild** (`setup.rebuild`, pushed after a round, §5): `setup.wipe` clears the child stores,
-  conditions, multipliers and outputs of player, enemy and minion, keeping `HollowPalm`; the setup
+  conditions, multipliers and outputs of player, enemy and minion, `HollowPalm` included at the pin
+  868135ae (0.28.1 keeps it, §12); the setup
   stages that write the child run again in their order, with `setup.skill_data` (§2.3) **in the
   slot of `setup.skills`**; then the `initEnv.exit` checkpoint for player and enemy, which the
   pass-validation instance files expect only after a rebuild.
@@ -284,18 +286,20 @@ resource table orders nothing we write.
 |---|---|---|
 | `fulldps.minion` | a skill in the plan has a minion: its round runs and harvests the player only | M5-16 (note 0028) |
 | `fulldps.living_lightning` | a Living Lightning bolt in the plan (its gem's granted effect is a Living Lightning support): no round runs | `m5-18b` (note 0029) |
-| `fulldps.offence` | a round ran without the player's `TotalDPS`, so the totals leave it out: reported once by `build_output.full_dps` | `PerformCall` pushes offence |
+| `fulldps.ailments` | a round's skill has a source of ailment or damage over time DPS (skill DoT or Decay, a burning ground, a damaging ailment it can inflict), unless it deals no damage over time; it over-reports on purpose | the ailment and DoT stages write their harvest fields (notes 0024, 0027) |
 
 Each joins `MECHANIC_MESSAGES`. A diagnostic of a round or a `skill` pass is reported in the main
 state with its own invocation id (pass `fulldps` or `skill`), so the gate's no-`Unsupported` rule
 sees it.
 
 The first two are reported by the stage `fulldps.unmodelled`, scoped to the skill. A skill that is
-both reports `fulldps.living_lightning` only.
+both reports `fulldps.living_lightning` only. The stage `fulldps.dot_sources`, scoped to the skill,
+reports `fulldps.ailments` after each round's offence.
+
+An offence error in a round is reported as `offence.error` on that round's `offence.skill_data`.
 
 Until later stages land, harvest fields are `None`:
 
-- `TotalDPS` and `CullMultiplier`: until `PerformCall` pushes offence.
 - DoT outputs: until the DoT stages write them, adding the `OutStat`s that are missing.
 
 ## 9. Checkpoint map
@@ -304,6 +308,9 @@ Rows for the `fulldps` and `skill` instances of `offence.exit`, `defence.exit`, 
 and `initEnv.exit` join `checkpoint_map.toml` in the branch that first produces them (`m5-32e`
 for `initEnv.exit`, `m5-32f` for `fulldps`, `m5-32h` for `skill`). The maintainer approves these
 inventory changes.
+
+The stage `fulldps.dot_sources` (§8) runs after a round's offence, writes nothing and has no
+checkpoint of its own. The `fulldps` rows of `initEnv.exit` list it first, before `setup.wipe`.
 
 ## 10. Tests
 

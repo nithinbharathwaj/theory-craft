@@ -43,8 +43,9 @@ pub struct FullDpsRounds<'s> {
 }
 
 impl<'s> FullDpsRounds<'s> {
-    /// The rounds of `skills`, the main setup's skill setup, with `setup`'s stages, the
-    /// perform call `perform` and `dot_sources` after it.
+    /// The rounds of `skills`, the main setup's skill setup, with `setup`'s stages and the
+    /// perform call `perform`; `dot_sources` runs after each round's call, to report the
+    /// ailment and damage over time DPS the harvest leaves out.
     #[must_use]
     pub const fn new(
         setup: &'s SetupStages<'s>,

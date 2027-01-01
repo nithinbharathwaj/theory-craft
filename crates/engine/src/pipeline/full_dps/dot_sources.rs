@@ -1,3 +1,19 @@
+//! Reports `fulldps.ailments` when a Full DPS round's skill could add ailment or damage over
+//! time DPS that the harvest does not hold yet. It over-reports on purpose: it computes no DPS,
+//! and any possible source counts.
+//!
+//! `DealNoDamageOverTime` on the skill suppresses the report. Otherwise any of these raises it:
+//!
+//! - the skill's data has `decay`, or a positive `<Type>Dot` or `<Type>DotIfDecay`;
+//! - the actor has `DropsBurningGround`;
+//! - a hit skill can inflict a damaging ailment in any of its passes.
+//!
+//! A damage type with a positive stored hit or critical hit carries an ailment `<A>` if `<A>`
+//! scales from it and no `<Type>Cannot<A>` applies, or, for any other type, if `<Type>Can<A>` or
+//! `Can<A>` applies. `Cannot<A>` rules the ailment out. Bleed and Poison also need a flat chance:
+//! a positive sum of `<A>Chance`, `AilmentChance` and the enemy's `Self<A>Chance`, or an
+//! `<A>Chance` override, read with the `CriticalStrike` condition off and then on.
+
 // Behaviour reference: Modules/Calcs.lua harvestFields (line 152); Modules/CalcOffence.lua
 // calcs.offence § can deal damage over time (line 2577), § canDoAilment (lines 5348-5365),
 // § damaging ailments (lines 5546-5554), § flat ailment chance on hit and on crit
@@ -82,7 +98,9 @@ impl FlatChance {
 
 type DotKeys = [Box<str>; 2];
 
-/// `fulldps.dot_sources`, run after each Full DPS round's offence for the round's skill.
+/// `fulldps.dot_sources`, run after each Full DPS round's offence for the round's skill: reports
+/// `fulldps.ailments` if the skill has a source of ailment or damage over time DPS. It
+/// over-reports on purpose and writes no output.
 #[derive(Debug)]
 pub struct DotSources<'d> {
     ailments: Box<[DamagingAilment<'d>]>,
