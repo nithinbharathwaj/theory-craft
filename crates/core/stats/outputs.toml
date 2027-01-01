@@ -11,6 +11,7 @@ element = ["Fire", "Cold", "Lightning", "Chaos"]
 pool = ["Life", "Mana", "Spirit"]
 damage = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
 leech = ["Life", "Mana", "EnergyShield"]
+slot = ["Helmet", "Gloves", "Boots", "Body Armour", "Weapon 2"]
 cost = [
   "Mana", "Life", "ES", "Ward", "Soul", "Rage", "ManaPercent", "LifePercent", "WardPercent",
   "ManaPerSecond", "LifePerSecond", "WardPerSecond", "ManaPercentPerSecond",
@@ -125,9 +126,11 @@ scope = "actor"
 numbers = [
   "WardOnAllArmourItems", "EnergyShieldOnAllArmourItems", "ArmourOnAllArmourItems",
   "EvasionOnAllArmourItems",
+  "WardOn{slot}", "EnergyShieldOn{slot}", "ArmourOn{slot}", "EvasionOn{slot}",
+  "LowestOfArmourAndEvasionOn{slot}",
 ]
 
-# Behaviour reference: CalcDefence.lua calcs.defence § Block (lines 1003-1078) @ 868135ae
+# Behaviour reference: CalcDefence.lua calcs.defence § Block (lines 1003-1103) @ 868135ae
 [[family]]
 name = "Block"
 scope = "actor"
@@ -135,7 +138,25 @@ numbers = [
   "BlockChanceMax", "BlockChanceOverCap", "SpellBlockChanceOverCap", "ShieldBlockChance",
   "BlockChance", "ProjectileBlockChance", "SpellBlockChanceMax", "SpellBlockChance",
   "SpellProjectileBlockChance",
+  "EffectiveBlockChance", "EffectiveProjectileBlockChance", "EffectiveSpellBlockChance",
+  "EffectiveSpellProjectileBlockChance", "EffectiveAverageBlockChance", "BlockEffect",
+  "DamageTakenOnBlock",
 ]
+flags = ["ShowBlockEffect"]
+
+# Behaviour reference: CalcDefence.lua calcs.defence § Damage Reduction (lines 1875-1890),
+# § recovery on block and damage avoidances (lines 1915-1939) @ 868135ae
+[[family]]
+name = "Mitigation"
+scope = "actor"
+numbers = [
+  "DamageReductionMax", "{damage}DamageReductionMax", "Base{damage}DamageReduction",
+  "Base{damage}DamageReductionWhenHit",
+  "LifeOnBlock", "LifeOnSuppress", "ManaOnBlock", "WardOnBlock", "EnergyShieldOnBlock",
+  "EnergyShieldOnSpellBlock", "EnergyShieldOnSuppress",
+  "Avoid{damage}DamageChance", "AvoidProjectilesChance", "AvoidAllDamageFromHitsChance",
+]
+flags = ["specificTypeAvoidance"]
 
 # Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
 # @ 0ed218c5
