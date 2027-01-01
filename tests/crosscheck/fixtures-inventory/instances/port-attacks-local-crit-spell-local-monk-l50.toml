@@ -1,5 +1,5 @@
-# One main pass: PoB grants the quarterstaff without an off-hand weapon no default attack at the
-# pin, so no skill pass follows.
+# The main pass, then a skill pass for the default attack PoB grants the quarterstaff without
+# an off-hand weapon at the pin.
 schema = "instances.v1"
 fixture = "port-attacks-local-crit-spell-local-monk-l50"
 keys = [
@@ -25,4 +25,24 @@ keys = [
   "offence.exit|player|FireballPlayer|-|main|1",
   "perform.exit|player|FireballPlayer|-|main|1",
   "perform.exit|enemy|FireballPlayer|-|main|1",
+  "defence.entry|player|MeleeQuarterstaffPlayer|-|skill|1",
+  "defence.exit|player|MeleeQuarterstaffPlayer|-|skill|1",
+  "triggers.entry|player|MeleeQuarterstaffPlayer|-|skill|1",
+  "triggers.exit|player|MeleeQuarterstaffPlayer|-|skill|1",
+  "offence.entry|player|MeleeQuarterstaffPlayer|-|skill|1",
+  "offence.costs|player|MeleeQuarterstaffPlayer|-|skill|1",
+  "offence.pass_list|player|MeleeQuarterstaffPlayer|-|skill|1",
+  "offence.hit_chance_speed|player|MeleeQuarterstaffPlayer|MainHand|skill|1",
+  "offence.combine_speed|player|MeleeQuarterstaffPlayer|-|skill|1",
+  "offence.hand_buffs|player|MeleeQuarterstaffPlayer|MainHand|skill|1",
+  "offence.crit|player|MeleeQuarterstaffPlayer|MainHand|skill|1",
+  "offence.damage_effects|player|MeleeQuarterstaffPlayer|MainHand|skill|1",
+  "offence.hit_damage|player|MeleeQuarterstaffPlayer|MainHand|skill|1",
+  "offence.leech|player|MeleeQuarterstaffPlayer|MainHand|skill|1",
+  "offence.average_dps|player|MeleeQuarterstaffPlayer|MainHand|skill|1",
+  "offence.combine_dps|player|MeleeQuarterstaffPlayer|-|skill|1",
+  "offence.combine_leech|player|MeleeQuarterstaffPlayer|-|skill|1",
+  "offence.exit|player|MeleeQuarterstaffPlayer|-|skill|1",
+  "perform.exit|player|MeleeQuarterstaffPlayer|-|skill|1",
+  "perform.exit|enemy|MeleeQuarterstaffPlayer|-|skill|1",
 ]
