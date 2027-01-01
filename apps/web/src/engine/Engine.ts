@@ -6,6 +6,7 @@ import type {
   ClassInfo,
   ConfigSection,
   EngineInfo,
+  ItemRead,
   NumericOutputKey,
 } from "./contract.ts";
 
@@ -16,6 +17,7 @@ export interface Engine {
   calculate(build: BuildText): Promise<CalcResult>;
   tree(): Promise<TreeModel>;
   explain(build: BuildText, stat: NumericOutputKey): Promise<Breakdown>;
+  readItems(texts: readonly string[]): Promise<readonly ItemRead[]>;
 }
 
 export interface EngineClient extends Engine {

@@ -33,7 +33,7 @@ pub use error::Error;
 pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;
-pub use json::{calculation_json, explanation_json};
+pub use json::{calculation_json, explanation_json, items_json};
 pub use pathing::{TreeEdit, edit_json, path_json};
 pub use tc_modparser::{Rules, RustModParser};
 pub use tree::{TREE_VERSION, tree_json};
@@ -42,6 +42,9 @@ use tc_build::{Build, Limits, decode};
 use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 use tc_engine::{Calculation, Contribution};
+use tc_item::{
+    AffixCatalog, BaseCatalog, HighPrecision, Item, ItemData, ItemError, RuneCatalog, StatOrder,
+};
 
 /// A build as the user gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,4 +100,27 @@ pub fn explain(
     calculate(data, mods, input, budget)?
         .explain(stat, budget)
         .map_err(Error::Calc)
+}
+
+/// Reads each of `texts` as item text, as a build or a paste holds it, with [`tc_item::parse`]
+/// on `data`'s bases and its oracle parse table, each within its own [`RequestBudget::default`]
+/// and [`tc_item::Limits::default`].
+#[must_use]
+pub fn read_items<T: AsRef<str>>(data: &GameData, texts: &[T]) -> Vec<Result<Item, ItemError>> {
+    let items = ItemData {
+        bases: BaseCatalog::new(data.item_bases()),
+        scalability: data.mod_scalability(),
+        precision: HighPrecision::from_table(data.high_precision_mods()),
+        stat_order: StatOrder::new(data.item_mods()),
+        affixes: AffixCatalog::new(data.item_mods()),
+        runes: RuneCatalog::new(data.runes()),
+    };
+    let limits = tc_item::Limits::default();
+    texts
+        .iter()
+        .map(|text| {
+            let budget = &mut RequestBudget::default();
+            tc_item::parse(text.as_ref(), &items, data.oracle(), &limits, budget)
+        })
+        .collect()
 }
