@@ -12,6 +12,7 @@ use tc_moddb::{ItemList, Rounding, World};
 
 use crate::StageId;
 use crate::setup::{Setup, Setups};
+use crate::stages::offence::mods::Scanned;
 use tc_core::stats::{Hand, HandStat, Label, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{
@@ -84,6 +85,7 @@ pub struct StageCtx<'a> {
     writes: &'static [OutFamily],
     layer: DbLayer,
     invocation: &'a InvocationId,
+    scanned: Scanned,
 }
 
 impl<'a> StageCtx<'a> {
@@ -101,7 +103,13 @@ impl<'a> StageCtx<'a> {
             writes: stage.writes(),
             layer: stage.layer(),
             invocation,
+            scanned: Scanned::default(),
         }
+    }
+
+    /// What this invocation's offence queries have scanned for unmodelled reads.
+    pub(crate) fn scanned_mut(&mut self) -> &mut Scanned {
+        &mut self.scanned
     }
 
     /// The state, to read. It does not hand out the world: queries go through
