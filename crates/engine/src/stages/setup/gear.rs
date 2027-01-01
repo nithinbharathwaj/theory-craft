@@ -2,6 +2,8 @@
 // IsItemValidForSlot, src/Classes/ItemSlotControl.lua Populate, src/Modules/CalcSetup.lua
 // itemHasResistModifier, calcs.initEnv (lines 1160-1162, 1237-1361, 1406-1460, 1462-1782, 1823,
 // 1873-1891) @ 868135ae
+// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1786-1829) @ 60e8e7c4, for
+// the order of the item CharmLimit and Spirit mods and the AffinityItem multipliers.
 // Behaviour reference: src/Modules/ItemTools.lua getCharacterMeleeSkillClass (lines 14-33),
 // src/Classes/ItemsTab.lua IsItemValidForSlot (line 2900) @ 60e8e7c4, for the shield and
 // quarterstaff types that replace `Shield` and `Staff`.
@@ -16,7 +18,7 @@ use tc_core::model::{ModKind, ModName, ModValue, Modifier, Source, TableKey, Tag
 use tc_core::{ModSource, RequestBudget};
 use tc_data::{GameData, ItemBase};
 use tc_item::{
-    ArmourData, Item, ItemData, ItemError, Limits, Rarity, Section, SlotMods, has_range,
+    ArmourData, Item, ItemData, ItemError, Limits, ModLine, Rarity, Section, SlotMods, has_range,
 };
 use tc_moddb::QueryCfg;
 
@@ -347,9 +349,9 @@ impl<'d> Gear<'d> {
         }
         for equipped in equipped {
             mechanics.extend(item_mechanics(self.setup, equipped));
-            let Some(mods) = &equipped.mods else {
+            if equipped.mods.is_none() {
                 continue;
-            };
+            }
             for line in &equipped.item.unanswered {
                 ctx.diagnose(DiagnosticKind::ModLine {
                     origin: LineOrigin::Item {
@@ -359,23 +361,23 @@ impl<'d> Gear<'d> {
                     problem: LineProblem::NotInSource,
                 })?;
             }
+        }
+        for mechanic in mechanics {
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+        }
+        for equipped in equipped {
+            let Some(mods) = &equipped.mods else {
+                continue;
+            };
+            ctx.charge_iter(mods.mods.len())?;
+            for modifier in &mods.mods {
+                ctx.add_mod(actor, modifier.clone())?;
+            }
             for (name, value) in [("CharmLimit", mods.charm_limit), ("Spirit", mods.spirit)] {
                 if let Some(value) = value {
                     let modifier = NewMod::new(name, ModKind::Base, value).source(&equipped.source);
                     ctx.add_mod(actor, modifier.build())?;
                 }
-            }
-        }
-        for mechanic in mechanics {
-            ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
-        }
-        for mods in equipped
-            .iter()
-            .filter_map(|equipped| equipped.mods.as_ref())
-        {
-            ctx.charge_iter(mods.mods.len())?;
-            for modifier in &mods.mods {
-                ctx.add_mod(actor, modifier.clone())?;
             }
         }
         set_counts(ctx, actor, data, equipped)
@@ -510,6 +512,9 @@ fn set_counts(
         };
         count(corrupted.into(), 1.0);
         count(format!("{}Item", type_key(&base.kind)), 1.0);
+        for tag in affinity_tags(item) {
+            count(format!("AffinityItem{tag}"), 1.0);
+        }
         for resist in ["Fire", "Cold", "Lightning", "Chaos"] {
             if has_resist_mod(item, resist) {
                 count(format!("{resist}ResistModItem"), 1.0);
@@ -543,12 +548,23 @@ fn type_key(kind: &str) -> String {
     }
 }
 
-fn has_resist_mod(item: &Item, resist: &str) -> bool {
-    let own = ModName::from_pob(&format!("{resist}Resist"));
-    let all = ModName::from_pob("ElementalResist");
+fn own_lines(item: &Item) -> impl Iterator<Item = &ModLine> {
     item.lines
         .iter()
         .filter(|line| line.active && matches!(line.section, Section::Implicit | Section::Explicit))
+}
+
+fn affinity_tags(item: &Item) -> BTreeSet<&str> {
+    own_lines(item)
+        .flat_map(|line| &line.tags)
+        .map(|tag| &**tag)
+        .collect()
+}
+
+fn has_resist_mod(item: &Item, resist: &str) -> bool {
+    let own = ModName::from_pob(&format!("{resist}Resist"));
+    let all = ModName::from_pob("ElementalResist");
+    own_lines(item)
         .flat_map(|line| &line.mods)
         .any(|m| m.kind == ModKind::Base && (m.name == own || (resist != "Chaos" && m.name == all)))
 }
