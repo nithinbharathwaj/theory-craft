@@ -44,7 +44,7 @@ keys = [
   "/LifeCancellableReservation", "/LifeUncancellableReservation",
   "/ManaUnreserved", "/ManaUnreservedPercent", "/ManaReserved", "/ManaReservedPercent",
   "/ManaCancellableReservation", "/ManaUncancellableReservation",
-  "/SpiritUnreserved", "/SpiritUnreservedPercent", "/SpiritReserved", "/SpiritReservedPercent",
+  "/SpiritUnreserved", "/SpiritReserved",
   "/SpiritCancellableReservation", "/SpiritUncancellableReservation",
 ]
 exact_keys = [

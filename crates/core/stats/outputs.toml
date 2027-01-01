@@ -13,8 +13,8 @@ damage = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
 leech = ["Life", "Mana", "EnergyShield"]
 slot = ["Helmet", "Gloves", "Boots", "Body Armour", "Weapon 2"]
 cost = [
-  "Mana", "Life", "ES", "Ward", "Soul", "Rage", "ManaPercent", "LifePercent", "WardPercent",
-  "ManaPerSecond", "LifePerSecond", "WardPerSecond", "ManaPercentPerSecond",
+  "Mana", "Life", "ES", "Ward", "Soul", "Rage", "ManaPercent", "ESPercent", "LifePercent",
+  "WardPercent", "ManaPerSecond", "LifePerSecond", "WardPerSecond", "ManaPercentPerSecond",
   "LifePercentPerSecond", "ESPerSecond", "ESPercentPerSecond",
 ]
 
@@ -95,7 +95,7 @@ numbers = [
 ]
 
 # Behaviour reference: CalcDefence.lua calcs.doActorLifeManaSpirit,
-# doActorLifeManaSpiritReservation @ 0ed218c5
+# doActorLifeManaSpiritReservation @ 0ed218c5; LifeBeforeChaosInoculation (line 129) @ 60e8e7c4b
 [[family]]
 name = "Pools"
 scope = "actor"
@@ -103,6 +103,7 @@ numbers = [
   "{pool}", "{pool}Unreserved", "{pool}UnreservedPercent", "{pool}Reserved",
   "{pool}ReservedPercent", "{pool}CancellableReservation", "{pool}UncancellableReservation",
   "LowLifePercentage", "FullLifePercentage", "LowestOfMaximumLifeAndMaximumMana",
+  "LifeBeforeChaosInoculation",
 ]
 flags = ["{pool}HasOverride", "ChaosInoculation"]
 
@@ -254,7 +255,8 @@ flags = ["CappingES"]
 
 # Every key PoB writes into a hand table for the M1, M2-32 and M3-17 fixtures. PLAN M3 splits it
 # by stage.
-# Behaviour reference: CalcOffence.lua calcs.offence, the per-pass output @ 868135ae
+# Behaviour reference: CalcOffence.lua calcs.offence, the per-pass output @ 868135ae; the
+# aftershock (lines 4338-4347) and PoisonDPSUnmitigated (line 5924) @ 60e8e7c4b
 [[family]]
 name = "HandOffence"
 scope = "hand"
@@ -280,7 +282,7 @@ numbers = [
   "AncestralCallDamageEffect", "AncestralEmpowermentDamageEffect",
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
-  "{damage}EffMult", "DpsMultiplier", "Repeats", "AverageBurstHits", "Speed", "CastRate", "Time",
+  "{damage}EffMult", "DpsMultiplier", "Repeats", "Speed", "CastRate", "Time",
   "Cooldown", "AccuracyHitChanceUncapped", "TriggerTime", "HitTime", "HitSpeed", "BrandTicks",
   "ChannelTime", "ChannelSpeed", "TotemActionSpeed", "FiringRate", "BoltCount",
   "EffectiveBoltCount", "ChanceToNotConsumeAmmo", "ChanceToReloadInstantly", "TotalFiringTime",
@@ -290,8 +292,9 @@ numbers = [
   "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
+  "AftershockChance", "AftershockEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
-  "ChaosPoisonChance", "IgniteChance", "IgniteDPS", "IgniteChanceOnHit", "IgniteChanceOnCrit",
+  "ChaosPoisonChance", "PoisonDPSUnmitigated", "IgniteChance", "IgniteDPS", "IgniteChanceOnHit", "IgniteChanceOnCrit",
   "IgniteFireMin", "IgniteFireMax", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
   "ShockLightningMax", "ShockChance", "ShockDuration", "ShockEffectMod", "ChillChanceOnHit",
   "ChillChanceOnCrit", "chillMinimumThreshold",
@@ -305,7 +308,8 @@ numbers = [
 
 # The actor-level twin of HandOffence: the `Skill` pass's output and the combined hands
 # (design note 0010 §7.5). Its numbers are exactly HandOffence's.
-# Behaviour reference: CalcOffence.lua calcs.offence, the Skill pass and combineStat @ 868135ae
+# Behaviour reference: CalcOffence.lua calcs.offence, the Skill pass and combineStat @ 868135ae;
+# the aftershock and PoisonDPSUnmitigated combines (lines 5077-5078, 6480) @ 60e8e7c4b
 [[family]]
 name = "Offence"
 scope = "actor"
@@ -331,7 +335,7 @@ numbers = [
   "AncestralCallDamageEffect", "AncestralEmpowermentDamageEffect",
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
-  "{damage}EffMult", "DpsMultiplier", "Repeats", "AverageBurstHits", "Speed", "CastRate", "Time",
+  "{damage}EffMult", "DpsMultiplier", "Repeats", "Speed", "CastRate", "Time",
   "Cooldown", "AccuracyHitChanceUncapped", "TriggerTime", "HitTime", "HitSpeed", "BrandTicks",
   "ChannelTime", "ChannelSpeed", "TotemActionSpeed", "FiringRate", "BoltCount",
   "EffectiveBoltCount", "ChanceToNotConsumeAmmo", "ChanceToReloadInstantly", "TotalFiringTime",
@@ -341,8 +345,9 @@ numbers = [
   "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
+  "AftershockChance", "AftershockEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
-  "ChaosPoisonChance", "IgniteChance", "IgniteDPS", "IgniteChanceOnHit", "IgniteChanceOnCrit",
+  "ChaosPoisonChance", "PoisonDPSUnmitigated", "IgniteChance", "IgniteDPS", "IgniteChanceOnHit", "IgniteChanceOnCrit",
   "IgniteFireMin", "IgniteFireMax", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
   "ShockLightningMax", "ShockChance", "ShockDuration", "ShockEffectMod", "ChillChanceOnHit",
   "ChillChanceOnCrit", "chillMinimumThreshold",
@@ -354,7 +359,8 @@ numbers = [
   "EnemyLifeRegen", "EnemyManaRegen", "EnemyEnergyShieldRegen",
 ]
 
-# Behaviour reference: CalcOffence.lua calcs.offence § skill data (lines 670-2343) @ 868135ae
+# Behaviour reference: CalcOffence.lua calcs.offence § skill data (lines 670-2343) @ 868135ae;
+# ActiveEarthquakeLimit and CorruptedBlood (lines 2368-2402) @ 60e8e7c4b
 [[family]]
 name = "OffenceSkill"
 scope = "actor"
@@ -373,10 +379,11 @@ numbers = [
   "DurationMod", "Duration", "DurationSecondary", "DurationTertiary", "AuraDuration",
   "ReserveDuration", "SoulGainPreventionDuration", "TotemDurationMod", "TotemDuration",
   "DurationUptime", "DurationSecondaryUptime", "DurationTertiaryUptime", "AuraDurationUptime",
-  "DetonationTime",
+  "DetonationTime", "ActiveEarthquakeLimit", "CorruptedBlood",
 ]
 
-# Behaviour reference: CalcOffence.lua calcs.offence § costs (lines 2344-2582) @ 868135ae
+# Behaviour reference: CalcOffence.lua calcs.offence § costs (lines 2344-2582) @ 868135ae; the
+# ESPercent cost (lines 2405-2426) @ 60e8e7c4b
 [[family]]
 name = "OffenceCosts"
 scope = "actor"
@@ -425,13 +432,26 @@ name = "OffenceDamageEffects"
 scope = "actor"
 numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
 
-# Behaviour reference: CalcOffence.lua calcs.offence § average damage and DPS, burst damage
-# (lines 4800-4817) @ 868135ae
+# Behaviour reference: CalcOffence.lua calcs.offence § burst damage after the combine
+# (lines 5185-5193) @ 60e8e7c4b
 [[family]]
 name = "OffenceDps"
 scope = "actor"
-numbers = ["AverageBurstDamage"]
+numbers = ["AverageBurstHits", "AverageBurstDamage"]
 flags = ["ShowBurst"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § poison, the Gas Cloud and Necrotic stack
+# rules (lines 5738-5746) @ 60e8e7c4b
+[[family]]
+name = "OffenceAilments"
+scope = "actor"
+flags = ["GasCloudPoison", "NecroticPoison"]
+
+# Behaviour reference: CalcTriggers.lua the Plague Bearer source (lines 1080-1106) @ 60e8e7c4b
+[[family]]
+name = "TriggerPlagueBearer"
+scope = "actor"
+numbers = ["PlagueBearerStored", "PlagueBearerStorage", "PlagueBearerChargeTime"]
 
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a

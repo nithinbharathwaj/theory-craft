@@ -1,22 +1,20 @@
-//! Average hit, average damage, burst damage and DPS per pass, `offence.average_dps`, then the
-//! hands combined, `offence.combine_dps` (M3-15; CalcOffence.lua lines 4800-5132).
+//! Average hit, average damage and DPS per pass, `offence.average_dps`, then the hands combined
+//! and the burst damage, `offence.combine_dps` (M3-15; CalcOffence.lua lines 4800-5132).
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § calculate average damage and
-// final DPS (lines 4800-4817), the PvP flags (lines 4860-4874) @ 868135ae
+// final DPS (lines 4800-4817), the PvP flags (lines 4860-4874) @ 868135ae; the burst outputs
+// move after the combine (lines 5185-5193) @ 60e8e7c4b
 
 mod combine;
 #[cfg(test)]
 mod tests;
 
-use tc_core::calc::dps::{average_damage, burst_damage, total_dps};
-use tc_core::model::ModName;
+use tc_core::calc::dps::{average_damage, total_dps};
 
 pub use combine::CombineDps;
 
-use super::mods::Mods;
-use super::speed::names;
 use crate::{
-    CalcError, CfgSel, DiagnosticKind, HandStat, InputValue, InvocationId, OffenceAt, OffenceCall,
+    CalcError, DiagnosticKind, HandStat, InputValue, InvocationId, OffenceAt, OffenceCall,
     OutFamily, OutStat, Stage, StageCtx, StageId,
 };
 
@@ -64,34 +62,17 @@ impl PvpScaling {
     }
 }
 
-#[derive(Debug)]
-struct Names {
-    has_seals: [ModName; 1],
-    damage_seal: [ModName; 1],
-    no_repeat_bonuses: [ModName; 1],
-    seal_repeat_penalty: [ModName; 1],
-}
-
 /// The average damage and DPS stage of one calculation.
 #[derive(Debug)]
 pub struct AverageDps {
     pvp: PvpScaling,
-    names: Names,
 }
 
 impl AverageDps {
     /// The stage with the config's PvP scaling.
     #[must_use]
     pub fn new(pvp: PvpScaling) -> Self {
-        Self {
-            pvp,
-            names: Names {
-                has_seals: names(["HasSeals"]),
-                damage_seal: names(["DamageSeal"]),
-                no_repeat_bonuses: names(["NoRepeatBonuses"]),
-                seal_repeat_penalty: names(["SealRepeatPenalty"]),
-            },
-        }
+        Self { pvp }
     }
 }
 
@@ -101,11 +82,7 @@ impl Stage for AverageDps {
     }
 
     fn writes(&self) -> &'static [OutFamily] {
-        &[
-            OutFamily::Offence,
-            OutFamily::HandOffence,
-            OutFamily::OffenceDps,
-        ]
+        &[OutFamily::Offence, OutFamily::HandOffence]
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
@@ -131,17 +108,6 @@ impl Stage for AverageDps {
         let hit_chance = required(ctx, &at, HandStat::HitChance)?;
         let damage = average_damage(average_hit, hit_chance);
         ctx.set_pass_stat(&at, HandStat::AverageDamage, damage)?;
-        let hits = ctx
-            .pass_stat(&at, HandStat::AverageBurstHits)?
-            .unwrap_or(1.0);
-        ctx.set_stat(at.actor, OutStat::AverageBurstHits, hits)?;
-        let penalty = self.repeat_penalty(ctx, &at)?;
-        ctx.set_stat(
-            at.actor,
-            OutStat::AverageBurstDamage,
-            burst_damage(damage, hits, penalty),
-        )?;
-        ctx.set_flag(at.actor, OutStat::ShowBurst, hits > 1.0)?;
         let stats = ctx.state().stats(at.actor)?;
         let rate = stats.get(OutStat::HitSpeed).or(stats.get(OutStat::Speed));
         let quantity = stats.get(OutStat::QuantityMultiplier).unwrap_or(1.0);
@@ -173,21 +139,6 @@ impl AverageDps {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic: PVP })?;
         }
         Ok(())
-    }
-
-    /// The share of each repeat's damage in the burst: a Seal's `SealRepeatPenalty`, else 1.
-    fn repeat_penalty(&self, ctx: &mut StageCtx<'_>, at: &OffenceAt) -> Result<f64, CalcError> {
-        let mods = Mods::skill(ctx, &at.skill)?;
-        let names = &self.names;
-        let sealed = mods.flag(ctx, CfgSel::Nil, &names.has_seals)?
-            && mods.flag(ctx, CfgSel::Nil, &names.damage_seal)?
-            && !mods.flag(ctx, CfgSel::Nil, &names.no_repeat_bonuses)?;
-        if sealed {
-            let skill_cfg = CfgSel::Skill(&at.skill);
-            mods.modifier(ctx, skill_cfg, &names.seal_repeat_penalty)
-        } else {
-            Ok(1.0)
-        }
     }
 }
 

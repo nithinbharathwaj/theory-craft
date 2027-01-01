@@ -44,7 +44,6 @@ export const StatsSchema = z.object({
   TotalDot: stat,
   WithDotDPS: stat,
   BleedDPS: stat,
-  CorruptingBloodDPS: stat,
   BleedDamage: stat,
   WithBleedDPS: stat,
   IgniteDPS: stat,
@@ -83,6 +82,7 @@ export const StatsSchema = z.object({
   LifePerSecondCost: stat,
   LifePercentPerSecondCost: stat,
   ESCost: stat,
+  ESPercentCost: stat,
   ESPerSecondCost: stat,
   ESPercentPerSecondCost: stat,
   WardCost: stat,
@@ -206,6 +206,7 @@ const ConditionsSchema = z.object({
   LifePerSecondHasCost: flag,
   LifePercentPerSecondHasCost: flag,
   ESHasCost: flag,
+  ESPercentHasCost: flag,
   ESPerSecondHasCost: flag,
   ESPercentPerSecondHasCost: flag,
   WardHasCost: flag,
@@ -389,6 +390,91 @@ export type ConfigSection = z.infer<typeof ConfigSectionSchema>;
 
 export const ConfigSectionListSchema = z.array(ConfigSectionSchema).readonly();
 
+export const ITEM_RARITIES = ["NORMAL", "MAGIC", "RARE", "UNIQUE", "RELIC"] as const;
+
+export type ItemRarity = (typeof ITEM_RARITIES)[number];
+
+export const ITEM_SECTIONS = [
+  "Enchant",
+  "Rune",
+  "ClassRequirement",
+  "Implicit",
+  "Explicit",
+] as const;
+
+const ItemLineSchema = z
+  .strictObject({
+    section: z.enum(ITEM_SECTIONS),
+    text: z.string(),
+    flags: z
+      .array(
+        z.enum([
+          "bonded",
+          "crafted",
+          "custom",
+          "desecrated",
+          "disabled",
+          "enchant",
+          "fractured",
+          "implicit",
+          "mutated",
+          "prefix",
+          "rune",
+          "suffix",
+          "unscalable",
+        ]),
+      )
+      .readonly(),
+    supported: z.boolean(),
+  })
+  .readonly();
+
+export type ItemLine = z.infer<typeof ItemLineSchema>;
+
+const ParsedItemSchema = z
+  .strictObject({
+    kind: z.literal("Item"),
+    rarity: z.enum(ITEM_RARITIES),
+    name: z.string(),
+    title: z.string().nullable(),
+    baseName: z.string(),
+    quality: z.number().nullable(),
+    itemLevel: z.number().nullable(),
+    corrupted: z.boolean(),
+    doubleCorrupted: z.boolean(),
+    mirrored: z.boolean(),
+    sanctified: z.boolean(),
+    lines: z.array(ItemLineSchema).readonly(),
+  })
+  .readonly();
+
+export type ParsedItem = z.infer<typeof ParsedItemSchema>;
+
+const UnreadableItemSchema = z
+  .strictObject({
+    kind: z.literal("Unreadable"),
+    reason: z.enum([
+      "TooLarge",
+      "TooManyLines",
+      "NoBase",
+      "BudgetExceeded",
+      "ModSource",
+      "UnevenRuneValues",
+      "UnscalableRuneMod",
+      "Other",
+    ]),
+  })
+  .readonly();
+
+export const ItemReadSchema = z.discriminatedUnion("kind", [
+  ParsedItemSchema,
+  UnreadableItemSchema,
+]);
+
+export type ItemRead = z.infer<typeof ItemReadSchema>;
+
+export const ItemReadListSchema = z.array(ItemReadSchema).readonly();
+
 const COUNTERS = [
   "ScheduleSteps",
   "ModEvals",
@@ -522,4 +608,5 @@ export interface EngineImpl {
   configOptions(): Promise<Reply<readonly ConfigSection[]>>;
   calculate(build: BuildText): Promise<Reply<CalcResult>>;
   explain(build: BuildText, stat: NumericOutputKey): Promise<Reply<Breakdown>>;
+  readItems(texts: readonly string[]): Promise<Reply<readonly ItemRead[]>>;
 }

@@ -11,11 +11,7 @@ fixtures = [
   "port-attacks-dual-wield-double-warrior-l50",
 ]
 actors = ["player"]
-keys = [
-  "/AverageBurstDamage", "/AverageBurstHits", "/MainHand/AverageDamage", "/MainHand/AverageHit",
-  "/MainHand/TotalDPS",
-]
-exact_keys = ["/ShowBurst"]
+keys = ["/MainHand/AverageDamage", "/MainHand/AverageHit", "/MainHand/TotalDPS"]
 absent_keys = ["/Minion"]
 
 [injected]
