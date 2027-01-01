@@ -269,7 +269,26 @@ fn a_reservation_that_becomes_a_cost_adds_to_the_mana_base_with_a_rounding_corre
 #[test]
 fn resources_follow_pobs_cost_order_and_life_and_es_take_from_their_mana_resource() {
     let names = Resource::ALL.map(Resource::pob_name);
-    assert_eq!(names[..6], ["Mana", "Life", "ES", "Ward", "Soul", "Rage"]);
+    let order = [
+        "Mana",
+        "Life",
+        "ES",
+        "Ward",
+        "Soul",
+        "Rage",
+        "ManaPercent",
+        "ESPercent",
+        "LifePercent",
+        "WardPercent",
+        "ManaPerMinute",
+        "ESPerMinute",
+        "LifePerMinute",
+        "WardPerMinute",
+        "ManaPercentPerMinute",
+        "ESPercentPerMinute",
+        "LifePercentPerMinute",
+    ];
+    assert_eq!(names, order);
     for resource in Resource::ALL {
         let mana = resource.mana();
         match resource.pool() {
