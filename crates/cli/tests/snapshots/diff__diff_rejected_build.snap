@@ -2,7 +2,7 @@
 source: crates/cli/tests/diff.rs
 expression: report
 ---
-fixture empty-warrior-l1: 0 records pass, 109 do not
+fixture empty-warrior-l1: 0 records pass, 107 do not
   ERROR player /Armour
   ERROR player /ArmourDefense
   ERROR player /CappingES
@@ -88,10 +88,8 @@ fixture empty-warrior-l1: 0 records pass, 109 do not
   ERROR player /SpiritCancellableReservation
   ERROR player /SpiritHasOverride
   ERROR player /SpiritReserved
-  ERROR player /SpiritReservedPercent
   ERROR player /SpiritUncancellableReservation
   ERROR player /SpiritUnreserved
-  ERROR player /SpiritUnreservedPercent
   ERROR player /Str
   ERROR player /SurroundedMod
   ERROR player /SurroundedRadius
