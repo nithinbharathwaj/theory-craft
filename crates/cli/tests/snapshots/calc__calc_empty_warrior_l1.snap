@@ -23,6 +23,9 @@ expression: stdout(&out)
 /AverageDamage = 0.16355625000000004
 /BlitzCharges = 0
 /BlitzChargesMax = 0
+/BlockChance = 0
+/BlockChanceMax = 50
+/BlockChanceOverCap = 0
 /BloodCharges = 5
 /BloodChargesMax = 5
 /BoostedAttackUptimeRatio = 0
@@ -278,6 +281,7 @@ expression: stdout(&out)
 /PreEffectiveCritMultiplier = 2
 /PresenceRadius = 40
 /PresenceRadiusMetres = 4
+/ProjectileBlockChance = 0
 /ProjectileEvasion = 7
 /RageCost = 0
 /RageHasCost = false
@@ -288,13 +292,18 @@ expression: stdout(&out)
 /RemovableTotalCharges = 0
 /Repeats = 1
 /ReservationDpsMultiplier = 1
+/ShieldBlockChance = 0
 /ShowBurst = false
 /SiphoningCharges = 0
 /SiphoningChargesMax = 0
 /SoulCost = 0
 /SoulHasCost = false
 /Speed = 1.6499999999999999
+/SpellBlockChance = 0
+/SpellBlockChanceMax = 50
+/SpellBlockChanceOverCap = 0
 /SpellEvasion = 7
+/SpellProjectileBlockChance = 0
 /SpellProjectileEvasion = 7
 /Spirit = 100
 /SpiritCancellableReservation = 100
