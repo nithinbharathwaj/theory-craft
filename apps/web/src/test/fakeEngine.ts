@@ -1,5 +1,11 @@
 import type { EngineClient } from "../engine/Engine.ts";
-import type { CalcResult, ClassInfo, ConfigSection, EngineInfo } from "../engine/contract.ts";
+import type {
+  CalcResult,
+  ClassInfo,
+  ConfigSection,
+  EngineInfo,
+  ItemRead,
+} from "../engine/contract.ts";
 
 export const ENGINE_INFO: EngineInfo = { kind: "wasm", pobCommit: "0ed218c5", treeVersion: "0_5" };
 export const CALC_RESULT: CalcResult = {
@@ -100,7 +106,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = [
 
 export function fakeEngine(
   overrides: Partial<
-    Pick<EngineClient, "load" | "classes" | "configOptions" | "calculate" | "explain">
+    Pick<EngineClient, "load" | "classes" | "configOptions" | "calculate" | "explain" | "readItems">
   > = {},
 ): EngineClient {
   return {
@@ -110,6 +116,8 @@ export function fakeEngine(
     configOptions: () => Promise.resolve(CONFIG_SECTIONS),
     calculate: () => Promise.resolve(CALC_RESULT),
     explain: () => Promise.resolve(null),
+    readItems: (texts) =>
+      Promise.resolve(texts.map((): ItemRead => ({ kind: "Unreadable", reason: "NoBase" }))),
     dispose: () => undefined,
     ...overrides,
   };
