@@ -85,7 +85,7 @@ tests/crosscheck/
   meta/numerics_inventory.toml          # numeric functions and operators PoB's calc path uses (§8.1)
   meta/mechanic_discovery.toml          # generated, pin-specific discovery manifest (PLAN M5-01)
   meta/mechanics.toml                   # fixture mechanics → cases (§4); M5-01: entry → supported | deferred | non-mechanic
-  meta/pin_divergences.toml             # known differences from PoB at the pin (pin-divergences.v1; format in its header)
+  meta/pin_divergences.toml             # known differences from PoB at the pin, re-measured on a bump (pin-divergences.v1; format in its header; ADR-0003 §7)
   selftest/                             # synthetic expected/actual corpus for the gate self-test (§14)
   numerics-exceptions.toml  tolerance.toml  known-divergences.toml   # LOCKED
   schema/*.json  schema/landed.toml     # landed.toml: example owners whose schemas must exist (preamble)
