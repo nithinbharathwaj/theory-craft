@@ -644,7 +644,7 @@ fn enemy_modifiers_of_the_enemy_reach_the_player_after_its_pools() {
     );
     let enemy_modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
     let setup = &mut RequestBudget::default();
-    let mut state = new_state(&DATA, EnvSetup::MAIN, setup).unwrap();
+    let mut state = new_state(&DATA, setup).unwrap();
     let stage = Pools::new(&DATA);
     let invocation = invocation(&stage);
     let mut ctx = StageCtx::new(&mut state, setup, &stage, &invocation);
