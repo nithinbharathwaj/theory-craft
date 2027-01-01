@@ -264,7 +264,6 @@ diverging = [
     "port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50",
     "port-itemparse-attribute-converted-monk-l90", "port-skills-culmination-combo-cap-monk-l50",
   ] },
-  { id = "golden=RedbladeForgePlayer ours=MeleeUnarmedPlayer", catch_up = ["C6"], reason = "the tree grants RedbladeForgePlayer, PoB's main skill there (CalcSetup.lua:249-250)", items = ["tree-variant-conflict-duelist-l50"] },
   { id = "golden=ShieldBlockPlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = ["custom-mitigation-warrior-l50", "gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50", "gear-spell-block-warrior-l50"] },
 ]
 
