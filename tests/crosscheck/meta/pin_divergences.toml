@@ -78,7 +78,7 @@ owner = "crates/engine/tests/offence_crit.rs"
 diverging = [
   { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
 ]
-counts = { passed = 84, blocked = 2 }
+counts = { passed = 94, blocked = 2 }
 
 # Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
 # the stage cannot read yet.
@@ -135,7 +135,7 @@ diverging = [
   { id = "wrong: Banners also grant +25% to all Elemental Resistances for affected targets", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
   { id = "wrong: Banners also grant 10% increased Damage", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
 ]
-counts = { answered = 3464, cache_rounded = 0 }
+counts = { answered = 3465, cache_rounded = 0 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
@@ -275,9 +275,6 @@ diverging = [
 name = "skills.mod_list"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
-  { id = 'TriggeredCorruptingCryPlayer: ours [{"flags":0,"keywordFlags":0,"name":"CorruptedBlood","source":"Skill:TriggeredCorruptingCryPlayer","type":"BASE","value":13}, {"flags":0,"keywordFlags":0,"name":"GemLevel","source":"Max Level","type":"BASE","value":1}], PoB [{"flags":0,"keywordFlags":0,"name":"CorruptedBlood","source":"Skill:TriggeredCorruptingCryPlayer","type":"BASE","value":1458}, {"flags":0,"keywordFlags":0,"name":"GemLevel","source":"Inherited Max Level","type":"BASE","value":20}]', reason = "an active skill a support gem grants inherits the level of the skill that support applies to (CalcActiveSkill.lua:463-485, 842-843); the engine keeps the support gem's level", items = [
-    "offence-corrupted-blood-cry-warrior-l50", "offence-corrupted-blood-infernal-cry-warrior-l50",
-  ] },
 ]
 
 # Each golden build whose saved default attack slots are not ours, as
@@ -315,10 +312,12 @@ diverging = [
 name = "skills.calc"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
+  { id = 'TriggeredCorruptingCryPlayer: data: ours SkillData({"inheritsGemLevel": Bool(true)}), PoB SkillData({"ignoresTickRate": Bool(false), "inheritsGemLevel": Bool(true), "triggerRate": Number(0.12470382840753211), "triggerSourceUUID": Str("InfernalCry_NO_SLOT_1_1_WS1"), "triggered": Bool(true)})', items = ["offence-corrupted-blood-cry-warrior-l50"], reason = "the trigger rate and source a triggered skill's data holds (CalcTriggers.lua), which we do not calculate" },
+  { id = 'EarthquakePlayer: data: ours SkillData({"additionalAttackTime": Number(0.2), "doubleHitsWhenDualWielding": Number(1.0), "hitRateLimitedByDetonation": Bool(true), "radius": Number(18.0), "showAverage": Bool(true)}), PoB SkillData({"additionalAttackTime": Number(0.2), "doubleHitsWhenDualWielding": Number(1.0), "hitRateLimitedByDetonation": Bool(true), "radius": Number(24.0), "showAverage": Bool(true)})', items = ["offence-detonation-limit-earthquake-warrior-l50"], reason = "Earthquake's Aftershock sets the skill radius from two stats in pairs() order, so the radius PoB holds varies between processes; this golden holds the other order" },
   { id = "MeleeBowPlayer: not set up", items = ["port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50", "port-attacks-heavy-bow-crit-chance-ranger-l50", "port-attacks-heavy-bow-crit-damage-ranger-l50", "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50", "port-attacks-inevitable-crit-zero-chance-ranger-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
   { id = "MeleeQuarterstaffPlayer: not set up", items = ["port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50", "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", "port-attacks-integrated-efficiency-damage-mercenary-l50", "port-attacks-integrated-efficiency-speed-mercenary-l50", "port-skills-culmination-combo-cap-monk-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
 ]
-counts = { checked = 49 }
+counts = { checked = 53 }
 
 # Each node or option whose walked mods differ from the oracle's, as
 # `node <node> <option>: <the mod names that differ>`.
@@ -370,7 +369,7 @@ diverging = [
   { id = 'offence.costs|player|TriggeredCorruptingCryPlayer|-|main|1 (offence-corrupted-blood-cry-warrior-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentCost"): Present, TypedPath("/ESPercentHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
   { id = 'offence.costs|player|TriggeredCorruptingCryPlayer|-|skill|1 (offence-corrupted-blood-infernal-cry-warrior-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentCost"): Present, TypedPath("/ESPercentHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
 ]
-counts = { passed = 75 }
+counts = { passed = 81 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.
@@ -384,14 +383,14 @@ counts = { "M3-15-damage-effects-main-hand" = 27, "M3-15-damage-effects-minion" 
 [[check]]
 name = "offence.hit_damage"
 owner = "crates/engine/tests/offence_hit_damage.rs"
-counts = { "M3-12-main-hand" = 25, "M3-12-minion" = 1, "M3-12-off-hand" = 3, "M3-12-skill" = 23 }
+counts = { "M3-12-main-hand" = 27, "M3-12-minion" = 1, "M3-12-off-hand" = 3, "M3-12-skill" = 25 }
 
 # Each entry instance whose hand buffs differ, as `<slice> <fixture> <entry>: <why>`, and how many
 # match in each slice.
 [[check]]
 name = "offence.hand_buffs"
 owner = "crates/engine/tests/offence_hand_buffs.rs"
-counts = { "M3-15-hand-buffs-main-hand" = 25, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-off-hand" = 3, "M3-15-hand-buffs-skill" = 23 }
+counts = { "M3-15-hand-buffs-main-hand" = 27, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-off-hand" = 3, "M3-15-hand-buffs-skill" = 25 }
 
 # Each entry instance whose average or combined DPS differs, as `<slice> <fixture> <entry>: <why>`,
 # and how many match in each slice.
@@ -400,14 +399,14 @@ name = "offence.average_dps"
 owner = "crates/engine/tests/offence_average_dps.rs"
 diverging = [
 ]
-counts = { "M3-15-main-hand" = 22, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
+counts = { "M3-15-main-hand" = 24, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 25, "M3-15-skill-dual-wield" = 3 }
 
 # Each traced skill with items whose hand or mod flags differ from PoB's, as `<fixture> <skill>:
 # <differences>`, and how many skills it checks.
 [[check]]
 name = "weapons.flags"
 owner = "crates/engine/tests/weapons.rs"
-counts = { checked = 16 }
+counts = { checked = 18 }
 
 # Each path a golden writes under a declared table that is not declared.
 [[check]]
