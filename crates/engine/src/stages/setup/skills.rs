@@ -19,6 +19,7 @@ mod mod_list;
 mod records;
 mod stage;
 mod supports;
+mod weapons;
 
 use tc_build::{Build, SocketGroup};
 use tc_core::RequestBudget;
