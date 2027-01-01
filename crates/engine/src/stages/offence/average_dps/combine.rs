@@ -1,18 +1,21 @@
-//! The crit, damage, DPS and crossbow stats of both hands combined, and a minion skill's summon
-//! speed, `offence.combine_dps`.
+//! The crit, damage, DPS and crossbow stats of both hands combined, the burst damage, and a
+//! minion skill's summon speed, `offence.combine_dps`.
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § combine crit stats, average
-// damage and DPS, crossbows (lines 4963-5014), summon speed (lines 5129-5131) @ 868135ae
+// damage and DPS, crossbows (lines 4963-5014), summon speed (lines 5129-5131) @ 868135ae; burst
+// damage after the combine (lines 5185-5193) @ 60e8e7c4b
 
+use tc_core::calc::dps::burst_damage;
 use tc_core::calc::hands::Combine;
-use tc_core::model::ModValue;
+use tc_core::model::{ModName, ModValue};
 use tc_data::GameData;
 
-use crate::stages::offence::mods::actor_number;
-use crate::stages::offence::speed::{SkillInputs, combine_stats, has_type, skill_type};
+use crate::stages::offence::mods::{Mods, actor_number};
+use crate::stages::offence::speed::{SkillInputs, combine_stats, has_type, names, skill_type};
 use crate::stages::setup::tables::Tables;
 use crate::{
-    CalcError, HandStat, InvocationId, OffenceAt, OutFamily, OutStat, Stage, StageCtx, StageId,
+    CalcError, CfgSel, HandStat, InvocationId, OffenceAt, OutFamily, OutStat, Stage, StageCtx,
+    StageId,
 };
 
 const ID: StageId = StageId::new("offence.combine_dps");
@@ -154,10 +157,19 @@ const CROSSBOW: [(HandStat, OutStat, Combine); 9] = [
     ),
 ];
 
+#[derive(Debug)]
+struct Names {
+    has_seals: [ModName; 1],
+    damage_seal: [ModName; 1],
+    no_repeat_bonuses: [ModName; 1],
+    seal_repeat_penalty: [ModName; 1],
+}
+
 /// The skill-level DPS section after loop B, `offence.combine_dps`.
 #[derive(Debug)]
 pub struct CombineDps<'d> {
     tables: Tables<'d>,
+    names: Names,
 }
 
 impl<'d> CombineDps<'d> {
@@ -166,6 +178,12 @@ impl<'d> CombineDps<'d> {
     pub fn new(data: &'d GameData) -> Self {
         Self {
             tables: Tables::new(data),
+            names: Names {
+                has_seals: names(["HasSeals"]),
+                damage_seal: names(["DamageSeal"]),
+                no_repeat_bonuses: names(["NoRepeatBonuses"]),
+                seal_repeat_penalty: names(["SealRepeatPenalty"]),
+            },
         }
     }
 }
@@ -176,7 +194,7 @@ impl Stage for CombineDps<'_> {
     }
 
     fn writes(&self) -> &'static [OutFamily] {
-        &[OutFamily::Offence]
+        &[OutFamily::Offence, OutFamily::OffenceDps]
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
@@ -193,6 +211,7 @@ impl Stage for CombineDps<'_> {
                 ctx.set_skill_flag(&at.skill, "notAverage", true)?;
             }
         }
+        self.burst(ctx, &at)?;
         if minion {
             summon_speed(ctx, &at)?;
         }
@@ -201,6 +220,49 @@ impl Stage for CombineDps<'_> {
 }
 
 impl CombineDps<'_> {
+    /// `AverageBurstHits`, `ShowBurst` and `AverageBurstDamage` of the combined output: the
+    /// skill's `averageBurstHits`, else its repeats above one, else the held value, else 1;
+    /// doubled for a skill that hits with both weapons at once.
+    fn burst(&self, ctx: &mut StageCtx<'_>, at: &OffenceAt) -> Result<(), CalcError> {
+        let calc = ctx.skill_calc(&at.skill)?;
+        let average = calc.data.number("averageBurstHits");
+        let doubles = calc.flags.contains("bothWeaponAttack")
+            && calc.data.truthy("doubleHitsWhenDualWielding");
+        let stats = ctx.state().stats(at.actor)?;
+        let hits = match average {
+            Some(hits) => hits,
+            None => {
+                let repeats = stats.get(OutStat::Repeats);
+                let repeats = repeats.ok_or_else(|| not_a_number("Repeats"))?;
+                let held = stats.get(OutStat::AverageBurstHits);
+                (repeats > 1.0).then_some(repeats).or(held).unwrap_or(1.0)
+            }
+        };
+        let hits = if doubles { hits * 2.0 } else { hits };
+        ctx.set_stat(at.actor, OutStat::AverageBurstHits, hits)?;
+        ctx.set_flag(at.actor, OutStat::ShowBurst, hits > 1.0)?;
+        let penalty = self.repeat_penalty(ctx, at)?;
+        let damage = ctx.state().stats(at.actor)?.get(OutStat::AverageDamage);
+        let damage = damage.ok_or_else(|| not_a_number("AverageDamage"))?;
+        let burst = burst_damage(damage, hits, penalty);
+        ctx.set_stat(at.actor, OutStat::AverageBurstDamage, burst)
+    }
+
+    /// The share of each repeat's damage in the burst: a Seal's `SealRepeatPenalty`, else 1.
+    fn repeat_penalty(&self, ctx: &mut StageCtx<'_>, at: &OffenceAt) -> Result<f64, CalcError> {
+        let mods = Mods::skill(ctx, &at.skill)?;
+        let names = &self.names;
+        let sealed = mods.flag(ctx, CfgSel::Nil, &names.has_seals)?
+            && mods.flag(ctx, CfgSel::Nil, &names.damage_seal)?
+            && !mods.flag(ctx, CfgSel::Nil, &names.no_repeat_bonuses)?;
+        if sealed {
+            let skill_cfg = CfgSel::Skill(&at.skill);
+            mods.modifier(ctx, skill_cfg, &names.seal_repeat_penalty)
+        } else {
+            Ok(1.0)
+        }
+    }
+
     /// A crossbow skill that is not a grenade.
     fn is_crossbow_attack(&self, ctx: &StageCtx<'_>, at: &OffenceAt) -> Result<bool, CalcError> {
         let crossbow = skill_type(self.tables, "CrossbowSkill")?;
