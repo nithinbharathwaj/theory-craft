@@ -514,7 +514,7 @@ mod tests {
         let (mut seen, mut refused_faults) = (BTreeSet::new(), BTreeSet::new());
         let mut coverage = Coverage::default();
         let (mut grown, mut detached) = (0, 0);
-        for index in 0..60 {
+        for index in 0..DEFAULT_VARIANTS {
             let draw = || {
                 let mut rng = Rng::new(7, index);
                 let at = pick_base(&bases, &mut rng).unwrap();
@@ -564,7 +564,10 @@ mod tests {
             "set_level",
         ];
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), all);
-        assert!(grown > 30, "{grown} of 60 variants on a grown tree");
+        assert!(
+            u64::try_from(grown).unwrap() * 2 > DEFAULT_VARIANTS,
+            "{grown} of {DEFAULT_VARIANTS} variants on a grown tree"
+        );
         assert!(detached > 0, "no alloc of a detached node");
         assert!(refused_faults.len() >= 3, "{refused_faults:?}");
         assert!(coverage.refused_deallocs_with_dependents > 0, "{coverage}");
@@ -583,13 +586,13 @@ mod tests {
             .map(|base| base.build)
             .find(|build| build.passive_spec.nodes.contains(&NodeId(62386)))
             .unwrap();
-        for node in [34463, 50042] {
+        let inferred = Op::SetVariant {
+            node: NodeId(635),
+            effect: EffectId(20051),
+        };
+        for op in [inferred, Op::Alloc(NodeId(34463)), Op::Alloc(NodeId(50042))] {
             build
-                .apply(
-                    &Op::Alloc(NodeId(node)),
-                    &tree,
-                    &mut RequestBudget::default(),
-                )
+                .apply(&op, &tree, &mut RequestBudget::default())
                 .unwrap();
         }
         let fault = generate::refusal(&build, &Op::Alloc(NodeId(8478)), &tree).unwrap();

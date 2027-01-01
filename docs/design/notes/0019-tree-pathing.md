@@ -81,9 +81,22 @@ different path when it is as long and PoB applies our op list to the same state.
   note 0006 §1, note 0003 §4). A node's own `AlternateClassStart` is modelled: the class start it
   names is an extra root for paths, allocation and connectivity (`BuildAllDependsAndPaths`
   § `alternateClassStartNodes`, `:1664-1684` @ 60e8e7c4).
+- `OpFault::Unmodelled`: an allocated tree socket holding a jewel that changes the roots or the
+  prune: `intuitiveLeapLike`, `fromNothingKeystones` or `alternateClassStart`
+  (`PassiveSpec.lua` 1621-1631, 1668-1700, 2044-2087, 2214-2238). `tc-build` does not read
+  items, so the composition root passes those sockets in (`jewel_sockets`). The build model
+  still refuses socketed jewels, so the tree screen passes none for now.
+- `OpFault::Unmodelled`: a rebuild that removes an attribute node with an override outside the
+  dealloc's `depends` (by the requirement pass or the orphan prune). PoB keeps that override and
+  `Op::Dealloc` would clear it.
+- `OpFault::Unmodelled`: a rebuild that keeps a node whose unlock constraint or variant
+  requirement names a node it removes. An example is a deallocation that cuts off Unseen Path
+  (5571) while nodes it unlocks stay connected through the main tree. PoB leaves those nodes
+  allocated but locked, and no op sequence can produce that.
+- `OpFault::Unmodelled`: a load whose changes no op sequence replays. One example is a
+  weapon-set node that `connected` keeps only through a normal node the load prunes
+  (`tree-weapon-set-second-prune-witch-l50`).
 - The attribute PoB's UI last chose (`attributeIndex`): path attribute nodes take Strength.
-- PoB keeps the attribute override of a node the prune removes without it being in `depends`;
-  `Op::Dealloc` clears it. Only nodes past an unlock-constrained node can be in that position.
 
 ## 6. WASM
 
@@ -91,6 +104,23 @@ different path when it is as long and PoB applies our op list to the same state.
 effect)` answer `{ops}` in `l6-ops.v1` form, and `Engine.path(xml, node)` answers `{path}` (target
 first, or `null`) for the hover preview; a refused edit throws the build payload `InvalidOp` with
 its `fault`. The UI applies the ops (M4-10).
+
+PoB changes a build as it loads it. It infers each unchosen variant that the allocated
+requirement nodes agree on (`RestoreVariantsFromAllocations`). Then `BuildAllDependsAndPaths`
+deallocates the nodes whose variant requirement is unmet and the orphans. Pathing starts from
+that state: `Paths`, `dealloc` and `set_variant` first emit an `Op::Dealloc` for each pruned
+node, then an `Op::SetVariant` for each inferred variant of a node that stays. Deallocating
+first matters because `Op::SetVariant` refuses while a child's requirement is unmet, and a
+requirement that names no variant is never met. The prelude is replayed on a scratch spec, and
+any op it refuses makes the edit `Unmodelled`. A dealloc's `depends` follow only nodes its own
+alloc mode can path through, as PoB's do. Weapon-set nodes that a normal node cuts off are left
+to the prune. They search, and work out
+dependents, on what is left. Nothing roots at an orphan PoB has already dropped. For
+`tree-orphan-notable-warrior-l50`, `allocPath(9988)` deallocates 55 and 110 and then allocates
+9988, leaving {5852, 47175, 38646, 9988} as PoB does. `Op::Alloc` refuses a build that is not in
+its load state with `OpFault::Unsettled`, so adjacency is only ever to nodes PoB still holds.
+The live check also makes one allocation and one deallocation on each committed fixture that
+PoB changes on load, as committed.
 
 ## 7. Tests and acceptance
 

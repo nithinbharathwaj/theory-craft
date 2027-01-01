@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { buildTreeModel, edgePoints, nodeBox, tessellateArc, type TreeNode } from "./model.ts";
+import {
+  CLOSE_ARC_STEP_RADIANS,
+  buildTreeModel,
+  edgePoints,
+  nodeBox,
+  tessellateArc,
+  type TreeNode,
+} from "./model.ts";
 
 const node = (id: number, x: number, y: number, kind: TreeNode["kind"] = "small"): TreeNode => ({
   id,
@@ -60,6 +67,14 @@ describe("edgePoints", () => {
       { x: 0, y: 0 },
       { x: 30, y: 40 },
     ]);
+  });
+
+  it("tessellates an arc at the step asked for", () => {
+    const arc = { centre: { x: 0, y: 0 }, radius: 10, start: 0, sweep: Math.PI / 2 };
+
+    expect(
+      edgePoints({ shape: "arc", from: 1, to: 2, arc }, positions, CLOSE_ARC_STEP_RADIANS),
+    ).toHaveLength(46);
   });
 
   it("rejects a line to a node the tree lacks", () => {
