@@ -10,7 +10,7 @@ use std::num::NonZeroU32;
 
 use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
-use tc_core::model::Modifier;
+use tc_core::model::{Modifier, VarId};
 use tc_engine::perform::{ArmourItems, Block};
 use tc_engine::setup::new_state;
 use tc_engine::{
@@ -348,4 +348,114 @@ fn armour_items_lowest_of_a_body_armours_armour_and_evasion_takes_the_doubled_va
         ),
         [Some(200.0), Some(300.0), Some(200.0)]
     );
+}
+
+/// Runs the block stage for the player, whose mods are `mods` after the maxima, against an enemy
+/// with `enemy` mods, in effective mode when `effective` holds.
+fn run_against(mods: Vec<Modifier>, enemy: Vec<Modifier>, effective: bool) -> State {
+    let mut state = new_state(&DATA, &mut RequestBudget::default()).unwrap();
+    let stage = Block::new(&DATA);
+    let invocation = InvocationId {
+        stage: stage.id(),
+        actor: ActorRef::Player,
+        skill: None,
+        hand: None,
+        pass: PassKind::Main,
+        occurrence: NonZeroU32::MIN,
+    };
+    let budget = &mut RequestBudget::default();
+    let mut ctx = StageCtx::new(&mut state, budget, &stage, &invocation);
+    for modifier in maxima().into_iter().chain(mods) {
+        ctx.add_mod(ActorRef::Player, modifier).unwrap();
+    }
+    for modifier in enemy {
+        ctx.add_mod(ActorRef::Enemy, modifier).unwrap();
+    }
+    ctx.set_condition(ActorRef::Player, VarId::from_pob("Effective"), effective)
+        .unwrap();
+    stage.run(&mut ctx, &invocation).unwrap();
+    state
+}
+
+const EFFECTIVE: [OutStat; 5] = [
+    OutStat::EffectiveBlockChance,
+    OutStat::EffectiveProjectileBlockChance,
+    OutStat::EffectiveSpellBlockChance,
+    OutStat::EffectiveSpellProjectileBlockChance,
+    OutStat::EffectiveAverageBlockChance,
+];
+
+/// Block chances of 50 against an enemy reducing them by 25: attack block lucky, projectile
+/// block lucky and unlucky, spell block unlucky.
+fn effective_case(effective: bool) -> State {
+    run_against(
+        vec![
+            number("BlockChance", "BASE", 60.0),
+            flag("BlockChanceIsLucky"),
+            flag("ProjectileBlockChanceIsLucky"),
+            flag("ProjectileBlockChanceIsUnlucky"),
+            flag("SpellBlockChanceIsUnlucky"),
+        ],
+        vec![number("reduceEnemyBlock", "BASE", 25.0)],
+        effective,
+    )
+}
+
+#[test]
+fn effective_block_loses_the_enemy_reduction_and_rolls_its_luck_in_effective_mode() {
+    let state = effective_case(true);
+    assert_eq!(
+        stats(&state, EFFECTIVE),
+        [Some(43.75), Some(25.0), Some(6.25), Some(25.0), Some(25.0)],
+        "1 − 0.75² lucky, lucky and unlucky cancel, 0.25² unlucky; (43.75 + 25 + 6.25 + 25) / 4"
+    );
+}
+
+#[test]
+fn effective_block_is_the_block_chance_outside_effective_mode() {
+    let state = effective_case(false);
+    assert_eq!(stats(&state, EFFECTIVE), [Some(50.0); 5]);
+}
+
+#[test]
+fn effective_block_reduced_below_zero_floors_at_zero() {
+    let state = run_against(
+        vec![number("BlockChance", "BASE", 20.0)],
+        vec![number("reduceEnemyBlock", "BASE", 30.0)],
+        true,
+    );
+    assert_eq!(stats(&state, EFFECTIVE), [Some(0.0); 5]);
+}
+
+#[test]
+fn block_effect_shows_the_damage_taken_on_block_unless_it_is_zero() {
+    let cases = [
+        (vec![], Some(100.0), Some(true), Some(0.0)),
+        (
+            vec![number("BlockEffect", "BASE", 40.0)],
+            Some(60.0),
+            Some(true),
+            Some(40.0),
+        ),
+        (
+            vec![number("BlockEffect", "BASE", 100.0)],
+            Some(0.0),
+            None,
+            None,
+        ),
+    ];
+    for (mods, effect, show, taken) in cases {
+        let label = format!("{mods:?}");
+        let state = run(mods, &[]);
+        let stats = state.stats(ActorRef::Player).unwrap();
+        assert_eq!(
+            (
+                stats.get(OutStat::BlockEffect),
+                stats.flag(OutStat::ShowBlockEffect),
+                stats.get(OutStat::DamageTakenOnBlock),
+            ),
+            (effect, show, taken),
+            "{label}"
+        );
+    }
 }

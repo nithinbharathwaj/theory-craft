@@ -23,7 +23,7 @@ use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
-    PerformStages, Pools, Resistances, SpeedMods,
+    Mitigation, PerformStages, Pools, Resistances, SpeedMods,
 };
 use tc_engine::{Stage, calculate_with, instances_json};
 
@@ -312,6 +312,7 @@ fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
         resistances: Resistances::new(data),
         block: Block::new(data),
         base_defences: BaseDefences::new(),
+        mitigation: Mitigation::new(data),
         speed: SpeedMods::new(data),
     }
 }
@@ -328,6 +329,7 @@ struct PerformStageSet<'d> {
     resistances: Resistances<'d>,
     block: Block<'d>,
     base_defences: BaseDefences,
+    mitigation: Mitigation<'d>,
     speed: SpeedMods<'d>,
 }
 
@@ -344,6 +346,7 @@ impl PerformStageSet<'_> {
             resistances: &self.resistances,
             block: &self.block,
             base_defences: &self.base_defences,
+            mitigation: &self.mitigation,
             speed: &self.speed,
         }
     }
@@ -352,7 +355,7 @@ impl PerformStageSet<'_> {
 fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
     let set = perform_stages(data);
     let perform = set.slots();
-    let stages: [&dyn Stage; 9] = [
+    let stages: [&dyn Stage; 10] = [
         perform.attributes,
         perform.charges,
         perform.misc_buffs,
@@ -361,6 +364,7 @@ fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
         perform.resistances,
         perform.block,
         perform.base_defences,
+        perform.mitigation,
         perform.speed,
     ];
     stages

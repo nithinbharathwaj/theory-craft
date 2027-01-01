@@ -13,7 +13,7 @@ use tc_core::canon::{CanonKey, CanonValue};
 use tc_data::FileName;
 use tc_engine::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
-    PerformStages, Pools, Resistances, SpeedMods,
+    Mitigation, PerformStages, Pools, Resistances, SpeedMods,
 };
 use tc_engine::setup::resolve;
 use tc_engine::{CalcEnv, CalcError, DiagnosticKind, Pipeline, Step, calculate, calculate_with};
@@ -76,6 +76,7 @@ fn perform_and_skill_level(skill: &str) -> Vec<String> {
         "defence.resists",
         "defence.block",
         "defence.base_defences",
+        "defence.mitigation",
         "defence.speed",
         "AfterDefence",
     ];
@@ -170,7 +171,7 @@ fn disabled_boneshatter() -> Build {
 fn run_of_a_disabled_skill_pushes_only_skill_data_and_after_offence() {
     let skill = "BoneshatterPlayer";
     let want = [
-        perform_and_skill_level(skill)[..12].to_vec(),
+        perform_and_skill_level(skill)[..13].to_vec(),
         ids(&["offence.skill_data", "AfterOffence"], skill, "-"),
     ]
     .concat();
@@ -209,10 +210,10 @@ fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
     let env = CalcEnv::new(&build, &DATA, &resolved);
     let pipeline = Pipeline::new(&build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
     let ids: Vec<&str> = pipeline.stages().map(|stage| stage.id().name()).collect();
-    assert_eq!(ids.len(), 35, "{ids:?}");
+    assert_eq!(ids.len(), 36, "{ids:?}");
     assert_eq!(ids[..2], ["setup.class_attributes", "setup.base_mods"]);
     assert_eq!(
-        ids[10..24],
+        ids[10..25],
         [
             "setup.skills",
             "perform.keystones",
@@ -225,13 +226,14 @@ fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
             "defence.resists",
             "defence.block",
             "defence.base_defences",
+            "defence.mitigation",
             "defence.speed",
             "offence.skill_data",
             "offence.costs",
         ]
     );
     assert_eq!(
-        ids[33..],
+        ids[34..],
         ["offence.combine_dps", "offence.per_second_costs"]
     );
 }
@@ -344,7 +346,7 @@ fn calculate_fails_when_offence_exceeds_the_budget_rather_than_reporting_it() {
     let mut perform_only = RequestBudget::default();
     let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
     let (resistances, block) = (Resistances::new(&DATA), Block::new(&DATA));
-    let base_defences = BaseDefences::new();
+    let (base_defences, mitigation) = (BaseDefences::new(), Mitigation::new(&DATA));
     let speed = SpeedMods::new(&DATA);
     let keystones = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::Start);
     let after_buffs = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::AfterBuffs);
@@ -360,6 +362,7 @@ fn calculate_fails_when_offence_exceeds_the_budget_rather_than_reporting_it() {
         resistances: &resistances,
         block: &block,
         base_defences: &base_defences,
+        mitigation: &mitigation,
         speed: &speed,
     };
     calculate_with(&build, &DATA, DATA.oracle(), perform, &mut perform_only).unwrap();
