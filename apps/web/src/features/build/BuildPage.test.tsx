@@ -61,6 +61,7 @@ const NEW_BUILD: NewBuild = {
   result: result(),
   createdAt: Date.now(),
   character: { className: "Witch", ascendancyName: "Infernalist", level: 50 },
+  allocated: new Set([54447, 32699]),
 };
 
 const IMPORTED: ImportedBuild = {
@@ -203,7 +204,7 @@ describe("BuildOverview", () => {
     renderOverview();
 
     const coming = tile("Coming next");
-    expect(coming).toHaveTextContent("Passive treeComing in a later version");
+    expect(coming).toHaveTextContent("SkillsComing in a later version");
     const toggle = within(coming).getByRole("button", { name: "What’s supported" });
     expect(within(coming).getByText(/calculates attributes/)).not.toBeVisible();
 

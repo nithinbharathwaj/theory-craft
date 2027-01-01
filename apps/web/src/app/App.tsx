@@ -9,6 +9,7 @@ import { ImportPage } from "../features/import/ImportPage.tsx";
 import { NewBuildFlow } from "../features/new-build/NewBuildFlow.tsx";
 import { ScoreboardPage } from "../features/scoreboard/ScoreboardPage.tsx";
 import { StartPage } from "../features/start/StartPage.tsx";
+import { TreePage } from "../features/tree/TreePage.tsx";
 import { Shell } from "./Shell.tsx";
 import { StatusBar } from "./StatusBar.tsx";
 
@@ -25,6 +26,7 @@ export function App() {
         <Route path="/about" element={<AboutPage />} />
         <Route path="/scoreboard" element={<ScoreboardPage />} />
         <Route path="/b/:buildId" element={<BuildPage />} />
+        <Route path="/b/:buildId/tree" element={<TreePage />} />
         <Route path="/b/:buildId/calcs" element={<CalcsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

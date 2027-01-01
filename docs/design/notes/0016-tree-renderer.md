@@ -130,9 +130,15 @@ motion.
 
 The renderer needs, per node, its kind (tree-style.md §1), its icon, frame overlay, effect image,
 ascendancy and unlock constraint. `treeGeometry()` holds positions and edges only, so the node
-kinds come from an engine addition (an `Engine.tree()` call returning geometry plus each node's
-render fields), parsed once at the engine boundary into `TreeModel`. Until it lands, the renderer is
-exercised on a fixture model.
+kinds come from `Engine.tree()`, which returns geometry plus each node's render fields, parsed once
+at the engine boundary into `TreeModel`.
+
+- The screen loads the tree through the build store's cache: once per store. A failed load clears the
+  cache, so **Reload** retries.
+- An empty icon or effect-image name in the tree is written as `null`, so a name that is present is
+  never empty.
+- `kind` is a closed set, with no "other": `normal`, `attribute`, `notable`, `keystone`,
+  `jewelSocket`, `onlyImage`, `ascendancyStart`, `classStart`. The boundary rejects any other value.
 
 ## 9. Testing
 

@@ -1,8 +1,10 @@
 # Screen: Build overview (M1)
 
-Route `/b/:buildId` until the Tree screen exists (M4-03); after that the route redirects to the tree
-and this content moves into the Tree screen's empty state and the Diagnostics drawer. It shows the
-build's identity, the stats sidebar and the diagnostics.
+Route `/b/:buildId`. It shows the build's identity, the stats sidebar and the diagnostics.
+
+**Interim:** the overview stays at this route, and the Passive tree tile in **Coming next** links to the
+[tree screen](tree.md). The redirect from `/b/:buildId` to the tree, which moves this content into the
+tree's empty state and the Diagnostics drawer, is deferred to the task that builds those two.
 
 ## Purpose
 
@@ -51,7 +53,7 @@ comes second.
 │ Calculated … │  └──────────────┘└──────────────┘ └──────────────────────────────┘        │
 │              │  ┌─────────────────────────────────────────────────────────────────┐      │
 │              │  │ Coming next                                   What's supported  │      │
-│              │  │ [▦ Passive tree] [◇ Skills] [⛨ Items]  (dashed, "Coming in a…") │      │
+│              │  │ [▦ Passive tree] [◇ Skills] [⛨ Items]  (dashed; tree is a link)     │      │
 │              │  └─────────────────────────────────────────────────────────────────┘      │
 ├──────────────┴───────────────────────────────────────────────────────────────────────────┤
 │ ● Engine ready · Tree 0_5 · PoB 0ed218c5                          About · Support the project │ glass chrome 28
@@ -71,7 +73,7 @@ comes second.
 | Attributes | 1 × 1 | Strength, Dexterity, Intelligence: a 6px stat mark, the label, the value at 20/24 600 right-aligned; the highest in `text.primary`, the others `text.secondary`. | Spotlight; values count up |
 | Defences | 1 × 1 | Armour, Evasion, Energy shield, as Attributes. | Spotlight; values count up |
 | Diagnostics | 2 × 1 | The verdict row: a 44px status emblem (`status.positive` check on `positiveBg`, or `status.warning` alert on `warningBg`), the title "No problems found" or "{n} warnings", one line of body (the first message), and the caption "Calculated in {ms} ms · {Engine}". The count on the header's right. "View all" opens the Diagnostics drawer when there are any. | Spotlight |
-| Coming next | 4 × 1 | Three dashed tiles (Passive tree, Skills, Items) with a 24px icon, the name and "Coming in a later version"; "What's supported" link on the right. | None |
+| Coming next | 4 × 1 | Three dashed tiles (Passive tree, Skills, Items) with a 24px icon, the name and a caption; "What's supported" link on the right. Passive tree links to the tree screen, captioned "View the allocated passives"; Skills and Items read "Coming in a later version". | None |
 
 ### Medium (768–1279px) and narrow
 
@@ -135,7 +137,8 @@ show the name only and no chips.
 - Header action: "Edit character". Tooltip on imports: "Editing imported builds comes with the
   passive tree."
 - Coming next tile (replaces 2.0's ReadyPanel, and is shown for imports too): tiles "Passive
-  tree", "Skills", "Items", each "Coming in a later version"; link "What's supported". It is not
+  tree" (a link, "View the allocated passives"), "Skills" and "Items" (each "Coming in a later
+  version"); link "What's supported". It is not
   dismissible in M1: it is a fact about the app, not a notice about the build.
 - Diagnostics title: "Diagnostics"; count "0 problems", "1 warning", "2 errors · 5 warnings".
 - `<title>`: "{Build name} · theory-craft".
