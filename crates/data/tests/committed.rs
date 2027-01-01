@@ -164,9 +164,12 @@ fn committed_minions_hold_pobs_minions_and_spectres() {
     );
     assert_eq!(cocoon.spectre_reservation, 90.0);
     let raise = data.skill("RaiseZombiePlayer").unwrap().unwrap();
-    assert_eq!(&*raise.minion_list, ["RaisedZombie".into()]);
+    assert_eq!(
+        raise.minion_list.as_deref(),
+        Some(&["RaisedZombie".into()][..])
+    );
     let fireball = data.skill("FireballPlayer").unwrap().unwrap();
-    assert!(fireball.minion_list.is_empty());
+    assert_eq!(fireball.minion_list, None);
 }
 
 // Behaviour reference: src/Data/Costs.lua, src/Data/Misc.lua data.monsterLifeTable,
