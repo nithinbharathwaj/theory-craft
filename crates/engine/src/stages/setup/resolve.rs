@@ -172,7 +172,7 @@ impl<'d> Setup<'d> {
         &self.skills
     }
 
-    pub(in crate::stages) fn config(&self) -> &ConfigTab<'d> {
+    pub(crate) fn config(&self) -> &ConfigTab<'d> {
         &self.config
     }
 }

@@ -11,11 +11,12 @@ use tc_data::AltQuality;
 use tc_moddb::{ItemList, Rounding, World};
 
 use crate::StageId;
+use crate::stages::offence::mods::Scanned;
 use tc_core::stats::{Hand, HandStat, Label, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
 use crate::{
-    ActiveSkill, ActorRef, CalcError, Diagnostic, DiagnosticKind, EffectState, InvocationId,
-    SkillId, SkillRef, State,
+    ActiveSkill, ActorRef, ArmourPiece, ArmourSlot, CalcError, Diagnostic, DiagnosticKind,
+    EffectState, InvocationId, SkillId, SkillRef, State,
 };
 
 /// Runs `run` with a meter holding only what is left of `budget`'s `ModEvals`, then charges
@@ -65,6 +66,7 @@ pub struct StageCtx<'a> {
     stage: StageId,
     writes: &'static [OutFamily],
     invocation: &'a InvocationId,
+    scanned: Scanned,
 }
 
 impl<'a> StageCtx<'a> {
@@ -81,7 +83,13 @@ impl<'a> StageCtx<'a> {
             stage: stage.id(),
             writes: stage.writes(),
             invocation,
+            scanned: Scanned::default(),
         }
+    }
+
+    /// What this invocation's offence queries have scanned for unmodelled reads.
+    pub(crate) fn scanned_mut(&mut self) -> &mut Scanned {
+        &mut self.scanned
     }
 
     /// The state, to read. It does not hand out the world: queries go through
@@ -379,6 +387,20 @@ impl<'a> StageCtx<'a> {
     /// [`CalcError::BudgetExceeded`].
     pub fn push_effect(&mut self, effect: EffectState) -> Result<(), CalcError> {
         self.state.push_effect(effect, self.budget)
+    }
+
+    /// Equips `piece` in `actor`'s `slot`, replacing any piece there.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`] when `actor` is not in the state.
+    pub fn equip_armour(
+        &mut self,
+        actor: ActorRef,
+        slot: ArmourSlot,
+        piece: ArmourPiece,
+    ) -> Result<(), CalcError> {
+        self.state.equip_armour(actor, slot, piece)
     }
 
     pub(crate) fn set_items(&mut self, actor: ActorRef, items: ItemList) -> Result<(), CalcError> {
