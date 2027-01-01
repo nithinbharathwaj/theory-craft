@@ -4,14 +4,14 @@
 // 60e8e7c4b
 
 use tc_core::budget::Counter;
-use tc_core::model::{ModName, ModValue, Modifier};
+use tc_core::model::{ActorLink, ModName, ModValue, Modifier};
 use tc_moddb::{KindFilter, QueryCfg};
 
 use super::db::Db;
 use crate::{ActorRef, CalcError, DiagnosticKind, StageCtx};
 
 pub(super) fn apply(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
-    let Some(enemy) = db.enemy(ctx)? else {
+    let Some(enemy) = db.linked(ctx, ActorLink::Enemy)? else {
         return Ok(());
     };
     let store = ctx.state().mod_db(db.actor)?;
@@ -52,7 +52,7 @@ pub(super) fn abyssal_wasting(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), Calc
     if db.actor != ActorRef::Player {
         return Ok(());
     }
-    let Some(enemy) = db.enemy(ctx)? else {
+    let Some(enemy) = db.linked(ctx, ActorLink::Enemy)? else {
         return Ok(());
     };
     let store = ctx.state().mod_db(db.actor)?;

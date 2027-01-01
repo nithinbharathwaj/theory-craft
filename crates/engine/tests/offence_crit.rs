@@ -8,21 +8,19 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use tc_core::calc::crit::RepeatMode;
 use tc_core::canon::CanonValue;
 use tc_core::model::OutputName;
 use tc_crosscheck::attribution::{Instance, InstanceKey, parse_trace_captures};
 use tc_crosscheck::compare::ulp_distance;
 use tc_crosscheck::injected::checkpoint_with;
 use tc_crosscheck::pin_divergences::PinDivergences;
-use tc_engine::offence::BuffMode;
+use tc_engine::offence::PassList;
 use tc_engine::offence::crit::Crit;
-use tc_engine::offence::pass_list::ConfigurePasses;
 use tc_engine::testkit::ctx_from_checkpoint;
 use tc_engine::{
-    ActorRef, Hand, HandStat, InvocationId, OffenceAt, OutStat, PassKind, Stage, State,
+    ActorRef, CalcEnv, Hand, HandStat, InvocationId, OffenceAt, OutStat, PassKind, Stage, State,
 };
 use tc_moddb::Precision;
 
@@ -52,12 +50,9 @@ struct Case<'t> {
     exit: &'t Instance,
 }
 
-fn l4() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4")
-}
-
 fn traces() -> Vec<(String, Vec<u8>)> {
-    let mut traces: Vec<_> = fs::read_dir(l4())
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crosscheck/golden/L4");
+    let mut traces: Vec<_> = fs::read_dir(&root)
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter_map(|dir| {
@@ -68,18 +63,6 @@ fn traces() -> Vec<(String, Vec<u8>)> {
         .collect();
     traces.sort();
     traces
-}
-
-/// The class id of the fixture `name`'s build, PoB's `env.classId`.
-fn class_of(name: &str) -> u32 {
-    let build = fs::read_to_string(l4().join(name).join("build.xml")).unwrap();
-    let class = build.split("className=\"").nth(1).unwrap();
-    let class = &class[..class.find('"').unwrap()];
-    DATA.classes()
-        .iter()
-        .find(|entry| &*entry.name == class)
-        .unwrap()
-        .id
 }
 
 fn same_call(a: &InstanceKey, b: &InstanceKey) -> bool {
@@ -179,13 +162,8 @@ fn output_of(instance: &Instance) -> BTreeMap<String, CanonValue> {
         .collect()
 }
 
-/// Runs the pass list, then the stage, from `case`'s state; the outputs that differ from PoB's.
-fn run(
-    bytes: &[u8],
-    case: &Case<'_>,
-    pass_list: &ConfigurePasses<'_>,
-    stage: &Crit,
-) -> Vec<String> {
+/// Runs the stage, built from the env, from `case`'s state; the outputs that differ from PoB's.
+fn run(bytes: &[u8], case: &Case<'_>) -> Vec<String> {
     let key = &case.crit.key;
     let actor = actor(key.actor.as_str());
     let hand = key.hand.as_ref().map(|name| hand(name.as_str()));
@@ -194,6 +172,8 @@ fn run(
         Ok(checkpoint) => checkpoint,
         Err(err) => return vec![format!("entry state: {err}")],
     };
+    let env = CalcEnv::try_from(checkpoint.env.as_ref().unwrap()).unwrap();
+    let stage = &Crit::new(&DATA, env.buffs, env.offence.crit_repeat).unwrap();
     let entry = checkpoint
         .actors
         .iter_mut()
@@ -204,24 +184,23 @@ fn run(
         .map(|(name, value)| (OutputName::from_pob(&name), value))
         .collect();
     let mut injected = ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()).unwrap();
+    let skill = injected.skill().unwrap().clone();
     let invocation = InvocationId {
         stage: stage.id(),
         actor,
-        skill: Some(injected.skill().unwrap().clone()),
+        skill: Some(skill.clone()),
         hand,
         pass: pass_kind(key.pass.as_str()),
         occurrence: key.occurrence,
     };
     let at = OffenceAt::of(&invocation).unwrap();
-    let configure = InvocationId {
-        stage: pass_list.id(),
-        hand: None,
-        ..invocation.clone()
-    };
-    if let Err(err) = pass_list.run(&mut injected.ctx(pass_list, &configure), &configure) {
-        return vec![format!("pass list: {err}")];
-    }
     let mut ctx = injected.ctx(stage, &invocation);
+    let flags = ctx.skill_calc(&skill).unwrap().flags.clone();
+    let passes = PassList::from(&flags);
+    if let PassList::Attack(_) = passes {
+        let sources = Hand::ALL.map(|hand| ctx.weapon(actor, hand).unwrap().cloned());
+        ctx.set_passes(actor, &skill, passes, sources).unwrap();
+    }
     if let Some(hand) = hand {
         for (name, value) in numbers(&crit_output, &format!("/{}/", hand.pob_name())) {
             if let Some(stat) = HandStat::from_pob(&name) {
@@ -261,23 +240,16 @@ fn differences(state: &State, at: &OffenceAt, theirs: &BTreeMap<String, f64>) ->
 fn crit_matches_pob_at_every_stateful_l4_capture() {
     let known = PinDivergences::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
     let known = known.check("offence.crit").unwrap();
-    let stage = Crit::new(
-        &DATA,
-        BuffMode::Effective,
-        RepeatMode::from_input(Some("AVERAGE")),
-    )
-    .unwrap();
     let (mut passed, mut blocked) = (0, 0);
     let mut diverging: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (name, bytes) in traces() {
-        let pass_list = ConfigurePasses::new(&DATA, class_of(&name));
         let stateful = stateful(&bytes);
         if stateful.is_empty() {
             continue;
         }
         let instances = parse_trace_captures(&bytes).unwrap();
         for case in cases(&instances, &stateful) {
-            let diffs = run(&bytes, &case, &pass_list, &stage);
+            let diffs = run(&bytes, &case);
             match (diffs.is_empty(), known.lists(&name)) {
                 (true, false) => passed += 1,
                 (true, true) => {}
