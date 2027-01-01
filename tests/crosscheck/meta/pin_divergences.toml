@@ -198,6 +198,34 @@ name = "offence.damage_effects"
 owner = "crates/engine/tests/offence_damage_effects.rs"
 counts = { "M3-15-damage-effects-main-hand" = 25, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 3, "M3-15-damage-effects-skill" = 23 }
 
+# Each entry instance whose hit damage differs, as `<slice> <fixture> <entry>: <why>`, and how many
+# match in each slice.
+[[check]]
+name = "offence.hit_damage"
+owner = "crates/engine/tests/offence_hit_damage.rs"
+counts = { "M3-12-main-hand" = 25, "M3-12-minion" = 1, "M3-12-off-hand" = 3, "M3-12-skill" = 23 }
+
+# Each entry instance whose hand buffs differ, as `<slice> <fixture> <entry>: <why>`, and how many
+# match in each slice.
+[[check]]
+name = "offence.hand_buffs"
+owner = "crates/engine/tests/offence_hand_buffs.rs"
+counts = { "M3-15-hand-buffs-main-hand" = 25, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-off-hand" = 3, "M3-15-hand-buffs-skill" = 23 }
+
+# Each entry instance whose average or combined DPS differs, as `<slice> <fixture> <entry>: <why>`,
+# and how many match in each slice.
+[[check]]
+name = "offence.average_dps"
+owner = "crates/engine/tests/offence_average_dps.rs"
+counts = { "M3-15-main-hand" = 22, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
+
+# Each traced skill with items whose hand or mod flags differ from PoB's, as `<fixture> <skill>:
+# <differences>`, and how many skills it checks.
+[[check]]
+name = "weapons.flags"
+owner = "crates/engine/tests/weapons.rs"
+counts = { checked = 29 }
+
 # Each path a golden writes under a declared table that is not declared.
 [[check]]
 name = "projection.declared"
