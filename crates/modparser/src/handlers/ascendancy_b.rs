@@ -11,7 +11,7 @@ use tc_core::model::{LuaTable, ModFlags, ModValue, TableKey};
 use super::combinators::Field::{Arg, Combine, Concat, Num, Str, Strs, ToNumber, Upper};
 use super::combinators::Source::Cap;
 use super::combinators::{
-    Mods, flag, lit, num, skill_type, stat, stat_field, stat_upper, table, while_,
+    Mods, flag, lit, num, per, skill_type, stat, stat_field, stat_upper, table, while_,
 };
 use super::{Args, Binding, HandlerCx, HandlerError, SpecialHandler};
 use crate::pipeline::mod_bytes;
@@ -94,11 +94,7 @@ pub(super) const BINDINGS: &[Binding] = &[
             flag("UnwillingOffering"),
             stat("BuffEffect")
                 .inc(num())
-                .tag(table(&[
-                    ("type", Str("Multiplier")),
-                    ("var", Str("UnwillingOfferingPower")),
-                    ("limit", Num(20.0)),
-                ]))
+                .tag(per("UnwillingOfferingPower").limit(Num(20.0)).tag())
                 .inside_with(
                     "ExtraSkillMod",
                     &[table(&[

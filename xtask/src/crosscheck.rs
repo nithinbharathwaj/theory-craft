@@ -8,6 +8,7 @@ pub(crate) mod inventory;
 pub mod l6;
 pub mod live;
 mod manifest;
+pub mod pathing;
 mod producers;
 mod regen;
 pub mod repro;
@@ -89,6 +90,10 @@ const HOST_PRODUCERS: &[HostProducer] = &[
         run: parser_sections,
     },
     HostProducer {
+        command: "parser-handlers",
+        run: parser_handlers,
+    },
+    HostProducer {
         command: "codegen",
         run: codegen,
     },
@@ -115,6 +120,11 @@ fn mechanics_discover(root: &Path) -> Result<()> {
 /// `cargo xtask parser-sections`: writes the sections of PoB's special-mod table.
 fn parser_sections(root: &Path) -> Result<()> {
     crate::parser_sections::run(root, &[])
+}
+
+/// `cargo xtask parser-handlers`: writes the registry coverage report.
+fn parser_handlers(root: &Path) -> Result<()> {
+    crate::parser_handlers::run(root, &[])
 }
 
 /// `cargo xtask stages scan`: writes the static stage helper.
@@ -207,6 +217,10 @@ mod tests {
             "compares the states both engines leave after seeded ops, writes nothing",
         ),
         (
+            "crosscheck pathing",
+            "compares the states both engines leave after seeded tree edits, writes nothing",
+        ),
+        (
             "fixture add-build",
             "prints the approval; --write adds a contributed L5 input, which no producer makes",
         ),
@@ -226,6 +240,14 @@ mod tests {
         (
             "parser-sections --check",
             "compares the parser sections without writing them",
+        ),
+        (
+            "parser-handlers --check",
+            "compares the registry coverage report without writing it",
+        ),
+        (
+            "parser-handlers --list",
+            "prints the functions without a current handler",
         ),
         (
             "codegen --check",

@@ -94,6 +94,13 @@ outputs = ["tests/crosscheck/meta/parser_sections.toml"]
 since = "M0-13"
 
 [[producer]]
+name = "parser-handlers"
+kind = "host"
+command = "parser-handlers"
+outputs = ["tests/crosscheck/meta/parser_handlers/"]
+since = "M2-08"
+
+[[producer]]
 name = "mechanic-discovery"
 kind = "host"
 command = "mechanics discover"

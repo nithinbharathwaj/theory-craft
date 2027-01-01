@@ -31,7 +31,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let text = fs::read_to_string(root.join(SPEC)).with_context(|| format!("reading {SPEC}"))?;
     let spec = spec::parse(&text).with_context(|| SPEC.to_owned())?;
     let rendered = Rendered {
-        path: GENERATED,
+        path: GENERATED.to_owned(),
         text: emit::render(&spec, SPEC),
     };
     freshness::apply(root, &[rendered], mode, COMMAND)

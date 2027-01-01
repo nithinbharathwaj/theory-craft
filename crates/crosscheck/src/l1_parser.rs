@@ -19,7 +19,7 @@ use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::Modifier;
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{Entry, ParserTables};
-use tc_modparser::{ORACLE_FALLBACK, Rules, RustModParser, handler_group};
+use tc_modparser::{ORACLE_FALLBACK, Rules, RustModParser, special_group};
 
 use crate::Error;
 
@@ -290,16 +290,7 @@ fn group(record: &Record, tables: &ParserTables, sections: &[(u64, u64)]) -> &'s
     let Some(Entry::Function(function)) = tables.specials.get(pattern) else {
         return STATIC_SPECIAL;
     };
-    let site = function
-        .site
-        .rsplit_once(':')
-        .and_then(|(_, line)| line.parse::<u64>().ok());
-    let section = site.and_then(|site| {
-        sections
-            .iter()
-            .position(|&(first, last)| (first..=last).contains(&site))
-    });
-    handler_group(section)
+    special_group(&function.site, sections)
 }
 
 /// The first and last lines of each section of `parser_sections.toml`, in order.

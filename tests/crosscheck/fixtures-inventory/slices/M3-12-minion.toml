@@ -1,0 +1,52 @@
+# Hit damage (PLAN M3-12, design note 0010 §3, §4): a coupled block. The conversion table
+# (M3-11) has no trace boundary, so the injected run builds it from the entry state and runs it
+# with the pass's gain table and hit damage, up to the leech point.
+# The minion's attack on the minion fixture: its main hand's keys and its skill-level keys.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-12-minion"
+mode = ["injected"]
+fixtures = ["pass-minion-enemy-witch-l50"]
+actors = ["minion"]
+keys = [
+  "/MainHand/ChaosCritAverage", "/MainHand/ChaosCritMax", "/MainHand/ChaosCritMin",
+  "/MainHand/ChaosHitAverage", "/MainHand/ChaosMax", "/MainHand/ChaosMaxBase", "/MainHand/ChaosMin",
+  "/MainHand/ChaosMinBase", "/MainHand/ChaosStoredCombinedAvg", "/MainHand/ChaosStoredCritAvg",
+  "/MainHand/ChaosStoredCritMax", "/MainHand/ChaosStoredCritMin", "/MainHand/ChaosStoredHitAvg",
+  "/MainHand/ChaosStoredHitMax", "/MainHand/ChaosStoredHitMin", "/MainHand/ChaosSummedMaxBase",
+  "/MainHand/ChaosSummedMinBase", "/MainHand/ColdCritAverage", "/MainHand/ColdCritMax",
+  "/MainHand/ColdCritMin", "/MainHand/ColdHitAverage", "/MainHand/ColdMax", "/MainHand/ColdMaxBase",
+  "/MainHand/ColdMin", "/MainHand/ColdMinBase", "/MainHand/ColdStoredCombinedAvg",
+  "/MainHand/ColdStoredCritAvg", "/MainHand/ColdStoredCritMax", "/MainHand/ColdStoredCritMin",
+  "/MainHand/ColdStoredHitAvg", "/MainHand/ColdStoredHitMax", "/MainHand/ColdStoredHitMin",
+  "/MainHand/ColdSummedMaxBase", "/MainHand/ColdSummedMinBase", "/MainHand/FireCritAverage",
+  "/MainHand/FireCritMax", "/MainHand/FireCritMin", "/MainHand/FireHitAverage", "/MainHand/FireMax",
+  "/MainHand/FireMaxBase", "/MainHand/FireMin", "/MainHand/FireMinBase",
+  "/MainHand/FireStoredCombinedAvg", "/MainHand/FireStoredCritAvg", "/MainHand/FireStoredCritMax",
+  "/MainHand/FireStoredCritMin", "/MainHand/FireStoredHitAvg", "/MainHand/FireStoredHitMax",
+  "/MainHand/FireStoredHitMin", "/MainHand/FireSummedMaxBase", "/MainHand/FireSummedMinBase",
+  "/MainHand/LightningCritAverage", "/MainHand/LightningCritMax", "/MainHand/LightningCritMin",
+  "/MainHand/LightningHitAverage", "/MainHand/LightningMax", "/MainHand/LightningMaxBase",
+  "/MainHand/LightningMin", "/MainHand/LightningMinBase", "/MainHand/LightningStoredCombinedAvg",
+  "/MainHand/LightningStoredCritAvg", "/MainHand/LightningStoredCritMax",
+  "/MainHand/LightningStoredCritMin", "/MainHand/LightningStoredHitAvg",
+  "/MainHand/LightningStoredHitMax", "/MainHand/LightningStoredHitMin",
+  "/MainHand/LightningSummedMaxBase", "/MainHand/LightningSummedMinBase",
+  "/MainHand/PhysicalCritAverage", "/MainHand/PhysicalCritMax", "/MainHand/PhysicalCritMin",
+  "/MainHand/PhysicalEffMult", "/MainHand/PhysicalHitAverage", "/MainHand/PhysicalMax",
+  "/MainHand/PhysicalMaxBase", "/MainHand/PhysicalMin", "/MainHand/PhysicalMinBase",
+  "/MainHand/PhysicalStoredCombinedAvg", "/MainHand/PhysicalStoredCritAvg",
+  "/MainHand/PhysicalStoredCritMax", "/MainHand/PhysicalStoredCritMin",
+  "/MainHand/PhysicalStoredHitAvg", "/MainHand/PhysicalStoredHitMax",
+  "/MainHand/PhysicalStoredHitMin", "/MainHand/PhysicalSummedMaxBase",
+  "/MainHand/PhysicalSummedMinBase", "/MainHand/TotalMax", "/MainHand/TotalMin",
+  "/MainHand/allMult", "/ReservationDpsMultiplier",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.hit_damage"
+exit = ["offence.leech"]
+pass = "main"
+hand = "main-hand"

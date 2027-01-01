@@ -250,3 +250,6 @@
 {"expect":"UnexpectedShape:excludeSelf","mod":{"#1":{"excludeSelf":true,"itemSlot":"Ring","type":"ItemCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:corruptedCond","mod":{"#1":{"corruptedCond":1,"itemSlot":"Ring","type":"ItemCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
 {"expect":"UnexpectedShape:itemSlot","mod":{"#1":{"rarityCond":"NORMAL","type":"ItemCondition"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}
+{"expect":"Multiplier","mod":{"#1":{"scalar":"ConsumedFrenzyChargeEffect","type":"Multiplier","var":"RemovableFrenzyCharge"},"flags":0,"keywordFlags":0,"name":"BarrageRepeats","type":"BASE","value":0}}
+{"expect":"MultiplierThreshold","mod":{"#1":{"scalar":"ConsumedFrenzyChargeEffect","threshold":1,"type":"MultiplierThreshold","var":"RemovableFrenzyCharge"},"flags":0,"keywordFlags":0,"name":"SplitCount","type":"BASE","value":0}}
+{"expect":"UnexpectedShape:scalar","mod":{"#1":{"scalar":2,"type":"Multiplier","var":"X"},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":10}}

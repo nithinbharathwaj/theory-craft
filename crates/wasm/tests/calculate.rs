@@ -8,8 +8,11 @@
 
 mod common;
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde_json::Value;
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
+use tc_crosscheck::pin_divergences::{self, PinDivergences};
 use tc_wasm::{BuildInput, RustModParser, calculate, calculation_json};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -108,6 +111,29 @@ fn calculate_out_of_budget_throws_budget_exceeded() {
     );
 }
 
+/// A result's top-level fields, with each output stat as `output/<stat>`.
+fn fields(json: &str) -> BTreeMap<String, Value> {
+    let Value::Object(result) = serde_json::from_str(json).unwrap() else {
+        panic!("{json} is not an object");
+    };
+    let mut fields = BTreeMap::new();
+    for (key, value) in result {
+        match (key.as_str(), value) {
+            ("output", Value::Object(stats)) => {
+                fields.extend(
+                    stats
+                        .into_iter()
+                        .map(|(stat, v)| (format!("output/{stat}"), v)),
+                );
+            }
+            (_, value) => {
+                fields.insert(key, value);
+            }
+        }
+    }
+    fields
+}
+
 #[test]
 fn calculate_with_our_parser_reproduces_the_oracle_result() {
     let xml = build_xml(FIXTURE);
@@ -115,5 +141,23 @@ fn calculate_with_our_parser_reproduces_the_oracle_result() {
     let budget = &mut RequestBudget::default();
     let parsed = calculate(&DATA, &parser, BuildInput::Xml(&xml), budget).unwrap();
     assert!(budget.used(Counter::ParsedLines) > 0);
-    assert_eq!(calculation_json(&parsed), json(BuildInput::Xml(&xml)));
+    let ours = fields(&calculation_json(&parsed));
+    let oracle = fields(&json(BuildInput::Xml(&xml)));
+    let paths: BTreeSet<&String> = ours.keys().chain(oracle.keys()).collect();
+    let shown = |value: Option<&Value>| value.map_or("absent".to_owned(), Value::to_string);
+    let differing = (paths.into_iter())
+        .filter(|path| ours.get(*path) != oracle.get(*path))
+        .map(|path| {
+            let (golden, ours) = (shown(oracle.get(path)), shown(ours.get(path)));
+            format!("{path} golden={golden} ours={ours}")
+        });
+    let known = PinDivergences::from_toml(&text(pin_divergences::PATH), |path| Ok(text(path)));
+    if let Err(drift) = known
+        .unwrap()
+        .check("wasm.parser_parity")
+        .unwrap()
+        .verify(differing)
+    {
+        panic!("{drift}");
+    }
 }

@@ -18,13 +18,14 @@ use tc_crosscheck::attribution::{Instance, InstanceKey, parse_trace_captures};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
 use tc_crosscheck::data::load_dir;
 use tc_crosscheck::injected::checkpoint_with;
+use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::offence::pass_list::ConfigurePasses;
-use tc_engine::offence::speed::{CombineSpeed, HitChanceSpeed, RepeatMode};
-use tc_engine::offence::{BuffMode, OffencePass, PassList};
+use tc_engine::offence::speed::{CombineSpeed, HitChanceSpeed};
+use tc_engine::offence::{OffencePass, PassList};
 use tc_engine::testkit::{Checkpoint, Injected, ctx_from_checkpoint};
-use tc_engine::{ActorRef, Hand, InvocationId, PassKind, Stage};
+use tc_engine::{ActorRef, CalcEnv, Hand, InvocationId, PassKind, Stage};
 use tc_moddb::Precision;
 
 fn repo() -> PathBuf {
@@ -132,18 +133,6 @@ impl Call {
     }
 }
 
-/// The class id of the fixture's build, PoB's `env.classId`.
-fn class_of(fixture: &Path) -> u32 {
-    let build = fs::read_to_string(fixture.join("build.xml")).unwrap();
-    let name = build.split("className=\"").nth(1).unwrap();
-    let name = &name[..name.find('"').unwrap()];
-    DATA.classes()
-        .iter()
-        .find(|class| &*class.name == name)
-        .unwrap()
-        .id
-}
-
 fn actor_of(name: &str) -> ActorRef {
     match name {
         "player" => ActorRef::Player,
@@ -153,9 +142,10 @@ fn actor_of(name: &str) -> ActorRef {
     }
 }
 
-fn injected(bytes: &[u8], call: &Call, at: &Instance) -> Result<Injected, String> {
+fn injected(bytes: &[u8], call: &Call, at: &Instance) -> Result<(Injected, CalcEnv), String> {
     let mut checkpoint: Checkpoint =
         checkpoint_with(bytes, &call.entry, &DATA).map_err(|err| err.to_string())?;
+    let env = CalcEnv::try_from(checkpoint.env.as_ref().unwrap()).unwrap();
     let actor = actor_of(call.entry.actor.as_str());
     let output = at.output.as_ref().unwrap();
     let stats: Vec<(OutputName, f64)> = output
@@ -177,7 +167,8 @@ fn injected(bytes: &[u8], call: &Call, at: &Instance) -> Result<Injected, String
         .find(|a| a.actor == actor)
         .unwrap();
     entry.stats = stats;
-    Ok(ctx_from_checkpoint(&checkpoint.canonical(), Precision::new(2).unwrap()).unwrap())
+    let injected = ctx_from_checkpoint(&checkpoint.canonical(), Precision::new(2).unwrap());
+    Ok((injected.unwrap(), env))
 }
 
 fn run(injected: &mut Injected, stage: &dyn Stage, actor: ActorRef, hand: Option<Hand>) {
@@ -195,7 +186,7 @@ fn run(injected: &mut Injected, stage: &dyn Stage, actor: ActorRef, hand: Option
         .unwrap_or_else(|err| panic!("{}: {err}", stage.id().name()));
 }
 
-fn failures(injected: &Injected, actor: ActorRef, expected: &Instance) -> Vec<String> {
+fn failures(injected: &Injected, actor: ActorRef, expected: &Instance) -> Vec<(String, String)> {
     let mut budget = RequestBudget::default();
     let ours = injected
         .state()
@@ -239,7 +230,8 @@ fn failures(injected: &Injected, actor: ActorRef, expected: &Instance) -> Vec<St
         .filter(|(_, verdict)| **verdict != Verdict::Pass)
         .map(|(path, verdict)| {
             let (ours, pob) = (actual.get(path), expected.get(path));
-            format!("{path}: {verdict:?}, ours {ours:?}, PoB {pob:?}")
+            let why = format!("{verdict:?}, ours {ours:?}, PoB {pob:?}");
+            (path.to_string(), why)
         })
         .collect()
 }
@@ -247,13 +239,15 @@ fn failures(injected: &Injected, actor: ActorRef, expected: &Instance) -> Vec<St
 enum Outcome {
     Skipped,
     Undecodable(String),
-    Ran(Vec<String>),
+    Ran(Vec<(String, String)>),
 }
 
-fn run_call(bytes: &[u8], call: &Call, pass_list: &ConfigurePasses<'_>) -> Outcome {
+fn run_call(bytes: &[u8], call: &Call) -> Outcome {
     match points(call) {
         Some((entry_at, combine_at, exit_at)) => match injected(bytes, call, entry_at) {
-            Ok(injected) => Outcome::Ran(run_loops(injected, call, pass_list, combine_at, exit_at)),
+            Ok((injected, env)) => {
+                Outcome::Ran(run_loops(injected, &env, call, combine_at, exit_at))
+            }
             Err(err) => Outcome::Undecodable(err),
         },
         None => Outcome::Skipped,
@@ -273,14 +267,19 @@ fn points(call: &Call) -> Option<(&Instance, &Instance, &Instance)> {
 
 fn run_loops(
     mut injected: Injected,
+    env: &CalcEnv,
     call: &Call,
-    pass_list: &ConfigurePasses<'_>,
     combine_at: &Instance,
     exit_at: &Instance,
-) -> Vec<String> {
+) -> Vec<(String, String)> {
     let actor = actor_of(call.entry.actor.as_str());
-    run(&mut injected, pass_list, actor, None);
-    let hit_chance_speed = HitChanceSpeed::new(&DATA, BuffMode::Effective);
+    run(
+        &mut injected,
+        &ConfigurePasses::new(&DATA, env.class_id),
+        actor,
+        None,
+    );
+    let hit_chance_speed = HitChanceSpeed::new(&DATA, env.buffs);
     let passes = {
         let skill = injected.skill().unwrap();
         PassList::from(&injected.state().skill_calc(skill).unwrap().flags)
@@ -292,31 +291,23 @@ fn run_loops(
         };
         run(&mut injected, &hit_chance_speed, actor, hand);
     }
-    let mut found: Vec<String> = failures(&injected, actor, combine_at)
+    let mut found: Vec<(String, String)> = failures(&injected, actor, combine_at)
         .into_iter()
-        .map(|f| format!("loop A {f}"))
+        .map(|(path, why)| (format!("loop A {path}"), why))
         .collect();
     run(
         &mut injected,
-        &CombineSpeed::new(&DATA, RepeatMode::None),
+        &CombineSpeed::new(&DATA, env.offence.speed_repeat),
         actor,
         None,
     );
     found.extend(
         failures(&injected, actor, exit_at)
             .into_iter()
-            .map(|f| format!("combine A at {} {f}", exit_at.key.point)),
+            .map(|(path, why)| (format!("combine A at {} {path}", exit_at.key.point), why)),
     );
     found
 }
-
-const BLOCKED_BY_SKILL_DATA_STATE: [&str; 5] = [
-    "port-attacks-integrated-efficiency-speed-mercenary-l50 player|FallingThunderPlayer|skill|1",
-    "port-attacks-integrated-efficiency-speed-mercenary-l50 player|MeleeQuarterstaffPlayer|main|1",
-    "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|fulldps|1",
-    "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|main|1",
-    "port-skills-flicker-strike-power-charges-monk-l50 player|FlickerStrikePlayer|main|1",
-];
 
 #[test]
 fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a() {
@@ -327,8 +318,7 @@ fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a() {
         .collect();
     fixtures.sort();
     let (mut passed, mut total) = (0, 0);
-    let mut report = Vec::new();
-    let mut prelude_blocked = Vec::new();
+    let (mut diverging, mut details) = (Vec::new(), Vec::new());
     let mut without_state = 0;
     for fixture in fixtures {
         let bytes = fs::read(fixture.join("trace.json")).unwrap();
@@ -337,34 +327,35 @@ fn every_l4_offence_call_matches_pob_after_loop_a_and_combine_a() {
             without_state += 1;
             continue;
         }
-        let pass_list = ConfigurePasses::new(&DATA, class_of(&fixture));
         for call in calls(&bytes) {
-            match run_call(&bytes, &call, &pass_list) {
+            match run_call(&bytes, &call) {
                 Outcome::Skipped => {}
-                Outcome::Undecodable(err) => report.push(format!("{id} {}: {err}", call.label())),
+                Outcome::Undecodable(err) => {
+                    diverging.push(format!("{id} {}: {err}", call.label()))
+                }
                 Outcome::Ran(found) => {
                     total += 1;
                     let label = format!("{id} {}", call.label());
                     if found.is_empty() {
                         passed += 1;
-                    } else if BLOCKED_BY_SKILL_DATA_STATE.contains(&label.as_str()) {
-                        prelude_blocked.push(label);
-                    } else {
-                        report.push(format!("{label}: {found:?}"));
+                        continue;
                     }
+                    let stats: Vec<&str> = found.iter().map(|(stat, _)| stat.as_str()).collect();
+                    diverging.push(format!("{label}: {}", stats.join(", ")));
+                    details.extend(
+                        found
+                            .iter()
+                            .map(|(stat, why)| format!("{label} {stat}: {why}")),
+                    );
                 }
             }
         }
     }
     eprintln!(
-        "offence speed: {passed}/{total} calls match, {} of the others blocked by skill data \
-         state; {without_state} fixtures without state",
-        prelude_blocked.len()
+        "offence speed: {passed}/{total} calls match; {without_state} fixtures without state"
     );
-    assert!(report.is_empty(), "{}", report.join("\n"));
-    prelude_blocked.sort();
-    assert_eq!(
-        prelude_blocked, BLOCKED_BY_SKILL_DATA_STATE,
-        "the calls blocked by skill data state changed"
-    );
+    let known = PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("offence.speed").unwrap().verify(&diverging) {
+        panic!("{drift}{}", details.join("\n"));
+    }
 }

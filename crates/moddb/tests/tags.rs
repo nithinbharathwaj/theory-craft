@@ -625,3 +625,29 @@ fn gapped_tags_are_not_evaluated_and_fail_closed_under_global_limits() {
     );
     assert_eq!(sum(StoreClass::ModList, gapped(Some(limited))), Ok(4.0));
 }
+
+#[test]
+fn eval_mod_ignores_a_tag_scalar_as_pob_eval_mod_does() {
+    let mut fixture = Fixture::new();
+    fixture
+        .multiplier("RemovableFrenzyCharge", 3.0)
+        .multiplier("ConsumedFrenzyChargeEffect", 50.0);
+    let cfg = QueryCfg::default();
+    let cases = [
+        (
+            r#"{"type":"Multiplier","var":"RemovableFrenzyCharge","scalar":"ConsumedFrenzyChargeEffect"}"#,
+            number(6.0),
+        ),
+        (
+            r#"{"type":"MultiplierThreshold","var":"RemovableFrenzyCharge","threshold":1,"scalar":"ConsumedFrenzyChargeEffect"}"#,
+            number(2.0),
+        ),
+        (
+            r#"{"type":"MultiplierThreshold","var":"RemovableFrenzyCharge","threshold":4,"scalar":"ConsumedFrenzyChargeEffect"}"#,
+            Ok(None),
+        ),
+    ];
+    for (tag, want) in cases {
+        assert_eq!(fixture.eval(&base("2", &[tag]), &cfg), want, "{tag}");
+    }
+}
