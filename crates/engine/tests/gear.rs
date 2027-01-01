@@ -13,7 +13,8 @@ use tc_core::model::{Modifier, VarId};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv, State, calculate,
+    ActorRef, ArmourPiece, ArmourSlot, CalcEnv, DiagnosticKind, Envs, LineOrigin, LineProblem,
+    PassEnv, State, calculate,
 };
 
 use common::{DATA, WITCH, Xml};
@@ -36,7 +37,9 @@ impl ModSource for Lines {
             .strip_prefix('+')
             .and_then(|rest| rest.split_once("% to "))
             .filter(|(n, _)| number(n));
-        let json = if let Some(n) = line
+        let json = if line.starts_with('{') {
+            line.to_owned()
+        } else if let Some(n) = line
             .strip_prefix('+')
             .and_then(|rest| rest.strip_suffix(" to maximum Life"))
             .filter(number)
@@ -62,6 +65,8 @@ impl ModSource for Lines {
             r##"{"#1":{"num":2,"type":"InSlot"},"flags":0,"keywordFlags":0,"name":"PhysicalMax","type":"BASE","value":4}"##.into()
         } else if line == "counts as dual wielding" {
             r#"{"flags":0,"keywordFlags":0,"name":"WeaponData","type":"LIST","value":{"key":"countsAsDualWielding","value":true}}"#.into()
+        } else if line == "grants spark" {
+            r#"{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":5,"skillId":"SparkPlayer"}}"#.into()
         } else if line == "50% increased amulet bonuses" {
             r#"{"flags":0,"keywordFlags":0,"name":"EffectOfBonusesFromAmulet","type":"INC","value":50}"#.into()
         } else {
@@ -111,7 +116,8 @@ fn build_in(
 fn set_up(build: &Build) -> Envs {
     let mut budget = RequestBudget::default();
     let setup = resolve(build, &DATA, &Lines, &mut budget).unwrap();
-    let stages = SetupStages::new(build, &DATA, &setup, &Lines);
+    let env = CalcEnv::new(build, &DATA, &setup);
+    let stages = SetupStages::new(build, &DATA, &setup, &env, &Lines);
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
     schedule.run(&mut envs, &mut budget).unwrap();
@@ -197,8 +203,7 @@ fn items_add_charm_slots_before_their_mods_and_set_rarity_conditions_per_slot() 
             "{condition}"
         );
     }
-    assert_eq!(state.diagnostics().len(), 1);
-    assert_eq!(unsupported(state), ["skills.item_granted"]);
+    assert!(state.diagnostics().is_empty());
 }
 
 #[test]
@@ -282,6 +287,19 @@ fn the_amulet_adds_a_copy_of_its_mods_at_its_bonus_effect() {
 }
 
 #[test]
+fn items_granting_skills_are_reported_and_other_items_are_not() {
+    let granting = rare("A", "Ruby Ring", "grants spark");
+    let envs = set_up(&build(&[(1, &granting)], &[("Ring 1", 1)], "", ""));
+    assert_eq!(
+        unsupported(envs.get(PassEnv::Main)),
+        ["skills.item_granted"]
+    );
+    let plain = rare("A", "Ruby Ring", "+10 to maximum Life");
+    let envs = set_up(&build(&[(1, &plain)], &[("Ring 1", 1)], "", ""));
+    assert!(unsupported(envs.get(PassEnv::Main)).is_empty());
+}
+
+#[test]
 fn flasks_socketed_jewels_and_saved_ranges_unlike_the_text_are_reported() {
     let flask = "Rarity: NORMAL\nLesser Life Flask";
     let ring = rare("A", "Ruby Ring", "{range:0.5}+(10-20) to maximum Life");
@@ -294,12 +312,7 @@ fn flasks_socketed_jewels_and_saved_ranges_unlike_the_text_are_reported() {
     mechanics.sort_unstable();
     assert_eq!(
         mechanics,
-        [
-            "items.flasks",
-            "items.jewels",
-            "items.mod_range",
-            "skills.item_granted"
-        ]
+        ["items.flasks", "items.jewels", "items.mod_range"]
     );
 }
 
@@ -516,4 +529,124 @@ fn each_hand_writes_its_weapon_data_in_its_slot_and_its_own_items_accuracy() {
         output(&format!("{off_hand_line}\ncounts as dual wielding")),
         numbers([6.0, 10.0, 30.0, 6.0, 14.0, 7.0])
     );
+}
+
+#[test]
+fn armour_items_of_the_active_weapon_set_give_the_player_their_armour_data() {
+    let items = [
+        (1, rare("A", "Rusted Greathelm", "")),
+        (2, rare("B", "Splintered Tower Shield", "")),
+        (3, rare("C", "Leather Buckler", "")),
+        (4, rare("D", "Ruby Ring", "")),
+    ];
+    let items: Vec<(u32, &str)> = items
+        .iter()
+        .map(|(id, text)| (*id, text.as_str()))
+        .collect();
+    let slots = [
+        ("Helmet", 1),
+        ("Weapon 2", 2),
+        ("Weapon 2 Swap", 3),
+        ("Ring 1", 4),
+    ];
+    let envs = set_up(&build(&items, &slots, "", ""));
+    let armour = envs.get(PassEnv::Main).armour(ActorRef::Player).unwrap();
+    let pieces: Vec<(ArmourSlot, ArmourPiece)> = armour.iter().map(|(s, p)| (s, *p)).collect();
+    let helmet = ArmourPiece {
+        armour: 29.0,
+        ..ArmourPiece::default()
+    };
+    let shield = ArmourPiece {
+        armour: 18.0,
+        block_chance: Some(26.0),
+        ..ArmourPiece::default()
+    };
+    assert_eq!(
+        pieces,
+        [(ArmourSlot::Helmet, helmet), (ArmourSlot::OffHand, shield)]
+    );
+}
+
+fn custom_mods(lines: &[String]) -> String {
+    format!(
+        r#"<Config activeConfigSet="1"><ConfigSet id="1"><CustomModifierBlock enabled="true" title="A">{}</CustomModifierBlock></ConfigSet></Config>"#,
+        lines.join("\n")
+    )
+}
+
+fn life_if(value: u32, tag: &str) -> String {
+    format!(
+        r##"{{"#1":{{"type":"ItemCondition",{tag}}},"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":{value}}}"##
+    )
+}
+
+#[test]
+fn item_conditions_read_the_listed_items_of_the_active_weapon_set_by_base_slot_name() {
+    let body = "Rarity: NORMAL\nRusted Cuirass";
+    let bow = rare("B", "Crude Bow", "");
+    let ring = rare("R", "Ruby Ring", "Corrupted");
+    let flask = "Rarity: NORMAL\nLesser Life Flask";
+    let items = [(1, body), (2, bow.as_str()), (3, ring.as_str()), (4, flask)];
+    let slots = [
+        ("Body Armour", 1),
+        ("Weapon 1 Swap", 2),
+        ("Ring 1", 3),
+        ("Flask 1", 4),
+    ];
+    let conditions = [
+        (1, r#""itemSlot":"Body Armour","rarityCond":"NORMAL""#),
+        (2, r#""itemSlot":" body ARMOUR ","rarityCond":"MAGIC""#),
+        (4, r#""itemSlot":"Weapon 1","rarityCond":"RARE""#),
+        (8, r#""itemSlot":"Weapon 1 Swap","rarityCond":"RARE""#),
+        (
+            16,
+            r#""itemSlot":"Ring 1","allSlots":true,"corruptedCond":true"#,
+        ),
+        (32, r#""itemSlot":"Ring 1","corruptedCond":true"#),
+        (64, r#""itemSlot":"Flask 1","rarityCond":"NORMAL""#),
+        (
+            128,
+            r#""itemSlot":"Helmet","rarityCond":"NORMAL","neg":true"#,
+        ),
+        (256, r#""itemSlot":"Helmet","rarityCond":"NORMAL""#),
+    ];
+    let life = |lines: &[String]| {
+        let build = build_in(&items, &slots, "", &custom_mods(lines), r#"weaponSet="2""#);
+        let calculation = calculate(&build, &DATA, &Lines, &mut RequestBudget::default());
+        match calculation.unwrap().output() {
+            CanonValue::Object(output) => match output.get(&CanonKey::Str("Life".into())) {
+                Some(CanonValue::Number(life)) => *life,
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        }
+    };
+    let tagged: Vec<String> = conditions
+        .iter()
+        .map(|(value, tag)| life_if(*value, tag))
+        .collect();
+    let kept = format!("+{} to maximum Life", 1 + 4 + 32 + 128);
+    assert_eq!(life(&tagged), life(&[kept]));
+}
+
+#[test]
+fn an_item_condition_search_is_reported_only_while_an_item_is_listed() {
+    let search = life_if(
+        3,
+        r#""itemSlot":"Ring 1","allSlots":true,"searchCond":"life","excludeSelf":true,"neg":true"#,
+    );
+    let ring = rare("R", "Ruby Ring", "");
+    let flask = "Rarity: NORMAL\nLesser Life Flask";
+    for (item, slot, reported) in [(ring.as_str(), "Ring 1", true), (flask, "Flask 1", false)] {
+        let config = custom_mods(std::slice::from_ref(&search));
+        let envs = set_up(&build(&[(1, item)], &[(slot, 1)], "", &config));
+        let mechanics = unsupported(envs.get(PassEnv::Main));
+        assert_eq!(
+            mechanics.contains(&"items.condition_search"),
+            reported,
+            "{slot}"
+        );
+    }
+    let envs = set_up(&build(&[], &[], "", &custom_mods(&[search])));
+    assert!(!unsupported(envs.get(PassEnv::Main)).contains(&"items.condition_search"));
 }
