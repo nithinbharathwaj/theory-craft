@@ -472,6 +472,23 @@ diverging = [
 ]
 
 # Each entry instance whose costs differ, as `<key> (<fixture>): <why>`, and how many match.
+# Each fixture of crates/engine/tests/pipeline.rs whose mods change the enemy and whose TotalDPS
+# differs from PoB's, as `<fixture>: ours <TotalDPS>, PoB <TotalDPS>`.
+[[check]]
+name = "pipeline.enemy_total_dps"
+owner = "crates/engine/tests/pipeline.rs"
+diverging = [
+  { id = "port-attacks-crit-damage-ranger-l50: ours Some(75.89999999999999), PoB Some(160.0225)", catch_up = ["C5"], reason = "PoB 0.28.1 adds the default attack of the main hand's bow, which we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
+  { id = "port-attacks-crit-damage-static-ranger-l50: ours Some(1.265), PoB Some(2.53)", catch_up = ["C5"], reason = "PoB 0.28.1 adds the default attack of the main hand's bow, which we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
+  { id = "port-attacks-dual-wield-alternating-warrior-l50: ours Some(372.91800000000006), PoB Some(308.19669421487606)", catch_up = ["C14"], reason = "loop A attack time adds additionalAttackTime (CalcOffence.lua:3113-3125, CalcActiveSkill.lua:900-901), which our speed does not yet" },
+  { id = "port-attacks-dual-wield-double-warrior-l50: ours Some(692.3000000000001), PoB Some(424.72392638036814)", catch_up = ["C14"], reason = "loop A attack time adds additionalAttackTime (CalcOffence.lua:3113-3125, CalcActiveSkill.lua:900-901), which our speed does not yet" },
+  { id = "port-attacks-garukhan-bifurcated-monk-l50: ours Some(6751.35), PoB Some(27002.69325)", catch_up = ["C5"], reason = "PoB 0.28.1 adds the default attack of the main hand's quarterstaff, which we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
+  { id = "port-attacks-garukhan-normal-monk-l50: ours Some(6751.35), PoB Some(13502.7)", catch_up = ["C5"], reason = "PoB 0.28.1 adds the default attack of the main hand's quarterstaff, which we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
+  { id = "port-attacks-inevitable-crit-bifurcated-ranger-l50: ours Some(1.472), PoB Some(2.944)", catch_up = ["C5"], reason = "PoB 0.28.1 adds the default attack of the main hand's bow, which we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
+  { id = "port-attacks-inevitable-crit-ranger-l50: ours Some(79.35), PoB Some(167.29625)", catch_up = ["C5"], reason = "PoB 0.28.1 adds the default attack of the main hand's bow, which we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
+  { id = "port-attacks-inevitable-crit-zero-chance-ranger-l50: ours Some(1.15), PoB Some(2.3)", catch_up = ["C5"], reason = "PoB 0.28.1 adds the default attack of the main hand's bow, which we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
+]
+
 [[check]]
 name = "offence.costs"
 owner = "crates/engine/tests/offence_costs.rs"
