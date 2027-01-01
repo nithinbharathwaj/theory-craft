@@ -9,7 +9,7 @@ use tc_crosscheck::attribution::parse_trace_captures;
 use tc_crosscheck::injected::checkpoint_with;
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::testkit::Checkpoint;
-use tc_engine::{CalcEnv, Envs};
+use tc_engine::{CalcEnv, EnvSetup, Envs};
 
 use super::DATA;
 
@@ -52,7 +52,7 @@ pub fn run_setup_xml(xml: &str) -> Envs {
     let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
-    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+    let mut envs = Envs::new(new_state(&DATA, EnvSetup::MAIN, &mut budget).unwrap());
     schedule.run(&mut envs, &mut budget).unwrap();
     envs
 }

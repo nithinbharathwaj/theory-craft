@@ -12,7 +12,7 @@ use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::testkit::SkillCalcCheckpoint;
 use tc_engine::{
-    ActiveSkill, ActorRef, CalcEnv, DiagnosticKind, DisableReason, Envs, Hand, PassEnv, State,
+    ActiveSkill, ActorRef, CalcEnv, DiagnosticKind, DisableReason, EnvSetup, Envs, Hand, State,
     WeaponSource,
 };
 
@@ -30,7 +30,7 @@ fn weapons_after_setup_match_every_traced_offence_entry() {
     let mut failures = Vec::new();
     for id in &fixtures {
         let envs = run_setup_xml(&fixture_xml(id));
-        let ours = weapons(envs.get(PassEnv::Main));
+        let ours = weapons(envs.main());
         for checkpoint in player_entries(id) {
             let player = checkpoint
                 .actors
@@ -84,7 +84,7 @@ fn hand_and_mod_flags_match_every_traced_skill_with_items() {
             continue;
         }
         let envs = run_setup_xml(&xml);
-        let state = envs.get(PassEnv::Main);
+        let state = envs.main();
         for checkpoint in player_entries(&id) {
             let traced = checkpoint.skill.unwrap();
             let Some(ours) = skill(state, traced.id.as_str()) else {
@@ -164,7 +164,7 @@ fn witch(lines: &str, skill: &str, hands: [Option<&str>; 2]) -> Envs {
     let stages = SetupStages::new(&build, &DATA, &setup, &env, &Lines);
     let mut budget = RequestBudget::default();
     let schedule = stages.schedule(&mut budget).unwrap();
-    let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
+    let mut envs = Envs::new(new_state(&DATA, EnvSetup::MAIN, &mut budget).unwrap());
     schedule.run(&mut envs, &mut budget).unwrap();
     envs
 }
@@ -217,7 +217,7 @@ const FIREBALL: &str = "FireballPlayer";
 #[test]
 fn without_items_the_main_hand_is_unarmed_and_the_off_hand_empty() {
     let envs = witch("", FIREBALL, [None, None]);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert_eq!(
         weapons(state),
         [Some(witch_unarmed()), Some(WeaponSource::default())]
@@ -228,7 +228,7 @@ fn without_items_the_main_hand_is_unarmed_and_the_off_hand_empty() {
 #[test]
 fn hollow_palm_puts_the_unarmed_weapon_in_both_hands_as_though_a_staff() {
     let envs = witch("hollow palm", FIREBALL, [None, None]);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let [main, off] = weapons(state).map(Option::unwrap);
     assert_eq!(main, off);
     assert_eq!(as_though(&main), ["Staff"]);
@@ -239,7 +239,7 @@ fn hollow_palm_puts_the_unarmed_weapon_in_both_hands_as_though_a_staff() {
 #[test]
 fn hollow_palm_and_facebreaker_need_an_empty_main_hand() {
     let envs = witch("hollow palm\nmace unarmed", FIREBALL, [Some(CLUB), None]);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let [main, off] = weapons(state).map(Option::unwrap);
     assert_eq!(main.weapon_type.as_deref(), Some("One Hand Mace"));
     assert!(as_though(&main).is_empty());
@@ -250,11 +250,11 @@ fn hollow_palm_and_facebreaker_need_an_empty_main_hand() {
 #[test]
 fn facebreaker_attacks_unarmed_as_though_a_one_handed_mace() {
     let envs = witch("hollow palm\nmace unarmed", FIREBALL, [None, None]);
-    let [main, off] = weapons(envs.get(PassEnv::Main)).map(Option::unwrap);
+    let [main, off] = weapons(envs.main()).map(Option::unwrap);
     assert_eq!(as_though(&main), ["One Hand Mace", "Staff"]);
     assert_eq!(as_though(&off), ["Staff"]);
     let envs = witch("mace unarmed", FIREBALL, [None, None]);
-    let [main, off] = weapons(envs.get(PassEnv::Main)).map(Option::unwrap);
+    let [main, off] = weapons(envs.main()).map(Option::unwrap);
     assert_eq!(as_though(&main), ["One Hand Mace"]);
     assert_eq!(off, WeaponSource::default());
 }
@@ -262,10 +262,10 @@ fn facebreaker_attacks_unarmed_as_though_a_one_handed_mace() {
 #[test]
 fn facebreaker_item_damage_is_reported() {
     let envs = witch("facebreaker", FIREBALL, [None, None]);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert!(mechanics(state).contains(&"skills.facebreaker_damage"));
     let envs = witch("facebreaker", FIREBALL, [Some(CLUB), None]);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert!(!mechanics(state).contains(&"skills.facebreaker_damage"));
 }
 
@@ -273,7 +273,7 @@ fn facebreaker_item_damage_is_reported() {
 fn a_weapon_that_counts_as_dual_wielding_is_in_both_hands() {
     let club = club_with("dual wielding");
     let envs = witch("", FIREBALL, [Some(&club), Some(SHIELD)]);
-    let [main, off] = weapons(envs.get(PassEnv::Main)).map(Option::unwrap);
+    let [main, off] = weapons(envs.main()).map(Option::unwrap);
     assert_eq!(
         main.extra.get("countsAsDualWielding"),
         Some(&ModValue::Bool(true))
@@ -284,7 +284,7 @@ fn a_weapon_that_counts_as_dual_wielding_is_in_both_hands() {
 #[test]
 fn a_shield_in_the_off_hand_is_no_weapon_but_lets_shield_skills_be_used() {
     let envs = witch("", "ShieldChargePlayer", [Some(CLUB), Some(SHIELD)]);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     let [main, off] = weapons(state).map(Option::unwrap);
     assert_eq!(main.weapon_type.as_deref(), Some("One Hand Mace"));
     assert_eq!(main.attack_rate, Some(1.45));
@@ -294,7 +294,7 @@ fn a_shield_in_the_off_hand_is_no_weapon_but_lets_shield_skills_be_used() {
     };
     assert_eq!(charge.skill.disabled, None);
     let envs = witch("", "ShieldChargePlayer", [Some(CLUB), None]);
-    let [charge] = envs.get(PassEnv::Main).effects() else {
+    let [charge] = envs.main().effects() else {
         panic!("one effect");
     };
     assert_eq!(charge.skill.disabled, Some(DisableReason::RequiresShield));
@@ -304,23 +304,23 @@ fn a_shield_in_the_off_hand_is_no_weapon_but_lets_shield_skills_be_used() {
 fn an_off_hand_weapon_with_a_line_that_keeps_to_one_slot_is_reported() {
     let club = club_with("off hand damage");
     let envs = witch("", FIREBALL, [Some(CLUB), Some(&club)]);
-    let state = envs.get(PassEnv::Main);
+    let state = envs.main();
     assert!(mechanics(state).contains(&"items.slot_weapon_data"));
     let envs = witch("", FIREBALL, [Some(&club), None]);
-    assert!(!mechanics(envs.get(PassEnv::Main)).contains(&"items.slot_weapon_data"));
+    assert!(!mechanics(envs.main()).contains(&"items.slot_weapon_data"));
 }
 
 #[test]
 fn a_grenade_thrown_with_the_main_hand_needs_a_weapon_there() {
     let grenade = "ExplosiveGrenadePlayer";
     let envs = witch("grenades main hand", grenade, [Some(CLUB), None]);
-    let [thrown] = envs.get(PassEnv::Main).effects() else {
+    let [thrown] = envs.main().effects() else {
         panic!("one effect");
     };
     assert_eq!(thrown.skill.disabled, None);
     assert!(thrown.skill.flags.contains("weapon1Attack"));
     let envs = witch("grenades main hand", grenade, [None, None]);
-    let [thrown] = envs.get(PassEnv::Main).effects() else {
+    let [thrown] = envs.main().effects() else {
         panic!("one effect");
     };
     assert_eq!(thrown.skill.disabled, Some(DisableReason::MainHand));
