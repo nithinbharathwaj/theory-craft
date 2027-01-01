@@ -139,7 +139,7 @@ end
 -- declares a `data` of its own (parseMod's loop variable, the `data` parameter of the radius
 -- jewel functions and the helpers that build them), whose fields `reads` lists as absent.
 local EXEMPT_SITES = {}
-for _, line in ipairs({ 29, 30, 2964, 2972, 6679, 7166, 7196, 7204, 7212, 7230, 7249, 7256, 7261, 7266, 7275, 7283, 7295, 7337, 7356, 7358 }) do
+for _, line in ipairs({ 65, 66, 3063, 3071, 6860, 7347, 7377, 7386, 7394, 7412, 7431, 7438, 7443, 7448, 7457, 7465, 7477, 7519, 7538, 7540 }) do
 	EXEMPT_SITES["Modules/ModParser.lua:" .. line] = true
 end
 
