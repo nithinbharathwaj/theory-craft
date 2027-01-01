@@ -68,7 +68,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     freshness::apply(
         root,
         &[Rendered {
-            path: HEADLINE,
+            path: HEADLINE.to_owned(),
             text,
         }],
         mode,

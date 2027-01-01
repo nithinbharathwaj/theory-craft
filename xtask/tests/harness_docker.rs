@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::Mutex;
 use std::thread;
@@ -50,7 +50,7 @@ fn repo_root() -> Result<PathBuf> {
 /// Held by the tests that write `.cache/harness/dump_data`, which share that directory.
 static DUMP_DATA: Mutex<()> = Mutex::new(());
 
-const DUMP_FILES: [&str; 16] = [
+const DUMP_FILES: [&str; 18] = [
     "constants.json",
     "enums.json",
     "classes.json",
@@ -65,7 +65,9 @@ const DUMP_FILES: [&str; 16] = [
     "skills.jsonl",
     "gems.jsonl",
     "skill_stat_map.jsonl",
+    "minions.jsonl",
     "config_defaults.json",
+    "config_options.jsonl",
     "manifest.json",
 ];
 
@@ -175,21 +177,46 @@ fn mods_at<'a>(value: &'a Value, path: &[&str], out: &mut Vec<&'a Value>) {
     }
 }
 
-/// Parses the node lines and checks their ids, the §15 counts at the pin and spot node 4.
-fn check_nodes(text: &str) -> Result<Vec<Value>> {
-    let nodes: Vec<Value> = text
+/// The committed data directory, whose content counts `tc-data`'s committed tests pin.
+struct Committed {
+    dir: PathBuf,
+    manifest: Value,
+}
+
+impl Committed {
+    fn load() -> Result<Self> {
+        let dir = tc_crosscheck::data::committed_dir(&repo_root()?)?;
+        let manifest = serde_json::from_slice(&fs::read(dir.join("manifest.json"))?)?;
+        Ok(Self { dir, manifest })
+    }
+
+    /// The text of the file the manifest names `name`.
+    fn text(&self, name: &str) -> Result<String> {
+        let files = self.manifest["files"].as_array().context("no files")?;
+        let file = files
+            .iter()
+            .find(|file| file["name"] == name)
+            .with_context(|| format!("no committed {name}"))?;
+        let path = file["path"].as_str().context("file path is not a string")?;
+        Ok(fs::read_to_string(self.dir.join(path))?)
+    }
+
+    fn count(&self, name: &str) -> &Value {
+        &self.manifest["counts"][name]
+    }
+}
+
+/// Parses node lines.
+fn parse_nodes(text: &str) -> Result<Vec<Value>> {
+    Ok(text
         .lines()
         .map(serde_json::from_str)
-        .collect::<Result<_, _>>()?;
-    let ids: Vec<u64> = nodes
-        .iter()
-        .filter_map(|node| node["id"].as_u64())
-        .collect();
-    assert_eq!(ids.len(), 5422);
-    assert!(
-        ids.windows(2).all(|pair| pair[0] < pair[1]),
-        "ids not ascending"
-    );
+        .collect::<Result<_, _>>()?)
+}
+
+/// The §15 counts of `nodes`: nodes, nodes with a keystone mod and with options, and nodes
+/// flagged unknown and extra.
+fn node_counts(nodes: &[Value]) -> [usize; 5] {
     let count = |field: &str| {
         nodes
             .iter()
@@ -197,10 +224,30 @@ fn check_nodes(text: &str) -> Result<Vec<Value>> {
             .count()
     };
     let flagged = |field: &str| nodes.iter().filter(|node| node[field] == true).count();
-    assert_eq!(count("keystoneMod"), 38);
-    assert_eq!(count("options"), 495);
-    assert_eq!(flagged("unknown"), 356);
-    assert_eq!(flagged("extra"), 406);
+    [
+        nodes.len(),
+        count("keystoneMod"),
+        count("options"),
+        flagged("unknown"),
+        flagged("extra"),
+    ]
+}
+
+/// Parses the node lines and checks their ids, the §15 counts of the committed data and spot
+/// node 4.
+fn check_nodes(text: &str, committed: &Committed) -> Result<Vec<Value>> {
+    let nodes = parse_nodes(text)?;
+    let ids: Vec<u64> = nodes
+        .iter()
+        .filter_map(|node| node["id"].as_u64())
+        .collect();
+    assert_eq!(ids.len(), nodes.len());
+    assert!(
+        ids.windows(2).all(|pair| pair[0] < pair[1]),
+        "ids not ascending"
+    );
+    let want = node_counts(&parse_nodes(&committed.text("nodes")?)?);
+    assert_eq!(node_counts(&nodes), want);
     let mod_list_len: usize = nodes
         .iter()
         .filter_map(|node| node["modList"].as_array())
@@ -223,8 +270,8 @@ fn check_nodes(text: &str) -> Result<Vec<Value>> {
 }
 
 /// Checks the manifest against its schema and that each of its node mod paths finds a mod.
-fn check_manifest(manifest: &Value, nodes: &[Value]) -> Result<()> {
-    assert_eq!(manifest["counts"]["nodes"], 5422);
+fn check_manifest(manifest: &Value, nodes: &[Value], committed: &Committed) -> Result<()> {
+    assert_eq!(&manifest["counts"]["nodes"], committed.count("nodes"));
     let schema: Value = serde_json::from_slice(&fs::read(
         repo_root()?.join("tests/crosscheck/schema/dump-data-manifest.v0.json"),
     )?)?;
@@ -249,9 +296,46 @@ fn check_manifest(manifest: &Value, nodes: &[Value]) -> Result<()> {
     Ok(())
 }
 
+/// Checks that each record file of the dump holds as many records as the committed data, and
+/// the skills and config options as many embedded functions.
+fn check_record_files(dir: &Path, manifest: &Value, committed: &Committed) -> Result<()> {
+    let items = [
+        "bases",
+        "uniques",
+        "rares",
+        "item_mods",
+        "runes",
+        "skills",
+        "gems",
+        "skill_stat_map",
+        "minions",
+        "config_options",
+    ];
+    for name in items {
+        let count = committed.count(name);
+        assert_eq!(&manifest["counts"][name], count, "{name}");
+        let lines = fs::read_to_string(dir.join(format!("{name}.jsonl")))?;
+        assert_eq!(
+            u64::try_from(lines.lines().count()).ok(),
+            count.as_u64(),
+            "{name}"
+        );
+    }
+    let functions = |text: &str| text.matches(r#"{"$fn":"#).count();
+    for name in ["skills", "config_options"] {
+        let dumped = fs::read_to_string(dir.join(format!("{name}.jsonl")))?;
+        assert_eq!(
+            functions(&dumped),
+            functions(&committed.text(name)?),
+            "{name}"
+        );
+    }
+    Ok(())
+}
+
 /// PLAN M1-01 at the pin: every tree `1_0` node and class, the content counts of crosscheck.md
-/// §15, a schema-valid manifest whose mod paths each find mods, and byte-identical node lines from
-/// a second run in a fresh container.
+/// §15 that the committed data holds, a schema-valid manifest whose mod paths each find mods,
+/// and byte-identical node lines from a second run in a fresh container.
 #[test]
 #[ignore = "needs Docker and `cargo xtask pob fetch`"]
 fn dump_data_has_every_node_and_class() -> Result<()> {
@@ -260,8 +344,9 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     let read =
         |name: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?) };
 
+    let committed = Committed::load()?;
     let text = fs::read_to_string(dir.join("nodes/part-000.jsonl"))?;
-    let nodes = check_nodes(&text)?;
+    let nodes = check_nodes(&text, &committed)?;
     let enums = read("enums.json")?;
     for table in ["ModFlag", "KeywordFlag"] {
         assert!(
@@ -276,7 +361,7 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     );
 
     let manifest = read("manifest.json")?;
-    check_manifest(&manifest, &nodes)?;
+    check_manifest(&manifest, &nodes, &committed)?;
 
     let classes = read("classes.json")?;
     let mut names: Vec<&str> = classes["classes"]
@@ -300,24 +385,8 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     ];
     assert_eq!(names, expected);
     assert_eq!(manifest["counts"]["classes"], expected.len());
-    let items = [
-        ("bases", 1910),
-        ("uniques", 443),
-        ("rares", 118),
-        ("item_mods", 10515),
-        ("runes", 318),
-        ("skills", 1842),
-        ("gems", 1244),
-        ("skill_stat_map", 1015),
-    ];
-    for (name, count) in items {
-        assert_eq!(manifest["counts"][name], count, "{name}");
-        let lines = fs::read_to_string(dir.join(format!("{name}.jsonl")))?;
-        assert_eq!(lines.lines().count(), count, "{name}");
-    }
-    let skills = fs::read_to_string(dir.join("skills.jsonl"))?;
-    assert_eq!(skills.matches(r#"{"$fn":"#).count(), 15);
-    assert_eq!(manifest["counts"]["functions"], 15);
+    check_record_files(&dir, &manifest, &committed)?;
+    assert_eq!(manifest["counts"]["functions"], 568);
 
     emitted("dump_data", &[], &DUMP_FILES)?;
     assert!(
@@ -876,7 +945,7 @@ type Lines = std::collections::BTreeMap<String, Value>;
 /// answer with their function's result, and every other record was shown to be unchanged but for
 /// its `bindings` origin. A change of pin, fixtures, `forms` or `bindings` lines updates it.
 const GEN_L1_PARSE_SHA256: &str =
-    "ac874ecafa249241f006d676d9b0f6739dca59b3145ecfa3cb501f297ff851a8";
+    "a2de32311bf3c46085335e828911a3dcbb1cb109e71f655f72c0822dde90eb2f";
 
 fn gen_l1_records() -> Result<(Lines, Value)> {
     let dir = emitted("gen_l1", &["L4"], &["parse.jsonl", "summary.json"])?;

@@ -11,7 +11,7 @@ node_modules/
 # Inputs that the canon round-trip tests generate for the harness
 /tests/crosscheck/fixtures/canon_roundtrip/
 
-# Web app: generated tokens, build and test output
+# Web app: generated tokens and icons, build and test output
 /apps/web/src/styles/tokens.css
 /apps/web/src/styles/tokens.ts
 /apps/web/dist/
@@ -22,4 +22,5 @@ node_modules/
 /apps/web/public/art/
 /apps/web/public/assets/
 /apps/web/public/data/
+/apps/web/public/icons/
 /apps/web/src/engine/wasm/pkg/

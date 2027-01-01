@@ -6,7 +6,8 @@
 //! Results and errors cross the boundary as JSON: [`calculation_json`] and [`Error::to_json`]
 //! write it, and on `wasm32` the exported `Engine` class hands it to
 //! JavaScript as plain objects (design note 0005). [`tree_geometry_json`] writes the passive
-//! tree's node positions and edges for the tree renderer.
+//! tree's node positions and edges for the tree renderer, and [`edit_json`] and [`path_json`]
+//! the tree screen's pathing.
 //!
 //! ```
 //! use tc_build::BuildError;
@@ -25,18 +26,23 @@ mod geometry;
 #[cfg(target_arch = "wasm32")]
 mod js;
 mod json;
+mod pathing;
 
 pub use error::Error;
 pub use geometry::tree_geometry_json;
 #[cfg(target_arch = "wasm32")]
 pub use js::Engine;
-pub use json::{calculation_json, explanation_json};
+pub use json::{calculation_json, explanation_json, items_json};
+pub use pathing::{TreeEdit, edit_json, path_json};
 pub use tc_modparser::{Rules, RustModParser};
 
 use tc_build::{Build, Limits, decode};
 use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 use tc_engine::{Calculation, Contribution};
+use tc_item::{
+    AffixCatalog, BaseCatalog, HighPrecision, Item, ItemData, ItemError, RuneCatalog, StatOrder,
+};
 
 /// A build as the user gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,15 +67,19 @@ pub fn calculate(
     input: BuildInput<'_>,
     budget: &mut RequestBudget,
 ) -> Result<Calculation, Error> {
+    let build = read_build(input, budget)?;
+    tc_engine::calculate(&build, data, mods, budget).map_err(Error::Calc)
+}
+
+fn read_build(input: BuildInput<'_>, budget: &mut RequestBudget) -> Result<Build, Error> {
     let limits = Limits::default();
-    let build = match input {
+    match input {
         BuildInput::Xml(xml) => Build::from_xml(xml.as_bytes(), &limits, budget),
         BuildInput::Code(code) => {
             decode(code, &limits, budget).and_then(|xml| Build::from_xml(&xml, &limits, budget))
         }
     }
-    .map_err(Error::Build)?;
-    tc_engine::calculate(&build, data, mods, budget).map_err(Error::Calc)
+    .map_err(Error::Build)
 }
 
 /// Calculates the build `input` as [`calculate`] does, then explains the player's output stat
@@ -88,4 +98,27 @@ pub fn explain(
     calculate(data, mods, input, budget)?
         .explain(stat, budget)
         .map_err(Error::Calc)
+}
+
+/// Reads each of `texts` as item text, as a build or a paste holds it, with [`tc_item::parse`]
+/// on `data`'s bases and its oracle parse table, each within its own [`RequestBudget::default`]
+/// and [`tc_item::Limits::default`].
+#[must_use]
+pub fn read_items<T: AsRef<str>>(data: &GameData, texts: &[T]) -> Vec<Result<Item, ItemError>> {
+    let items = ItemData {
+        bases: BaseCatalog::new(data.item_bases()),
+        scalability: data.mod_scalability(),
+        precision: HighPrecision::from_table(data.high_precision_mods()),
+        stat_order: StatOrder::new(data.item_mods()),
+        affixes: AffixCatalog::new(data.item_mods()),
+        runes: RuneCatalog::new(data.runes()),
+    };
+    let limits = tc_item::Limits::default();
+    texts
+        .iter()
+        .map(|text| {
+            let budget = &mut RequestBudget::default();
+            tc_item::parse(text.as_ref(), &items, data.oracle(), &limits, budget)
+        })
+        .collect()
 }

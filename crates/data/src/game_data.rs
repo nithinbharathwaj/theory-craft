@@ -4,19 +4,23 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tc_core::canon::{self, CanonValue, TypedPath};
 
+use crate::ailment::AilmentTables;
 use crate::class::Class;
 use crate::config::ConfigDefaults;
+use crate::config_option::ConfigEntry;
+use crate::cost::Cost;
 use crate::error::{Counted, Error, RecordProblem};
 use crate::geometry::{Layout, NodeLinks, TreeGeometry};
 use crate::item::{ItemBase, ItemMod, RareTemplate, Rune, UniqueItem};
 use crate::manifest::{FileName, Manifest};
+use crate::minion::Minion;
 use crate::node::{Node, NodeId};
 use crate::oracle::OracleModSource;
 use crate::read::{At, Problem};
 use crate::scalability::ModScalability;
 use crate::skill::{EmbeddedFunction, Gem, Skill};
 use crate::stat_map::StatMap;
-use crate::weapon::{UnarmedWeapon, WeaponType};
+use crate::weapon::{DefaultAttacks, UnarmedWeapon, WeaponType};
 
 /// The game data of one PoB pin, loaded and checked against its manifest.
 #[derive(Clone, Debug)]
@@ -28,9 +32,9 @@ pub struct GameData {
     mod_scalability: ModScalability,
     tree: CanonValue,
     classes: Box<[Class]>,
-    weapon_types: Box<[WeaponType]>,
-    unarmed_weapons: Box<[UnarmedWeapon]>,
+    tables: ConstantTables,
     config_defaults: ConfigDefaults,
+    config_options: Box<[ConfigEntry]>,
     nodes: Box<[Node]>,
     geometry: TreeGeometry,
     oracle: OracleModSource,
@@ -42,6 +46,7 @@ pub struct GameData {
     skills: Box<[SkillRecord]>,
     gems: Box<[Gem]>,
     skill_stat_map: StatMap,
+    minions: Box<[Minion]>,
     functions: Box<[EmbeddedFunction]>,
 }
 
@@ -70,18 +75,14 @@ impl GameData {
         let high_precision_mods = single(FileName::HighPrecisionMods)?;
         let mod_scalability = read_scalability(&high_precision_mods)?;
         let tree = single(FileName::Tree)?;
-        let version = At::root(&tree)
-            .field("treeVersion")
-            .and_then(|version| version.str())
-            .map_err(in_record(FileName::Tree, 1))?;
-        if version != manifest.tree_version {
-            return Err(Error::TreeVersion);
-        }
+        check_tree_version(&tree, &manifest.tree_version)?;
         let classes = Class::read_all(&At::root(&single(FileName::Classes)?))
             .map_err(in_record(FileName::Classes, 1))?;
-        let (weapon_types, unarmed_weapons) = read_weapons(&constants)?;
+        let tables = ConstantTables::read(&constants)?;
         let config_defaults = ConfigDefaults::read(&At::root(&single(FileName::ConfigDefaults)?))
             .map_err(in_record(FileName::ConfigDefaults, 1))?;
+        let config_options =
+            read_all(&manifest, FileName::ConfigOptions, &file, ConfigEntry::read)?;
         let layout = Layout::read(&At::root(&tree)).map_err(in_record(FileName::Tree, 1))?;
         let (nodes, geometry) = read_nodes(&records(&manifest, FileName::Nodes, &file)?, &layout)?;
         let oracle =
@@ -100,27 +101,9 @@ impl GameData {
             StatMap::read_record,
             |(stat, _)| &**stat,
         )?);
+        let minions = read_keyed(&manifest, FileName::Minions, &file, Minion::read, |m| &m.id)?;
         let functions: Box<[EmbeddedFunction]> = identities(&manifest, FileName::Functions, &file)?;
-        let listed = manifest.counts;
-        let counts = [
-            (Counted::Classes, classes.len(), listed.classes),
-            (Counted::Nodes, nodes.len(), listed.nodes),
-            (Counted::Bases, item_bases.len(), listed.bases),
-            (Counted::Uniques, uniques.len(), listed.uniques),
-            (Counted::Rares, rares.len(), listed.rares),
-            (Counted::ItemMods, item_mods.len(), listed.item_mods),
-            (Counted::Runes, runes.len(), listed.runes),
-            (Counted::Skills, skills.len(), listed.skills),
-            (Counted::Gems, gems.len(), listed.gems),
-            (
-                Counted::SkillStatMap,
-                skill_stat_map.len(),
-                listed.skill_stat_map,
-            ),
-            (Counted::Functions, functions.len(), listed.functions),
-        ];
-        check_counts(counts)?;
-        Ok(Self {
+        let data = Self {
             manifest,
             constants,
             enums,
@@ -128,9 +111,9 @@ impl GameData {
             mod_scalability,
             tree,
             classes,
-            weapon_types,
-            unarmed_weapons,
+            tables,
             config_defaults,
+            config_options,
             nodes,
             geometry,
             oracle,
@@ -142,8 +125,39 @@ impl GameData {
             skills,
             gems: gems.into_boxed_slice(),
             skill_stat_map,
+            minions: minions.into_boxed_slice(),
             functions,
-        })
+        };
+        data.check_counts()?;
+        Ok(data)
+    }
+
+    /// Checks that the data holds what the manifest counts.
+    fn check_counts(&self) -> Result<(), Error> {
+        let listed = self.manifest.counts;
+        check_counts([
+            (Counted::Classes, self.classes.len(), listed.classes),
+            (Counted::Nodes, self.nodes.len(), listed.nodes),
+            (Counted::Bases, self.item_bases.len(), listed.bases),
+            (Counted::Uniques, self.uniques.len(), listed.uniques),
+            (Counted::Rares, self.rares.len(), listed.rares),
+            (Counted::ItemMods, self.item_mods.len(), listed.item_mods),
+            (Counted::Runes, self.runes.len(), listed.runes),
+            (Counted::Skills, self.skills.len(), listed.skills),
+            (Counted::Gems, self.gems.len(), listed.gems),
+            (
+                Counted::SkillStatMap,
+                self.skill_stat_map.len(),
+                listed.skill_stat_map,
+            ),
+            (Counted::Minions, self.minions.len(), listed.minions),
+            (Counted::Functions, self.functions.len(), listed.functions),
+            (
+                Counted::ConfigOptions,
+                self.config_options.len(),
+                listed.config_options,
+            ),
+        ])
     }
 
     /// The manifest the data was checked against.
@@ -188,6 +202,12 @@ impl GameData {
         &self.config_defaults
     }
 
+    /// The config tab's option list, in PoB's order: its sections, labels and options.
+    #[must_use]
+    pub fn config_options(&self) -> &[ConfigEntry] {
+        &self.config_options
+    }
+
     /// Every class, in id order.
     #[must_use]
     pub fn classes(&self) -> &[Class] {
@@ -197,24 +217,71 @@ impl GameData {
     /// Every weapon type, PoB's `data.weaponTypeInfo`, ascending by name.
     #[must_use]
     pub fn weapon_types(&self) -> &[WeaponType] {
-        &self.weapon_types
+        &self.tables.weapon_types
     }
 
     /// The weapon type named `name`.
     #[must_use]
     pub fn weapon_type(&self, name: &str) -> Option<&WeaponType> {
-        let types = &self.weapon_types;
+        let types = &self.tables.weapon_types;
         let index = types.binary_search_by(|t| (*t.name).cmp(name)).ok()?;
         types.get(index)
+    }
+
+    /// The name of the weapon type of quarterstaves: `Staff` before PoB 0.28.1, `Quarterstaff`
+    /// from it on.
+    #[must_use]
+    pub fn quarterstaff_type(&self) -> &str {
+        WeaponType::quarterstaff(&self.tables.weapon_types)
     }
 
     /// The weapon the class with `integerId` `class` holds when it has none, PoB's
     /// `data.unarmedWeaponData[class]`.
     #[must_use]
     pub fn unarmed_weapon(&self, class: u32) -> Option<&UnarmedWeapon> {
-        let weapons = &self.unarmed_weapons;
+        let weapons = &self.tables.unarmed_weapons;
         let index = weapons.binary_search_by_key(&class, |w| w.class).ok()?;
         weapons.get(index)
+    }
+
+    /// The default attacks of a main-hand and an off-hand weapon class, PoB's
+    /// `data.characterMeleeSkills[main_hand][off_hand]`.
+    #[must_use]
+    pub fn default_attacks(&self, main_hand: &str, off_hand: &str) -> Option<&DefaultAttacks> {
+        let all = &self.tables.default_attacks;
+        let index = all
+            .binary_search_by(|d| (&*d.main_hand, &*d.off_hand).cmp(&(main_hand, off_hand)))
+            .ok()?;
+        all.get(index)
+    }
+
+    /// Every resource a skill can cost, PoB's `data.costs`, in its order.
+    #[must_use]
+    pub fn costs(&self) -> &[Cost] {
+        &self.tables.costs
+    }
+
+    /// The cost of the resource `resource`, such as `Mana`, as PoB's `data.costs[resource]`
+    /// finds it.
+    #[must_use]
+    pub fn cost(&self, resource: &str) -> Option<&Cost> {
+        self.tables
+            .costs
+            .iter()
+            .find(|cost| &*cost.resource == resource)
+    }
+
+    /// PoB's ailment tables.
+    #[must_use]
+    pub fn ailments(&self) -> &AilmentTables {
+        &self.tables.ailments
+    }
+
+    /// The base life of a monster of level `level`, PoB's `data.monsterLifeTable[level]`.
+    #[must_use]
+    pub fn monster_life(&self, level: u32) -> Option<f64> {
+        let index = usize::try_from(level).ok()?.checked_sub(1)?;
+        self.tables.monster_life.get(index).copied()
     }
 
     /// Every passive tree node, ascending by id.
@@ -333,6 +400,19 @@ impl GameData {
         &self.skill_stat_map
     }
 
+    /// Every minion, the spectres included, ascending by id.
+    #[must_use]
+    pub fn minions(&self) -> &[Minion] {
+        &self.minions
+    }
+
+    /// The minion or spectre with id `id`, PoB's `data.minions[id]`.
+    #[must_use]
+    pub fn minion(&self, id: &str) -> Option<&Minion> {
+        let index = self.minions.binary_search_by(|m| (*m.id).cmp(id)).ok()?;
+        self.minions.get(index)
+    }
+
     /// Every function the data embeds, ascending by key: each needs an implementation in the
     /// engine (ADR-0002 §4).
     #[must_use]
@@ -367,6 +447,19 @@ pub(crate) fn records<'a>(
                 problem: RecordProblem::Canon(err.into()),
             })
         })
+        .collect()
+}
+
+/// Each record of `name`, read by `read`, in file order.
+fn read_all<'a, T>(
+    manifest: &Manifest,
+    name: FileName,
+    file: &impl Fn(&str) -> Option<&'a [u8]>,
+    read: impl Fn(&At<'_>) -> Result<T, Problem>,
+) -> Result<Box<[T]>, Error> {
+    (1..)
+        .zip(&records(manifest, name, file)?)
+        .map(|(record, value)| read(&At::root(value)).map_err(in_record(name, record)))
         .collect()
 }
 
@@ -443,14 +536,47 @@ fn read_scalability(record: &CanonValue) -> Result<ModScalability, Error> {
     ModScalability::from_canon(table.value())
 }
 
-type WeaponTables = (Box<[WeaponType]>, Box<[UnarmedWeapon]>);
+/// Fails unless the tree record is of the tree version `version`.
+fn check_tree_version(tree: &CanonValue, version: &str) -> Result<(), Error> {
+    let found = At::root(tree)
+        .field("treeVersion")
+        .and_then(|found| found.str())
+        .map_err(in_record(FileName::Tree, 1))?;
+    if found == version {
+        Ok(())
+    } else {
+        Err(Error::TreeVersion)
+    }
+}
 
-/// Reads PoB's weapon type and unarmed weapon tables from the constants record.
-fn read_weapons(constants: &CanonValue) -> Result<WeaponTables, Error> {
-    let constants = At::root(constants);
-    let types = WeaponType::read_all(&constants).map_err(in_record(FileName::Constants, 1))?;
-    let unarmed = UnarmedWeapon::read_all(&constants).map_err(in_record(FileName::Constants, 1))?;
-    Ok((types, unarmed))
+/// The typed tables of the constants record.
+#[derive(Clone, Debug)]
+struct ConstantTables {
+    weapon_types: Box<[WeaponType]>,
+    unarmed_weapons: Box<[UnarmedWeapon]>,
+    default_attacks: Box<[DefaultAttacks]>,
+    costs: Box<[Cost]>,
+    ailments: AilmentTables,
+    monster_life: Box<[f64]>,
+}
+
+impl ConstantTables {
+    /// Reads PoB's weapon type, unarmed weapon and default attack tables, `data.costs`, the ailment tables and
+    /// `data.monsterLifeTable` from the constants record.
+    fn read(constants: &CanonValue) -> Result<Self, Error> {
+        let constants = At::root(constants);
+        let read = || -> Result<Self, Problem> {
+            Ok(Self {
+                weapon_types: WeaponType::read_all(&constants)?,
+                unarmed_weapons: UnarmedWeapon::read_all(&constants)?,
+                default_attacks: DefaultAttacks::read_all(&constants)?,
+                costs: Cost::read_all(&constants)?,
+                ailments: AilmentTables::read(&constants)?,
+                monster_life: constants.field("monsterLifeTable")?.list(At::f64)?,
+            })
+        };
+        read().map_err(in_record(FileName::Constants, 1))
+    }
 }
 
 /// Checks each `(counted, found, listed)` count, failing on the first that differs.
@@ -569,6 +695,27 @@ mod tests {
     const ITEM_MODS: &str = r##"{"id":"Strength1","mod":{"#1":"+5 to Strength","type":"Suffix"},"set":"Item"}
 {"id":"Strength2","mod":{"#1":"+9 to Strength","type":"Suffix"},"set":"Item"}"##;
 
+    const CONSTANTS: &str = concat!(
+        r##"{"a":1,"ailmentTypeList":["Bleed"],"buildupTypes":{"$t":"empty"},"##,
+        r#""characterMeleeSkills":{"One Hand Mace":{"One Hand Mace":["G/MaceMace",false]}},"#,
+        r#""costs":[{"Divisor":1,"Resource":"Mana","ResourceString":"{0} Mana","Stat":"base_mana_cost"},"#,
+        r#"{"Divisor":60,"Resource":"ManaPerMinute","ResourceString":"{0} Mana per second","Stat":"base_mana_cost_per_minute"}],"#,
+        r##""defaultAilmentDamageTypes":{"$t":"empty"},"elementalAilmentTypeList":{"$t":"empty"},"##,
+        r##""monsterLifeTable":[15,20],"nonDamagingAilment":{"$t":"empty"},"nonElementalAilmentTypeList":["Bleed"],"##,
+        r##""unarmedWeaponData":{"#6":{"AttackRate":1.6499999999999999,"CritChance":5,"PhysicalMax":8,"PhysicalMin":2,"type":"None"}},"##,
+        r#""weaponTypeInfo":{"None":{"flag":"Unarmed","melee":true,"oneHand":true}}}"#,
+    );
+    const MINIONS: &str = concat!(
+        r#"{"accuracy":1,"attackRange":9,"attackTime":1.25,"baseDamageIgnoresAttackSpeed":true,"#,
+        r#""chaosResist":0,"coldResist":0,"companionChaosResist":0,"companionColdResist":0,"#,
+        r#""companionFireResist":0,"companionLightningResist":0,"companionReservation":30,"#,
+        r#""critChance":5,"damage":0.75,"damageSpread":0.29999999999999999,"fireResist":0,"#,
+        r#""id":"RaisedZombie","life":0.69999999999999996,"lightningResist":0,"#,
+        r#""limit":"ActiveZombieLimit","modList":[{"flags":1,"keywordFlags":0,"name":"Speed","#,
+        r#""source":"Minion:Raised Zombie","type":"MORE","value":40}],"monsterTags":["undead"],"#,
+        r#""name":"Raised Zombie","skillList":["MinionMeleeStep"],"spectreReservation":50}"#,
+    );
+
     struct Fixture {
         files: BTreeMap<FileName, String>,
         counts: Counts,
@@ -577,10 +724,7 @@ mod tests {
     impl Fixture {
         fn new() -> Self {
             let files = BTreeMap::from([
-                (
-                    FileName::Constants,
-                    r##"{"a":1,"unarmedWeaponData":{"#6":{"AttackRate":1.6499999999999999,"CritChance":5,"PhysicalMax":8,"PhysicalMin":2,"type":"None"}},"weaponTypeInfo":{"None":{"flag":"Unarmed","melee":true,"oneHand":true}}}"##,
-                ),
+                (FileName::Constants, CONSTANTS),
                 (FileName::Enums, r#"{"ModFlag":{"Attack":1}}"#),
                 (FileName::Classes, CLASSES),
                 (
@@ -589,6 +733,10 @@ mod tests {
                 ),
                 (FileName::Tree, TREE),
                 (FileName::ConfigDefaults, CONFIG),
+                (
+                    FileName::ConfigOptions,
+                    r#"{"defaultState":true,"label":"Moving?","type":"check","var":"conditionMoving"}"#,
+                ),
                 (FileName::Nodes, NODES),
                 (FileName::OracleParse, ORACLE),
                 (
@@ -614,6 +762,7 @@ mod tests {
                     FileName::SkillStatMap,
                     r#"{"map":{"div":1000},"stat":"base_duration"}"#,
                 ),
+                (FileName::Minions, MINIONS),
                 (
                     FileName::Functions,
                     r#"{"key":"skill:ArcPlayer/preDamageFunc","site":"Data/A.lua:3"}"#,
@@ -635,7 +784,9 @@ mod tests {
                     skills: 1,
                     gems: 1,
                     skill_stat_map: 1,
+                    minions: 1,
                     functions: 1,
+                    config_options: 1,
                 },
             }
         }
@@ -697,6 +848,10 @@ mod tests {
         let fixture = Fixture::new();
         let data = fixture.load().unwrap();
         assert_eq!(data.manifest(), &fixture.manifest());
+        let [ConfigEntry::Option(moving)] = data.config_options() else {
+            panic!("{:?}", data.config_options());
+        };
+        assert_eq!(&*moving.var, "conditionMoving");
         let ids: Vec<u32> = data.nodes().iter().map(|node| node.id.get()).collect();
         assert_eq!(ids, [1, 2]);
         assert_eq!(
@@ -763,6 +918,33 @@ mod tests {
     }
 
     #[test]
+    fn load_fixture_gives_the_minion_cost_ailment_and_monster_life_tables() {
+        let data = Fixture::new().load().unwrap();
+        let zombie = data.minion("RaisedZombie").unwrap();
+        assert_eq!(
+            (zombie.limit.as_deref(), zombie.life, zombie.mods.len()),
+            (Some("ActiveZombieLimit"), 0.7, 1)
+        );
+        assert_eq!(data.minions().len(), 1);
+        assert!(data.minion("Raised Zombie").is_none());
+        let per_minute = data.cost("ManaPerMinute").unwrap();
+        assert_eq!(
+            (&*per_minute.stat, per_minute.divisor),
+            ("base_mana_cost_per_minute", 60.0)
+        );
+        assert_eq!(data.costs().len(), 2);
+        assert!(data.cost("Soul").is_none());
+        assert_eq!(&*data.ailments().non_elemental, ["Bleed".into()]);
+        let life: Vec<_> = (0..=3).map(|level| data.monster_life(level)).collect();
+        assert_eq!(life, [None, Some(15.0), Some(20.0), None]);
+        let maces = data
+            .default_attacks("One Hand Mace", "One Hand Mace")
+            .unwrap();
+        assert_eq!(&*maces.gems, [Some("G/MaceMace".into()), None]);
+        assert!(data.default_attacks("One Hand Mace", "Unarmed").is_none());
+    }
+
+    #[test]
     fn load_reads_no_parser_file() {
         let fixture = Fixture::new();
         let manifest = fixture.manifest();
@@ -817,7 +999,7 @@ mod tests {
             "{err}"
         );
         let mut manifest = fixture.manifest();
-        manifest.files[6].records = 3;
+        manifest.files[7].records = 3;
         let err = fixture.load_with(&manifest, None).unwrap_err();
         assert!(
             matches!(
@@ -887,6 +1069,12 @@ mod tests {
                 "1 /map/div wrong value type",
             ),
             (
+                FileName::ConfigOptions,
+                r#""type":"check""#,
+                r#""type":"slider""#,
+                "1 /type wrong value type",
+            ),
+            (
                 FileName::SkillStatMap,
                 r#""stat":"base_duration"}"#,
                 "\"stat\":\"base_duration\"}\n{\"map\":{\"$t\":\"empty\"},\"stat\":\"a\"}",
@@ -905,7 +1093,50 @@ mod tests {
                 "2  record does not have the shape of its file",
             ),
         ];
-        for (name, from, to, want) in cases {
+        assert_record_errors(&cases);
+    }
+
+    #[test]
+    fn load_minion_cost_and_monster_life_records_out_of_shape_are_errors_in_their_record() {
+        let cases = [
+            (
+                FileName::Minions,
+                r#""spectreReservation":50}"#,
+                "\"spectreReservation\":50}\n{\"id\":\"A\"}",
+                "2 /name missing field",
+            ),
+            (
+                FileName::Minions,
+                r#""damage":0.75,"#,
+                r#""damage":0.75,"hostile":true,"#,
+                "1 /hostile unexpected field",
+            ),
+            (
+                FileName::Constants,
+                r#""monsterLifeTable":[15,20]"#,
+                r#""monsterLifeTable":[15,"x"]"#,
+                "1 /monsterLifeTable/#2 wrong value type",
+            ),
+            (
+                FileName::Constants,
+                r#"["G/MaceMace",false]"#,
+                r#"["G/MaceMace",true]"#,
+                "1 /characterMeleeSkills/One Hand Mace/One Hand Mace/#2 wrong value type",
+            ),
+            (
+                FileName::Constants,
+                r#""Divisor":60,"#,
+                "",
+                "1 /costs/#2/Divisor missing field",
+            ),
+        ];
+        assert_record_errors(&cases);
+    }
+
+    /// Asserts that each `(file, from, to, want)` edit of the fixture fails to load with an error
+    /// in a record of `file` that displays as `want`.
+    fn assert_record_errors(cases: &[(FileName, &str, &str, &str)]) {
+        for &(name, from, to, want) in cases {
             let err = Fixture::new().edit(name, from, to).load().unwrap_err();
             let Error::Record {
                 file,
@@ -1038,6 +1269,20 @@ mod tests {
                     counted: Counted::Functions,
                     found: 1,
                     listed: 0
+                }
+            ),
+            "{err}"
+        );
+        fixture.counts.functions = 1;
+        fixture.counts.config_options = 2;
+        let err = fixture.load().unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::Count {
+                    counted: Counted::ConfigOptions,
+                    found: 1,
+                    listed: 2
                 }
             ),
             "{err}"

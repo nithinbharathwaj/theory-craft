@@ -2,7 +2,7 @@
 
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 984-1045) @ 0ed218c5
 
-use tc_build::{Build, ConfigValue, Element, Node as XmlNode};
+use tc_build::{Build, ConfigValue};
 use tc_core::model::{ActorLink, KeywordFlags, ModFlags, ModKind, ModValue, SkillTypeId};
 use tc_data::{ConfigInput, GameData};
 
@@ -89,6 +89,32 @@ impl Character<'_> {
         Ok(limit.unwrap_or(0.0))
     }
 
+    // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv § Rampage @ 0ed218c5,
+    // @ 60e8e7c4b (both mods and their constants gone)
+    fn rampage_mods(&self) -> Result<Vec<NewMod>, CalcError> {
+        let character = |key| self.tables.optional_constant(CHARACTER, key);
+        let mut mods = Vec::new();
+        for (name, key) in [
+            ("Damage", "damage_+%_per_10_rampage_stacks"),
+            (
+                "MovementSpeed",
+                "movement_velocity_+%_per_10_rampage_stacks",
+            ),
+        ] {
+            let Some(value) = character(key)? else {
+                continue;
+            };
+            let stacks = self.tables.constant(CHARACTER, "max_rampage_stacks")?;
+            let rampage = multiplier("Rampage").limit(stacks / 20.0).div(20.0);
+            mods.push(
+                NewMod::new(name, ModKind::Inc, value)
+                    .source("Base")
+                    .tag(rampage.into()),
+            );
+        }
+        Ok(mods)
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "one row per PoB `NewMod`, in its order"
@@ -98,13 +124,6 @@ impl Character<'_> {
         let game = |key| self.tables.constant(GAME, key);
         let inc = |name, value| NewMod::new(name, ModKind::Inc, value).source("Base");
         let more = |name, value| NewMod::new(name, ModKind::More, value).source("Base");
-        let rampage = || {
-            Ok::<_, CalcError>(
-                multiplier("Rampage")
-                    .limit(character("max_rampage_stacks")? / 20.0)
-                    .div(20.0),
-            )
-        };
         let tailwind = || multiplier("Tailwind").limit(10.0).into();
         let boosted = || condition("AncestrallyBoosted");
         let slam = self.tables.constant("SkillType", "Slam")?;
@@ -145,13 +164,9 @@ impl Character<'_> {
             NewMod::base("SoulEaterMax", 45.0),
             NewMod::base("Multiplier:IntensityLimit", 3.0),
             NewMod::base("Multiplier:DemonFlameMaximum", 10.0),
-            inc("Damage", character("damage_+%_per_10_rampage_stacks")?)
-                .tag(rampage()?.into()),
-            inc(
-                "MovementSpeed",
-                character("movement_velocity_+%_per_10_rampage_stacks")?,
-            )
-            .tag(rampage()?.into()),
+        ]);
+        mods.extend(self.rampage_mods()?);
+        mods.extend([
             inc("Speed", 5.0)
                 .flags(ModFlags::ATTACK)
                 .tag(multiplier("SoulEater").into()),
@@ -236,17 +251,4 @@ impl Character<'_> {
         ]);
         Ok(mods)
     }
-}
-
-/// Whether the build's `Items` element holds an item.
-pub(super) fn has_items(items: &Element) -> bool {
-    children(items).any(|child| child.name == "Item")
-}
-
-/// The element children of `element`.
-fn children(element: &Element) -> impl Iterator<Item = &Element> {
-    element.children.iter().filter_map(|child| match child {
-        XmlNode::Element(element) => Some(element),
-        _ => None,
-    })
 }

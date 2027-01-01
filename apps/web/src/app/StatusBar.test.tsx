@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import { EngineError } from "../engine/EngineError.ts";
 import { BuildStoreProvider, type EngineStatus, createBuildStore } from "../stores/build.tsx";
@@ -42,5 +42,22 @@ describe("StatusBar", () => {
     );
 
     expect(screen.getByRole("status")).toHaveTextContent("Engine restarted");
+  });
+
+  it("shows Offline while the browser is offline and hides it once back online", () => {
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    render(
+      <BuildStoreProvider store={createBuildStore({ engine: fakeEngine() })}>
+        <StatusBar />
+      </BuildStoreProvider>,
+    );
+    expect(screen.getByText("Offline")).toBeInTheDocument();
+
+    onLine.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+
+    expect(screen.queryByText("Offline")).not.toBeInTheDocument();
   });
 });

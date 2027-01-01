@@ -88,6 +88,7 @@ class FakeCalculator implements WasmCalculator {
   readonly calls: string[] = [];
   answer: () => unknown = () => RAW_CALCULATION;
   explanation: () => unknown = () => RAW_BREAKDOWN;
+  items: () => unknown = () => [{ kind: "Unreadable", reason: "NoBase" }];
 
   calculateXml(xml: string): unknown {
     this.calls.push(`xml:${xml}`);
@@ -107,6 +108,11 @@ class FakeCalculator implements WasmCalculator {
   explainCode(code: string, stat: string): unknown {
     this.calls.push(`explain code:${code}:${stat}`);
     return this.explanation();
+  }
+
+  readItems(texts: string[]): unknown {
+    this.calls.push(`items:${texts.join("|")}`);
+    return this.items();
   }
 }
 
@@ -441,6 +447,33 @@ describe("createWasmEngine", () => {
     expect(violation(await impl.classes())).toMatch(/^classes: /);
   });
 
+  it("configOptions reads the option list from the data's config_options file", async () => {
+    const path = "config_options.0123456789abcdef.jsonl";
+    const manifest = { ...MANIFEST, files: [...MANIFEST.files, { name: "config_options", path }] };
+    const { impl } = setup({
+      files: {
+        "manifest.json": manifest,
+        "classes.ed5ac66f6d7774cf.json": CLASSES,
+        "oracle/parse.be9a3af43bc6f712.jsonl": "{}\n",
+        [path]: '{"col":2,"section":"Enemy Stats"}\n',
+      },
+      manifestSha256: await sha256(manifest),
+    });
+
+    await expect(impl.configOptions()).resolves.toEqual({
+      ok: true,
+      value: [{ title: "Enemy Stats", column: 2, entries: [] }],
+    });
+  });
+
+  it("configOptions reports data without a config_options file as a violation", async () => {
+    const { impl } = setup();
+
+    expect(violation(await impl.configOptions())).toBe(
+      "config_options: the manifest lists no config_options file",
+    );
+  });
+
   it.each<[BuildText, string]>([
     [{ format: "code", text: " eJyzCQ==\n" }, "code:eJyzCQ=="],
     [{ format: "xml", text: "\n<PathOfBuilding2/>  " }, "xml:<PathOfBuilding2/>"],
@@ -535,5 +568,21 @@ describe("createWasmEngine", () => {
     expect(violation(await impl.explain({ format: "code", text: "x" }, "Life"))).toMatch(
       /^breakdown: /,
     );
+  });
+  it("readItems sends the texts to its entry point and returns each read", async () => {
+    const { impl, calculator } = setup();
+
+    await expect(impl.readItems(["a", "b"])).resolves.toEqual({
+      ok: true,
+      value: [{ kind: "Unreadable", reason: "NoBase" }],
+    });
+    expect(calculator.calls).toEqual(["items:a|b"]);
+  });
+
+  it("readItems reports an item of an unknown shape as a violation", async () => {
+    const { impl, calculator } = setup();
+    calculator.items = () => [{ kind: "Unreadable", reason: "Lost" }];
+
+    expect(violation(await impl.readItems(["a"]))).toMatch(/^items: /);
   });
 });

@@ -9,13 +9,19 @@
 
 mod common;
 
+use serde_json::Value;
+use tc_build::Tree;
 use tc_core::budget::{BudgetLimits, Counter, RequestBudget};
+use tc_crosscheck::pin_divergences::{self, PinDivergences};
 use tc_data::GameData;
-use tc_wasm::{BuildInput, Error, calculate, calculation_json};
+use tc_wasm::{
+    BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, items_json, path_json,
+    read_items,
+};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
-use common::{DATA, REPO, build_xml, data_dir, read};
+use common::{DATA, REPO, build_xml, data_dir, read, text};
 
 /// A level-1 build of class `class` with no nodes, and `config` as its config section.
 fn xml(class: u32, config: &str) -> String {
@@ -41,6 +47,17 @@ fn xml_reply(xml: &str) -> String {
     reply(BuildInput::Xml(xml), &mut RequestBudget::default())
 }
 
+fn edit_reply(xml: &str, edit: TreeEdit) -> String {
+    let tree = Tree::new(&DATA);
+    edit_json(
+        &tree,
+        BuildInput::Xml(xml),
+        edit,
+        &mut RequestBudget::default(),
+    )
+    .unwrap_or_else(|error| error.to_json())
+}
+
 /// Each sample's file name and the payload it holds.
 fn samples() -> Vec<(&'static str, String)> {
     let unknown_line = concat!(
@@ -52,7 +69,26 @@ fn samples() -> Vec<(&'static str, String)> {
     let data_error = GameData::load(&manifest, |_| None).unwrap_err();
     let one_step = BudgetLimits::default().with(Counter::ScheduleSteps, 1);
     let one_node = BudgetLimits::default().with(Counter::XmlNodes, 1);
+    let ring = concat!(
+        "Item Class: Rings\nRarity: Rare\nDoom Spiral\nRuby Ring\n--------\nQuality: +5%\n",
+        "Item Level: 80\n--------\n{enchant}+10% to Fire Resistance\n",
+        "+8% to Fire Resistance (implicit)\n--------\n{crafted}+20 to maximum Life\n",
+        "Grants the wearer a sense of doom\n--------\nCorrupted",
+    );
+    let tree_build = build_xml("tree-life-witch-l90");
+    let tree = Tree::new(&DATA);
+    let path = path_json(
+        &tree,
+        BuildInput::Xml(&tree_build),
+        4,
+        &mut RequestBudget::default(),
+    )
+    .unwrap();
     vec![
+        (
+            "items-read.json",
+            items_json(&read_items(&DATA, &[ring, "not an item"])),
+        ),
         ("result-clean.json", xml_reply(&build_xml("empty-witch-l1"))),
         (
             "result-pruned-nodes.json",
@@ -76,6 +112,15 @@ fn samples() -> Vec<(&'static str, String)> {
                 &mut RequestBudget::new(one_node),
             ),
         ),
+        (
+            "pathing/ops.json",
+            edit_reply(&tree_build, TreeEdit::Alloc(4)),
+        ),
+        ("pathing/path.json", path),
+        (
+            "pathing/error-invalid-op.json",
+            edit_reply(&tree_build, TreeEdit::Dealloc(4)),
+        ),
     ]
 }
 
@@ -97,20 +142,59 @@ fn bless(_: &str, _: &str) -> bool {
     false
 }
 
+/// The L4 golden each result sample's output must equal. `result-mod-line.json` is the level-1
+/// class-1 build without nodes of `empty-witch-l1`, plus a custom line the parser does not
+/// answer, which adds no mod.
+const GOLDENS: [(&str, &str); 3] = [
+    ("result-clean.json", "empty-witch-l1"),
+    ("result-mod-line.json", "empty-witch-l1"),
+    ("result-pruned-nodes.json", "tree-orphan-witch-l50"),
+];
+
+fn golden_differences(name: &str, payload: &str) -> Vec<String> {
+    let Some((_, fixture)) = GOLDENS.iter().find(|(sample, _)| *sample == name) else {
+        return Vec::new();
+    };
+    let golden = text(&format!("tests/crosscheck/golden/L4/{fixture}/golden.json"));
+    let golden: Value = serde_json::from_str(&golden).unwrap();
+    let golden = &golden["actors"]["player"]["output"];
+    let ours: Value = serde_json::from_str(payload).unwrap();
+    let Value::Object(ours) = &ours["output"] else {
+        panic!("{name} holds no output");
+    };
+    (ours.iter())
+        .filter_map(|(stat, value)| {
+            let pob = golden.get(format!("/{stat}"));
+            let same = match (value.as_f64(), pob.and_then(Value::as_f64)) {
+                (Some(ours), Some(pob)) => ours.to_bits() == pob.to_bits(),
+                _ => pob == Some(value),
+            };
+            let shown = || pob.map_or_else(|| "absent".to_owned(), Value::to_string);
+            (!same).then(|| format!("{name} output/{stat} golden={} ours={value}", shown()))
+        })
+        .collect()
+}
+
 #[test]
 fn every_sample_equals_the_payload_the_api_writes_now() {
-    let mut stale = Vec::new();
+    let mut diverging = Vec::new();
     for (name, payload) in samples() {
+        diverging.extend(golden_differences(name, &payload));
         if bless(name, &payload) {
             continue;
         }
         let committed = String::from_utf8(read(&path(name))).unwrap();
         if committed.strip_suffix('\n') != Some(payload.as_str()) {
-            stale.push(name);
+            diverging.push(name.to_owned());
         }
     }
-    assert!(
-        stale.is_empty(),
-        "stale samples {stale:?}; regenerate with TC_BLESS_SAMPLES=1 and review the diff"
-    );
+    let known = PinDivergences::from_toml(&text(pin_divergences::PATH), |path| Ok(text(path)));
+    if let Err(drift) = known
+        .unwrap()
+        .check("wasm.samples")
+        .unwrap()
+        .verify(&diverging)
+    {
+        panic!("{drift}regenerate stale samples with TC_BLESS_SAMPLES=1 and review the diff");
+    }
 }

@@ -1,0 +1,25 @@
+# Average damage and DPS (PLAN M3-15, design note 0010 §3): loop B's average DPS stage, per
+# pass; the last pass leaves after combine B.
+# The dual wields' main hand: its keys, before the off hand's pass.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-15-main-hand-dual-wield"
+mode = ["injected"]
+fixtures = [
+  "pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-alternating-warrior-l50",
+  "port-attacks-dual-wield-double-warrior-l50",
+]
+actors = ["player"]
+keys = [
+  "/AverageBurstDamage", "/AverageBurstHits", "/MainHand/AverageDamage", "/MainHand/AverageHit",
+  "/MainHand/TotalDPS",
+]
+exact_keys = ["/ShowBurst"]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.average_dps"
+exit = ["offence.hand_buffs"]
+pass = "main"
+hand = "main-hand"

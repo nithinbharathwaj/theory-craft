@@ -16,7 +16,7 @@
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -25,6 +25,7 @@ use tc_core::canon::{self, CanonValue};
 use tc_core::stats::{
     Closure, Hand, HandStat, OutStat, OutValue, Prefix, Projection, SkillDpsEntry, ValueKind,
 };
+use tc_crosscheck::pin_divergences::digest;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
@@ -175,6 +176,7 @@ fn skill_dps_fields() -> Vec<String> {
 #[test]
 fn every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it() {
     let fields = skill_dps_fields();
+    let mut diverging = BTreeSet::new();
     for id in active_fixtures() {
         for (path, leaf) in golden(&id) {
             let keys: Vec<&str> = path.split('/').skip(1).collect();
@@ -182,31 +184,33 @@ fn every_table_prefix_pob_writes_is_declared_with_declared_paths_under_it() {
             if !table {
                 continue;
             }
-            assert!(
-                Prefix::find(keys[0]).is_some(),
-                "{id}: {path} has an undeclared prefix"
-            );
-            match keys[..] {
-                ["SkillDPS", index, field] => {
-                    assert!(
-                        index.starts_with('#') && fields.iter().any(|f| f == field),
-                        "{id}: {path}"
-                    );
-                }
-                [source, field] if REQUIREMENT_SOURCES.contains(&source) => {
-                    assert!(REQUIREMENT_FIELDS.contains(&field), "{id}: {path}");
-                }
-                [hand, stat] => {
-                    assert!(
-                        Hand::ALL.iter().any(|h| h.pob_name() == hand),
-                        "{id}: {path}"
-                    );
-                    assert!(HandStat::from_pob(stat).is_some(), "{id}: {path}");
-                }
-                [_] => {}
-                _ => panic!("{id}: {path} is deeper than any declared shape"),
+            let declared = Prefix::find(keys[0]).is_some()
+                && match keys[..] {
+                    ["SkillDPS", index, field] => {
+                        index.starts_with('#') && fields.iter().any(|f| f == field)
+                    }
+                    [source, field] if REQUIREMENT_SOURCES.contains(&source) => {
+                        REQUIREMENT_FIELDS.contains(&field)
+                    }
+                    [hand, stat] => {
+                        Hand::ALL.iter().any(|h| h.pob_name() == hand)
+                            && HandStat::from_pob(stat).is_some()
+                    }
+                    [_] => true,
+                    _ => false,
+                };
+            if !declared {
+                diverging.insert(path);
             }
         }
+    }
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known
+        .check("projection.prefixes")
+        .unwrap()
+        .verify(diverging)
+    {
+        panic!("{drift}");
     }
 }
 
@@ -270,12 +274,12 @@ fn declared_entry(id: &str, entry: &toml::Value, skills: &[toml::Value]) -> Skil
 fn expected(id: &str) -> Option<Expected> {
     let fixture = toml_file(&format!("tests/crosscheck/fixtures/L4/{id}.toml"));
     let skills = fixture["skills"].as_array().unwrap();
+    let full_dps = skills.iter().any(|skill| {
+        skill
+            .get("full_dps")
+            .is_some_and(|on| on.as_bool() == Some(true))
+    });
     let Some(collections) = fixture.get("expect_collection") else {
-        let full_dps = skills.iter().any(|skill| {
-            skill
-                .get("full_dps")
-                .is_some_and(|on| on.as_bool() == Some(true))
-        });
         // Without Full DPS, PoB writes an empty `SkillDPS`. The main skill, the default attack,
         // fills only its main hand, unless the tree grants a skill, which PoB makes the main
         // skill, or a skill is main; the fixture declares neither skill's hands.
@@ -297,12 +301,17 @@ fn expected(id: &str) -> Option<Expected> {
             empty_hands,
         });
     };
-    let skill_dps = collections.get("SkillDPS").map(|entries| {
-        let entries = entries.as_array().unwrap().iter();
-        entries
-            .map(|entry| declared_entry(id, entry, skills))
-            .collect()
-    });
+    let skill_dps = match collections.get("SkillDPS") {
+        Some(entries) => {
+            let entries = entries.as_array().unwrap().iter();
+            Some(
+                entries
+                    .map(|entry| declared_entry(id, entry, skills))
+                    .collect(),
+            )
+        }
+        None => (!full_dps).then(Vec::new),
+    };
     let hands = collections.get("Hand").map(|entries| {
         let entries = entries.as_array().unwrap().iter();
         let names = entries.map(|entry| entry["hand"].as_str().unwrap());
@@ -488,27 +497,42 @@ fn paths_under(projected: &Flat, prefix: &str) -> usize {
 
 #[test]
 fn forward_projection_of_declared_collections_equals_the_golden() {
+    let (mut diverging, mut details) = (Vec::new(), Vec::new());
     for (expected, golden) in projection_fixtures() {
         let declared = expected.skill_dps.as_deref().unwrap_or_default();
         let output = build(&expected, &skill_dps(declared, &golden), &golden);
-        let differences = differences(&expected, &output, &golden);
-        assert!(differences.is_empty(), "{differences:#?}");
+        let declared_only = |(path, _): &(&String, &CanonValue)| {
+            let keys: Vec<&str> = path.split('/').skip(1).collect();
+            let hand = |name: &str| Hand::ALL.iter().any(|hand| hand.pob_name() == name);
+            !matches!(keys[..], [name, stat] if hand(name) && HandStat::from_pob(stat).is_none())
+        };
+        let golden: Flat = (golden.iter().filter(declared_only))
+            .map(|(path, leaf)| (path.clone(), leaf.clone()))
+            .collect();
+        let mut tables: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for difference in differences(&expected, &output, &golden) {
+            let path = difference.split(": ").nth(1).unwrap_or_default();
+            let table = path.split('/').nth(1).unwrap_or_default().to_owned();
+            tables.entry(table).or_default().push(difference);
+        }
+        let digests = (tables.iter())
+            .map(|(table, lines)| format!("{}: /{table}: {}", expected.id, digest(lines)));
+        diverging.extend(digests);
+        details.extend(tables.into_values().flatten());
         let projected = canon_of(&output);
         let id = &expected.id;
         for hand in &expected.hands {
             let table = format!("/{}", hand.pob_name());
             let stats = paths_under(&projected, hand.pob_name());
-            assert!(
-                stats > 0 && !projected.contains_key(&table),
-                "{id}: {table} holds no stat"
-            );
+            if stats == 0 || projected.contains_key(&table) {
+                diverging.push(format!("{id}: {table} holds no stat"));
+            }
         }
         for hand in &expected.empty_hands {
-            assert_eq!(
-                projected[&format!("/{}", hand.pob_name())],
-                CanonValue::Empty,
-                "{id}"
-            );
+            let table = format!("/{}", hand.pob_name());
+            if projected.get(&table) != Some(&CanonValue::Empty) {
+                diverging.push(format!("{id}: {table} is not empty"));
+            }
         }
         if let Some(declared) = &expected.skill_dps {
             // Every entry projects at least its name, count and dps; an empty list, one path.
@@ -518,8 +542,14 @@ fn forward_projection_of_declared_collections_equals_the_golden() {
                 3 * declared.len()
             };
             let fields = paths_under(&projected, SkillDpsEntry::POB_KEY);
-            assert!(fields >= floor, "{id}: {fields} SkillDPS paths");
+            if fields < floor {
+                diverging.push(format!("{id}: {fields} SkillDPS paths"));
+            }
         }
+    }
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("projection.forward").unwrap().verify(diverging) {
+        panic!("{drift}{details:#?}");
     }
 }
 

@@ -160,5 +160,21 @@ export function renderTs(tokens: readonly Token[], header: string): string {
       if (hex === undefined) throw new Error(`colour ${t.path} is not #rrggbb`);
       return `  "${t.path.replace(/^color\./, "")}": 0x${hex.toLowerCase()},`;
     });
-  return [`// ${header}`, "export const COLOR = {", ...colours, "} as const;", ""].join("\n");
+  const numbers = tokens
+    .filter((t) => t.type === "number")
+    .map((t) => {
+      if (typeof t.value !== "number") throw new Error(`number ${t.path} is not a number`);
+      return `  "${t.path}": ${String(t.value)},`;
+    });
+  return [
+    `// ${header}`,
+    "export const COLOR = {",
+    ...colours,
+    "} as const;",
+    "",
+    "export const NUMBER = {",
+    ...numbers,
+    "} as const;",
+    "",
+  ].join("\n");
 }

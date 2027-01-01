@@ -1,0 +1,22 @@
+# Damage effects (PLAN M3-15, design note 0010 §3): loop B's damage effects stage, per pass.
+# The minion's attack on the minion fixture: its main hand's keys and its skill-level keys.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-15-damage-effects-minion"
+mode = ["injected"]
+fixtures = ["pass-minion-enemy-witch-l50"]
+actors = ["minion"]
+keys = [
+  "/CullMultiplier", "/CullPercent", "/MainHand/DoubleDamageChance",
+  "/MainHand/DoubleDamageChanceOnCrit", "/MainHand/DoubleDamageEffect", "/MainHand/DpsMultiplier",
+  "/MainHand/TripleDamageChance", "/MainHand/TripleDamageChanceOnCrit",
+  "/MainHand/TripleDamageEffect",
+]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.damage_effects"
+exit = ["offence.hit_damage"]
+pass = "main"
+hand = "main-hand"

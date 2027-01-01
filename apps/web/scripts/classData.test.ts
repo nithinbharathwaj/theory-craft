@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import { readClasses } from "./classData.ts";
 import { emptyFixtures, readCharacter, sliceFixtures } from "./fixtures.ts";
+import { readPobCommit } from "./pobLock.ts";
 
-const POB_COMMIT = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9";
+const POB_COMMIT = readPobCommit();
 
 describe("readClasses", () => {
   it("reads every class and ascendancy of the committed data, leaving out index 0", () => {

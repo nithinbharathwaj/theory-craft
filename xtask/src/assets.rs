@@ -211,20 +211,36 @@ mod tests {
         );
     }
 
-    #[test]
-    fn committed_asset_lock_pins_the_archive_of_the_data_pin() {
+    fn committed_asset_lock() -> serde_json::Value {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let pob = PobLock::load(&root).unwrap();
         let text = fs::read(root.join("apps/web/assets.lock.json")).unwrap();
-        let lock: serde_json::Value = serde_json::from_slice(&text).unwrap();
-        assert_eq!(lock["pob"]["commit"], pob.commit.as_str());
-        assert_eq!(lock["pob"]["treeVersion"], pob.tree_version.as_str());
+        serde_json::from_slice(&text).unwrap()
+    }
+
+    tc_crosscheck::at_pin!(committed_asset_lock_names_the_data_pin);
+    fn committed_asset_lock_names_the_data_pin() {
+        let pob = PobLock::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..")).unwrap();
+        let lock = committed_asset_lock();
+        let named = (
+            lock["pob"]["commit"].as_str(),
+            lock["pob"]["treeVersion"].as_str(),
+        );
+        assert_eq!(
+            named,
+            (Some(pob.commit.as_str()), Some(pob.tree_version.as_str()))
+        );
+    }
+
+    #[test]
+    fn committed_asset_lock_pins_the_archive_of_its_commit() {
+        let lock = committed_asset_lock();
+        let commit = lock["pob"]["commit"].as_str().unwrap();
         let files = lock["files"].as_array().unwrap();
         assert_eq!(files.len(), 1);
         let sha256 = files[0]["sha256"].as_str().unwrap();
-        let name = archive_name(&pob.commit, sha256);
+        let name = archive_name(commit, sha256);
         assert_eq!(files[0]["path"], name.as_str());
-        let tag = format!("assets-{}", package_dir(&pob.commit, sha256));
+        let tag = format!("assets-{}", package_dir(commit, sha256));
         let release = format!("/releases/download/{tag}/{name}");
         assert!(files[0]["url"].as_str().unwrap().ends_with(&release));
     }

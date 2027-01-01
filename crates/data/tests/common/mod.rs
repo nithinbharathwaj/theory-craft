@@ -4,9 +4,14 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// The repository root.
+pub fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
 /// The committed data directory: the one `pob-*` directory under the repository's `data/`.
 pub fn committed_dir() -> PathBuf {
-    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let data = repo().join("data");
     let mut dirs: Vec<PathBuf> = fs::read_dir(&data)
         .unwrap()
         .map(|entry| entry.unwrap().path())

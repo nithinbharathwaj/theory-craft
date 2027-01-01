@@ -205,6 +205,59 @@ pub struct GainSums {
     pub skill: DamageTypeMap<DamageTypeMap<f64>>,
 }
 
+impl GainSums {
+    /// The sums `sum` gives for each source and destination's mod names, in PoB's order: by
+    /// source then destination, the global gains, then the skill gains.
+    ///
+    /// # Errors
+    ///
+    /// The first error of `sum`.
+    pub fn query<E>(mut sum: impl FnMut(&[ModName]) -> Result<f64, E>) -> Result<Self, E> {
+        let mut sums = Self::default();
+        for from in DamageType::ALL {
+            for to in DamageType::ALL {
+                sums.global[from][to] = sum(&global_gain_names(from, to))?;
+                sums.skill[from][to] = sum(&skill_gain_names(from, to))?;
+            }
+        }
+        Ok(sums)
+    }
+}
+
+fn global_gain_names(from: DamageType, to: DamageType) -> Vec<ModName> {
+    let mut names = vec![
+        ModName::from_pob(&format!("DamageAs{to}")),
+        ModName::from_pob(&format!("DamageGainAs{to}")),
+        ModName::from_pob(&format!("{from}DamageAs{to}")),
+        ModName::from_pob(&format!("{from}DamageGainAs{to}")),
+    ];
+    if from.is_elemental() {
+        names.push(ModName::from_pob(&format!("ElementalDamageAs{to}")));
+        names.push(ModName::from_pob(&format!("ElementalDamageGainAs{to}")));
+    }
+    if from != DamageType::Chaos {
+        names.push(ModName::from_pob(&format!("NonChaosDamageAs{to}")));
+        names.push(ModName::from_pob(&format!("NonChaosDamageGainAs{to}")));
+    }
+    names
+}
+
+fn skill_gain_names(from: DamageType, to: DamageType) -> Vec<ModName> {
+    let mut names = vec![
+        ModName::from_pob(&format!("SkillDamageGainAs{to}")),
+        ModName::from_pob(&format!("Skill{from}DamageGainAs{to}")),
+    ];
+    if from.is_elemental() {
+        names.push(ModName::from_pob(&format!(
+            "SkillElementalDamageGainAs{to}"
+        )));
+    }
+    if from != DamageType::Chaos {
+        names.push(ModName::from_pob(&format!("SkillNonChaosDamageGainAs{to}")));
+    }
+    names
+}
+
 /// Where a pass's gains go.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum GainDestination {
@@ -654,6 +707,56 @@ mod tests {
         });
         assert_eq!(got, Err("budget"));
         assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn gain_query_asks_global_then_skill_names_by_source_then_destination() {
+        let mut asked = Vec::new();
+        let sums = GainSums::query(|names| {
+            asked.push(
+                names
+                    .iter()
+                    .map(ModName::to_pob)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
+            Ok::<_, ()>(if asked.len() % 2 == 0 { 2.0 } else { 1.0 })
+        })
+        .unwrap();
+        assert_eq!(asked.len(), 50);
+        assert_eq!(
+            asked[0],
+            "DamageAsPhysical DamageGainAsPhysical PhysicalDamageAsPhysical \
+             PhysicalDamageGainAsPhysical NonChaosDamageAsPhysical NonChaosDamageGainAsPhysical"
+        );
+        assert_eq!(
+            asked[1],
+            "SkillDamageGainAsPhysical SkillPhysicalDamageGainAsPhysical \
+             SkillNonChaosDamageGainAsPhysical"
+        );
+        assert_eq!(
+            asked[2 * (5 * 3 + 2)],
+            "DamageAsCold DamageGainAsCold FireDamageAsCold FireDamageGainAsCold \
+             ElementalDamageAsCold ElementalDamageGainAsCold NonChaosDamageAsCold \
+             NonChaosDamageGainAsCold"
+        );
+        assert_eq!(
+            asked[2 * (5 * 3 + 2) + 1],
+            "SkillDamageGainAsCold SkillFireDamageGainAsCold SkillElementalDamageGainAsCold \
+             SkillNonChaosDamageGainAsCold"
+        );
+        assert_eq!(
+            asked[49],
+            "SkillDamageGainAsChaos SkillChaosDamageGainAsChaos"
+        );
+        assert_eq!(bits(sums.global[Fire][Cold]), bits(1.0));
+        assert_eq!(bits(sums.skill[Fire][Cold]), bits(2.0));
+        let mut calls = 0;
+        let failed = GainSums::query(|_| {
+            calls += 1;
+            if calls == 2 { Err("budget") } else { Ok(0.0) }
+        });
+        assert_eq!((failed, calls), (Err("budget"), 2));
     }
 
     #[test]

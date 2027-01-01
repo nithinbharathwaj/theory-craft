@@ -48,17 +48,24 @@ impl ConfigDefaults {
             enemy_level: at.field("enemyLevel")?.u32()?,
             player: at.field("player")?.list(At::modifier)?,
             enemy: at.field("enemy")?.list(At::modifier)?,
-            inputs: named(&at.field("inputs")?, |value| match value.value() {
-                CanonValue::Number(n) => Ok(ConfigInput::Number(*n)),
-                CanonValue::Str(text) => Ok(ConfigInput::Text(text.as_str().into())),
-                CanonValue::Bool(flag) => Ok(ConfigInput::Boolean(*flag)),
-                _ => value.fail(RecordProblem::WrongType),
-            })?,
+            inputs: named(&at.field("inputs")?, ConfigInput::read)?,
             placeholders: named(&at.field("placeholders")?, |value| match value.value() {
                 CanonValue::Number(n) => Ok(*n),
                 _ => value.fail(RecordProblem::WrongType),
             })?,
         })
+    }
+}
+
+impl ConfigInput {
+    /// Reads a number, a string or a boolean.
+    pub(crate) fn read(at: &At<'_>) -> Result<Self, Problem> {
+        match at.value() {
+            CanonValue::Number(n) => Ok(Self::Number(*n)),
+            CanonValue::Str(text) => Ok(Self::Text(text.as_str().into())),
+            CanonValue::Bool(flag) => Ok(Self::Boolean(*flag)),
+            _ => at.fail(RecordProblem::WrongType),
+        }
     }
 }
 

@@ -1,0 +1,20 @@
+{
+    "name": "theory-craft",
+    "short_name": "theory-craft",
+    "description": "A free, source-available build planner for Path of Exile 2. Fan-made; not affiliated with or endorsed by Grinding Gear Games.",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#0f0d0c",
+    "theme_color": "#0f0d0c",
+    "icons": [
+        { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+        { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+        {
+            "src": "icons/maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

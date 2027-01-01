@@ -11,10 +11,14 @@ import {
   CalcResultSchema,
   type ClassInfo,
   ClassListSchema,
+  type ConfigSection,
+  ConfigSectionListSchema,
   type EngineImpl,
   type EngineInfo,
   EngineInfoSchema,
   ErrorPayloadSchema,
+  type ItemRead,
+  ItemReadListSchema,
   type NumericOutputKey,
 } from "./contract.ts";
 
@@ -144,6 +148,11 @@ export function createEngineClient({
       await loaded(gen);
       return call(gen, (api) => api.classes(), ClassListSchema);
     },
+    async configOptions(): Promise<readonly ConfigSection[]> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.configOptions(), ConfigSectionListSchema);
+    },
     async calculate(build: BuildText): Promise<CalcResult> {
       const gen = generation();
       await loaded(gen);
@@ -153,6 +162,11 @@ export function createEngineClient({
       const gen = generation();
       await loaded(gen);
       return call(gen, (api) => api.explain(build, stat), BreakdownSchema);
+    },
+    async readItems(texts: readonly string[]): Promise<readonly ItemRead[]> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.readItems(texts), ItemReadListSchema);
     },
     dispose() {
       if (current === undefined) return;

@@ -7,7 +7,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "generate": "node scripts/build-tokens.ts && node scripts/build-fixture-data.ts",
+    "generate": "node scripts/build-tokens.ts && node scripts/build-fixture-data.ts && node scripts/build-icons.ts",
     "fonts:fetch": "node scripts/fetch-fonts.ts",
     "engine": "node scripts/build-engine.ts",
     "art:fetch": "node scripts/fetch-art.ts",
@@ -18,7 +18,7 @@
     "dev": "pnpm generate && pnpm engine && vite",
     "build": "pnpm generate && pnpm engine && tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b",
+    "typecheck": "pnpm tokens:build && tsc -b",
     "lint": "eslint --flag unstable_native_nodejs_ts_config . && prettier --check .",
     "format": "prettier --write .",
     "test": "pnpm generate && vitest run",
@@ -29,6 +29,7 @@
   "dependencies": {
     "comlink": "4.4.2",
     "lucide-react": "1.89.0",
+    "pixi.js": "8.24.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router": "8.5.3",
@@ -39,6 +40,7 @@
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
+    "@resvg/resvg-js": "2.6.2",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",

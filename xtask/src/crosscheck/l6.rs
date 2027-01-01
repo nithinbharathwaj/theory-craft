@@ -3,7 +3,7 @@
 //! through the live oracle, and the build states they leave must be equal. Also holds the op
 //! lists' JSON form, `l6-ops.v1`, which the live oracle takes.
 
-mod generate;
+pub(crate) mod generate;
 mod state;
 
 use std::collections::BTreeMap;
@@ -15,7 +15,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tc_build::{Build, ConfigValue, Level, Limits, NodeId, Op};
+use tc_build::{Build, ConfigValue, EffectId, Level, Limits, NodeId, Op, OpFault, Tree};
 use tc_core::RequestBudget;
 use tc_crosscheck::data::load_dir;
 use tc_data::GameData;
@@ -32,15 +32,15 @@ const USAGE: &str = "usage: cargo xtask crosscheck l6 [--seed <u64>] [--variants
 const DEFAULT_VARIANTS: u64 = 200;
 
 /// A base of the variants: an active L4 fixture's committed build.
-struct Base {
-    id: String,
-    xml: String,
-    build: Build,
+pub(crate) struct Base {
+    pub(crate) id: String,
+    pub(crate) xml: String,
+    pub(crate) build: Build,
 }
 
 /// How the engines' states after a variant's ops compare.
 #[derive(Debug, PartialEq, Eq)]
-enum Verdict {
+pub(crate) enum Verdict {
     /// The states are equal.
     Match,
     /// The states differ in the named parts.
@@ -75,6 +75,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let pools = Pools::new(&data, fixture_config(root, &committed)?);
     let mut oracle = Oracle::start(root)?;
     let mut loaded = BTreeMap::new();
+    let mut coverage = Coverage::default();
     let mut differing = 0;
     for index in 0..variants {
         let mut rng = Rng::new(seed, index);
@@ -92,6 +93,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             },
         };
         let variant = generate::variant(&base.build, &pools, &mut rng)?;
+        coverage.record(&base.build, &variant, &data, pools.tree());
         let verdict = check(&mut oracle, &data, &pools, base, &variant)?;
         let refused = if variant.refused.is_some() {
             ", 1 refused"
@@ -110,6 +112,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             differing += 1;
         }
     }
+    println!("coverage: {coverage}");
     ensure!(
         differing == 0,
         "{differing} of {variants} variants (seed {seed}) leave different states"
@@ -140,13 +143,98 @@ fn pick_base(bases: &[Base], rng: &mut Rng) -> Option<usize> {
     pool.get(rng.below(pool.len())?).copied()
 }
 
-fn printable(verdict: &Verdict) -> String {
+/// What a run's ops exercised.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Coverage {
+    allocs: usize,
+    deallocs: usize,
+    refused_allocs: usize,
+    refused_deallocs_with_dependents: usize,
+    refused_other: usize,
+    weapon_set_nodes: usize,
+    unlock_nodes: usize,
+}
+
+impl Coverage {
+    /// Counts the ops of `variant`, each on the build the earlier ones leave from `base`.
+    fn record(&mut self, base: &Build, variant: &generate::Variant, data: &GameData, tree: &Tree) {
+        let mut build = base.clone();
+        for op in variant.ops.iter().chain(&variant.refused) {
+            let fault = generate::refusal(&build, op, tree);
+            let node = match (op, fault) {
+                (Op::Alloc(node), None) => {
+                    self.allocs += 1;
+                    Some(node)
+                }
+                (Op::Dealloc(node), None) => {
+                    self.deallocs += 1;
+                    Some(node)
+                }
+                (Op::Alloc(node), Some(_)) => {
+                    self.refused_allocs += 1;
+                    Some(node)
+                }
+                (Op::Dealloc(node), Some(OpFault::HasDependents)) => {
+                    self.refused_deallocs_with_dependents += 1;
+                    Some(node)
+                }
+                (_, Some(_)) => {
+                    self.refused_other += 1;
+                    None
+                }
+                _ => None,
+            };
+            if let Some(node) = node {
+                self.touch(&build, *node, data);
+            }
+            if fault.is_none() {
+                let _applied = build.apply(op, tree, &mut RequestBudget::default());
+            }
+        }
+    }
+
+    /// Counts `node` as touching a weapon set when it or a linked node is a weapon-set node of
+    /// `build`, and as touching an unlock constraint when it or a linked node has one.
+    fn touch(&mut self, build: &Build, node: NodeId, data: &GameData) {
+        let sets = &build.passive_spec.weapon_sets;
+        let tree_node = |id: u32| data.node(tc_data::NodeId::new(id));
+        let linked: Vec<u32> = tree_node(node.0)
+            .map(|n| n.linked.iter().map(|link| link.get()).collect())
+            .unwrap_or_default();
+        let around = || std::iter::once(node.0).chain(linked.iter().copied());
+        if around().any(|id| sets.contains_key(&NodeId(id))) {
+            self.weapon_set_nodes += 1;
+        }
+        if around().any(|id| tree_node(id).is_some_and(|n| !n.unlock_constraint.is_empty())) {
+            self.unlock_nodes += 1;
+        }
+    }
+}
+
+impl fmt::Display for Coverage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} allocs and {} deallocs applied; refused {} allocs, {} deallocs with dependents \
+             and {} other ops; {} ops near weapon-set nodes, {} near unlock-constrained nodes",
+            self.allocs,
+            self.deallocs,
+            self.refused_allocs,
+            self.refused_deallocs_with_dependents,
+            self.refused_other,
+            self.weapon_set_nodes,
+            self.unlock_nodes
+        )
+    }
+}
+
+pub(crate) fn printable(verdict: &Verdict) -> String {
     crate::harness::printable(verdict.to_string().as_bytes())
 }
 
 /// `base` as PoB loads and saves it again. A saved build can hold what the load drops, such as
 /// nodes it prunes (crosscheck.md §4), so the variants start from the build PoB holds.
-fn resave(oracle: &mut Oracle, base: &Base) -> Result<Base, Verdict> {
+pub(crate) fn resave(oracle: &mut Oracle, base: &Base) -> Result<Base, Verdict> {
     let xml = match oracle.build(&base.xml, &Value::Array(Vec::new())) {
         Ok(Answer::Served(saved)) => saved.build_xml,
         Ok(Answer::Refused(err)) => return Err(Verdict::Refused(err)),
@@ -178,7 +266,7 @@ fn parse_args(args: &[&str]) -> Result<(u64, u64)> {
 }
 
 /// The repository's one generated game data directory.
-fn load_data(root: &Path) -> Result<GameData> {
+pub(crate) fn load_data(root: &Path) -> Result<GameData> {
     let dirs = crate::data::generated_dirs(&root.join("data"))?;
     let [dir] = dirs.as_slice() else {
         bail!("data/ holds {} generated directories, not one", dirs.len());
@@ -187,7 +275,7 @@ fn load_data(root: &Path) -> Result<GameData> {
 }
 
 /// Every active L4 fixture's committed build, in id order.
-fn bases(root: &Path) -> Result<Vec<Base>> {
+pub(crate) fn bases(root: &Path) -> Result<Vec<Base>> {
     let inventory = Inventory::load(root)?;
     inventory
         .active_l4()
@@ -206,7 +294,7 @@ fn bases(root: &Path) -> Result<Vec<Base>> {
         .collect()
 }
 
-fn read_build(xml: &str) -> Result<Build> {
+pub(crate) fn read_build(xml: &str) -> Result<Build> {
     Ok(Build::from_xml(
         xml.as_bytes(),
         &Limits::default(),
@@ -290,7 +378,7 @@ fn check(
 
 /// How `ours` compares with `theirs`, the build PoB saved; inputs equal to a placeholder of PoB's
 /// count as left out on both sides.
-fn compare(ours: &Build, theirs: &Build, data: &GameData) -> Verdict {
+pub(crate) fn compare(ours: &Build, theirs: &Build, data: &GameData) -> Verdict {
     let (defaults, placeholders) = (data.config_defaults(), &theirs.config.placeholders);
     let state = |build| State::of(build, defaults, placeholders);
     let parts = state(ours).diff(&state(theirs));
@@ -311,6 +399,7 @@ enum OpRecord {
     SetConfig { key: String, value: ConfigRecord },
     SetLevel { level: u8 },
     RemoveItem { slot: String },
+    SetVariant { node_id: u32, effect_id: u32 },
 }
 
 /// A config value as JSON holds it.
@@ -352,6 +441,10 @@ fn op(record: OpRecord) -> Result<Op> {
             Level::new(level).with_context(|| format!("level {level} is not 1 to 100"))?,
         ),
         OpRecord::RemoveItem { slot } => Op::RemoveItem(slot),
+        OpRecord::SetVariant { node_id, effect_id } => Op::SetVariant {
+            node: NodeId(node_id),
+            effect: EffectId(effect_id),
+        },
     })
 }
 
@@ -370,6 +463,10 @@ fn record(op: &Op) -> Result<OpRecord> {
         },
         Op::SetLevel(level) => OpRecord::SetLevel { level: level.get() },
         Op::RemoveItem(slot) => OpRecord::RemoveItem { slot: slot.clone() },
+        Op::SetVariant { node, effect } => OpRecord::SetVariant {
+            node_id: node.0,
+            effect_id: effect.0,
+        },
         other => bail!("{other:?} has no l6-ops.v1 form"),
     })
 }
@@ -415,8 +512,9 @@ mod tests {
         let bases = bases(root()).unwrap();
         let pools = Pools::new(&data, fixture_config(root(), &bases).unwrap());
         let (mut seen, mut refused_faults) = (BTreeSet::new(), BTreeSet::new());
+        let mut coverage = Coverage::default();
         let mut grown = 0;
-        for index in 0..60 {
+        for index in 0..DEFAULT_VARIANTS {
             let draw = || {
                 let mut rng = Rng::new(7, index);
                 let at = pick_base(&bases, &mut rng).unwrap();
@@ -446,6 +544,7 @@ mod tests {
                 assert!(generate::pob_refuses(fault), "{op:?}: {fault:?}");
                 refused_faults.insert(format!("{fault:?}"));
             }
+            coverage.record(&base.build, &variant, &data, pools.tree());
             seen.extend(kinds(&variant.ops));
         }
         let all = [
@@ -457,8 +556,16 @@ mod tests {
             "set_level",
         ];
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), all);
-        assert!(grown > 30, "{grown} of 60 variants on a grown tree");
+        assert!(
+            u64::try_from(grown).unwrap() * 2 > DEFAULT_VARIANTS,
+            "{grown} of {DEFAULT_VARIANTS} variants on a grown tree"
+        );
         assert!(refused_faults.len() >= 3, "{refused_faults:?}");
+        assert!(coverage.refused_deallocs_with_dependents > 0, "{coverage}");
+        assert!(
+            coverage.deallocs > 0 && coverage.refused_allocs > 0,
+            "{coverage}"
+        );
     }
 
     #[test]
@@ -592,6 +699,10 @@ mod tests {
                 value,
             });
         }
+        all.push(Op::SetVariant {
+            node: NodeId(635),
+            effect: EffectId(20051),
+        });
         let doc = ops_to_json(&all).unwrap();
         schema().validate(&doc).unwrap();
         assert_eq!(ops_from_json(&doc).unwrap(), all);
@@ -609,6 +720,7 @@ mod tests {
             json!([{"op": "set_level", "level": 101}]),
             json!([{"op": "set_config", "key": "k", "value": [1]}]),
             json!([{"op": "jump"}]),
+            json!([{"op": "set_variant", "node_id": 635}]),
             json!({"op": "alloc", "node_id": 1}),
         ] {
             assert!(ops_from_json(&bad).is_err(), "{bad}");

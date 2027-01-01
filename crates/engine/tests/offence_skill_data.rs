@@ -16,34 +16,13 @@ use tc_crosscheck::attribution::{InstanceKey, Name, parse_trace_captures};
 use tc_crosscheck::compare::{Applicable, ClosedPrefixes, Scope, Verdict, compare};
 use tc_crosscheck::data::load_dir;
 use tc_crosscheck::injected::{InjectedPoints, checkpoint_with, instance_pairs};
+use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::offence::skill_data::SkillStats;
 use tc_engine::testkit::ctx_from_checkpoint;
 use tc_engine::{ActorRef, DiagnosticKind, InvocationId, OutFamily, OutStat, PassKind, Stage};
 use tc_moddb::Precision;
-
-/// The runs blocked by what the stage cannot read, each with its problems: the minion data
-/// of a summoning skill, the skill mod conversion of Integrated Efficiency and of spell damage
-/// applying to attacks, and a `Multiplier` tag with `scalar` on Barrage's mods, which the mod
-/// model does not evaluate yet.
-const BLOCKED: [&str; 15] = [
-    "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: Unsupported offence.minion_data",
-    "pass-minion-enemy-witch-l50 RaiseZombiePlayer main: /ActiveMinionLimit: Missing",
-    "pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: Unsupported offence.minion_data",
-    "pass-minion-fulldps-witch-l50 RaiseZombiePlayer fulldps: /ActiveMinionLimit: Missing",
-    "pass-minion-fulldps-witch-l50 RaiseZombiePlayer skill: Unsupported offence.minion_data",
-    "pass-minion-fulldps-witch-l50 RaiseZombiePlayer skill: /ActiveMinionLimit: Missing",
-    "port-attacks-integrated-efficiency-crit-chance-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion",
-    "port-attacks-integrated-efficiency-crit-chance-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion",
-    "port-attacks-integrated-efficiency-damage-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion",
-    "port-attacks-integrated-efficiency-damage-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion",
-    "port-attacks-integrated-efficiency-speed-mercenary-l50 MeleeQuarterstaffPlayer main: Unsupported offence.skill_mod_conversion",
-    "port-attacks-integrated-efficiency-speed-mercenary-l50 FallingThunderPlayer skill: Unsupported offence.skill_mod_conversion",
-    "port-attacks-spell-damage-to-attacks-witch-l50 MeleeUnarmedPlayer main: Unsupported offence.skill_mod_conversion",
-    "port-skills-barrage-ice-shot-ranger-l50 IceShotPlayer main: ModDb { stage: Some(StageId(\"offence.skill_data\")), source: UnknownTag { problem: UnexpectedShape } }",
-    "port-skills-barrage-spiral-volley-ranger-l50 SpiralVolleyPlayer main: ModDb { stage: Some(StageId(\"offence.skill_data\")), source: UnknownTag { problem: UnexpectedShape } }",
-];
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -132,10 +111,8 @@ fn capture_key(capture: &Value) -> String {
 
 /// One injected run: the stage's mismatches against the exit capture and its diagnostics.
 fn run_pair(bytes: &[u8], doc: &Value, entry: &InstanceKey, exit: &InstanceKey) -> Vec<String> {
-    let checkpoint = match checkpoint_with(bytes, entry, &DATA) {
-        Ok(checkpoint) => checkpoint,
-        Err(err) => panic!("{entry}: {err}"),
-    };
+    let checkpoint =
+        checkpoint_with(bytes, entry, &DATA).unwrap_or_else(|err| panic!("{entry}: {err}"));
     let mut injected = ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()).unwrap();
     let stage = SkillStats::new(&DATA);
     let invocation = InvocationId {
@@ -238,6 +215,7 @@ fn pairs(bytes: &[u8], doc: &Value) -> Vec<(InstanceKey, InstanceKey)> {
             entry: "offence.entry".parse().unwrap(),
             exit: vec!["offence.costs".parse().unwrap()],
             pass: pass.parse().unwrap(),
+            hand: None,
         };
         all.extend(instance_pairs(bytes, &points, &actor.parse::<Name>().unwrap()).unwrap());
     }
@@ -284,11 +262,7 @@ fn skill_data_outputs_match_offence_costs_on_every_stateful_fixture() {
             match run_pair(&bytes, &doc, entry, exit) {
                 problems if problems.is_empty() => passed += 1,
                 problems => {
-                    let at = format!(
-                        "{id} {} {}",
-                        entry.skill.as_ref().unwrap().as_str(),
-                        entry.pass
-                    );
+                    let at = format!("{id} {entry}");
                     failures.extend(
                         problems
                             .into_iter()
@@ -299,5 +273,9 @@ fn skill_data_outputs_match_offence_costs_on_every_stateful_fixture() {
         }
         report.push(format!("{id}: {passed}/{}", pairs.len()));
     }
-    assert_eq!(failures, BLOCKED, "{report:#?}");
+    let known = PinDivergences::load(&repo()).unwrap();
+    let known = known.check("offence.skill_data").unwrap();
+    if let Err(drift) = known.verify(&failures) {
+        panic!("{drift}{report:#?}");
+    }
 }

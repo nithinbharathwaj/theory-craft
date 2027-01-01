@@ -85,6 +85,7 @@ tests/crosscheck/
   meta/numerics_inventory.toml          # numeric functions and operators PoB's calc path uses (§8.1)
   meta/mechanic_discovery.toml          # generated, pin-specific discovery manifest (PLAN M5-01)
   meta/mechanics.toml                   # fixture mechanics → cases (§4); M5-01: entry → supported | deferred | non-mechanic
+  meta/pin_divergences.toml             # known differences from PoB at the pin, re-measured on a bump (pin-divergences.v1; format in its header; ADR-0003 §7)
   selftest/                             # synthetic expected/actual corpus for the gate self-test (§14)
   numerics-exceptions.toml  tolerance.toml  known-divergences.toml   # LOCKED
   schema/*.json  schema/landed.toml     # landed.toml: example owners whose schemas must exist (preamble)
@@ -736,8 +737,10 @@ Schema `slice.v1`. Any field not listed here is an error.
   - optional `setup_mods` is a boolean;
   - `injected`, present exactly when `mode` lists `injected`, is a table of the capture points
     the injected run enters and leaves at (§7.4): `entry`, a point id of
-    `meta/capture_points.toml`; `exit`, a non-empty list of such ids without repeats; and the
-    `pass` they belong to.
+    `meta/capture_points.toml`; `exit`, a non-empty list of such ids without repeats; the
+    `pass` they belong to; and `hand`, the pass of the entry instances (`skill`, no hand;
+    `main-hand`; `off-hand`), present exactly when the entry point takes its hand from the
+    offence pass (`hand = "pass"`).
 - **Record slice:**
   - `level` is one of `L0` to `L3`;
   - `records` is a non-empty list of non-empty record ids.
@@ -1122,9 +1125,10 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
 - At **injection points**, the capture points whose `state` lists more than `output` (call or
   line points), `trace.v2` also captures the **state** the following block reads, per instance
   (schema `trace.v2`; encoding and object pool in design note 0011), on the fixtures opted into
-  state capture (§4.1). The committed injection points are `offence.entry` and the offence line
+  state capture (§4.1). The committed injection points are `offence.entry`, the offence line
   points an injected slice enters at (`offence.costs`, `offence.pass_list`, `offence.hand_buffs`,
-  `offence.crit`, `offence.damage_effects`, `offence.hit_damage`, `offence.average_dps`), each
+  `offence.crit`, `offence.damage_effects`, `offence.hit_damage`, `offence.average_dps`) and
+  `offence.hit_chance_speed`, whose `pass.source` the pass list stage is checked against, each
   with every kind. The state is:
   - modDB layers, with parent links, each layer's mods in the canonical order of §7.6;
   - conditions, multipliers and stats;
@@ -1135,10 +1139,18 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
     actor's weapon range (`weaponRange1`, `weaponRange2`, set by the offence prelude and read by
     loop B's area calculations), each when it exists, so a spell's weapons are captured without
     a hand cfg;
-  - the named locals listed by the point.
-- Each injected slice declares an **entry** point, its **exit** points and a pass (§6). On each
-  fixture and actor of the slice, `tc_crosscheck::injected::instance_pairs` pairs every entry
-  instance of the actor in the pass with the next capture of the same actor, skill and pass at
+  - the env inputs offence reads (`env`): the config inputs CalcOffence.lua reads from
+    `configInput`, `enemyLevel`, `classId`, `mode`, `mode_buffs`, `mode_combat`,
+    `mode_effective`, `keystonesAdded` and the item ModDB's multipliers, and the number of mods
+    in the party members' ModDB (`partyMods`), which the engine does not model, so a checkpoint
+    refuses one that is not 0;
+  - the named locals listed by the point, each without the display `breakdown` a pass holds: the
+    per-pass points list the current `pass` and the `passList`, and `offence.average_dps` the hit
+    damage totals (`totalHitMin`, `totalHitMax`, `totalHitAvg`, `totalCritAvg`).
+- Each injected slice declares an **entry** point, its **exit** points, a pass and, for a
+  per-pass entry point, the hand of its entry instances (§6). On each fixture and actor of the
+  slice, `tc_crosscheck::injected::instance_pairs` pairs every entry instance of the actor in
+  the pass, and in the hand if given, with the next capture of the same actor, skill and pass at
   the entry point or an exit point, which must be at an exit point. A stage's exit is the point
   of the stage after it, and a skill-level stage and a per-pass stage meet across scopes, so an
   exit need not share the entry's hand or occurrence: on a dual wield, `offence.pass_list`
@@ -1150,8 +1162,12 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
   is missing or at the entry point, on any of its fixtures. `xtask/tests/fixture_slices.rs`
   checks every committed injected slice against the goldens: its entry and exit instances are
   exactly the pinned ones (§7.5), they pair, each of its keys is in the output of an exit
-  instance, and no absent key is in any. The judge reads the points and skips the slice in oracle mode; eval kind `injected` is
-  in `kinds.toml` (§14.5).
+  instance, no absent key is in any, and each key is absent at its entry instance, or differs
+  from its entry value, at an exit instance that holds it in at least one pair of the slice.
+  `crates/crosscheck/tests/injected_slices.rs` decodes every entry instance of every committed
+  injected slice with its skill state and checks that it injects and reads back as itself. The
+  judge reads the points and skips the slice in oracle mode; eval kind `injected` is in
+  `kinds.toml` (§14.5).
 - `tc_engine::testkit::ctx_from_checkpoint` (feature `testkit`) builds the state a `StageCtx` runs
   on from the entry state; the block runs; its outputs and intermediate totals are compared with the
   exit capture. `tc_crosscheck::injected::checkpoint` reads the entry state from a `trace.v2`
@@ -1159,8 +1175,15 @@ The first row shows the form a trace v2 state capture allows; the committed v1 m
   what the engine state models: each env actor's ModDb and its parent ModDbs (a Full DPS pass layers
   one over the setup ModDb), with their conditions and multipliers, the top-level output numbers
   `GetStat` reads (the capture's `output` for its actor, its `stats` for the others), and the
-  capture's skill with its ModList layers down to the actor's ModDb. The skill's flags, cfg, data
-  and weapon data join it when a stage reads them. It fails closed: a capture without `data`, `refs`
+  capture's skill with its ModList layers down to the actor's ModDb. `checkpoint_with` adds
+  what the stages read: the skill's flags, cfg, data, level and supports, each hand's cfg
+  (attached when its `skillStats` is the hand's output table, as the pass list leaves it),
+  weapon data and range; each actor's output flags and hand tables (`output.MainHand`,
+  `output.OffHand`), whose numbers an attached cfg mirrors; the offence call the `passList`
+  local holds (the pass list, checked against the current `pass`, and each hand's source after
+  PoB's overrides); the env inputs; and the number locals. Top-level outputs the engine state
+  does not model (strings, other tables, booleans that are not flags) are left out. It fails
+  closed: a capture without `data`, `refs`
   or `stats`, without its actor's layers, another actor's stats or its skill's ModList, a layer
   without `mods` (a ModDb), `conditions` or `multipliers`, a cycle of layers, a layer of another
   class, or a mod the model does not decode, is refused. `Injected::checkpoint` reads the state back
@@ -2428,6 +2451,7 @@ Each request is one `oracle-request.v1` object:
 {"request_id": 4, "op": "item", "raw": "Rarity: RARE\nTest Chest\nGarment\n"}
 {"request_id": 5, "op": "build", "xml": "<PathOfBuilding2/>", "ops": [{"op": "alloc", "node_id": 123}]}
 {"request_id": 6, "op": "scenario", "scenario": {"schema": "fixture-l4.v1", "id": "live-scenario-1", "description": "Level 1 Warrior, no tree", "mechanics": [], "attribution": "", "character": {"class": "Warrior", "ascendancy": "", "level": 1}, "tree": {"nodes": []}, "config": {"custom_mods": "", "input": {}}, "items": [], "skills": []}}
+{"request_id": 7, "op": "edit", "xml": "<PathOfBuilding2/>", "ops": [], "edit": {"op": "set_variant", "node_id": 635, "effect_id": 20051}}
 ```
 
 **Responses** echo the `request_id`:
@@ -2435,9 +2459,9 @@ Each request is one `oracle-request.v1` object:
 - success: `{"request_id":n,"ok":true,…}`;
 - failure: `{"request_id":n,"ok":false,"error":"…"}`. The server keeps running after a failure.
 
-**Served ops.** The server answers two ops; every other op, including `parse`, `node`, `item`
-and `build` of the schema, gets `ok:false` with the error `unknown op "<op>"` until the task that
-consumes it adds it.
+**Served ops.** The server answers four ops; every other op, including `parse`, `node` and `item`
+of the schema, gets `ok:false` with the error `unknown op "<op>"` until the task that consumes it
+adds it.
 
 - `hello` answers `{"request_id":n,"ok":true,"op":"hello","pob":<pin>}`, where `<pin>` is the pin
   the host staged at `/in/pob.json` (§2), byte for byte. The client checks it against
@@ -2446,6 +2470,13 @@ consumes it adds it.
   exactly as `golden.lua` does, through `lib/golden_build.lua`, and answers with its golden files
   as JSON strings: `"op":"scenario","build_xml":…,"golden":…,"mods":…`, the bytes of `build.xml`,
   `golden.json` and `mods.json` (§5).
+- `build` loads `xml`, applies `ops` (an `l6-ops.v1` list, §12.1) through `lib/l6_ops.lua` and
+  answers `"op":"build","build_xml":…`, the build PoB saved.
+- `edit` does the same, then makes one tree edit as PoB's tree view or variant popup does, and
+  answers `"op":"edit","build_xml":…`. `edit` is `{op, node_id}` with `op` `alloc` or `dealloc`,
+  or `{op: "set_variant", node_id, effect_id}`. Unlike an op, it may allocate a whole path or
+  deallocate dependents; `cargo xtask crosscheck pathing` compares it with `tc_build::pathing`
+  ([design note 0019 §7](notes/0019-tree-pathing.md)).
 
 **Limits.**
 
@@ -2482,8 +2513,13 @@ Both sides apply the same op list:
 
 <!-- example: id=l6-ops schema=l6-ops.v1 owner=M3-20 -->
 ```json
-[{"op": "alloc", "node_id": 123}, {"op": "dealloc", "node_id": 456}, {"op": "add_mod", "line": "+20 to Strength"}, {"op": "set_config", "key": "enemyIsBoss", "value": "Pinnacle"}, {"op": "set_level", "level": 72}, {"op": "remove_item", "slot": "Helmet"}]
+[{"op": "alloc", "node_id": 123}, {"op": "dealloc", "node_id": 456}, {"op": "add_mod", "line": "+20 to Strength"}, {"op": "set_config", "key": "enemyIsBoss", "value": "Pinnacle"}, {"op": "set_level", "level": 72}, {"op": "remove_item", "slot": "Helmet"}, {"op": "set_variant", "node_id": 635, "effect_id": 20051}]
 ```
+
+An op changes only what it names; an edit that PoB would make in several steps is refused.
+`alloc` and `dealloc` take every node but starts, image-only nodes and multiple-choice options.
+`set_variant` must deallocate nothing. The full rules are in
+[design note 0019 §3](notes/0019-tree-pathing.md).
 
 Generators are seeded, and each draws its candidates from data:
 
@@ -2944,7 +2980,7 @@ Every file is one canon document in the nested form (§3.3), or one per line for
 
 | File | Content |
 |---|---|
-| `constants.json` | `data.misc`, every table that `Data/Misc.lua` returns under its `data.*` name, and `data.weaponTypeInfo` and `data.unarmedWeaponData` from `Modules/Data.lua`, with PoB's in-memory values |
+| `constants.json` | `data.misc`, every table that `Data/Misc.lua` returns under its `data.*` name, `data.weaponTypeInfo` and `data.unarmedWeaponData` from `Modules/Data.lua`, with PoB's in-memory values, and `data.characterMeleeSkills` with each default attack's gem resolved as `Data.lua` resolves it, named by its `data.gems` id, or `false` where none resolves |
 | `enums.json` | `ModFlag`, `KeywordFlag`, `SkillType` (`Data/Global.lua`). PoB has no mod-type table, so none is dumped |
 | `classes.json` | `{"classes": …}`: `tree.classes` as PoB holds it, keyed by `integerId`, with `startNodeId` and PoB's `ascendancies[0] = {name = "None"}`; the `class.classes` alias of `ascendancies` is left out |
 | `high_precision_mods.json` | `highPrecisionMods` and `defaultHighPrecision` |
@@ -2959,6 +2995,7 @@ Every file is one canon document in the nested form (§3.3), or one per line for
 | `gems.jsonl` | one gem per line, `data.gems[id]` after `setupGem`, ascending by id. PoB's `grantedEffect`, `grantedEffectList` and `additionalGrantedEffects` hold skill tables; the record leaves them out and has `grantedEffectIds`, the ids of `grantedEffectList` in its order |
 | `skill_stat_map.jsonl` | one stat per line, `{"map": …, "stat": …}`: `data.skillStatMap[stat]`, ascending by stat. Its mods are templates whose `value` is optional: flag mods (`flag`) and skill-data mods (`skill`, `LIST`) carry theirs, as do a few with a fixed value; the others have none, and the skill's stat value supplies it (374 of the 1,087 mods at the pin have a `value`) |
 | `config_defaults.json` | the config tab of a new build after `ConfigTab:BuildModList`: `player` and `enemy` (its mod lists in insertion order), `enemyLevel`, and the active set's `inputs` (the options' default states) and `placeholders` (design note 0003 §5.3). Its mods are at `/player/*` and `/enemy/*`, which datagen round-trips like the node mods; the manifest's `mod_paths` names only the node files |
+| `config_options.jsonl` | one entry of the config tab's option list (`Modules/ConfigOptions.lua`, as `ConfigTab` reads it) per line, in PoB's order: a section header (`section`, `col`), a label (`label` and show rules, no `var` or `type`) or an option. Functions (`apply`, a computed `tooltip`, `tooltipFunc`) are `$fn` markers keyed `configOption:<var>/<path>`; a `var` that repeats adds `#<n>` from its second option on (`configOption:<var>#2/apply`). A section or label holds no function |
 | `manifest.json` | schema `dump-data-manifest.v0`, below |
 
 **Node line.** `tree` is the node exactly as `TreeData/<ver>/tree.lua` gives it; the script
@@ -2998,7 +3035,7 @@ which `*` matches any one key: `/keystoneMod`, `/modList/*`, `/mods/*/list/*`,
 
 <!-- example: id=dump-manifest schema=dump-data-manifest.v0 owner=M1-01 -->
 ```json
-{"counts":{"bases":1910,"classes":10,"functions":15,"gems":1244,"item_mods":10515,"nodes":5422,"rares":118,"runes":318,"skill_stat_map":1015,"skills":1842,"uniques":443},"files":[{"path":"constants.json","records":1},{"path":"enums.json","records":1},{"path":"classes.json","records":1},{"path":"high_precision_mods.json","records":1},{"path":"tree.json","records":1},{"path":"nodes/part-000.jsonl","records":5422},{"path":"bases.jsonl","records":1910},{"path":"uniques.jsonl","records":443},{"path":"rares.jsonl","records":118},{"path":"item_mods.jsonl","records":10515},{"path":"runes.jsonl","records":318},{"path":"skills.jsonl","records":1842},{"path":"gems.jsonl","records":1244},{"path":"skill_stat_map.jsonl","records":1015},{"path":"config_defaults.json","records":1}],"mod_paths":{"nodes":["/keystoneMod","/modList/*","/mods/*/list/*","/options/*/modList/*","/options/*/mods/*/list/*"]},"schema":"dump-data-manifest.v0","tree_version":"1_0"}
+{"counts":{"bases":1910,"classes":10,"config_options":675,"functions":568,"gems":1244,"item_mods":10515,"minions":641,"nodes":5422,"rares":118,"runes":318,"skill_stat_map":1015,"skills":1842,"uniques":443},"files":[{"path":"constants.json","records":1},{"path":"enums.json","records":1},{"path":"classes.json","records":1},{"path":"high_precision_mods.json","records":1},{"path":"tree.json","records":1},{"path":"nodes/part-000.jsonl","records":5422},{"path":"bases.jsonl","records":1910},{"path":"uniques.jsonl","records":443},{"path":"rares.jsonl","records":118},{"path":"item_mods.jsonl","records":10515},{"path":"runes.jsonl","records":318},{"path":"skills.jsonl","records":1842},{"path":"gems.jsonl","records":1244},{"path":"skill_stat_map.jsonl","records":1015},{"path":"minions.jsonl","records":641},{"path":"config_defaults.json","records":1},{"path":"config_options.jsonl","records":675}],"mod_paths":{"nodes":["/keystoneMod","/modList/*","/mods/*/list/*","/options/*/modList/*","/options/*/mods/*/list/*"]},"schema":"dump-data-manifest.v0","tree_version":"1_0"}
 ```
 
 **Not dumped, deliberately:** rendering fields (`overlay`, `sprites`, `targetSize`, `rsq`, `size`

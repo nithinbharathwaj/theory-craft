@@ -5,6 +5,7 @@
 // and the specialModList functions of the form `function(num) return { mod(…) } end` @ 868135ae
 
 mod payload;
+mod skills;
 mod tags;
 
 use tc_core::ParseResult;
@@ -20,6 +21,7 @@ use crate::pipeline::mod_bytes;
 use crate::tag::lua_tag;
 
 pub(crate) use payload::{fields, list_mod, sequence};
+pub(crate) use skills::extra_skill;
 pub(crate) use tags::{Field, OnEnemy, Source, TagTable, Tags};
 
 /// Where a mod value comes from.
@@ -110,6 +112,26 @@ impl Num {
 }
 
 impl Num {
+    /// `tonumber(x)` of the value for `args`: `None` for `nil`, or for a value that is neither a
+    /// number nor a string holding one.
+    fn to_number(
+        self,
+        args: &Args<'_>,
+        tables: &ParserTables,
+    ) -> Result<Option<f64>, HandlerError> {
+        let value = match self.source {
+            NumSource::Arg(source) if !self.negate => return Ok(source.arg(args).to_number()),
+            NumSource::Arg(_) | NumSource::Lit(_) | NumSource::True | NumSource::Field(_) => {
+                self.value(args, tables)?
+            }
+        };
+        Ok(match value {
+            ModValue::Number(number) => Some(number),
+            ModValue::Str(text) => Arg::Text(text.as_bytes()).to_number(),
+            _ => None,
+        })
+    }
+
     /// [`Num::value`] of a tag field: a number, string or boolean, `-x` as Lua's arithmetic
     /// computes it.
     fn field_value(
@@ -176,6 +198,91 @@ pub(crate) enum TagLit {
     SkillType(&'static str),
     /// Any table, its fields read from the arguments as [`Tags`] reads them.
     Table(TagTable),
+    /// `{ type = "Multiplier", var = var, … }`.
+    Per(Per),
+}
+
+/// `{ type = "Multiplier", var = var }` with its optional `actor`, `div`, `limit` and
+/// `limitTotal`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Per {
+    var: &'static str,
+    actor: Option<&'static str>,
+    div: Option<Field>,
+    limit: Option<Field>,
+    limit_total: bool,
+}
+
+/// `{ type = "Multiplier", var = var }`.
+pub(crate) const fn per(var: &'static str) -> Per {
+    Per {
+        var,
+        actor: None,
+        div: None,
+        limit: None,
+        limit_total: false,
+    }
+}
+
+impl Per {
+    /// With `div = div`.
+    pub(crate) const fn div(self, div: Field) -> Self {
+        Self {
+            div: Some(div),
+            ..self
+        }
+    }
+
+    /// With `limit = limit`.
+    pub(crate) const fn limit(self, limit: Field) -> Self {
+        Self {
+            limit: Some(limit),
+            ..self
+        }
+    }
+
+    /// With `actor = actor`.
+    pub(crate) const fn actor(self, actor: &'static str) -> Self {
+        Self {
+            actor: Some(actor),
+            ..self
+        }
+    }
+
+    /// With `limitTotal = true`.
+    pub(crate) const fn limit_total(self) -> Self {
+        Self {
+            limit_total: true,
+            ..self
+        }
+    }
+
+    /// The tag.
+    pub(crate) const fn tag(self) -> TagLit {
+        TagLit::Per(self)
+    }
+
+    fn build(self, args: &Args<'_>, tables: &ParserTables) -> Result<Tag, HandlerError> {
+        let mut fields = vec![
+            ("type", CanonValue::Str("Multiplier".into())),
+            ("var", CanonValue::Str(self.var.into())),
+        ];
+        if let Some(actor) = self.actor {
+            fields.push(("actor", CanonValue::Str(actor.into())));
+        }
+        for (key, field) in [("div", self.div), ("limit", self.limit)] {
+            let Some(field) = field else {
+                continue;
+            };
+            if let Some(value) = field.value(args, tables)? {
+                fields.push((key, value));
+            }
+        }
+        if self.limit_total {
+            fields.push(("limitTotal", CanonValue::Bool(true)));
+        }
+        lua_tag(fields).ok_or(HandlerError::Unrepresentable)
+    }
 }
 
 /// `{ type = "Condition", var = var }`.
@@ -210,6 +317,7 @@ impl TagLit {
             Self::Global => lua_tag([kind("Global")]).ok_or(HandlerError::Unrepresentable),
             Self::SkillType(name) => skill_type_tag(name, tables),
             Self::Table(fields) => tags::tag(fields, args, tables),
+            Self::Per(per) => per.build(args, tables),
         }
     }
 }
@@ -223,12 +331,14 @@ pub(crate) fn skill_type_tag(name: &str, tables: &ParserTables) -> Result<Tag, H
         .ok_or(HandlerError::Unrepresentable)
 }
 
-/// A mod's name: a literal, or `prefix .. firstToUpper(x) .. suffix`.
+/// A mod's name: a literal, `prefix .. firstToUpper(x) .. suffix`, a string field or
+/// `firstToUpper(a) .. infix .. firstToUpper(b)`.
 #[derive(Clone, Copy, Debug)]
 enum Name {
     Fixed(&'static str),
     Upper(&'static str, Source, &'static str),
     Field(Field),
+    Between(Source, &'static str, Source),
 }
 
 /// A mod name awaiting its type and value.
@@ -252,6 +362,11 @@ pub(crate) const fn stat_upper(
 /// `mod(name, …)`, the name the string value of the tag field `name`.
 pub(crate) const fn stat_field(name: Field) -> StatName {
     StatName(Name::Field(name))
+}
+
+/// `mod(firstToUpper(from) .. "DamageConvertTo" .. firstToUpper(to), "BASE", pct)`.
+pub(crate) const fn convert(from: Source, to: Source, pct: Num) -> Stat {
+    StatName(Name::Between(from, "DamageConvertTo", to)).base(pct)
 }
 
 /// `flag(name)`: `mod(name, "FLAG", true)`.
@@ -440,6 +555,16 @@ impl Stat {
                 Some(CanonValue::Str(name)) => ModName::intern(&name, cx.budget)?,
                 _ => return Err(HandlerError::Unrepresentable),
             },
+            Name::Between(first, infix, second) => {
+                let upper = |source, suffix| match Field::Upper("", source, suffix)
+                    .value(args, cx.tables)?
+                {
+                    Some(CanonValue::Str(part)) => Ok(part),
+                    _ => Err(HandlerError::Lua),
+                };
+                let name = upper(first, infix)? + &upper(second, "")?;
+                ModName::intern(&name, cx.budget)?
+            }
         };
         let modifier = Modifier {
             name,
@@ -997,5 +1122,70 @@ mod tests {
             short,
             Err(HandlerError::Request(crate::Error::Budget(_)))
         ));
+    }
+
+    /// The mods of `handler` for the special captures `captures`.
+    fn special<const N: usize>(
+        handler: &Mods<N>,
+        captures: &[&str],
+    ) -> Result<Vec<Modifier>, HandlerError> {
+        let tables = ParserTables::default();
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+            gems: &GemData::default(),
+        };
+        let captures: Vec<_> = captures.iter().map(|capture| text(capture)).collect();
+        let got = handler.apply(&Args::special(&captures), &mut cx)?;
+        Ok(got.mods.unwrap())
+    }
+
+    #[test]
+    fn convert_names_its_mod_from_two_parameters_first_letters_upper() {
+        let handler = Mods([convert(Source::Cap(2), Source::Cap(3), num())]);
+        let got = special(&handler, &["40", "physical", "Fire"]).unwrap();
+        let want = pob(
+            r#"[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageConvertToFire",
+            "type":"BASE","value":40}]"#,
+        );
+        assert_eq!(got, want);
+        let empty = special(&handler, &["40", "", "cold"]).unwrap();
+        assert_eq!(empty[0].name.to_pob(), "DamageConvertToCold");
+        let nil = special(&handler, &["40", "physical"]);
+        assert!(matches!(nil, Err(HandlerError::Lua)), "{nil:?}");
+        let number = Mods([convert(Source::First, Source::Cap(2), num())]);
+        let number = special(&number, &["40", "cold"]);
+        assert!(matches!(number, Err(HandlerError::Lua)), "{number:?}");
+    }
+
+    #[test]
+    fn per_tags_a_multiplier_with_its_actor_div_and_limits_leaving_nil_out() {
+        let handler = Mods([
+            stat("Life").base(num()).tag(per("Rage").tag()),
+            (stat("Life").base(num())).tag(
+                per("Rage")
+                    .div(Field::ToNumber(Source::Cap(2)))
+                    .limit(Field::Num(5.0))
+                    .tag(),
+            ),
+            stat("Life")
+                .base(num())
+                .tag(per("Rage").div(Field::ToNumber(Source::Cap(9))).tag()),
+            stat("Life")
+                .base(num())
+                .tag(per("Rage").actor("enemy").limit_total().tag()),
+        ]);
+        let got = special(&handler, &["3", "10"]).unwrap();
+        let want = pob(r##"[
+            {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
+             "#1":{"type":"Multiplier","var":"Rage"}},
+            {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
+             "#1":{"type":"Multiplier","var":"Rage","div":10,"limit":5}},
+            {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
+             "#1":{"type":"Multiplier","var":"Rage"}},
+            {"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":3,
+             "#1":{"type":"Multiplier","var":"Rage","actor":"enemy","limitTotal":true}}
+        ]"##);
+        assert_eq!(got, want);
     }
 }

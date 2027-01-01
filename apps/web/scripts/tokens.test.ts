@@ -196,4 +196,21 @@ describe("renderTs", () => {
     expect(ts).toContain('  "surface.canvas": 0x090807,');
     expect(ts).not.toContain("font.family");
   });
+
+  it("emits number tokens keyed by their full path", () => {
+    const ts = renderTs(
+      flattenTokens({ motion: { tree: { $type: "number", zoomStep: { $value: 1.2 } } } }),
+      "@generated test",
+    );
+
+    expect(ts).toContain('export const NUMBER = {\n  "motion.tree.zoomStep": 1.2,\n} as const;');
+  });
+
+  it("rejects a number token whose value is not a number", () => {
+    const document = { motion: { tree: { $type: "number", zoomStep: { $value: "1.2" } } } };
+
+    expect(() => renderTs(flattenTokens(document), "@generated test")).toThrow(
+      "number motion.tree.zoomStep is not a number",
+    );
+  });
 });

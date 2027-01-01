@@ -396,8 +396,11 @@ fn slot_tags_keep_a_mod_to_its_slot() {
             ),
         ],
     );
+    assert!(item.keeps_to_a_slot());
     let physical = item.weapon.unwrap().damage[0];
     assert_eq!((physical.min, physical.max), (Some(11.0), Some(18.0)));
+    let untagged = parse("Wooden Club", "a", vec![("a", inc("PhysicalDamage", 50.0))]);
+    assert!(!untagged.keeps_to_a_slot());
     let hat = parse(
         "Iron Hat",
         "a\nb\nc",

@@ -2,7 +2,8 @@
 //! (docs/design/crosscheck.md §11, §14.6). It reads `live.json`, which the credential-free `live`
 //! job wrote, as untrusted data: the report must name this run's commit, the pin and exactly the
 //! active L4 fixtures that commit holds. Unless every fixture matched, it files the drift issue,
-//! or comments on the open one, and fails.
+//! or comments on the open one, and fails. When the run's `l6` job failed, it files the L6 issue
+//! the same way, and fails.
 
 use std::io;
 use std::path::Path;
@@ -20,11 +21,33 @@ use crate::git;
 /// The title of the drift issue; an open issue with it, opened by the workflow, is commented on.
 pub const ISSUE_TITLE: &str = "crosscheck-live: live PoB differs from the goldens";
 
+/// The title of the L6 issue, filed like the drift issue when the run's `l6` job failed.
+pub const L6_ISSUE_TITLE: &str = "crosscheck-live: L6 variants leave different states";
+
 /// The largest `live.json` read.
 const REPORT_CAP: u64 = 1 << 20;
 
 /// The only ref whose runs may file the issue: `main`.
 const MAIN: &str = "refs/heads/main";
+
+/// How the run's `l6` job ended, as `needs.l6.result` names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum L6 {
+    /// `success`, `skipped` or `cancelled`: nothing to file.
+    NotFailed,
+    /// `failure`: some variant left different states, or the job broke.
+    Failed,
+}
+
+impl L6 {
+    fn parse(result: &str) -> Result<Self> {
+        match result {
+            "success" | "skipped" | "cancelled" => Ok(Self::NotFailed),
+            "failure" => Ok(Self::Failed),
+            _ => anyhow::bail!("--l6 is not a job result: {result:?}"),
+        }
+    }
+}
 
 /// What a run's report says.
 #[derive(Debug, PartialEq, Eq)]
@@ -41,7 +64,7 @@ enum Finding {
 
 /// Parses the flags of `live-report`, judges the report and files what it finds.
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
-    let flags = Flags::parse(args, &["report", "repository", "commit", "run-url"])?;
+    let flags = Flags::parse(args, &["report", "repository", "commit", "run-url", "l6"])?;
     let git_ref = std::env::var("GITHUB_REF").unwrap_or_default();
     let target = Target {
         repository: flags.get("repository")?,
@@ -49,7 +72,8 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         git_ref: &git_ref,
         run_url: flags.get("run-url")?,
     };
-    live_report(&GhCli, root, &target, &flags.path("report")?)
+    let l6 = L6::parse(flags.get("l6")?)?;
+    live_report(&GhCli, root, &target, &flags.path("report")?, l6)
 }
 
 /// The run a report comes from: the repository, the commit and ref of the workflow run, and the
@@ -63,8 +87,15 @@ struct Target<'a> {
 }
 
 /// Judges the report at `path` from a run on [`MAIN`] whose clean checkout of the target commit is
-/// at `root`, files what it finds, and fails unless every fixture matched.
-fn live_report(api: &impl Api, root: &Path, target: &Target<'_>, path: &Path) -> Result<()> {
+/// at `root`, files what it finds and the L6 issue if `l6` failed, and fails unless every fixture
+/// matched and `l6` did not fail.
+fn live_report(
+    api: &impl Api,
+    root: &Path,
+    target: &Target<'_>,
+    path: &Path,
+    l6: L6,
+) -> Result<()> {
     ensure!(
         target.git_ref == MAIN,
         "live reports of {MAIN} only are filed"
@@ -74,7 +105,17 @@ fn live_report(api: &impl Api, root: &Path, target: &Target<'_>, path: &Path) ->
         "the checkout is not a clean checkout of the run's commit"
     );
     let finding = judge(root, target.commit, path)?;
-    file(api, target, &finding)?;
+    if let Some(body) = body(target.commit, target.run_url, &finding) {
+        file(api, target.repository, ISSUE_TITLE, &body)?;
+    }
+    if l6 == L6::Failed {
+        let body = format!(
+            "L6 at `{}` ({}) found variants that leave different states, or did not finish.",
+            target.commit, target.run_url
+        );
+        file(api, target.repository, L6_ISSUE_TITLE, &body)?;
+    }
+    ensure!(l6 == L6::NotFailed, "the l6 job failed");
     ensure!(
         finding == Finding::Clean,
         "live mode did not match the goldens"
@@ -177,34 +218,23 @@ struct User {
     login: String,
 }
 
-/// Comments `finding` on the open drift issue, or opens it; a clean run files nothing.
-fn file(api: &impl Api, target: &Target<'_>, finding: &Finding) -> Result<()> {
-    let Target {
-        repository,
-        commit,
-        run_url,
-        ..
-    } = *target;
-    let Some(body) = body(commit, run_url, finding) else {
-        return Ok(());
-    };
+/// Comments `body` on the open issue titled `title` that the workflow opened, or opens it.
+fn file(api: &impl Api, repository: &str, title: &str, body: &str) -> Result<()> {
     let open = api.get(&format!(
         "repos/{repository}/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100"
     ))?;
     let open: Vec<Issue> = serde_json::from_slice(&open).context("the open issues")?;
     let existing = open.iter().find(|issue| {
-        issue.title == ISSUE_TITLE
-            && issue.user.login == WORKFLOW_ACCOUNT
-            && issue.pull_request.is_none()
+        issue.title == title && issue.user.login == WORKFLOW_ACCOUNT && issue.pull_request.is_none()
     });
     match existing {
         Some(issue) => api.post(
             &format!("repos/{repository}/issues/{}/comments", issue.number),
-            &[("body", &body)],
+            &[("body", body)],
         ),
         None => api.post(
             &format!("repos/{repository}/issues"),
-            &[("title", ISSUE_TITLE), ("body", &body)],
+            &[("title", title), ("body", body)],
         ),
     }
 }

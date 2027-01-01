@@ -2,14 +2,16 @@ import { z } from "zod";
 
 import { toCalcResult } from "../adapt.ts";
 import { parseClasses } from "../classes.ts";
+import { parseConfigOptions } from "../configOptions.ts";
 import {
   type Breakdown,
   BreakdownSchema,
   type BuildText,
   type CalcResult,
-  type ClassInfo,
   type EngineImpl,
   type EngineInfo,
+  type ItemRead,
+  ItemReadListSchema,
   type NumericOutputKey,
   type Reply,
 } from "../contract.ts";
@@ -27,6 +29,7 @@ export interface WasmCalculator {
   calculateCode(code: string): unknown;
   explainXml(xml: string, stat: string): unknown;
   explainCode(code: string, stat: string): unknown;
+  readItems(texts: string[]): unknown;
 }
 
 export type DataFiles = ReadonlyMap<string, Uint8Array>;
@@ -136,7 +139,6 @@ function readManifest(bytes: Uint8Array): Manifest | undefined {
 
 export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
   let loading: Promise<Reply<Loaded>> | undefined;
-  let classes: readonly ClassInfo[] | undefined;
 
   const url = (path: string) => dataUrl(`data/${deps.dataDir}/${path}`);
 
@@ -233,16 +235,32 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
     }
   };
 
-  const readClasses = ({ files, manifest }: Loaded): Reply<readonly ClassInfo[]> => {
-    const path = manifest?.files.find((file) => file.name === "classes")?.path;
+  const readFile = <T>(
+    { files, manifest }: Loaded,
+    name: string,
+    parse: (text: string) => T,
+  ): Reply<T> => {
+    const path = manifest?.files.find((file) => file.name === name)?.path;
     const bytes = path === undefined ? undefined : files.get(path);
-    if (bytes === undefined) return violation("classes", "the manifest lists no classes file");
+    if (bytes === undefined) return violation(name, `the manifest lists no ${name} file`);
     try {
-      return { ok: true, value: parseClasses(JSON.parse(new TextDecoder().decode(bytes))) };
+      return { ok: true, value: parse(new TextDecoder().decode(bytes)) };
     } catch (err: unknown) {
-      if (err instanceof SyntaxError || err instanceof z.ZodError) return violation("classes", err);
+      if (err instanceof SyntaxError || err instanceof z.ZodError) return violation(name, err);
       throw err;
     }
+  };
+
+  const cached = <T>(name: string, parse: (text: string) => T) => {
+    let value: T | undefined;
+    return async (): Promise<Reply<T>> => {
+      if (value !== undefined) return { ok: true, value };
+      const reply = await loaded();
+      if (!reply.ok) return reply;
+      const read = readFile(reply.value, name, parse);
+      if (read.ok) value = read.value;
+      return read;
+    };
   };
 
   const run = (invoke: () => unknown): Reply<unknown> => {
@@ -270,14 +288,8 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
         value: { kind: "wasm", pobCommit: engine.pobCommit, treeVersion: engine.treeVersion },
       };
     },
-    async classes(): Promise<Reply<readonly ClassInfo[]>> {
-      if (classes !== undefined) return { ok: true, value: classes };
-      const reply = await loaded();
-      if (!reply.ok) return reply;
-      const read = readClasses(reply.value);
-      if (read.ok) classes = read.value;
-      return read;
-    },
+    classes: cached("classes", (text) => parseClasses(JSON.parse(text))),
+    configOptions: cached("config_options", parseConfigOptions),
     async calculate(build: BuildText): Promise<Reply<CalcResult>> {
       const reply = await loaded();
       if (!reply.ok) return reply;
@@ -306,6 +318,15 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
       return breakdown.success
         ? { ok: true, value: breakdown.data }
         : violation("breakdown", breakdown.error);
+    },
+    async readItems(texts: readonly string[]): Promise<Reply<readonly ItemRead[]>> {
+      const reply = await loaded();
+      if (!reply.ok) return reply;
+      const { engine } = reply.value;
+      const ran = run(() => engine.readItems([...texts]));
+      if (!ran.ok) return ran;
+      const items = ItemReadListSchema.safeParse(ran.value);
+      return items.success ? { ok: true, value: items.data } : violation("items", items.error);
     },
   };
 }

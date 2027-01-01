@@ -5,7 +5,7 @@
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -233,6 +233,7 @@ enum Target<'p> {
     HandStat(Hand, HandStat),
     SkillDpsList,
     SkillDpsField(usize, &'p str),
+    Undeclared,
 }
 
 /// The typed target of `path`, or `None` for a path outside the declared outputs.
@@ -246,7 +247,9 @@ fn target(path: &str) -> Option<Target<'_>> {
         let Some(stat) = second else {
             return Some(Target::HandTable(hand));
         };
-        let stat = HandStat::from_pob(stat).unwrap_or_else(|| panic!("{path} is not declared"));
+        let Some(stat) = HandStat::from_pob(stat) else {
+            return Some(Target::Undeclared);
+        };
         return Some(Target::HandStat(hand, stat));
     }
     if first != SkillDpsEntry::POB_KEY {
@@ -257,9 +260,9 @@ fn target(path: &str) -> Option<Target<'_>> {
     };
     let index = index.strip_prefix('#').and_then(|n| n.parse().ok());
     let field = third.filter(|field| SkillDpsEntry::FIELDS.contains(field));
-    let (index, field) = index
-        .zip(field)
-        .unwrap_or_else(|| panic!("{path} is not declared"));
+    let Some((index, field)) = index.zip(field) else {
+        return Some(Target::Undeclared);
+    };
     Some(Target::SkillDpsField(index, field))
 }
 
@@ -303,7 +306,7 @@ fn replay(ctx: &mut StageCtx<'_>, output: &BTreeMap<String, CanonValue>) -> Resu
     let mut entries: BTreeMap<usize, BTreeMap<&str, &CanonValue>> = BTreeMap::new();
     for (path, leaf) in output {
         match target(path) {
-            None => {}
+            None | Some(Target::Undeclared) => {}
             Some(Target::Stat(stat)) => match (stat.kind(), leaf) {
                 (ValueKind::Bool, CanonValue::Bool(value)) => ctx.set_flag(player, stat, *value)?,
                 (ValueKind::Number, leaf) => ctx.set_stat(player, stat, number(leaf))?,
@@ -332,8 +335,14 @@ fn replay(ctx: &mut StageCtx<'_>, output: &BTreeMap<String, CanonValue>) -> Resu
 fn projection_round_trips_every_golden_player_output_through_the_typed_stores() {
     let (mut multi_entry, mut missing_field) = (false, false);
     let (mut main_hand, mut off_hand) = (false, false);
+    let mut undeclared = BTreeSet::new();
     for id in golden_fixtures() {
         let golden = golden_player(&id);
+        undeclared.extend(
+            (golden.keys())
+                .filter(|path| matches!(target(path), Some(Target::Undeclared)))
+                .cloned(),
+        );
         let mut budget = RequestBudget::default();
         let envs = run_with(&OutFamily::ALL, &mut budget, &|ctx| replay(ctx, &golden)).unwrap();
         let projected = player(&envs).project(&mut budget).unwrap();
@@ -344,7 +353,7 @@ fn projection_round_trips_every_golden_player_output_through_the_typed_stores() 
             .collect();
         let declared: BTreeMap<&str, String> = golden
             .iter()
-            .filter(|(path, _)| target(path).is_some())
+            .filter(|(path, _)| !matches!(target(path), None | Some(Target::Undeclared)))
             .map(|(path, leaf)| (path.as_str(), canon::encode(leaf)))
             .collect();
         assert_eq!(projected, declared, "{id}");
@@ -366,4 +375,12 @@ fn projection_round_trips_every_golden_player_output_through_the_typed_stores() 
     );
     assert!(main_hand, "no golden has a stat in the MainHand table");
     assert!(off_hand, "no golden has a stat in the OffHand table");
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known
+        .check("projection.declared")
+        .unwrap()
+        .verify(undeclared)
+    {
+        panic!("{drift}");
+    }
 }

@@ -10,12 +10,20 @@ use std::collections::BTreeMap;
 
 use bitflags::Flags;
 
+use tc_core::calc::damage::DamageType;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_core::model::{KeywordFlags, ModFlags, Modifier};
 use tc_data::{
-    Captured, Entry, FileName, GameData, MapPart, Node, NodeId, NodeKind, NodeOptions,
-    ParserTables, PatternList, Skill,
+    Captured, ConfigEntry, ConfigInput, Control, Entry, FileName, GameData, MapPart, Node, NodeId,
+    NodeKind, NodeOptions, ParserTables, PatternList, Skill,
 };
+
+#[test]
+fn committed_lock_names_the_committed_data_directory() {
+    let lock = std::fs::read_to_string(common::repo().join(tc_data::POB_LOCK)).unwrap();
+    let path = tc_data::locked_data_path(&lock).unwrap();
+    assert_eq!(common::repo().join(path), common::committed_dir());
+}
 
 fn files() -> BTreeMap<String, Vec<u8>> {
     common::read_files(&common::committed_dir())
@@ -40,8 +48,9 @@ fn encode(modifier: &Modifier) -> String {
 fn committed_data_loads_with_the_counts_of_its_manifest() {
     let data = load(&files());
     let counts = data.manifest().counts;
-    assert_eq!((counts.classes, counts.nodes), (10, 5422));
-    assert_eq!((data.classes().len(), data.nodes().len()), (10, 5422));
+    let loaded = (data.classes().len(), data.nodes().len());
+    assert_eq!(loaded, (counts.classes, counts.nodes));
+    assert_eq!(loaded, (10, 5422));
     let dir = common::committed_dir();
     let name = dir.file_name().unwrap().to_str().unwrap();
     assert_eq!(name, format!("pob-{}", &data.manifest().pob_commit[..8]));
@@ -76,6 +85,165 @@ fn committed_weapon_tables_hold_pobs_weapon_types_and_unarmed_weapons() {
     assert_eq!(warrior, ("None", 1.65, 5.0));
     let max = |class| data.unarmed_weapon(class).map(|weapon| weapon.physical_max);
     assert_eq!((max(6), max(1), max(5)), (Some(8.0), Some(5.0), None));
+}
+
+// Behaviour reference: src/Data/CharacterMeleeSkills.lua, src/Modules/Data.lua
+// (lines 1130-1140) @ 868135ae
+#[test]
+fn committed_default_attacks_name_pobs_resolved_gems() {
+    let data = load(&files());
+    let gems = |main, off| {
+        let attacks = data.default_attacks(main, off).unwrap();
+        attacks
+            .gems
+            .iter()
+            .map(Option::as_deref)
+            .collect::<Vec<_>>()
+    };
+    let mace_mace = "Metadata/Items/Gems/SkillGemPlayerDefaultMaceMace";
+    assert_eq!(gems("One Hand Mace", "One Hand Mace"), [Some(mace_mace)]);
+    assert_eq!(gems("Two Hand Mace", "One Hand Mace"), [Some(mace_mace)]);
+    assert_eq!(gems("Claw", "Claw"), [None]);
+    assert_eq!(gems("Spear", "Unarmed").len(), 2);
+    assert!(data.default_attacks("Unarmed", "Unarmed").is_none());
+    assert_eq!(
+        data.gem(mace_mace).map(|gem| &*gem.name),
+        Some("Mace Strike")
+    );
+}
+
+// Behaviour reference: src/Data/Minions.lua RaisedZombie and SummonedRagingSpirit,
+// src/Data/Spectres.lua Cocoon3Spectre, src/Data/Skills/act_int.lua RaiseZombiePlayer @ 868135ae
+#[test]
+fn committed_minions_hold_pobs_minions_and_spectres() {
+    let data = load(&files());
+    assert_eq!(data.minions().len(), data.manifest().counts.minions);
+    assert_eq!(data.minions().len(), 641);
+    let zombie = data.minion("RaisedZombie").unwrap();
+    assert_eq!(
+        (&*zombie.name, zombie.limit.as_deref()),
+        ("Raised Zombie", Some("ActiveZombieLimit"))
+    );
+    assert_eq!(
+        (
+            zombie.life,
+            zombie.damage,
+            zombie.damage_spread,
+            zombie.attack_time
+        ),
+        (0.7, 0.75, 0.3, 1.25)
+    );
+    assert_eq!(
+        (zombie.energy_shield, zombie.armour, zombie.evasion),
+        (None, None, None)
+    );
+    assert_eq!(zombie.main_hand.as_deref(), Some("One Hand Axe"));
+    assert_eq!(&*zombie.skills, ["MinionMeleeStep".into()]);
+    assert!(zombie.mods.is_empty());
+    let spirit = data.minion("SummonedRagingSpirit").unwrap();
+    let mods: Vec<String> = spirit.mods.iter().map(encode).collect();
+    assert_eq!(
+        mods,
+        [
+            r#"{"flags":1,"keywordFlags":0,"name":"Speed","source":"Minion:Raging Spirit","type":"MORE","value":40}"#
+        ]
+    );
+    let cocoon = data
+        .minion("Metadata/Monsters/LeagueAbyss/Lightless/Cocoon3Spectre")
+        .unwrap();
+    assert_eq!(
+        (&*cocoon.name, cocoon.limit.as_deref()),
+        ("Lightless Abomination", Some("ActiveSpectreLimit"))
+    );
+    assert_eq!(
+        (cocoon.life, cocoon.armour, cocoon.damage),
+        (2.2, Some(0.4), 2.2)
+    );
+    assert_eq!(
+        (cocoon.resists.fire, cocoon.companion_resists.fire),
+        (75.0, 50.0)
+    );
+    assert_eq!(cocoon.spectre_reservation, 90.0);
+    let raise = data.skill("RaiseZombiePlayer").unwrap().unwrap();
+    assert_eq!(
+        raise.minion_list.as_deref(),
+        Some(&["RaisedZombie".into()][..])
+    );
+    let fireball = data.skill("FireballPlayer").unwrap().unwrap();
+    assert_eq!(fireball.minion_list, None);
+}
+
+// Behaviour reference: src/Data/Costs.lua, src/Data/Misc.lua data.monsterLifeTable,
+// src/Modules/Data.lua (lines 420-489) @ 868135ae
+#[test]
+fn committed_offence_tables_hold_pobs_costs_ailments_and_monster_life() {
+    let data = load(&files());
+    let costs: Vec<(&str, f64)> = data
+        .costs()
+        .iter()
+        .map(|cost| (&*cost.resource, cost.divisor))
+        .collect();
+    assert_eq!(costs.len(), 19);
+    assert_eq!(
+        (costs[0], costs[9], costs[18]),
+        (("Mana", 1.0), ("ManaPerMinute", 60.0), ("Soul", 1.0))
+    );
+    let life = data.cost("LifePercentPerMinute").unwrap();
+    assert_eq!(
+        (&*life.stat, life.divisor),
+        ("base_life_cost_%_per_minute", 60.0)
+    );
+    let levels = [1, 2, 100, 101].map(|level| data.monster_life(level));
+    assert_eq!(levels, [Some(15.0), Some(20.0), Some(56106.0), None]);
+    let ailments = data.ailments();
+    fn names(list: &[Box<str>]) -> Vec<&str> {
+        list.iter().map(|name| &**name).collect()
+    }
+    assert_eq!(
+        names(&ailments.types),
+        ["Bleed", "Poison", "Ignite", "Chill", "Freeze", "Shock"]
+    );
+    assert_eq!(
+        names(&ailments.elemental),
+        ["Ignite", "Chill", "Freeze", "Shock"]
+    );
+    assert_eq!(names(&ailments.non_elemental), ["Bleed", "Poison"]);
+    let chill = ailments.non_damaging("Chill").unwrap();
+    assert_eq!(
+        (
+            chill.associated_type,
+            chill.default,
+            chill.min,
+            chill.max,
+            chill.duration
+        ),
+        (DamageType::Cold, Some(30.0), 30.0, 50.0, 8.0)
+    );
+    let freeze = ailments.non_damaging("Freeze").unwrap();
+    assert_eq!(
+        (freeze.default, freeze.min, freeze.max, freeze.precision),
+        (None, 0.3, 3.0, 2)
+    );
+    assert_eq!(
+        &*ailments.buildup("HeavyStun").unwrap().scales_from,
+        DamageType::ALL
+    );
+    assert!(
+        ailments
+            .buildup("Electrocute")
+            .unwrap()
+            .scales_from
+            .is_empty()
+    );
+    let poison = ailments.default_damage("Poison").unwrap();
+    assert_eq!(
+        (&*poison.scales_from, poison.damage_type),
+        (
+            &[DamageType::Physical, DamageType::Chaos][..],
+            Some(DamageType::Chaos)
+        )
+    );
+    assert_eq!(ailments.default_damage("Shock").unwrap().damage_type, None);
 }
 
 #[test]
@@ -117,6 +285,13 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
             8415, 8478, 9988, 13437, 18262, 18378, 28254, 32805, 46444, 49122
         ]
     );
+    let options: Vec<u32> = data
+        .nodes()
+        .iter()
+        .filter(|node| node.multiple_choice_option)
+        .map(|node| node.id.get())
+        .collect();
+    assert_eq!(options, [37, 1718, 49874]);
     let constrained = |node: &Node| !node.unlock_constraint.is_empty();
     assert_eq!(count(&data, constrained), 213);
     let hollowkeeper = data
@@ -278,7 +453,7 @@ fn committed_skill_data_loads_with_the_counts_of_its_manifest() {
         counts.skill_stat_map,
         counts.functions,
     );
-    assert_eq!(listed, (1842, 1244, 1015, 15 + 1728));
+    assert_eq!(listed, (1842, 1244, 1015, 15 + 553 + 1728));
     let loaded = (
         data.skill_ids().count(),
         data.gems().len(),
@@ -406,7 +581,9 @@ fn committed_skills_read_gems_grant_known_skills_and_functions_are_skill_keys() 
         .functions()
         .iter()
         .filter(|function| {
-            !function.key.starts_with("parser:") && !function.key.starts_with("local:")
+            !["parser:", "local:", "configOption:"]
+                .iter()
+                .any(|prefix| function.key.starts_with(prefix))
         })
         .collect();
     let skill_keys: Vec<&str> = of_skills.iter().map(|f| &*f.key).collect();
@@ -567,10 +744,17 @@ fn constant(name: &str) -> String {
 }
 
 /// The model's constants of `F`, masks included.
-fn constants<F: Flags<Bits = u64>>() -> BTreeMap<String, u64> {
-    (F::FLAGS.iter())
+fn constants<F: Flags<Bits = u64>>(
+    dumped: &BTreeMap<String, u64>,
+    renamed: &[(&str, &str)],
+) -> BTreeMap<String, u64> {
+    let mut constants: BTreeMap<String, u64> = (F::FLAGS.iter())
         .map(|flag| (flag.name().to_owned(), flag.value().bits()))
-        .collect()
+        .collect();
+    for &(old, new) in renamed {
+        constants.remove(if dumped.contains_key(new) { old } else { new });
+    }
+    constants
 }
 
 #[test]
@@ -584,7 +768,117 @@ fn committed_flag_globals_equal_the_model_flag_constants() {
             .map(|(name, &value)| (constant(name), value))
             .collect()
     };
-    assert_eq!(dumped("ModFlag"), constants::<ModFlags>());
-    assert_eq!(dumped("KeywordFlag"), constants::<KeywordFlags>());
+    let (mod_flags, keyword_flags) = (dumped("ModFlag"), dumped("KeywordFlag"));
+    let mod_constants = constants::<ModFlags>(&mod_flags, &ModFlags::RENAMED);
+    assert_eq!(mod_flags, mod_constants);
+    assert_eq!(
+        keyword_flags,
+        constants::<KeywordFlags>(&keyword_flags, &[])
+    );
     assert_eq!(tables.enums["SkillType"].len(), 338);
+}
+
+#[test]
+fn committed_config_options_are_pobs_sections_and_options_in_order() {
+    let data = load(&files());
+    let entries = data.config_options();
+    assert_eq!(entries.len(), data.manifest().counts.config_options);
+    assert_eq!(entries.len(), 675);
+    let sections: Vec<(&str, u32)> = entries
+        .iter()
+        .filter_map(|entry| match entry {
+            ConfigEntry::Section(section) => Some((&*section.title, section.column)),
+            _ => None,
+        })
+        .collect();
+    let want = [
+        ("General", 1),
+        ("Skill Options", 2),
+        ("When In Combat", 1),
+        ("For Effective DPS", 1),
+        ("Enemy Stats", 2),
+        ("Custom Modifiers", 1),
+        ("Quest Rewards", 3),
+    ];
+    assert_eq!(sections, want);
+    let labels = entries
+        .iter()
+        .filter(|e| matches!(e, ConfigEntry::Label(_)));
+    assert_eq!(labels.count(), 92);
+    let Some(ConfigEntry::Option(penalty)) = entries.get(1) else {
+        panic!("{:?}", entries.get(1));
+    };
+    assert_eq!(&*penalty.var, "resistancePenalty");
+    let Control::List {
+        items,
+        default_index: Some(7),
+    } = &penalty.control
+    else {
+        panic!("{:?}", penalty.control);
+    };
+    assert_eq!(items[6].value, ConfigInput::Number(-60.0));
+}
+
+#[test]
+fn committed_config_options_give_the_default_inputs_and_their_functions() {
+    let data = load(&files());
+    // A new config set holds each option's default state, or its list's default choice, and its
+    // default placeholder; a later option of the same var overwrites an earlier one.
+    let mut inputs = BTreeMap::new();
+    let mut placeholders = BTreeMap::new();
+    let mut applies = Vec::new();
+    let mut repeats: BTreeMap<&str, usize> = BTreeMap::new();
+    for entry in data.config_options() {
+        let ConfigEntry::Option(option) = entry else {
+            continue;
+        };
+        let state = match &option.control {
+            Control::List {
+                items,
+                default_index: Some(index),
+            } => Some(items[*index as usize - 1].value.clone()),
+            _ => option.default_state.clone(),
+        };
+        match state {
+            Some(state) => inputs.insert(&*option.var, state),
+            None => inputs.remove(&*option.var),
+        };
+        match &option.default_placeholder {
+            Some(ConfigInput::Number(n)) => placeholders.insert(&*option.var, *n),
+            _ => placeholders.remove(&*option.var),
+        };
+        let repeat = repeats.entry(&option.var).or_default();
+        *repeat += 1;
+        let suffix = if *repeat > 1 {
+            format!("#{repeat}")
+        } else {
+            String::new()
+        };
+        if let Some(apply) = &option.apply {
+            let want = format!("configOption:{}{suffix}/apply", option.var);
+            assert_eq!(&*apply.key, want);
+            assert!(apply.site.starts_with("Modules/ConfigOptions.lua:"));
+            applies.push(&*apply.key);
+        }
+    }
+    let defaults = data.config_defaults();
+    let want: BTreeMap<&str, ConfigInput> = (defaults.inputs.iter())
+        .map(|(name, input)| (&**name, input.clone()))
+        .collect();
+    assert_eq!(inputs, want);
+    // The default boss's apply function adds its enemy stats, overwriting one option's.
+    for (name, n) in placeholders {
+        let want = if name == "enemyPhysicalDamage" {
+            965.0
+        } else {
+            n
+        };
+        assert_eq!(defaults.placeholders.get(name), Some(&want), "{name}");
+    }
+    assert_eq!(applies.len(), 550);
+    let functions = data.functions().iter().map(|f| &*f.key);
+    let keyed = functions.filter(|key| key.starts_with("configOption:"));
+    assert_eq!(keyed.count(), 553);
+    let repeated: Vec<_> = (repeats.into_iter()).filter(|(_, n)| *n > 1).collect();
+    assert_eq!(repeated, [("conditionEnemyExitedPresenceRecently", 2)]);
 }

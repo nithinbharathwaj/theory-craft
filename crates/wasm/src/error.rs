@@ -26,3 +26,9 @@ pub enum Error {
     #[error("calculation")]
     Calc(#[source] CalcError),
 }
+
+impl From<BuildError> for Error {
+    fn from(error: BuildError) -> Self {
+        Self::Build(error)
+    }
+}

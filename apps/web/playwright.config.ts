@@ -16,6 +16,7 @@ export default defineConfig({
     deviceScaleFactor: 1,
     reducedMotion: "reduce",
     colorScheme: "dark",
+    serviceWorkers: "block",
   },
   projects: [
     {

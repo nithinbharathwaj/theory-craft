@@ -6,17 +6,20 @@ mod character;
 mod config;
 mod custom_mods;
 mod gear;
+mod item_list;
 pub(in crate::stages) mod new_mod;
 mod prune;
 mod resolve;
+mod setups;
 mod skills;
-pub(in crate::stages) mod tables;
+pub(crate) mod tables;
 pub(in crate::stages) mod tree;
 mod variants;
 mod walk;
 
-pub use resolve::{AllocatedNode, Notables, Setup, resolve};
-pub use skills::{GemInstance, Group, SkillSetup};
+pub use resolve::{AllocatedNode, Notables, Setup, resolve, resolve_with};
+pub use setups::{SetupKey, Setups};
+pub use skills::{GemInstance, Group, SetupOverride, SkillSetup};
 
 use tc_build::Build;
 use tc_core::model::ActorLink;
@@ -32,7 +35,9 @@ use self::gear::{Gear, Phase};
 use self::skills::SkillsStage;
 use self::tables::Tables;
 use self::tree::Tree;
-use crate::{ActorRef, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State};
+use crate::{
+    ActorRef, CalcEnv, CalcError, CheckpointId, PassEnv, PassKind, Schedule, Scope, Stage, State,
+};
 
 /// The checkpoint after setup, per actor: the ModDb `calcs.perform` starts from.
 pub const SETUP_MOD_DB: CheckpointId = CheckpointId::new("SetupModDb");
@@ -84,16 +89,17 @@ pub struct SetupStages<'d> {
 }
 
 impl<'d> SetupStages<'d> {
-    /// The stages for `build`, resolved as `setup`, on `data`, parsing mod lines with `source`.
+    /// The stages for `build`, resolved as `setup`, in `env`, on `data`, parsing mod lines with
+    /// `source`.
     #[must_use]
     pub fn new(
         build: &'d Build,
         data: &'d GameData,
         setup: &'d Setup<'d>,
+        env: &CalcEnv,
         source: &'d dyn ModSource,
     ) -> Self {
         let tables = Tables::new(data);
-        let defaults = data.config_defaults();
         Self {
             class_attributes: ClassAttributes {
                 class: setup.class(),
@@ -109,21 +115,48 @@ impl<'d> SetupStages<'d> {
                 tables,
             },
             enemy: Enemy {
-                level: defaults.enemy_level,
+                level: env.enemy_level,
                 tables,
             },
             config: Config {
-                saved: &build.config,
-                defaults,
+                tab: setup.config(),
+                snapshot: data.config_defaults(),
+                tables,
             },
             custom_mods: CustomMods {
                 blocks: &build.config.custom_mods,
                 source,
             },
-            items: Gear::new(build.items.as_ref(), data, setup, source, Phase::Items),
+            items: Gear::new(
+                build.items.as_ref(),
+                data,
+                setup,
+                source,
+                Phase::Items,
+                build.level.get(),
+            ),
             tree: Tree { setup, source },
-            item_bonuses: Gear::new(build.items.as_ref(), data, setup, source, Phase::Bonuses),
-            skills: SkillsStage { setup, data },
+            item_bonuses: Gear::new(
+                build.items.as_ref(),
+                data,
+                setup,
+                source,
+                Phase::Bonuses,
+                build.level.get(),
+            ),
+            skills: SkillsStage {
+                setup,
+                data,
+                gear: Gear::new(
+                    build.items.as_ref(),
+                    data,
+                    setup,
+                    source,
+                    Phase::Items,
+                    build.level.get(),
+                ),
+                config: &build.config,
+            },
         }
     }
 
