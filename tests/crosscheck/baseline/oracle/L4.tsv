@@ -9,6 +9,7 @@ oracle	L4	armour-warrior-l90	player	/ChaosResistOver75	PASS
 oracle	L4	armour-warrior-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	armour-warrior-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	armour-warrior-l90	player	/ChaosResistTotal	PASS
+oracle	L4	armour-warrior-l90	player	/CharmLimit	PASS
 oracle	L4	armour-warrior-l90	player	/ColdResist	PASS
 oracle	L4	armour-warrior-l90	player	/ColdResistMax	PASS
 oracle	L4	armour-warrior-l90	player	/ColdResistOver75	PASS
@@ -116,6 +117,7 @@ oracle	L4	custom-attributes-huntress-l1	player	/ChaosResistOver75	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/ChaosResistTotal	PASS
+oracle	L4	custom-attributes-huntress-l1	player	/CharmLimit	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/ColdResist	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/ColdResistMax	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/ColdResistOver75	PASS
@@ -223,6 +225,7 @@ oracle	L4	custom-defences-monk-l50	player	/ChaosResistOver75	PASS
 oracle	L4	custom-defences-monk-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	custom-defences-monk-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	custom-defences-monk-l50	player	/ChaosResistTotal	PASS
+oracle	L4	custom-defences-monk-l50	player	/CharmLimit	PASS
 oracle	L4	custom-defences-monk-l50	player	/ColdResist	PASS
 oracle	L4	custom-defences-monk-l50	player	/ColdResistMax	PASS
 oracle	L4	custom-defences-monk-l50	player	/ColdResistOver75	PASS
@@ -330,6 +333,7 @@ oracle	L4	custom-mana-spirit-druid-l50	player	/ChaosResistOver75	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/ChaosResistTotal	PASS
+oracle	L4	custom-mana-spirit-druid-l50	player	/CharmLimit	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/ColdResist	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/ColdResistMax	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/ColdResistOver75	PASS
@@ -477,6 +481,7 @@ oracle	L4	empty-druid-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-druid-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-druid-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-druid-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-druid-l1	player	/CharmLimit	PASS
 oracle	L4	empty-druid-l1	player	/ColdResist	PASS
 oracle	L4	empty-druid-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-druid-l1	player	/ColdResistOver75	PASS
@@ -584,6 +589,7 @@ oracle	L4	empty-druid-l50	player	/ChaosResistOver75	PASS
 oracle	L4	empty-druid-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-druid-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-druid-l50	player	/ChaosResistTotal	PASS
+oracle	L4	empty-druid-l50	player	/CharmLimit	PASS
 oracle	L4	empty-druid-l50	player	/ColdResist	PASS
 oracle	L4	empty-druid-l50	player	/ColdResistMax	PASS
 oracle	L4	empty-druid-l50	player	/ColdResistOver75	PASS
@@ -691,6 +697,7 @@ oracle	L4	empty-druid-l90	player	/ChaosResistOver75	PASS
 oracle	L4	empty-druid-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-druid-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-druid-l90	player	/ChaosResistTotal	PASS
+oracle	L4	empty-druid-l90	player	/CharmLimit	PASS
 oracle	L4	empty-druid-l90	player	/ColdResist	PASS
 oracle	L4	empty-druid-l90	player	/ColdResistMax	PASS
 oracle	L4	empty-druid-l90	player	/ColdResistOver75	PASS
@@ -798,6 +805,7 @@ oracle	L4	empty-druid-oracle-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-druid-oracle-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-druid-oracle-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-druid-oracle-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-druid-oracle-l1	player	/CharmLimit	PASS
 oracle	L4	empty-druid-oracle-l1	player	/ColdResist	PASS
 oracle	L4	empty-druid-oracle-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-druid-oracle-l1	player	/ColdResistOver75	PASS
@@ -905,6 +913,7 @@ oracle	L4	empty-druid-shaman-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-druid-shaman-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-druid-shaman-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-druid-shaman-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-druid-shaman-l1	player	/CharmLimit	PASS
 oracle	L4	empty-druid-shaman-l1	player	/ColdResist	PASS
 oracle	L4	empty-druid-shaman-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-druid-shaman-l1	player	/ColdResistOver75	PASS
@@ -1014,6 +1023,7 @@ oracle	L4	empty-huntress-amazon-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-huntress-amazon-l1	player	/CharmLimit	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/ColdResist	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/ColdResistOver75	PASS
@@ -1121,6 +1131,7 @@ oracle	L4	empty-huntress-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-huntress-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-huntress-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-huntress-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-huntress-l1	player	/CharmLimit	PASS
 oracle	L4	empty-huntress-l1	player	/ColdResist	PASS
 oracle	L4	empty-huntress-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-huntress-l1	player	/ColdResistOver75	PASS
@@ -1228,6 +1239,7 @@ oracle	L4	empty-huntress-l50	player	/ChaosResistOver75	PASS
 oracle	L4	empty-huntress-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-huntress-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-huntress-l50	player	/ChaosResistTotal	PASS
+oracle	L4	empty-huntress-l50	player	/CharmLimit	PASS
 oracle	L4	empty-huntress-l50	player	/ColdResist	PASS
 oracle	L4	empty-huntress-l50	player	/ColdResistMax	PASS
 oracle	L4	empty-huntress-l50	player	/ColdResistOver75	PASS
@@ -1335,6 +1347,7 @@ oracle	L4	empty-huntress-l90	player	/ChaosResistOver75	PASS
 oracle	L4	empty-huntress-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-huntress-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-huntress-l90	player	/ChaosResistTotal	PASS
+oracle	L4	empty-huntress-l90	player	/CharmLimit	PASS
 oracle	L4	empty-huntress-l90	player	/ColdResist	PASS
 oracle	L4	empty-huntress-l90	player	/ColdResistMax	PASS
 oracle	L4	empty-huntress-l90	player	/ColdResistOver75	PASS
@@ -1442,6 +1455,7 @@ oracle	L4	empty-huntress-ritualist-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-huntress-ritualist-l1	player	/CharmLimit	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/ColdResist	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/ColdResistOver75	PASS
@@ -1549,6 +1563,7 @@ oracle	L4	empty-huntress-spirit-walker-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-huntress-spirit-walker-l1	player	/CharmLimit	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/ColdResist	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/ColdResistOver75	PASS
@@ -1656,6 +1671,7 @@ oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/CharmLimit	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/ColdResist	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/ColdResistOver75	PASS
@@ -1763,6 +1779,7 @@ oracle	L4	empty-mercenary-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-mercenary-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-mercenary-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-mercenary-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-mercenary-l1	player	/CharmLimit	PASS
 oracle	L4	empty-mercenary-l1	player	/ColdResist	PASS
 oracle	L4	empty-mercenary-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-mercenary-l1	player	/ColdResistOver75	PASS
@@ -1870,6 +1887,7 @@ oracle	L4	empty-mercenary-l50	player	/ChaosResistOver75	PASS
 oracle	L4	empty-mercenary-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-mercenary-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-mercenary-l50	player	/ChaosResistTotal	PASS
+oracle	L4	empty-mercenary-l50	player	/CharmLimit	PASS
 oracle	L4	empty-mercenary-l50	player	/ColdResist	PASS
 oracle	L4	empty-mercenary-l50	player	/ColdResistMax	PASS
 oracle	L4	empty-mercenary-l50	player	/ColdResistOver75	PASS
@@ -1977,6 +1995,7 @@ oracle	L4	empty-mercenary-l90	player	/ChaosResistOver75	PASS
 oracle	L4	empty-mercenary-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-mercenary-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-mercenary-l90	player	/ChaosResistTotal	PASS
+oracle	L4	empty-mercenary-l90	player	/CharmLimit	PASS
 oracle	L4	empty-mercenary-l90	player	/ColdResist	PASS
 oracle	L4	empty-mercenary-l90	player	/ColdResistMax	PASS
 oracle	L4	empty-mercenary-l90	player	/ColdResistOver75	PASS
@@ -2084,6 +2103,7 @@ oracle	L4	empty-mercenary-tactician-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-mercenary-tactician-l1	player	/CharmLimit	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/ColdResist	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/ColdResistOver75	PASS
@@ -2191,6 +2211,7 @@ oracle	L4	empty-mercenary-witchhunter-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-mercenary-witchhunter-l1	player	/CharmLimit	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/ColdResist	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/ColdResistOver75	PASS
@@ -2298,6 +2319,7 @@ oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/CharmLimit	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/ColdResist	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/ColdResistOver75	PASS
@@ -2405,6 +2427,7 @@ oracle	L4	empty-monk-invoker-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-monk-invoker-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-monk-invoker-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-monk-invoker-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-monk-invoker-l1	player	/CharmLimit	PASS
 oracle	L4	empty-monk-invoker-l1	player	/ColdResist	PASS
 oracle	L4	empty-monk-invoker-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-monk-invoker-l1	player	/ColdResistOver75	PASS
@@ -2512,6 +2535,7 @@ oracle	L4	empty-monk-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-monk-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-monk-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-monk-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-monk-l1	player	/CharmLimit	PASS
 oracle	L4	empty-monk-l1	player	/ColdResist	PASS
 oracle	L4	empty-monk-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-monk-l1	player	/ColdResistOver75	PASS
@@ -2619,6 +2643,7 @@ oracle	L4	empty-monk-l50	player	/ChaosResistOver75	PASS
 oracle	L4	empty-monk-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-monk-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-monk-l50	player	/ChaosResistTotal	PASS
+oracle	L4	empty-monk-l50	player	/CharmLimit	PASS
 oracle	L4	empty-monk-l50	player	/ColdResist	PASS
 oracle	L4	empty-monk-l50	player	/ColdResistMax	PASS
 oracle	L4	empty-monk-l50	player	/ColdResistOver75	PASS
@@ -2726,6 +2751,7 @@ oracle	L4	empty-monk-l90	player	/ChaosResistOver75	PASS
 oracle	L4	empty-monk-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-monk-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-monk-l90	player	/ChaosResistTotal	PASS
+oracle	L4	empty-monk-l90	player	/CharmLimit	PASS
 oracle	L4	empty-monk-l90	player	/ColdResist	PASS
 oracle	L4	empty-monk-l90	player	/ColdResistMax	PASS
 oracle	L4	empty-monk-l90	player	/ColdResistOver75	PASS
@@ -2833,6 +2859,7 @@ oracle	L4	empty-monk-martial-artist-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-monk-martial-artist-l1	player	/CharmLimit	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/ColdResist	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/ColdResistOver75	PASS
@@ -2940,6 +2967,7 @@ oracle	L4	empty-ranger-deadeye-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-ranger-deadeye-l1	player	/CharmLimit	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/ColdResist	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/ColdResistOver75	PASS
@@ -3047,6 +3075,7 @@ oracle	L4	empty-ranger-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-ranger-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-ranger-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-ranger-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-ranger-l1	player	/CharmLimit	PASS
 oracle	L4	empty-ranger-l1	player	/ColdResist	PASS
 oracle	L4	empty-ranger-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-ranger-l1	player	/ColdResistOver75	PASS
@@ -3173,6 +3202,7 @@ oracle	L4	empty-ranger-l50	player	/ChaosResistOver75	PASS
 oracle	L4	empty-ranger-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-ranger-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-ranger-l50	player	/ChaosResistTotal	PASS
+oracle	L4	empty-ranger-l50	player	/CharmLimit	PASS
 oracle	L4	empty-ranger-l50	player	/ColdDamageReductionMax	PASS
 oracle	L4	empty-ranger-l50	player	/ColdResist	PASS
 oracle	L4	empty-ranger-l50	player	/ColdResistMax	PASS
@@ -3300,6 +3330,7 @@ oracle	L4	empty-ranger-l90	player	/ChaosResistOver75	PASS
 oracle	L4	empty-ranger-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-ranger-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-ranger-l90	player	/ChaosResistTotal	PASS
+oracle	L4	empty-ranger-l90	player	/CharmLimit	PASS
 oracle	L4	empty-ranger-l90	player	/ColdResist	PASS
 oracle	L4	empty-ranger-l90	player	/ColdResistMax	PASS
 oracle	L4	empty-ranger-l90	player	/ColdResistOver75	PASS
@@ -3407,6 +3438,7 @@ oracle	L4	empty-ranger-pathfinder-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-ranger-pathfinder-l1	player	/CharmLimit	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/ColdResist	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/ColdResistOver75	PASS
@@ -3514,6 +3546,7 @@ oracle	L4	empty-sorceress-chronomancer-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-sorceress-chronomancer-l1	player	/CharmLimit	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/ColdResist	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/ColdResistOver75	PASS
@@ -3621,6 +3654,7 @@ oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/CharmLimit	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/ColdResist	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/ColdResistOver75	PASS
@@ -3728,6 +3762,7 @@ oracle	L4	empty-sorceress-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-sorceress-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-sorceress-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-sorceress-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-sorceress-l1	player	/CharmLimit	PASS
 oracle	L4	empty-sorceress-l1	player	/ColdResist	PASS
 oracle	L4	empty-sorceress-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-sorceress-l1	player	/ColdResistOver75	PASS
@@ -3835,6 +3870,7 @@ oracle	L4	empty-sorceress-l50	player	/ChaosResistOver75	PASS
 oracle	L4	empty-sorceress-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-sorceress-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-sorceress-l50	player	/ChaosResistTotal	PASS
+oracle	L4	empty-sorceress-l50	player	/CharmLimit	PASS
 oracle	L4	empty-sorceress-l50	player	/ColdResist	PASS
 oracle	L4	empty-sorceress-l50	player	/ColdResistMax	PASS
 oracle	L4	empty-sorceress-l50	player	/ColdResistOver75	PASS
@@ -3942,6 +3978,7 @@ oracle	L4	empty-sorceress-l90	player	/ChaosResistOver75	PASS
 oracle	L4	empty-sorceress-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-sorceress-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-sorceress-l90	player	/ChaosResistTotal	PASS
+oracle	L4	empty-sorceress-l90	player	/CharmLimit	PASS
 oracle	L4	empty-sorceress-l90	player	/ColdResist	PASS
 oracle	L4	empty-sorceress-l90	player	/ColdResistMax	PASS
 oracle	L4	empty-sorceress-l90	player	/ColdResistOver75	PASS
@@ -4049,6 +4086,7 @@ oracle	L4	empty-sorceress-stormweaver-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-sorceress-stormweaver-l1	player	/CharmLimit	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/ColdResist	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/ColdResistOver75	PASS
@@ -4156,6 +4194,7 @@ oracle	L4	empty-warrior-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-warrior-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-warrior-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-warrior-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-warrior-l1	player	/CharmLimit	PASS
 oracle	L4	empty-warrior-l1	player	/ColdResist	PASS
 oracle	L4	empty-warrior-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-warrior-l1	player	/ColdResistOver75	PASS
@@ -4282,6 +4321,7 @@ oracle	L4	empty-warrior-l50	player	/ChaosResistOver75	PASS
 oracle	L4	empty-warrior-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-warrior-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-warrior-l50	player	/ChaosResistTotal	PASS
+oracle	L4	empty-warrior-l50	player	/CharmLimit	PASS
 oracle	L4	empty-warrior-l50	player	/ColdDamageReductionMax	PASS
 oracle	L4	empty-warrior-l50	player	/ColdResist	PASS
 oracle	L4	empty-warrior-l50	player	/ColdResistMax	PASS
@@ -4409,6 +4449,7 @@ oracle	L4	empty-warrior-l90	player	/ChaosResistOver75	PASS
 oracle	L4	empty-warrior-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-warrior-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-warrior-l90	player	/ChaosResistTotal	PASS
+oracle	L4	empty-warrior-l90	player	/CharmLimit	PASS
 oracle	L4	empty-warrior-l90	player	/ColdResist	PASS
 oracle	L4	empty-warrior-l90	player	/ColdResistMax	PASS
 oracle	L4	empty-warrior-l90	player	/ColdResistOver75	PASS
@@ -4516,6 +4557,7 @@ oracle	L4	empty-warrior-smith-of-kitava-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-warrior-smith-of-kitava-l1	player	/CharmLimit	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/ColdResist	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/ColdResistOver75	PASS
@@ -4623,6 +4665,7 @@ oracle	L4	empty-warrior-titan-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-warrior-titan-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-warrior-titan-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-warrior-titan-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-warrior-titan-l1	player	/CharmLimit	PASS
 oracle	L4	empty-warrior-titan-l1	player	/ColdResist	PASS
 oracle	L4	empty-warrior-titan-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-warrior-titan-l1	player	/ColdResistOver75	PASS
@@ -4730,6 +4773,7 @@ oracle	L4	empty-warrior-warbringer-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-warrior-warbringer-l1	player	/CharmLimit	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/ColdResist	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/ColdResistOver75	PASS
@@ -4837,6 +4881,7 @@ oracle	L4	empty-witch-abyssal-lich-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-witch-abyssal-lich-l1	player	/CharmLimit	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/ColdResist	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/ColdResistOver75	PASS
@@ -4944,6 +4989,7 @@ oracle	L4	empty-witch-blood-mage-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-witch-blood-mage-l1	player	/CharmLimit	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/ColdResist	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/ColdResistOver75	PASS
@@ -5051,6 +5097,7 @@ oracle	L4	empty-witch-infernalist-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-witch-infernalist-l1	player	/CharmLimit	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/ColdResist	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/ColdResistOver75	PASS
@@ -5158,6 +5205,7 @@ oracle	L4	empty-witch-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-witch-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-witch-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-witch-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-witch-l1	player	/CharmLimit	PASS
 oracle	L4	empty-witch-l1	player	/ColdResist	PASS
 oracle	L4	empty-witch-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-witch-l1	player	/ColdResistOver75	PASS
@@ -5265,6 +5313,7 @@ oracle	L4	empty-witch-l50	player	/ChaosResistOver75	PASS
 oracle	L4	empty-witch-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-witch-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-witch-l50	player	/ChaosResistTotal	PASS
+oracle	L4	empty-witch-l50	player	/CharmLimit	PASS
 oracle	L4	empty-witch-l50	player	/ColdResist	PASS
 oracle	L4	empty-witch-l50	player	/ColdResistMax	PASS
 oracle	L4	empty-witch-l50	player	/ColdResistOver75	PASS
@@ -5372,6 +5421,7 @@ oracle	L4	empty-witch-l90	player	/ChaosResistOver75	PASS
 oracle	L4	empty-witch-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-witch-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-witch-l90	player	/ChaosResistTotal	PASS
+oracle	L4	empty-witch-l90	player	/CharmLimit	PASS
 oracle	L4	empty-witch-l90	player	/ColdResist	PASS
 oracle	L4	empty-witch-l90	player	/ColdResistMax	PASS
 oracle	L4	empty-witch-l90	player	/ColdResistOver75	PASS
@@ -5479,6 +5529,7 @@ oracle	L4	empty-witch-lich-l1	player	/ChaosResistOver75	PASS
 oracle	L4	empty-witch-lich-l1	player	/ChaosResistOverCap	PASS
 oracle	L4	empty-witch-lich-l1	player	/ChaosResistOverTime	PASS
 oracle	L4	empty-witch-lich-l1	player	/ChaosResistTotal	PASS
+oracle	L4	empty-witch-lich-l1	player	/CharmLimit	PASS
 oracle	L4	empty-witch-lich-l1	player	/ColdResist	PASS
 oracle	L4	empty-witch-lich-l1	player	/ColdResistMax	PASS
 oracle	L4	empty-witch-lich-l1	player	/ColdResistOver75	PASS
@@ -5586,6 +5637,7 @@ oracle	L4	es-witch-l50	player	/ChaosResistOver75	PASS
 oracle	L4	es-witch-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	es-witch-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	es-witch-l50	player	/ChaosResistTotal	PASS
+oracle	L4	es-witch-l50	player	/CharmLimit	PASS
 oracle	L4	es-witch-l50	player	/ColdResist	PASS
 oracle	L4	es-witch-l50	player	/ColdResistMax	PASS
 oracle	L4	es-witch-l50	player	/ColdResistOver75	PASS
@@ -5693,6 +5745,7 @@ oracle	L4	evasion-huntress-l90	player	/ChaosResistOver75	PASS
 oracle	L4	evasion-huntress-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	evasion-huntress-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	evasion-huntress-l90	player	/ChaosResistTotal	PASS
+oracle	L4	evasion-huntress-l90	player	/CharmLimit	PASS
 oracle	L4	evasion-huntress-l90	player	/ColdResist	PASS
 oracle	L4	evasion-huntress-l90	player	/ColdResistMax	PASS
 oracle	L4	evasion-huntress-l90	player	/ColdResistOver75	PASS
@@ -6219,6 +6272,7 @@ oracle	L4	int-mana-sorceress-l50	player	/ChaosResistOver75	PASS
 oracle	L4	int-mana-sorceress-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	int-mana-sorceress-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	int-mana-sorceress-l50	player	/ChaosResistTotal	PASS
+oracle	L4	int-mana-sorceress-l50	player	/CharmLimit	PASS
 oracle	L4	int-mana-sorceress-l50	player	/ColdResist	PASS
 oracle	L4	int-mana-sorceress-l50	player	/ColdResistMax	PASS
 oracle	L4	int-mana-sorceress-l50	player	/ColdResistOver75	PASS
@@ -6326,6 +6380,7 @@ oracle	L4	life-flat-warrior-l50	player	/ChaosResistOver75	PASS
 oracle	L4	life-flat-warrior-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	life-flat-warrior-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	life-flat-warrior-l50	player	/ChaosResistTotal	PASS
+oracle	L4	life-flat-warrior-l50	player	/CharmLimit	PASS
 oracle	L4	life-flat-warrior-l50	player	/ColdResist	PASS
 oracle	L4	life-flat-warrior-l50	player	/ColdResistMax	PASS
 oracle	L4	life-flat-warrior-l50	player	/ColdResistOver75	PASS
@@ -6433,6 +6488,7 @@ oracle	L4	life-inc-warrior-l50	player	/ChaosResistOver75	PASS
 oracle	L4	life-inc-warrior-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	life-inc-warrior-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	life-inc-warrior-l50	player	/ChaosResistTotal	PASS
+oracle	L4	life-inc-warrior-l50	player	/CharmLimit	PASS
 oracle	L4	life-inc-warrior-l50	player	/ColdResist	PASS
 oracle	L4	life-inc-warrior-l50	player	/ColdResistMax	PASS
 oracle	L4	life-inc-warrior-l50	player	/ColdResistOver75	PASS
@@ -6540,6 +6596,7 @@ oracle	L4	life-more-warrior-l50	player	/ChaosResistOver75	PASS
 oracle	L4	life-more-warrior-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	life-more-warrior-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	life-more-warrior-l50	player	/ChaosResistTotal	PASS
+oracle	L4	life-more-warrior-l50	player	/CharmLimit	PASS
 oracle	L4	life-more-warrior-l50	player	/ColdResist	PASS
 oracle	L4	life-more-warrior-l50	player	/ColdResistMax	PASS
 oracle	L4	life-more-warrior-l50	player	/ColdResistOver75	PASS
@@ -7137,6 +7194,7 @@ oracle	L4	resist-chaos-monk-l90	player	/ChaosResistOver75	PASS
 oracle	L4	resist-chaos-monk-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	resist-chaos-monk-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	resist-chaos-monk-l90	player	/ChaosResistTotal	PASS
+oracle	L4	resist-chaos-monk-l90	player	/CharmLimit	PASS
 oracle	L4	resist-chaos-monk-l90	player	/ColdResist	PASS
 oracle	L4	resist-chaos-monk-l90	player	/ColdResistMax	PASS
 oracle	L4	resist-chaos-monk-l90	player	/ColdResistOver75	PASS
@@ -7244,6 +7302,7 @@ oracle	L4	resist-elemental-ranger-l50	player	/ChaosResistOver75	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/ChaosResistTotal	PASS
+oracle	L4	resist-elemental-ranger-l50	player	/CharmLimit	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/ColdResist	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/ColdResistMax	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/ColdResistOver75	PASS
@@ -7351,6 +7410,7 @@ oracle	L4	resist-max-mercenary-l90	player	/ChaosResistOver75	PASS
 oracle	L4	resist-max-mercenary-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	resist-max-mercenary-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	resist-max-mercenary-l90	player	/ChaosResistTotal	PASS
+oracle	L4	resist-max-mercenary-l90	player	/CharmLimit	PASS
 oracle	L4	resist-max-mercenary-l90	player	/ColdResist	PASS
 oracle	L4	resist-max-mercenary-l90	player	/ColdResistMax	PASS
 oracle	L4	resist-max-mercenary-l90	player	/ColdResistOver75	PASS
@@ -7458,6 +7518,7 @@ oracle	L4	resist-penalty-witch-l50	player	/ChaosResistOver75	PASS
 oracle	L4	resist-penalty-witch-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	resist-penalty-witch-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	resist-penalty-witch-l50	player	/ChaosResistTotal	PASS
+oracle	L4	resist-penalty-witch-l50	player	/CharmLimit	PASS
 oracle	L4	resist-penalty-witch-l50	player	/ColdResist	PASS
 oracle	L4	resist-penalty-witch-l50	player	/ColdResistMax	PASS
 oracle	L4	resist-penalty-witch-l50	player	/ColdResistOver75	PASS
@@ -7565,6 +7626,7 @@ oracle	L4	str-life-mercenary-l50	player	/ChaosResistOver75	PASS
 oracle	L4	str-life-mercenary-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	str-life-mercenary-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	str-life-mercenary-l50	player	/ChaosResistTotal	PASS
+oracle	L4	str-life-mercenary-l50	player	/CharmLimit	PASS
 oracle	L4	str-life-mercenary-l50	player	/ColdResist	PASS
 oracle	L4	str-life-mercenary-l50	player	/ColdResistMax	PASS
 oracle	L4	str-life-mercenary-l50	player	/ColdResistOver75	PASS
@@ -7691,6 +7753,7 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/ChaosResistOver75	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ChaosResistTotal	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/CharmLimit	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ColdDamageReductionMax	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ColdResist	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/ColdResistMax	PASS
@@ -7818,6 +7881,7 @@ oracle	L4	tree-armour-evasion-mercenary-l50	player	/ChaosResistOver75	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/ChaosResistTotal	PASS
+oracle	L4	tree-armour-evasion-mercenary-l50	player	/CharmLimit	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/ColdResist	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/ColdResistMax	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/ColdResistOver75	PASS
@@ -7925,6 +7989,7 @@ oracle	L4	tree-armour-warrior-l50	player	/ChaosResistOver75	PASS
 oracle	L4	tree-armour-warrior-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-armour-warrior-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-armour-warrior-l50	player	/ChaosResistTotal	PASS
+oracle	L4	tree-armour-warrior-l50	player	/CharmLimit	PASS
 oracle	L4	tree-armour-warrior-l50	player	/ColdResist	PASS
 oracle	L4	tree-armour-warrior-l50	player	/ColdResistMax	PASS
 oracle	L4	tree-armour-warrior-l50	player	/ColdResistOver75	PASS
@@ -8032,6 +8097,7 @@ oracle	L4	tree-chaos-doubled-chayula-l89	player	/ChaosResistOver75	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/ChaosResistTotal	PASS
+oracle	L4	tree-chaos-doubled-chayula-l89	player	/CharmLimit	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/ColdResist	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/ColdResistMax	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/ColdResistOver75	PASS
@@ -8139,6 +8205,7 @@ oracle	L4	tree-chaos-druid-l90	player	/ChaosResistOver75	PASS
 oracle	L4	tree-chaos-druid-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-chaos-druid-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-chaos-druid-l90	player	/ChaosResistTotal	PASS
+oracle	L4	tree-chaos-druid-l90	player	/CharmLimit	PASS
 oracle	L4	tree-chaos-druid-l90	player	/ColdResist	PASS
 oracle	L4	tree-chaos-druid-l90	player	/ColdResistMax	PASS
 oracle	L4	tree-chaos-druid-l90	player	/ColdResistOver75	PASS
@@ -8246,6 +8313,7 @@ oracle	L4	tree-charms-shaman-l90	player	/ChaosResistOver75	PASS
 oracle	L4	tree-charms-shaman-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-charms-shaman-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-charms-shaman-l90	player	/ChaosResistTotal	PASS
+oracle	L4	tree-charms-shaman-l90	player	/CharmLimit	PASS
 oracle	L4	tree-charms-shaman-l90	player	/ColdResist	PASS
 oracle	L4	tree-charms-shaman-l90	player	/ColdResistMax	PASS
 oracle	L4	tree-charms-shaman-l90	player	/ColdResistOver75	PASS
@@ -8353,6 +8421,7 @@ oracle	L4	tree-es-witch-l50	player	/ChaosResistOver75	PASS
 oracle	L4	tree-es-witch-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-es-witch-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-es-witch-l50	player	/ChaosResistTotal	PASS
+oracle	L4	tree-es-witch-l50	player	/CharmLimit	PASS
 oracle	L4	tree-es-witch-l50	player	/ColdResist	PASS
 oracle	L4	tree-es-witch-l50	player	/ColdResistMax	PASS
 oracle	L4	tree-es-witch-l50	player	/ColdResistOver75	PASS
@@ -8460,6 +8529,7 @@ oracle	L4	tree-evasion-ranger-l50	player	/ChaosResistOver75	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/ChaosResistTotal	PASS
+oracle	L4	tree-evasion-ranger-l50	player	/CharmLimit	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/ColdResist	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/ColdResistMax	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/ColdResistOver75	PASS
@@ -8567,6 +8637,7 @@ oracle	L4	tree-life-witch-l90	player	/ChaosResistOver75	PASS
 oracle	L4	tree-life-witch-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-life-witch-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-life-witch-l90	player	/ChaosResistTotal	PASS
+oracle	L4	tree-life-witch-l90	player	/CharmLimit	PASS
 oracle	L4	tree-life-witch-l90	player	/ColdResist	PASS
 oracle	L4	tree-life-witch-l90	player	/ColdResistMax	PASS
 oracle	L4	tree-life-witch-l90	player	/ColdResistOver75	PASS
@@ -8674,6 +8745,7 @@ oracle	L4	tree-orphan-notable-warrior-l50	player	/ChaosResistOver75	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/ChaosResistTotal	PASS
+oracle	L4	tree-orphan-notable-warrior-l50	player	/CharmLimit	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/ColdResist	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/ColdResistMax	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/ColdResistOver75	PASS
@@ -8780,6 +8852,7 @@ oracle	L4	tree-orphan-witch-l50	player	/ChaosResistOver75	PASS
 oracle	L4	tree-orphan-witch-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-orphan-witch-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-orphan-witch-l50	player	/ChaosResistTotal	PASS
+oracle	L4	tree-orphan-witch-l50	player	/CharmLimit	PASS
 oracle	L4	tree-orphan-witch-l50	player	/ColdResist	PASS
 oracle	L4	tree-orphan-witch-l50	player	/ColdResistMax	PASS
 oracle	L4	tree-orphan-witch-l50	player	/ColdResistOver75	PASS
@@ -8886,6 +8959,7 @@ oracle	L4	tree-resist-sorceress-l90	player	/ChaosResistOver75	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/ChaosResistTotal	PASS
+oracle	L4	tree-resist-sorceress-l90	player	/CharmLimit	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/ColdResist	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/ColdResistMax	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/ColdResistOver75	PASS
@@ -8993,6 +9067,7 @@ oracle	L4	tree-unlock-constraint-witch-l50	player	/ChaosResistOver75	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/ChaosResistTotal	PASS
+oracle	L4	tree-unlock-constraint-witch-l50	player	/CharmLimit	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/ColdResist	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/ColdResistMax	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/ColdResistOver75	PASS
@@ -9109,6 +9184,7 @@ oracle	L4	tree-weapon-set-orphan-witch-l50	player	/ChaosResistOver75	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/ChaosResistTotal	PASS
+oracle	L4	tree-weapon-set-orphan-witch-l50	player	/CharmLimit	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/ColdResist	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/ColdResistMax	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/ColdResistOver75	PASS
@@ -9215,6 +9291,7 @@ oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/ChaosResistOver75	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/ChaosResistOverCap	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/ChaosResistOverTime	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/ChaosResistTotal	PASS
+oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/CharmLimit	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/ColdResist	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/ColdResistMax	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/ColdResistOver75	PASS
