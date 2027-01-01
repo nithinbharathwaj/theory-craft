@@ -17,6 +17,7 @@ use super::flags::{Hand, Weapon, mod_flags, weapon_flags};
 use super::gem_property::Grade;
 use super::gems::valid_level;
 use super::mod_list::{self, Active, GemSource, Instancing, SkillModList, Taken};
+use super::skill_data;
 use super::supports::has_type;
 use super::weapons::Hands;
 use crate::stages::setup::gear::base_weapon_slot_name;
@@ -51,7 +52,8 @@ pub(super) struct Builder<'d> {
     base_effectiveness: f64,
 }
 
-/// An active effect to build: its skill, stat set index, level, quality, gem and gem instance.
+/// An active effect to build: its skill, stat set index, level, quality, gem and gem instance,
+/// and whether its level is the one it inherits from the skill its support gem supports.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Effect<'s> {
     pub(super) skill: &'s Skill,
@@ -61,6 +63,21 @@ pub(super) struct Effect<'s> {
     pub(super) slot: Option<&'s str>,
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
+    pub(super) inherited: bool,
+}
+
+impl Effect<'_> {
+    /// The indices into `supports`, its group's applied supports, of those its skill takes:
+    /// the support effects of PoB's `effectList`.
+    pub(super) fn taken_supports(&self, supports: &[&Skill]) -> Vec<usize> {
+        let stat_set = stat_set_index(self.stat_set).and_then(|at| self.skill.stat_sets.get(at));
+        create(self.skill, stat_set, supports).supports
+    }
+
+    /// Its level as `validateGemLevel` leaves it.
+    pub(super) fn valid_level(&self) -> f64 {
+        valid_level(self.skill, self.gem, self.grade.level).unwrap_or(self.grade.level)
+    }
 }
 
 impl<'d> Builder<'d> {
@@ -116,6 +133,7 @@ impl<'d> Builder<'d> {
             slot: None,
             gem_globals: &[],
             source: None,
+            inherited: false,
         };
         self.build(ctx, effect, &[], unsupported)
     }
@@ -176,7 +194,7 @@ impl<'d> Builder<'d> {
         let mod_list = ctx.add_skill(self.actor, SkillId::new(&skill.id)?)?;
         let valid = valid_level(skill, effect.gem, effect.grade.level);
         let level = valid.unwrap_or(effect.grade.level);
-        let mut buffs = Vec::new();
+        let (mut buffs, mut data) = (Vec::new(), skill_data::start(effect.inherited));
         if disabled.is_none() {
             if valid.is_none() {
                 unsupported.add("skills.gem_level");
@@ -188,9 +206,9 @@ impl<'d> Builder<'d> {
             };
             let active = (effect, stat_set_at, level);
             let skill_state = (&mut cfg, &mut flags);
-            buffs = self.fill_mod_list(list, active, &taken, skill_state, unsupported)?;
+            (buffs, data) = self.fill_mod_list(list, active, &taken, skill_state, unsupported)?;
         }
-        let mut calc = SkillCalc::new(flags.clone(), SkillData::default(), cfg, hand_cfgs);
+        let mut calc = SkillCalc::new(flags.clone(), data, cfg, hand_cfgs);
         (calc.level, calc.stat_set) = (whole(level), whole(effect.stat_set));
         calc.supports = supports.iter().map(Taken::support_gem).collect();
         ctx.set_skill_calc(&mod_list, calc)?;
@@ -265,7 +283,7 @@ impl<'d> Builder<'d> {
 
     /// Fills the mod list of the skill of `effect`, with its stat set index from 0 and its
     /// validated level, which takes the supports `taken`; sets `multiStage` and `haveMinion` in
-    /// its flags, and returns its buffs.
+    /// its flags, and returns its buffs and `skillData`.
     fn fill_mod_list(
         &self,
         mut list: SkillModList<'_, '_>,
@@ -273,7 +291,7 @@ impl<'d> Builder<'d> {
         taken: &[Taken<'_>],
         (cfg, flags): (&mut QueryCfg, &mut SkillFlags),
         unsupported: &mut Unsupported,
-    ) -> Result<Vec<SkillBuff>, CalcError> {
+    ) -> Result<(Vec<SkillBuff>, SkillData), CalcError> {
         let skill = effect.skill;
         let active = Active {
             skill,
@@ -285,16 +303,22 @@ impl<'d> Builder<'d> {
             gem: effect.gem,
             gem_globals: effect.gem_globals,
             source: effect.source,
+            inherited: effect.inherited.then_some(effect.grade.level),
         };
         let instancing = self.instancing();
         let filled = mod_list::build(&mut list, &instancing, active, taken, cfg, unsupported)?;
         if filled.multi_stage {
             flags.set("multiStage");
         }
-        if !skill.minion_list.is_empty() {
-            flags.set("haveMinion");
+        let built_list = ["Spectre", "Companion"]
+            .iter()
+            .any(|n| skill.name.starts_with(n));
+        match skill.minion_list.as_deref() {
+            Some(_) if built_list => unsupported.add("skills.minion_list"),
+            Some([_, ..]) => flags.set("haveMinion"),
+            Some([]) | None => {}
         }
-        Ok(filled.buffs)
+        Ok((filled.buffs, filled.data))
     }
 
     /// What the skill instances of the player are built with.
