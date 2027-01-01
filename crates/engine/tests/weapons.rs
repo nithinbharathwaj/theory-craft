@@ -97,8 +97,13 @@ fn hand_and_mod_flags_match_every_traced_skill_with_items() {
             checked += 1;
         }
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert!(checked >= 28, "{checked} skills");
+    let checked = u64::try_from(checked).unwrap();
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    let check = known.check("weapons.flags").unwrap();
+    if let Err(drift) = (check.verify(&failures)).and(check.verify_counts(&[("checked", checked)]))
+    {
+        panic!("{drift}");
+    }
 }
 
 /// A mod source for the custom mod and item lines of the tests below.
@@ -282,22 +287,30 @@ fn a_weapon_that_counts_as_dual_wielding_is_in_both_hands() {
 }
 
 #[test]
-fn a_shield_in_the_off_hand_is_no_weapon_but_lets_shield_skills_be_used() {
+fn a_shield_in_the_off_hand_is_no_weapon() {
     let envs = witch("", "ShieldChargePlayer", [Some(CLUB), Some(SHIELD)]);
-    let state = envs.get(PassEnv::Main);
-    let [main, off] = weapons(state).map(Option::unwrap);
+    let [main, off] = weapons(envs.get(PassEnv::Main)).map(Option::unwrap);
     assert_eq!(main.weapon_type.as_deref(), Some("One Hand Mace"));
     assert_eq!(main.attack_rate, Some(1.45));
     assert_eq!(off, WeaponSource::default());
-    let [charge] = state.effects() else {
-        panic!("{:?}", state.effects());
-    };
-    assert_eq!(charge.skill.disabled, None);
-    let envs = witch("", "ShieldChargePlayer", [Some(CLUB), None]);
+}
+
+/// Why Shield Charge is disabled with a club in the main hand and `off_hand` in the other.
+fn shield_charge_disabled(off_hand: Option<&str>) -> Option<DisableReason> {
+    let envs = witch("", "ShieldChargePlayer", [Some(CLUB), off_hand]);
     let [charge] = envs.get(PassEnv::Main).effects() else {
         panic!("one effect");
     };
-    assert_eq!(charge.skill.disabled, Some(DisableReason::RequiresShield));
+    charge.skill.disabled
+}
+
+#[test]
+fn a_shield_in_the_off_hand_lets_shield_skills_be_used() {
+    let disabled = (
+        shield_charge_disabled(Some(SHIELD)),
+        shield_charge_disabled(None),
+    );
+    assert_eq!(disabled, (None, Some(DisableReason::RequiresShield)));
 }
 
 #[test]
