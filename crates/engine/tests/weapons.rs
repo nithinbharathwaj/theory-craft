@@ -236,7 +236,7 @@ fn hollow_palm_puts_the_unarmed_weapon_in_both_hands_as_though_a_staff() {
     let state = envs.get(PassEnv::Main);
     let [main, off] = weapons(state).map(Option::unwrap);
     assert_eq!(main, off);
-    assert_eq!(as_though(&main), ["Staff"]);
+    assert_eq!(as_though(&main), ["Quarterstaff"]);
     assert_eq!(main.weapon_type, witch_unarmed().weapon_type);
     assert!(hollow_palm(state));
 }
@@ -256,8 +256,8 @@ fn hollow_palm_and_facebreaker_need_an_empty_main_hand() {
 fn facebreaker_attacks_unarmed_as_though_a_one_handed_mace() {
     let envs = witch("hollow palm\nmace unarmed", FIREBALL, [None, None]);
     let [main, off] = weapons(envs.get(PassEnv::Main)).map(Option::unwrap);
-    assert_eq!(as_though(&main), ["One Hand Mace", "Staff"]);
-    assert_eq!(as_though(&off), ["Staff"]);
+    assert_eq!(as_though(&main), ["One Hand Mace", "Quarterstaff"]);
+    assert_eq!(as_though(&off), ["Quarterstaff"]);
     let envs = witch("mace unarmed", FIREBALL, [None, None]);
     let [main, off] = weapons(envs.get(PassEnv::Main)).map(Option::unwrap);
     assert_eq!(as_though(&main), ["One Hand Mace"]);
@@ -304,7 +304,7 @@ fn shield_charge_disabled(off_hand: Option<&str>) -> Option<DisableReason> {
     charge.skill.disabled
 }
 
-#[test]
+tc_crosscheck::at_pin!(a_shield_in_the_off_hand_lets_shield_skills_be_used);
 fn a_shield_in_the_off_hand_lets_shield_skills_be_used() {
     let disabled = (
         shield_charge_disabled(Some(SHIELD)),
