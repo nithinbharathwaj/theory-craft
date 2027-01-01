@@ -196,7 +196,12 @@ fn plan(
         let unmodelled =
             if gem.is_some_and(|gem| LIVING_LIGHTNING_SUPPORTS.contains(&&*gem.granted_effect)) {
                 Unmodelled::LivingLightning
-            } else if effect.skill.minion_list.is_empty() {
+            } else if effect
+                .skill
+                .minion_list
+                .as_deref()
+                .is_none_or(<[_]>::is_empty)
+            {
                 Unmodelled::None
             } else {
                 Unmodelled::Minion
