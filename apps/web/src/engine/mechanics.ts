@@ -3,6 +3,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     skills: "Skills aren't calculated yet. Stats ignore your skill gems.",
     party: "Party buffs aren't calculated yet. Stats ignore them.",
     "config.options": "Some configuration options aren't calculated yet. Stats ignore them.",
+    "defence.ally_block": "Block chances shared with an ally aren't calculated yet.",
     "defence.energy_shield_to_ward": "Converting energy shield to ward isn't calculated yet.",
     "defence.pool_conversion":
       "Converting between life, mana and energy shield isn't calculated yet.",
@@ -14,6 +15,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "defence.skill_reservation": "Reservation by skills isn't calculated yet.",
     "items.bonded_idols":
       "Idols that unlock the bonded modifiers of other socketed Idols aren't calculated yet.",
+    "items.condition_search":
+      "Modifiers that depend on which modifiers your equipped items have aren't calculated yet.",
     "items.disablers": "Items that disable other item slots aren't calculated yet.",
     "items.explode": "Items that make enemies explode aren't calculated yet.",
     "items.extra_slots":
@@ -23,6 +26,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "items.mod_range":
       "Some saved item modifier rolls differ from the item text, so item stats may differ.",
     "items.rejected": "Some items couldn't be read, so they're ignored.",
+    "items.slot_weapon_data": "Weapon modifiers that apply in only one hand aren't calculated yet.",
     "items.special_uniques": "Some uniques with special handling aren't calculated yet.",
     "items.ties":
       "Some item modifiers match more than one game modifier, so item stats may differ.",
@@ -30,16 +34,19 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Passives that change which items you can equip or how they apply aren't calculated yet.",
     "offence.ancestral_boost":
       "Fist of War, Ancestral Call and other Ancestral Boost effects aren't calculated yet.",
+    "offence.armour_break_below_zero":
+      "Breaking enemy armour below zero to its lowest value isn't calculated yet.",
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "offence.corpse_explosion": "Corpse and enemy explosion damage isn't calculated yet.",
-    "offence.warcries": "Warcry and exert effects on your attacks aren't calculated yet.",
     "offence.disabled_skill": "Disabled skills aren't calculated yet.",
     "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
+    "offence.pvp": "PvP damage scaling isn't calculated yet.",
     "offence.skill_mod_conversion":
       "Some effects that convert or add to a skill's modifiers aren't calculated yet.",
     "offence.skill_type_stats":
       "Stats of traps, mines, totems, brands, warcries, corpses, remnants and hazards aren't calculated yet.",
+    "offence.warcries": "Warcry and exert effects on your attacks aren't calculated yet.",
     "perform.charges_misc_buffs": "Charges and some buffs aren't calculated yet.",
     "perform.keystones_legacy": "Keystones from legacy passive trees aren't calculated yet.",
     "perform.main_skill_conditions":
@@ -61,10 +68,14 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Some gems with more than one version can't be told apart yet, so they're ignored.",
     "skills.granted_unknown":
       "Some skills granted by passives aren't in the game data yet, so they're ignored.",
+    "skills.hollow_palm_damage":
+      "Hollow Palm Technique's added physical damage isn't calculated yet.",
     "skills.instance_stats": "Some skill gem stats can't be worked out yet, so they're ignored.",
     "skills.item_granted": "Skills granted by items aren't calculated yet.",
     "skills.minion_buff_name":
       "Buffs named after the minion a skill creates aren't calculated yet.",
+    "skills.minion_list": "Spectre and Companion minions aren't calculated yet.",
+    "skills.skill_data": "Some skill data set by modifiers isn't calculated yet, so it's ignored.",
     "skills.stat_map":
       "Some skill gem stats can't be turned into modifiers yet, so they're ignored.",
     "skills.support_contexts":
