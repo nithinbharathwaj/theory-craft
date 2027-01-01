@@ -1,0 +1,39 @@
+# Block, deflection and mitigation stages (PLAN M5-06, design note 0031): the effective block
+# chances and block effect, damage reduction per type with its maxima, recovery on block and
+# damage avoidance, on the block fixtures, the damage reduction fixture and the Tactician's lowered
+# physical maximum, with controls at the defaults. PoB writes DamageTakenOnBlock only while the
+# block effect is not 0.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M5-06"
+mode = ["oracle"]
+fixtures = [
+  "custom-mitigation-warrior-l50", "empty-ranger-l50", "empty-warrior-l50",
+  "gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50",
+  "gear-spell-block-warrior-l50", "port-itemmods-ironbound-ranger-l90",
+  "port-itemparse-attribute-converted-monk-l90", "tree-armour-defense-tactician-l90",
+]
+actors = ["player"]
+keys = [
+  "/EffectiveBlockChance", "/EffectiveProjectileBlockChance", "/EffectiveSpellBlockChance",
+  "/EffectiveSpellProjectileBlockChance", "/EffectiveAverageBlockChance", "/BlockEffect",
+  "/ShowBlockEffect", "/DamageTakenOnBlock",
+  "/BasePhysicalDamageReduction", "/BaseLightningDamageReduction", "/BaseColdDamageReduction",
+  "/BaseFireDamageReduction", "/BaseChaosDamageReduction",
+  "/BasePhysicalDamageReductionWhenHit", "/BaseLightningDamageReductionWhenHit",
+  "/BaseColdDamageReductionWhenHit", "/BaseFireDamageReductionWhenHit",
+  "/BaseChaosDamageReductionWhenHit",
+  "/LifeOnBlock", "/LifeOnSuppress", "/ManaOnBlock", "/WardOnBlock", "/EnergyShieldOnBlock",
+  "/EnergyShieldOnSpellBlock", "/EnergyShieldOnSuppress",
+  "/AvoidPhysicalDamageChance", "/AvoidLightningDamageChance", "/AvoidColdDamageChance",
+  "/AvoidFireDamageChance", "/AvoidChaosDamageChance", "/AvoidProjectilesChance",
+  "/AvoidAllDamageFromHitsChance", "/specificTypeAvoidance",
+]
+exact_keys = [
+  "/DamageReductionMax",
+  "/PhysicalDamageReductionMax", "/LightningDamageReductionMax", "/ColdDamageReductionMax",
+  "/FireDamageReductionMax", "/ChaosDamageReductionMax",
+]
+absent_keys = [
+  "/Minion",
+]

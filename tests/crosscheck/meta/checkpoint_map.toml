@@ -13,8 +13,11 @@ stages = [
   "perform.keystones_after_buffs",
   "perform.charges",
   "perform.misc_buffs",
+  "defence.armour_items",
   "defence.pools",
   "defence.resists",
+  "defence.block",
   "defence.base_defences",
+  "defence.mitigation",
 ]
 boundary = "coupled"
