@@ -17,8 +17,10 @@ mod granted;
 mod instance_mods;
 mod mod_list;
 mod records;
+mod skill_data;
 mod stage;
 mod supports;
+mod weapons;
 
 use tc_build::{Build, SocketGroup};
 use tc_core::RequestBudget;
@@ -31,6 +33,7 @@ pub(super) use stage::SkillsStage;
 
 use self::records::SkillRecords;
 use super::AllocatedNode;
+use super::gear::Weapons;
 use crate::CalcError;
 
 /// A build's skill setup, resolved against the game data.
@@ -46,6 +49,7 @@ pub struct SkillSetup<'d> {
     motes: MoteCounts,
     unsupported: Box<[&'static str]>,
     third_set_contexts: bool,
+    third_set_item_grants: bool,
 }
 
 impl<'d> SkillSetup<'d> {
@@ -259,10 +263,8 @@ impl Unsupported {
 pub(super) struct Equipped<'w> {
     /// The active item set's weapon set.
     pub(super) active: f64,
-    /// The main-hand and off-hand class of each weapon set's items.
-    pub(super) weapons: &'w [[&'w str; 2]; 3],
-    /// Whether any item is equipped.
-    pub(super) has_items: bool,
+    /// What each weapon set's slots hold.
+    pub(super) weapons: &'w Weapons<'w>,
 }
 
 /// Resolves `build`'s skill setup against `data`, with the tree nodes `allocated` in the order
@@ -281,18 +283,20 @@ pub fn resolve_skills<'d>(
     setup_override: &SetupOverride,
     budget: &mut RequestBudget,
 ) -> Result<SkillSetup<'d>, CalcError> {
-    let Equipped {
-        active,
-        weapons,
-        has_items,
-    } = *equipped;
+    let Equipped { active, weapons } = *equipped;
     let mut unsupported = Unsupported::default();
-    if has_items {
-        unsupported.add("skills.item_granted");
-    }
     let mut records = SkillRecords::new(data);
     let saved = &build.skills.groups;
     budget.charge_iter(Counter::Iterations, saved.len())?;
+    let item_source = |group: &SocketGroup| {
+        group
+            .source
+            .as_deref()
+            .is_some_and(|source| source.starts_with("Item:"))
+    };
+    if saved.iter().any(item_source) {
+        unsupported.add("skills.item_granted");
+    }
     if saved
         .iter()
         .any(|group| group.source.as_deref() == Some(THORNS_SOURCE))
@@ -303,18 +307,19 @@ pub fn resolve_skills<'d>(
         .iter()
         .map(|group| Group::load(group, &mut records, &mut unsupported, budget))
         .collect::<Result<Vec<_>, _>>()?;
-    let level = f64::from(build.level.get());
+    let cx = granted::Context {
+        level: f64::from(build.level.get()),
+        main: build.main_socket_group,
+        active,
+        weapons: &weapons.classes,
+    };
+    let third_set_attack = granted::third_set_attack(data, &cx);
     let main = granted::apply(
         &mut groups,
         &build.skills.removed,
         allocated,
         &mut records,
-        &granted::Context {
-            level,
-            main: build.main_socket_group,
-            active,
-            weapons,
-        },
+        &cx,
         &mut unsupported,
         budget,
     )?;
@@ -329,6 +334,19 @@ pub fn resolve_skills<'d>(
         env: weapon_set,
     };
     let found = active::activate(&groups, main, sets, &mut records, &mut unsupported, budget)?;
+    let count = granted::weapon_set_count(active);
+    let other_sets = WEAPON_SETS
+        .into_iter()
+        .zip(weapons.grant_skills)
+        .filter(|&(set, grants)| grants && !lua_eq(set, weapon_set));
+    let mut third_set_item_grants = false;
+    for (set, _) in other_sets {
+        if set <= count {
+            unsupported.add("skills.item_granted");
+        } else {
+            third_set_item_grants = true;
+        }
+    }
     Ok(SkillSetup {
         groups: groups.into(),
         main_socket_group: main,
@@ -339,7 +357,8 @@ pub fn resolve_skills<'d>(
         main_skill: found.main_skill,
         motes: found.motes,
         unsupported: unsupported.0.into(),
-        third_set_contexts: found.third_set_contexts,
+        third_set_contexts: found.third_set_contexts || third_set_attack,
+        third_set_item_grants,
     })
 }
 
