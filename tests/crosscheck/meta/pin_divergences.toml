@@ -188,9 +188,6 @@ diverging = [
 [[check]]
 name = "gear.off_hand"
 owner = "crates/engine/tests/gear.rs"
-diverging = [
-  { id = "Wrapped Quarterstaff + RARE Twig Focus: equipped=false", catch_up = ["C3"], reason = "the off-hand rules of the new shield and quarterstaff types (ItemsTab.lua:2817 IsItemValidForSlot)" },
-]
 
 # Each shared parser helper whose changed source changes not exactly the bindings reaching it, as
 # `<helper>: changed <n>, grants changed <bool>, stale <n>`.

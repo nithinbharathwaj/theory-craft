@@ -161,11 +161,7 @@ impl<'d> Builder<'d> {
         for mode in MODE_FLAGS {
             flags.set(mode);
         }
-        let mut disabled = None;
-        let requires_shield = has_type(&types, REQUIRES_SHIELD) || flags.contains("shieldAttack");
-        if requires_shield && !self.hands.shield {
-            disabled = Some(DisableReason::RequiresShield);
-        }
+        let mut disabled = self.missing_shield(&types, &flags);
         let taken: Vec<Taken<'_>> = created
             .supports
             .iter()
@@ -234,6 +230,15 @@ impl<'d> Builder<'d> {
             buffs: buffs.into_boxed_slice(),
             fake_hit_ailment,
         })
+    }
+
+    fn missing_shield(
+        &self,
+        types: &[tc_core::model::SkillTypeId],
+        flags: &SkillFlags,
+    ) -> Option<DisableReason> {
+        let requires_shield = has_type(types, REQUIRES_SHIELD) || flags.contains("shieldAttack");
+        (requires_shield && !self.hands.shield).then_some(DisableReason::RequiresShield)
     }
 
     /// The skill cfg of `effect`, whose skill has the types `types` and the flags `flags`, and
