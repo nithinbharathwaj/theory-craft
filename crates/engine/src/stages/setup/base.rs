@@ -2,7 +2,7 @@
 //! 0003 §2.
 
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initModDB (lines 26-111), calcs.initEnv
-// (lines 968-985, 1044-1046) @ 868135ae
+// (lines 968-985, 1044-1046) @ 868135ae, § Condition:Poisoned @ 60e8e7c4b
 
 use tc_core::model::{ActorLink, ModFlags, ModKind, VarId};
 use tc_data::Class;
@@ -158,7 +158,7 @@ impl BaseMods<'_> {
                 .tags([raw(&[("type", text("IgnoreCond"))]), condition("Ignited")]),
             NewMod::flag("Condition:Poisoned").tags([
                 raw(&[("type", text("IgnoreCond"))]),
-                multiplier_threshold("PoisonStack", 1.0),
+                multiplier_threshold("PoisonStacks", 1.0),
             ]),
             NewMod::base("ShockBase", game("BaseShockMagnitude")?)
                 .tag(actor_condition(ActorLink::Enemy, &["Shocked"])),
