@@ -50,7 +50,7 @@ pub use config_option::{
 pub use cost::Cost;
 pub use error::{Counted, Error, ManifestProblem, RecordProblem};
 pub use game_data::GameData;
-pub use geometry::{Edge, EdgeShape, NodePosition, OrbitArc, Point, TreeGeometry};
+pub use geometry::{Edge, EdgeShape, Group, NodePosition, OrbitArc, Point, TreeGeometry};
 pub use item::{
     AffixType, ArmourBase, BaseRequirements, ItemBase, ItemMod, RareTemplate, Rune, RuneLines,
     RuneSlot, UniqueItem, Usable, WeaponBase,
@@ -60,7 +60,8 @@ pub use manifest::{
 };
 pub use minion::{MINION_MOD_PATHS, Minion, Resists};
 pub use node::{
-    EffectId, NODE_MOD_PATHS, Node, NodeId, NodeKind, NodeOption, NodeOptions, VariantRequirement,
+    EffectId, NODE_MOD_PATHS, Node, NodeArt, NodeId, NodeKind, NodeOption, NodeOptions,
+    NodeOverlay, VariantRequirement,
 };
 pub use oracle::{OracleModSource, OracleOrigin, UnsupportedLine};
 pub use parser::{

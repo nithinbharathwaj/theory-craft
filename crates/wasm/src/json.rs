@@ -192,37 +192,37 @@ impl Error {
 }
 
 /// A JSON object, written in field order.
-struct Object(Vec<String>);
+pub(crate) struct Object(Vec<String>);
 
 impl Object {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self(Vec::new())
     }
 
-    fn kind(kind: &str) -> Self {
+    pub(crate) fn kind(kind: &str) -> Self {
         Self::new().text("kind", kind)
     }
 
-    fn raw(mut self, name: &str, json: &str) -> Self {
+    pub(crate) fn raw(mut self, name: &str, json: &str) -> Self {
         self.0.push(format!("{}:{json}", text(name)));
         self
     }
 
-    fn text(self, name: &str, value: &str) -> Self {
+    pub(crate) fn text(self, name: &str, value: &str) -> Self {
         self.raw(name, &text(value))
     }
 
-    fn int(self, name: &str, value: impl fmt::Display) -> Self {
+    pub(crate) fn int(self, name: &str, value: impl fmt::Display) -> Self {
         self.raw(name, &value.to_string())
     }
 
-    fn finish(self) -> String {
+    pub(crate) fn finish(self) -> String {
         format!("{{{}}}", self.0.join(","))
     }
 }
 
 /// `value` as a JSON string.
-fn text(value: &str) -> String {
+pub(crate) fn text(value: &str) -> String {
     canon::encode(&CanonValue::Str(value.to_owned()))
 }
 

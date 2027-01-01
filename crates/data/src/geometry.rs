@@ -36,6 +36,17 @@ pub struct NodePosition {
     pub point: Point,
     /// Its angle on its orbit, around its group's centre.
     pub angle: f64,
+    /// Its group, the tree's `group`.
+    pub group: u32,
+}
+
+/// A group of the tree and where PoB places its centre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Group {
+    /// The group's id, its key in the tree's `groups`.
+    pub id: u32,
+    /// Its centre, scaled.
+    pub centre: Point,
 }
 
 /// A connection PoB draws between two nodes.
@@ -80,6 +91,7 @@ pub struct OrbitArc {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TreeGeometry {
     positions: Box<[NodePosition]>,
+    groups: Box<[Group]>,
     edges: Box<[Edge]>,
 }
 
@@ -88,6 +100,12 @@ impl TreeGeometry {
     #[must_use]
     pub fn positions(&self) -> &[NodePosition] {
         &self.positions
+    }
+
+    /// Every group of the tree, ascending by id.
+    #[must_use]
+    pub fn groups(&self) -> &[Group] {
+        &self.groups
     }
 
     /// Every edge PoB draws, ascending by `from`, then `to`.
@@ -134,15 +152,18 @@ impl TreeGeometry {
         let positions = placed
             .iter()
             .filter_map(|(node, link)| {
-                link.position.map(|(point, angle)| NodePosition {
+                let (point, angle) = link.position?;
+                Some(NodePosition {
                     node: node.id,
                     point,
                     angle,
+                    group: link.placement?.group,
                 })
             })
             .collect();
         Self {
             positions,
+            groups: layout.groups().collect(),
             edges: edges.into_boxed_slice(),
         }
     }
@@ -208,12 +229,24 @@ impl Layout {
         Some(radius * self.scale)
     }
 
+    /// Every group, ascending by id, with its centre scaled.
+    fn groups(&self) -> impl Iterator<Item = Group> {
+        self.groups.iter().map(|(&id, &centre)| Group {
+            id,
+            centre: self.scaled(centre),
+        })
+    }
+
     /// The centre of group `group`, scaled.
     fn centre(&self, group: u32) -> Option<Point> {
-        self.groups.get(&group).map(|centre| Point {
-            x: centre.x * self.scale,
-            y: centre.y * self.scale,
-        })
+        self.groups.get(&group).map(|&centre| self.scaled(centre))
+    }
+
+    fn scaled(&self, point: Point) -> Point {
+        Point {
+            x: point.x * self.scale,
+            y: point.y * self.scale,
+        }
     }
 
     /// PoB's position and angle for a node at `placement`; `None` when its group is not in the
@@ -457,9 +490,25 @@ mod tests {
                 y: -110.0,
             },
             angle: 0.0,
+            group: 1,
         };
         assert_eq!(geometry.positions(), [want]);
         assert!(geometry.edges().is_empty());
+    }
+
+    #[test]
+    fn groups_list_every_group_by_id_with_its_scaled_centre() {
+        let geometry = pair(&at(1, 1, 0), &at(9, 1, 0), 0);
+        let group = |id, x, y| Group {
+            id,
+            centre: Point { x, y },
+        };
+        let want = [
+            group(1, 200.0, -100.0),
+            group(2, 212.0, -100.0),
+            group(7, 0.0, 0.0),
+        ];
+        assert_eq!(geometry.groups(), want);
     }
 
     #[test]

@@ -12,7 +12,7 @@ use js_sys::{JSON, Map, Uint8Array};
 use serde_json::Value;
 use tc_core::RequestBudget;
 use tc_data::Manifest;
-use tc_wasm::{BuildInput, Engine, calculate, calculation_json, items_json, read_items};
+use tc_wasm::{BuildInput, Engine, calculate, calculation_json, items_json, read_items, tree_json};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -50,6 +50,18 @@ fn load_then_calculate_xml_returns_the_object_calculation_json_writes() {
     )
     .unwrap();
     let expected: Value = serde_json::from_str(&calculation_json(&rust)).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&stringify(&object)).unwrap(),
+        expected
+    );
+}
+
+#[test]
+fn tree_returns_the_object_tree_json_writes() {
+    let (manifest, files) = data_files();
+    let engine = Engine::load(&manifest, &files).unwrap();
+    let object = engine.tree().unwrap();
+    let expected: Value = serde_json::from_str(&tree_json(&DATA)).unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&stringify(&object)).unwrap(),
         expected

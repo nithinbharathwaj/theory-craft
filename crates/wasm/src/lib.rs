@@ -6,8 +6,8 @@
 //! Results and errors cross the boundary as JSON: [`calculation_json`] and [`Error::to_json`]
 //! write it, and on `wasm32` the exported `Engine` class hands it to
 //! JavaScript as plain objects (design note 0005). [`tree_geometry_json`] writes the passive
-//! tree's node positions and edges for the tree renderer, and [`edit_json`] and [`path_json`]
-//! the tree screen's pathing.
+//! tree's node positions and edges for the tree renderer, [`tree_json`] the whole tree it draws,
+//! and [`edit_json`] and [`path_json`] the tree screen's pathing.
 //!
 //! ```
 //! use tc_build::BuildError;
@@ -27,6 +27,7 @@ mod geometry;
 mod js;
 mod json;
 mod pathing;
+mod tree;
 
 pub use error::Error;
 pub use geometry::tree_geometry_json;
@@ -35,6 +36,7 @@ pub use js::Engine;
 pub use json::{calculation_json, explanation_json, items_json};
 pub use pathing::{TreeEdit, edit_json, path_json};
 pub use tc_modparser::{Rules, RustModParser};
+pub use tree::{TREE_VERSION, tree_json};
 
 use tc_build::{Build, Limits, decode};
 use tc_core::{ModSource, RequestBudget};

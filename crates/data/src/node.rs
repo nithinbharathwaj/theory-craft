@@ -58,7 +58,6 @@ impl fmt::Display for EffectId {
 
 /// What a node is, PoB's `node.type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
 pub enum NodeKind {
     /// A small passive (`Normal`).
     Normal,
@@ -136,12 +135,42 @@ pub struct Node {
     pub multiple_choice_option: bool,
     /// Whether PoB draws no connector to or from the node, the tree's `isHideConnection`.
     pub hides_connections: bool,
+    /// Whether the node is a quest reward, the tree's `isQuestReward`.
+    pub is_quest_reward: bool,
     /// The nodes whose deallocation deallocates this one, the tree's `unlockConstraint.nodes`,
     /// in the tree's order.
     pub unlock_constraint: Box<[NodeId]>,
     /// The variant choice the node is shown for, the tree's `variantRequirement`; `None` for a
     /// node that is always shown.
     pub variant_requirement: Option<VariantRequirement>,
+    /// The art the tree draws for the node.
+    pub art: NodeArt,
+    /// The classes that start at the node, the tree's `classesStart`, in the tree's order.
+    pub starting_classes: Box<[Box<str>]>,
+}
+
+/// The art of a node, as the tree names it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct NodeArt {
+    /// The node's icon, the tree's `icon`; `None` when the tree's is empty.
+    pub icon: Option<Box<str>>,
+    /// The node's own frames, the tree's `nodeOverlay`; `None` for the tree's frames of its kind.
+    pub overlay: Option<NodeOverlay>,
+    /// The pattern drawn under the node, the tree's `activeEffectImage`; `None` when the tree's is
+    /// empty.
+    pub effect_image: Option<Box<str>>,
+}
+
+/// A node's frames by allocation state, the tree's `nodeOverlay`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NodeOverlay {
+    /// When the node is allocated, `alloc`.
+    pub allocated: Box<str>,
+    /// When the node can be allocated, `path`.
+    pub path: Box<str>,
+    /// When the node is not allocated, `unalloc`.
+    pub unallocated: Box<str>,
 }
 
 /// The variant choice a node needs to be shown and stay allocated, the tree's
@@ -236,6 +265,7 @@ impl Node {
             free_allocate: flag("isFreeAllocate")?,
             multiple_choice_option: flag("isMultipleChoiceOption")?,
             hides_connections: flag("isHideConnection")?,
+            is_quest_reward: flag("isQuestReward")?,
             unlock_constraint: match tree.opt_field("unlockConstraint")? {
                 Some(constraint) => constraint.field("nodes")?.list(|id| id.u32().map(NodeId))?,
                 None => Box::default(),
@@ -243,6 +273,11 @@ impl Node {
             variant_requirement: match tree.opt_field("variantRequirement")? {
                 Some(requirement) => Some(VariantRequirement::read(&requirement)?),
                 None => None,
+            },
+            art: NodeArt::read(&tree)?,
+            starting_classes: match tree.opt_field("classesStart")? {
+                Some(classes) => classes.list(At::text)?,
+                None => Box::default(),
             },
         })
     }
@@ -258,6 +293,30 @@ impl Node {
             .iter()
             .find(|(id, _)| *id == effect)
             .map(|(_, option)| option)
+    }
+}
+
+impl NodeArt {
+    fn read(tree: &At<'_>) -> Result<Self, Problem> {
+        let text = |name| -> Result<Option<Box<str>>, Problem> {
+            let value = tree
+                .opt_field(name)?
+                .map(|field| field.text())
+                .transpose()?;
+            Ok(value.filter(|text| !text.is_empty()))
+        };
+        Ok(Self {
+            icon: text("icon")?,
+            overlay: match tree.opt_field("nodeOverlay")? {
+                Some(overlay) => Some(NodeOverlay {
+                    allocated: overlay.field("alloc")?.text()?,
+                    path: overlay.field("path")?.text()?,
+                    unallocated: overlay.field("unalloc")?.text()?,
+                }),
+                None => None,
+            },
+            effect_image: text("activeEffectImage")?,
+        })
     }
 }
 
@@ -462,17 +521,55 @@ mod tests {
             free_allocate: false,
             multiple_choice_option: false,
             hides_connections: false,
+            is_quest_reward: false,
             unlock_constraint: Box::default(),
             variant_requirement: None,
+            art: NodeArt::default(),
+            starting_classes: Box::default(),
         };
         assert_eq!(node, want);
-        let tree = r#"{"isFreeAllocate":true,"isHideConnection":true,"isMultipleChoiceOption":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
+        let tree = r#"{"isFreeAllocate":true,"isHideConnection":true,"isMultipleChoiceOption":true,"isQuestReward":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
         let text = record("").replace(r#"{"name":"Iron Reflexes"}"#, tree);
         let node = read(&text).unwrap();
         assert!(node.free_allocate);
         assert!(node.multiple_choice_option);
         assert!(node.hides_connections);
+        assert!(node.is_quest_reward);
         assert_eq!(*node.unlock_constraint, [NodeId::new(9), NodeId::new(4)]);
+    }
+
+    #[test]
+    fn read_art_and_starting_classes_keeps_the_trees_names() {
+        let tree = r#"{"activeEffectImage":"Art/fx.png","classesStart":["Shadow","Monk"],"icon":"Art/i.png","name":"Iron Reflexes","nodeOverlay":{"alloc":"A","path":"P","unalloc":"U"}}"#;
+        let node = read(&with_tree("", tree)).unwrap();
+        let want = NodeArt {
+            icon: Some("Art/i.png".into()),
+            overlay: Some(NodeOverlay {
+                allocated: "A".into(),
+                path: "P".into(),
+                unallocated: "U".into(),
+            }),
+            effect_image: Some("Art/fx.png".into()),
+        };
+        assert_eq!(node.art, want);
+        assert_eq!(*node.starting_classes, ["Shadow".into(), "Monk".into()]);
+    }
+
+    #[test]
+    fn read_art_with_empty_names_has_none() {
+        let tree = r#"{"activeEffectImage":"","icon":"","name":"Iron Reflexes"}"#;
+        let node = read(&with_tree("", tree)).unwrap();
+        assert_eq!(node.art, NodeArt::default());
+    }
+
+    #[test]
+    fn read_overlay_without_a_state_is_a_problem() {
+        let tree = r#"{"name":"Iron Reflexes","nodeOverlay":{"alloc":"A","path":"P"}}"#;
+        let Problem { path, problem } = read(&with_tree("", tree)).unwrap_err();
+        assert_eq!(
+            format!("{path} {problem}"),
+            "/tree/nodeOverlay/unalloc missing field"
+        );
     }
 
     fn with_tree(fields: &str, tree: &str) -> String {
