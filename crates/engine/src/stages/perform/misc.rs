@@ -2,7 +2,7 @@
 // (lines 765-782) @ 868135ae
 
 use tc_core::calc::pob_math::lua;
-use tc_core::model::{ModFlags, ModKind, ModName, TagKind, VarId};
+use tc_core::model::{ActorLink, ModFlags, ModKind, ModName, TagKind, VarId};
 use tc_moddb::QueryCfg;
 
 use super::db::Db;
@@ -95,7 +95,7 @@ impl Stage for MiscBuffs {
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let db = Db::of(ctx, invocation)?;
         unmodelled::report_reads(ctx, db, &READS)?;
-        let enemy = db.enemy(ctx)?;
+        let enemy = db.linked(ctx, ActorLink::Enemy)?;
         if db.condition(ctx, "Combat")? {
             minimum_rage(ctx, db)?;
             fortification(ctx, db)?;

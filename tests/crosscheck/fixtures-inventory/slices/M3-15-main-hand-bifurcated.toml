@@ -1,0 +1,21 @@
+# Average damage and DPS (PLAN M3-15, design note 0010 §3): loop B's average DPS stage, per
+# pass; the last pass leaves after combine B.
+# The one-hand attacks whose crits bifurcate: the main hand's bifurcation, which combine B gives
+# the skill.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-15-main-hand-bifurcated"
+mode = ["injected"]
+fixtures = [
+  "port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-inevitable-crit-bifurcated-ranger-l50",
+]
+actors = ["player"]
+keys = ["/CritBifurcates"]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.average_dps"
+exit = ["offence.combine_leech"]
+pass = "main"
+hand = "main-hand"
