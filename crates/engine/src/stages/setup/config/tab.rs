@@ -1,0 +1,342 @@
+//! The config tab as `ConfigTab:BuildModList` leaves it: which options apply, with what value,
+//! and the enemy level.
+
+// Behaviour reference: src/Classes/ConfigTab.lua ConfigTabClass:CreateConfigSet, Load,
+// UpdateLevel, BuildModList; src/Modules/ConfigOptions.lua enemyIsBoss § placeholders;
+// src/Modules/CalcSetup.lua calcs.initEnv § enemyLevel (line 891) @ 868135ae
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use tc_build::{Build, ConfigSet, ConfigValue};
+use tc_core::RequestBudget;
+use tc_core::budget::Counter;
+use tc_core::calc::pob_math::lua;
+use tc_data::{ConfigDefaults, ConfigEntry, ConfigInput, ConfigOption, Control, GameData};
+
+use super::super::tables::Tables;
+use crate::{CalcError, OFFENCE_INPUTS};
+
+/// The inputs setup reads, which no option applies.
+const SETUP_INPUTS: [&str; 2] = ["resistancePenalty", "enemyLevel"];
+
+/// Whether a stage reads the input `name`: setup's, or one [`OFFENCE_INPUTS`] lists.
+fn read_by_stages(name: &str) -> bool {
+    SETUP_INPUTS.contains(&name) || OFFENCE_INPUTS.contains(&name)
+}
+
+/// The option whose value sets the enemy's boss placeholders.
+const BOSS_OPTION: &str = "enemyIsBoss";
+
+/// The level a Guardian/Pinnacle or Uber boss is at least at.
+const PINNACLE_LEVEL: u32 = 82;
+
+/// An option that applies, and the value `BuildModList` passes its `apply`.
+#[derive(Clone, Debug)]
+pub(in crate::stages) struct Applied<'d> {
+    pub(in crate::stages) option: &'d ConfigOption,
+    pub(in crate::stages) value: ConfigInput,
+}
+
+/// The options that apply, in order, setting the boss placeholders on the way as
+/// `BuildModList` does.
+fn walk<'d>(
+    options: &[&'d ConfigOption],
+    set: &mut Set<'_>,
+    boss: &mut Boss<'_>,
+) -> Result<Vec<Applied<'d>>, CalcError> {
+    let mut applied = Vec::new();
+    for option in options.iter().copied() {
+        let Some(value) = set.applying_value(option) else {
+            continue;
+        };
+        if &*option.var == BOSS_OPTION {
+            boss.set_placeholders(&value, set)?;
+        }
+        applied.push(Applied { option, value });
+    }
+    Ok(applied)
+}
+
+/// The applying options in PoB's order, the enemy level, and whether the build sets an input the
+/// engine does not read.
+#[derive(Clone, Debug)]
+pub(crate) struct ConfigTab<'d> {
+    applied: Box<[Applied<'d>]>,
+    enemy_level: u32,
+    unread: bool,
+}
+
+impl<'d> ConfigTab<'d> {
+    /// The config tab of `build` on `data`.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::MissingData`] when the constants lack the maximum enemy level or a monster
+    /// table entry the boss placeholders read; [`CalcError::BudgetExceeded`].
+    pub(in crate::stages) fn new(
+        build: &Build,
+        data: &'d GameData,
+        budget: &mut RequestBudget,
+    ) -> Result<Self, CalcError> {
+        let (entries, saved, level) = (data.config_options(), &build.config, build.level.get());
+        let (snapshot, tables) = (data.config_defaults(), Tables::new(data));
+        let saved_len = saved.inputs.len().saturating_add(saved.placeholders.len());
+        budget.charge_iter(Counter::Iterations, entries.len().saturating_mul(2))?;
+        budget.charge_iter(Counter::Iterations, saved_len)?;
+        let options: Vec<&'d ConfigOption> = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                ConfigEntry::Option(option) => Some(&**option),
+                ConfigEntry::Section(_) | ConfigEntry::Label(_) => None,
+            })
+            .collect();
+        let max = tables.constant("misc", "MaxEnemyLevel")?;
+        let mut boss = Boss {
+            level,
+            max,
+            snapshot,
+            tables,
+            unsupported: false,
+        };
+        let mut set = Set::new(&options, saved);
+        let applied = walk(&options, &mut set, &mut boss)?;
+        let enemy_level = set.enemy_level(level, max);
+        Ok(Self {
+            applied: applied.into(),
+            enemy_level: enemy_level.unwrap_or(PINNACLE_LEVEL),
+            unread: enemy_level.is_none()
+                || boss.unsupported
+                || set.unread_differs(&options, saved),
+        })
+    }
+
+    pub(in crate::stages) fn applied(&self) -> &[Applied<'d>] {
+        &self.applied
+    }
+
+    /// PoB's `configTab.enemyLevel`.
+    pub(crate) fn enemy_level(&self) -> u32 {
+        self.enemy_level
+    }
+
+    /// Whether the build sets an input no stage reads or one the engine cannot apply.
+    pub(in crate::stages) fn unread(&self) -> bool {
+        self.unread
+    }
+}
+
+/// A config set's inputs and placeholders, by option variable.
+struct Set<'d> {
+    vars: BTreeSet<&'d str>,
+    defaults: BTreeMap<&'d str, ConfigInput>,
+    inputs: BTreeMap<&'d str, ConfigInput>,
+    placeholders: BTreeMap<&'d str, f64>,
+}
+
+impl<'d> Set<'d> {
+    /// The set `CreateConfigSet` makes, then the saved inputs and numeric placeholders, as
+    /// `Load` reads them. A later option sharing a variable sets its default again, even to nil.
+    fn new(options: &[&'d ConfigOption], saved: &ConfigSet) -> Self {
+        let mut defaults = BTreeMap::new();
+        let mut placeholders = BTreeMap::new();
+        for option in options {
+            let var = &*option.var;
+            replace(&mut defaults, var, default_input(option));
+            let placeholder = match option.default_placeholder {
+                Some(ConfigInput::Number(number)) => Some(number),
+                _ => None,
+            };
+            replace(&mut placeholders, var, placeholder);
+        }
+        let vars: BTreeSet<&'d str> = options.iter().map(|option| &*option.var).collect();
+        let mut inputs = defaults.clone();
+        for (name, value) in &saved.inputs {
+            if let Some(&var) = vars.get(name.as_str()) {
+                inputs.insert(var, input(value));
+            }
+        }
+        for (name, value) in &saved.placeholders {
+            if let Some(&var) = vars.get(name.as_str()) {
+                placeholders.insert(var, *value);
+            }
+        }
+        Self {
+            vars,
+            defaults,
+            inputs,
+            placeholders,
+        }
+    }
+
+    /// Whether a saved input that no option applies, other than those stages read, differs from
+    /// its default.
+    fn unread_differs(&self, options: &[&ConfigOption], saved: &ConfigSet) -> bool {
+        let applied = |name: &str| {
+            options
+                .iter()
+                .any(|option| &*option.var == name && option.apply.is_some())
+        };
+        saved
+            .inputs
+            .iter()
+            .filter(|(name, _)| !read_by_stages(name) && !applied(name))
+            .any(|(name, value)| self.defaults.get(name.as_str()) != Some(&input(value)))
+    }
+
+    /// The value `BuildModList` applies `option` with, if it applies: a set check box's `true`;
+    /// a number's input, else its placeholder, unless zero for a count; a list or text input.
+    fn applying_value(&self, option: &ConfigOption) -> Option<ConfigInput> {
+        option.apply.as_ref()?;
+        let input = self.inputs.get(&*option.var).filter(|value| truthy(value));
+        match option.control {
+            Control::Check => input.map(|_| ConfigInput::Boolean(true)),
+            Control::Count | Control::CountAllowZero | Control::Integer | Control::Float => {
+                let count = matches!(option.control, Control::Count);
+                let applies = |value: &ConfigInput| !count || !is_zero(value);
+                input.filter(|value| applies(value)).cloned().or_else(|| {
+                    let placeholder = self.placeholders.get(&*option.var).copied();
+                    placeholder
+                        .map(ConfigInput::Number)
+                        .filter(|value| applies(value))
+                })
+            }
+            Control::List { .. } | Control::Text { .. } => input.cloned(),
+        }
+    }
+
+    /// `UpdateLevel`'s level, as `initEnv` takes it: a positive input, else a positive
+    /// placeholder, else the character's level, at most `max`; `None` when it is not a whole
+    /// number, which indexes no monster table.
+    fn enemy_level(&self, level: u8, max: f64) -> Option<u32> {
+        let positive = |value: Option<f64>| value.filter(|value| *value > 0.0);
+        let input = match self.inputs.get("enemyLevel") {
+            Some(ConfigInput::Number(number)) => Some(*number),
+            _ => None,
+        };
+        let chosen = positive(input)
+            .or_else(|| positive(self.placeholders.get("enemyLevel").copied()))
+            .unwrap_or(f64::from(level));
+        whole(lua::min(max, chosen))
+    }
+
+    /// `SetPlaceholder(value, true)`: a placeholder that is no number clears the set's.
+    fn set_placeholder(&mut self, var: &str, value: Option<f64>) {
+        let Some(&var) = self.vars.get(var) else {
+            return;
+        };
+        replace(&mut self.placeholders, var, value);
+    }
+}
+
+/// The placeholders `enemyIsBoss` sets for the options after it.
+struct Boss<'s> {
+    level: u8,
+    max: f64,
+    snapshot: &'s ConfigDefaults,
+    tables: Tables<'s>,
+    unsupported: bool,
+}
+
+impl Boss<'_> {
+    fn set_placeholders(
+        &mut self,
+        value: &ConfigInput,
+        set: &mut Set<'_>,
+    ) -> Result<(), CalcError> {
+        let ConfigInput::Text(preset) = value else {
+            return Ok(());
+        };
+        let (resist, pinnacle) = match &**preset {
+            "None" => (None, false),
+            "Boss" => (Some(30.0), false),
+            "Pinnacle" | "Uber" => (Some(50.0), true),
+            _ => return Ok(()),
+        };
+        for var in ["enemyLightningResist", "enemyColdResist", "enemyFireResist"] {
+            set.set_placeholder(var, resist);
+        }
+        set.set_placeholder("enemyChaosResist", resist.map(|_| 0.0));
+        let level = if pinnacle {
+            f64::from(PINNACLE_LEVEL)
+        } else {
+            f64::from(self.level)
+        };
+        set.set_placeholder("enemyLevel", Some(level));
+        let Some(level) = set.enemy_level(self.level, self.max) else {
+            self.unsupported = true;
+            return Ok(());
+        };
+        let defences = if pinnacle {
+            self.pinnacle_defences(preset, level.max(PINNACLE_LEVEL))
+        } else {
+            Some([
+                self.tables.entry("monsterArmourTable", level)?,
+                self.tables.entry("monsterEvasionTable", level)?,
+            ])
+        };
+        let Some([armour, evasion]) = defences else {
+            self.unsupported = true;
+            return Ok(());
+        };
+        set.set_placeholder("enemyArmour", Some(armour));
+        set.set_placeholder("enemyEvasion", Some(evasion));
+        Ok(())
+    }
+
+    /// A pinnacle boss's armour and evasion scale the monster tables by the bosses' means
+    /// (`data.bossStats`), which the data lacks: only a Guardian/Pinnacle boss's at the
+    /// snapshot's enemy level are known, from the snapshot's placeholders.
+    fn pinnacle_defences(&self, preset: &str, level: u32) -> Option<[f64; 2]> {
+        let snapshot = self.snapshot;
+        if preset != "Pinnacle" || level != snapshot.enemy_level {
+            return None;
+        }
+        let placeholder = |var: &str| snapshot.placeholders.get(var).copied();
+        Some([placeholder("enemyArmour")?, placeholder("enemyEvasion")?])
+    }
+}
+
+/// The input a new set holds for `option`: its default list item, else its default state.
+fn default_input(option: &ConfigOption) -> Option<ConfigInput> {
+    match &option.control {
+        Control::List {
+            items,
+            default_index: Some(index),
+        } => usize::try_from(*index)
+            .ok()
+            .and_then(|index| items.get(index.checked_sub(1)?))
+            .map(|item| item.value.clone()),
+        _ => option.default_state.clone(),
+    }
+}
+
+/// Sets `var` to `value`, or removes it for nil.
+fn replace<'d, T>(map: &mut BTreeMap<&'d str, T>, var: &'d str, value: Option<T>) {
+    match value {
+        Some(value) => map.insert(var, value),
+        None => map.remove(var),
+    };
+}
+
+fn input(value: &ConfigValue) -> ConfigInput {
+    match value {
+        ConfigValue::Number(number) => ConfigInput::Number(*number),
+        ConfigValue::Text(text) => ConfigInput::Text(text.as_str().into()),
+        ConfigValue::Boolean(flag) => ConfigInput::Boolean(*flag),
+    }
+}
+
+/// Lua's truth: everything but `false` (nil is absent).
+fn truthy(value: &ConfigInput) -> bool {
+    !matches!(value, ConfigInput::Boolean(false))
+}
+
+/// Lua's `value == 0`.
+fn is_zero(value: &ConfigInput) -> bool {
+    matches!(value, ConfigInput::Number(number) if number.abs().total_cmp(&0.0).is_eq())
+}
+
+/// `value` as a level, if it is a whole number from 1 to 255.
+fn whole(value: f64) -> Option<u32> {
+    (1..=u32::from(u8::MAX)).find(|&n| f64::from(n).total_cmp(&value).is_eq())
+}
