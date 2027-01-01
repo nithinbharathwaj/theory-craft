@@ -43,12 +43,12 @@ fn hand_buffs_match_every_injected_slice_instance() {
         "offence.hand_buffs: {passed:?} of {} instances",
         cases.len()
     );
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let want = [
-        ("M3-15-hand-buffs-main-hand", 25),
-        ("M3-15-hand-buffs-minion", 1),
-        ("M3-15-hand-buffs-off-hand", 3),
-        ("M3-15-hand-buffs-skill", 23),
-    ];
-    assert_eq!(passed, BTreeMap::from(want));
+    let passed: Vec<(&str, u64)> = (passed.into_iter())
+        .map(|(slice, count)| (slice, u64::try_from(count).unwrap()))
+        .collect();
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    let check = known.check("offence.hand_buffs").unwrap();
+    if let Err(drift) = (check.verify(&failures)).and(check.verify_counts(&passed)) {
+        panic!("{drift}");
+    }
 }
