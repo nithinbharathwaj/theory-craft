@@ -1,0 +1,29 @@
+# Port: Leap Slam from a Wooden Club with Hrimnor's Hymn's additional Aftershock, which counts as
+# 100% chance, and a 35% Surpassing chance on top. The test's other two cases are left out.
+# Control: port-attacks-aftershock-leap-slam-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-attacks-aftershock-additional-warrior-l50"
+description = "Level 50 Warrior with Leap Slam and a Wooden Club, an additional Aftershock and 35% chance to cause one"
+mechanics = ["offence.aftershock"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAftershock_spec.lua, \"counts Hrimnor's Hymn's additional Aftershock as 100% chance on top of other sources\", at 60e8e7c4b"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+Slam Skills you use yourself cause an additional Aftershock
+35% Surpassing chance for Slam Skills you use yourself to cause an Aftershock
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Wooden Club
+"""
+
+[[skills]]
+paste = """
+Leap Slam 20/0  1
+"""
+main = true

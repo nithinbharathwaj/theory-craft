@@ -1,0 +1,30 @@
+# Port: Leap Slam from a Wooden Club supported by Aftershock II with an 80% Surpassing Aftershock
+# chance: the chances add up past 100% uncapped. The test's sum of three modifier lines is
+# left out.
+# Control: port-attacks-aftershock-leap-slam-warrior-l50.
+schema = "fixture-l4.v1"
+id = "port-attacks-aftershock-support-warrior-l50"
+description = "Level 50 Warrior with Leap Slam and a Wooden Club, Aftershock II and 80% chance to cause an Aftershock"
+mechanics = ["offence.aftershock"]
+attribution = "Path of Building Community (PoE2), MIT licence: spec/System/TestAftershock_spec.lua, \"stacks aftershock chance from passives and support gems without a cap\", at 60e8e7c4b"
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
+80% Surpassing chance for Slam Skills you use yourself to cause an Aftershock
+"""
+input = {}
+
+[[items]]
+raw = """
+New Item
+Wooden Club
+"""
+
+[[skills]]
+paste = """
+Leap Slam 20/0  1
+Aftershock II 20/0  1
+"""
+main = true

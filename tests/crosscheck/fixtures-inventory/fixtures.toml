@@ -411,6 +411,12 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "offence-fakehit-leech-incinerate-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "offence-mysticism-spark-sorceress-l50"
 level = "L4"
 status = "active"
@@ -508,6 +514,30 @@ trace_state = true
 
 [[fixture]]
 id = "port-attacks-accuracy-long-distance-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-attacks-aftershock-additional-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-attacks-aftershock-leap-slam-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-attacks-aftershock-support-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "port-attacks-aftershock-surpassing-warrior-l50"
 level = "L4"
 status = "active"
 trace_state = true

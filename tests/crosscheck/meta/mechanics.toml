@@ -754,6 +754,7 @@ task = "M5-09"
 cases = [
   { fixture = "port-leech-dual-wield-wide-maces-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "port-leech-gas-arrow-ranger-l50", control = "empty-ranger-l50" },
+  { fixture = "offence-fakehit-leech-incinerate-sorceress-l50", control = "port-leech-gas-arrow-ranger-l50" },
 ]
 
 [[mechanic]]
@@ -847,6 +848,17 @@ task = "M5-13"
 cases = [
   { fixture = "port-ailments-unbound-comet-invoker-l50", control = "port-ailments-unbound-elemental-focus-invoker-l50" },
   { fixture = "port-ailments-unbound-elemental-focus-invoker-l50", control = "port-ailments-unbound-comet-invoker-l50" },
+]
+
+[[mechanic]]
+id = "offence.aftershock"
+description = "Aftershock: the chance a slam repeats and the damage the repeat adds to the skill's DPS"
+task = "M3-15"
+cases = [
+  { fixture = "port-attacks-aftershock-additional-warrior-l50", control = "port-attacks-aftershock-leap-slam-warrior-l50" },
+  { fixture = "port-attacks-aftershock-leap-slam-warrior-l50", control = "port-attacks-aftershock-surpassing-warrior-l50" },
+  { fixture = "port-attacks-aftershock-support-warrior-l50", control = "port-attacks-aftershock-leap-slam-warrior-l50" },
+  { fixture = "port-attacks-aftershock-surpassing-warrior-l50", control = "port-attacks-aftershock-leap-slam-warrior-l50" },
 ]
 
 [[mechanic]]
