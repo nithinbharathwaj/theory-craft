@@ -253,7 +253,7 @@ fn check_nodes(text: &str, committed: &Committed) -> Result<Vec<Value>> {
         .filter_map(|node| node["modList"].as_array())
         .map(Vec::len)
         .sum();
-    assert_eq!(mod_list_len, 5900);
+    assert_eq!(mod_list_len, 5992);
 
     // Node 4: its only mod, and PoB's x/y exactly as canon writes them (%.17g).
     let node4 = text
@@ -386,7 +386,7 @@ fn dump_data_has_every_node_and_class() -> Result<()> {
     assert_eq!(names, expected);
     assert_eq!(manifest["counts"]["classes"], expected.len());
     check_record_files(&dir, &manifest, &committed)?;
-    assert_eq!(manifest["counts"]["functions"], 568);
+    assert_eq!(manifest["counts"]["functions"], 569);
 
     emitted("dump_data", &[], &DUMP_FILES)?;
     assert!(

@@ -720,13 +720,13 @@ return {
 		"Enemies Ignited by your Hits deal 5 to 10 added Fire Damage",
 		"Enemies Frozen by your Hits Penetrate 10% Cold Resistance",
 	} },
-	{ list = "jewelFuncList", pattern = "(%d+)%% increased effect of non%-keystone passive skills in radius", lines = {
+	{ list = "jewelFuncList", pattern = "^(%d+)%% increased effect of non%-keystone passive skills in radius", lines = {
 		"50% increased Effect of non-Keystone Passive Skills in Radius", -- Data/ModItemExclusive.lua
 	} },
-	{ list = "jewelFuncList", pattern = "(%d+)%% increased effect of notable passive skills in radius$", lines = {
+	{ list = "jewelFuncList", pattern = "^(%d+)%% increased effect of notable passive skills in radius$", lines = {
 		"20% increased Effect of Notable Passive Skills in Radius", -- Data/ModJewel.lua
 	} },
-	{ list = "jewelFuncList", pattern = "(%d+)%% increased effect of small passive skills in radius$", lines = {
+	{ list = "jewelFuncList", pattern = "^(%d+)%% (%a+) effect of small passive skills in radius$", lines = {
 		"20% increased Effect of Small Passive Skills in Radius", -- Data/ModJewel.lua
 	} },
 	{ list = "jewelFuncList", pattern = "^(%w+) passive skills in radius also grant (.*)$", lines = {
