@@ -802,6 +802,18 @@ fn skill_setup_stage_reports_the_skill_mechanics() {
 }
 
 #[test]
+fn skill_setup_stage_reports_a_skill_buff_it_cannot_apply_yet() {
+    let armour = r#"<Gem skillId="ArcticArmourPlayer" level="1" quality="0"/>"#;
+    let mysticism = r#"<Gem skillId="SupportMysticismPlayer" level="1" quality="0"/>"#;
+    let alone = witch(&format!("<Skill>{armour}</Skill>"), "1", "");
+    let alone = stage_mechanics(&alone, DATA.oracle());
+    assert!(!alone.contains(&"skills.buffs"), "{alone:?}");
+    let supported = witch(&format!("<Skill>{armour}{mysticism}</Skill>"), "1", "");
+    let supported = stage_mechanics(&supported, DATA.oracle());
+    assert!(supported.contains(&"skills.buffs"), "{supported:?}");
+}
+
+#[test]
 fn skill_setup_keeps_one_context_version_of_an_unsupported_gem() {
     let gem =
         r#"<Skill><Gem gemId="Metadata/Items/Gems/SupportGemCloudOfVipers" level="1"/></Skill>"#;
