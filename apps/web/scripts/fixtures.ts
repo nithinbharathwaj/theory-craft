@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { deflateSync } from "node:zlib";
+import { constants, deflateSync, inflateSync } from "node:zlib";
 
 export const UNSUPPORTED_LINE = "This line is not a modifier";
 
@@ -79,8 +79,12 @@ export interface GoldenBuild {
 }
 
 export function encodeBuildCode(xml: string): string {
-  const base64 = deflateSync(Buffer.from(xml, "utf8")).toString("base64");
-  return base64.replaceAll("+", "-").replaceAll("/", "_");
+  const deflated = deflateSync(Buffer.from(xml, "utf8"), { level: constants.Z_BEST_COMPRESSION });
+  return deflated.toString("base64").replaceAll("+", "-").replaceAll("/", "_");
+}
+
+export function decodeBuildCode(code: string): string {
+  return inflateSync(Buffer.from(code, "base64url")).toString("utf8");
 }
 
 function withCustomMod(xml: string, line: string): string {

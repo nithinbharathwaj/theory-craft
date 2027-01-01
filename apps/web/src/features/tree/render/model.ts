@@ -67,6 +67,8 @@ export const SMALL_NODE_DIAMETER = 37;
 
 export const ARC_STEP_RADIANS = (8 * Math.PI) / 180;
 
+export const CLOSE_ARC_STEP_RADIANS = (2 * Math.PI) / 180;
+
 export function pointOnCircle(centre: Point, radius: number, angle: number): Point {
   return { x: centre.x + radius * Math.sin(angle), y: centre.y - radius * Math.cos(angle) };
 }
@@ -106,8 +108,12 @@ export function nodeBox(node: TreeNode): Box {
   return boxAround(node.position, node.hasEffectArt ? Math.max(extent, EFFECT_ART_EXTENT) : extent);
 }
 
-export function edgePoints(edge: TreeEdge, positions: ReadonlyMap<number, Point>): Point[] {
-  if (edge.shape === "arc") return tessellateArc(edge.arc);
+export function edgePoints(
+  edge: TreeEdge,
+  positions: ReadonlyMap<number, Point>,
+  arcStep: number = ARC_STEP_RADIANS,
+): Point[] {
+  if (edge.shape === "arc") return tessellateArc(edge.arc, arcStep);
   const from = positions.get(edge.from);
   const to = positions.get(edge.to);
   if (from === undefined || to === undefined) {
