@@ -367,10 +367,10 @@ fn flasks_socketed_jewels_and_saved_ranges_unlike_the_text_are_reported() {
 
 #[test]
 fn the_third_weapon_set_equips_its_weapons_when_active() {
-    let bow = rare("B", "Crude Bow", "+10 to maximum Life");
+    let wand = rare("B", "Withered Wand", "+10 to maximum Life");
     let slots = [("Weapon 1", 1), ("Weapon 1 Set 3", 1)];
     for (set, want) in [("weaponSet=\"3\"", 1), ("weaponSet=\"2\"", 0)] {
-        let envs = set_up(&build_in(&[(1, &bow)], &slots[1..], "", "", set));
+        let envs = set_up(&build_in(&[(1, &wand)], &slots[1..], "", "", set));
         let mods = item_mods(envs.get(PassEnv::Main), "Life");
         assert_eq!(mods.len(), want, "{set}");
         assert!(
@@ -379,7 +379,7 @@ fn the_third_weapon_set_equips_its_weapons_when_active() {
         );
     }
     let envs = set_up(&build_in(
-        &[(1, &bow)],
+        &[(1, &wand)],
         &slots[..1],
         "",
         "",
