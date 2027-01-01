@@ -13,10 +13,11 @@ use tc_moddb::{QueryCfg, StoreId};
 use super::Unsupported;
 use super::buffs::separate;
 use super::gem_property::Grade;
-use super::gems::level_of;
+use super::gems::{level_number, level_of};
 use super::instance_mods::{ModSink, Sets, SkillInstance, merge};
+use super::skill_data;
 use crate::stages::setup::new_mod::NewMod;
-use crate::{CalcError, SkillBuff, SkillRef, StageCtx, SupportGem};
+use crate::{CalcError, SkillBuff, SkillData, SkillRef, StageCtx, SupportGem};
 
 /// A skill's mod list in the state, as a [`ModSink`].
 pub(super) struct SkillModList<'c, 'a> {
@@ -75,7 +76,8 @@ pub(super) struct GemSource {
 }
 
 /// The active effect whose skill the list is for: its stat set index from 0, its level as
-/// `validateGemLevel` leaves it, quality, gem and gem instance.
+/// `validateGemLevel` leaves it, quality, gem and gem instance, and the level it inherits from
+/// the skill its support gem supports, PoB's `supportGrantedInheritedLevel`.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Active<'s> {
     pub(super) skill: &'s Skill,
@@ -84,6 +86,7 @@ pub(super) struct Active<'s> {
     pub(super) gem: Option<&'s Gem>,
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
+    pub(super) inherited: Option<f64>,
 }
 
 /// What every instance of the list is built with besides its skill and grade.
@@ -106,11 +109,12 @@ impl Instancing<'_> {
     }
 }
 
-/// What filling a skill's mod list gives besides the list: the skill's buffs, and whether it
-/// has stages.
+/// What filling a skill's mod list gives besides the list: the skill's buffs, its
+/// `skillData`, and whether it has stages.
 #[derive(Debug)]
 pub(super) struct Filled {
     pub(super) buffs: Vec<SkillBuff>,
+    pub(super) data: SkillData,
     pub(super) multi_stage: bool,
 }
 
@@ -125,8 +129,9 @@ pub(super) fn build(
     unsupported: &mut Unsupported,
 ) -> Result<Filled, CalcError> {
     list.charge(supports.len())?;
+    let mut data = skill_data::start(active.inherited.is_some());
     for support in supports {
-        add_support(list, instancing, support, unsupported)?;
+        add_support(list, instancing, support, &mut data, unsupported)?;
     }
     if active
         .gem
@@ -143,6 +148,10 @@ pub(super) fn build(
     merge(of, sets, &extra, list, unsupported)?;
     if let Some(level) = level_of(active.skill, active.grade.level) {
         add_level_mods(list, active.skill, level)?;
+        let stat_set = (active.stat_set)
+            .and_then(|at| active.skill.stat_sets.get(at))
+            .and_then(|set| set.levels.get(level_number(active.grade.level)?));
+        skill_data::set_level(&mut data, level, stat_set);
     }
     for modifier in extra_skill_mods(list, cfg)? {
         list.add(modifier)?;
@@ -153,8 +162,17 @@ pub(super) fn build(
         unsupported.add("skills.empower");
     }
     let multi_stage = add_stages(list, active, cfg)?;
+    if hollow_palm_damage(list, active.skill, cfg)? {
+        unsupported.add("skills.hollow_palm_damage");
+    }
+    let listed = list_values(list, cfg, "SkillData")?;
+    skill_data::set_listed(&mut data, listed, unsupported);
     let buffs = separate(list, active.skill, cfg, unsupported)?;
-    Ok(Filled { buffs, multi_stage })
+    Ok(Filled {
+        buffs,
+        data,
+        multi_stage,
+    })
 }
 
 /// For a skill with stages, `Multiplier:<name>MaxStages` above 0, the active stage counts: the
@@ -188,6 +206,40 @@ fn add_stages(
     Ok(true)
 }
 
+/// Whether Hollow Palm Technique adds its physical damage to the skill: its actor has the
+/// `HollowPalm` condition, it is not a One Hand Mace skill using Facebreaker's item damage, and
+/// it is a Staff skill or has `UseHollowPalmDamage`.
+fn hollow_palm_damage(
+    list: &mut SkillModList<'_, '_>,
+    skill: &Skill,
+    cfg: &QueryCfg,
+) -> Result<bool, CalcError> {
+    let state = list.ctx.state();
+    let actor = state.skill(&list.skill)?.actor();
+    if !state.condition(actor, &VarId::from_pob("HollowPalm"))? {
+        return Ok(false);
+    }
+    let uses = |name: &str| skill.weapon_types.iter().any(|kind| &**kind == name);
+    let nil = QueryCfg::default();
+    if uses("One Hand Mace") && list_flag(list, &nil, "UseFacebreakerItemDamage")? {
+        return Ok(false);
+    }
+    let quarterstaff = uses("Staff") || uses("Quarterstaff"); // the old pin's name, then 0.28.1's
+    Ok(quarterstaff || list_flag(list, cfg, "UseHollowPalmDamage")?)
+}
+
+/// `skillModList:Flag(cfg, name)`.
+fn list_flag(
+    list: &mut SkillModList<'_, '_>,
+    cfg: &QueryCfg,
+    name: &str,
+) -> Result<bool, CalcError> {
+    let names = [ModName::from_pob(name)];
+    let store = list.store;
+    list.ctx
+        .query(|world, budget| world.flag(store, cfg, &names, budget))
+}
+
 /// Lua's `%s`: space, tab, line feed, vertical tab, form feed and carriage return.
 fn is_lua_space(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r')
@@ -207,6 +259,7 @@ fn add_support(
     list: &mut SkillModList<'_, '_>,
     instancing: &Instancing<'_>,
     support: &Taken<'_>,
+    data: &mut SkillData,
     unsupported: &mut Unsupported,
 ) -> Result<(), CalcError> {
     let skill = support.skill;
@@ -248,10 +301,12 @@ fn add_support(
         let pvp = NewMod::new("PvpDamageMultiplier", ModKind::More, value);
         list.add(pvp.source(&source).build())?;
     }
+    skill_data::set_support_level(data, level);
     Ok(())
 }
 
-/// `GemLevel` and `GemQuality` from the gem instance, else the effect, and a corrupted gem's
+/// `GemLevel` from the inherited level, else the gem instance, else the effect; `GemQuality`
+/// from the gem instance, else the effect; and a corrupted gem's
 /// `GemCorruptionLevel` with the `GemCorrupted` skill condition, unless a tree node grants it.
 fn add_gem_mods(
     list: &mut SkillModList<'_, '_>,
@@ -259,8 +314,11 @@ fn add_gem_mods(
     cfg: &mut QueryCfg,
 ) -> Result<(), CalcError> {
     let gem = active.source;
-    let level = gem.map_or(active.grade.level, |gem| gem.level);
-    let max = NewMod::new("GemLevel", ModKind::Base, level).source("Max Level");
+    let (level, source) = match active.inherited {
+        Some(level) => (level, "Inherited Max Level"),
+        None => (gem.map_or(active.grade.level, |gem| gem.level), "Max Level"),
+    };
+    let max = NewMod::new("GemLevel", ModKind::Base, level).source(source);
     list.add(max.build())?;
     let quality = gem.map_or(active.grade.quality, |gem| gem.quality);
     if !quality.is_nan() {
