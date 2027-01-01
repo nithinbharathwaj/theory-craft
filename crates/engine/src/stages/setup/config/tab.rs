@@ -14,10 +14,15 @@ use tc_core::calc::pob_math::lua;
 use tc_data::{ConfigDefaults, ConfigEntry, ConfigInput, ConfigOption, Control, GameData};
 
 use super::super::tables::Tables;
-use crate::CalcError;
+use crate::{CalcError, OFFENCE_INPUTS};
 
-/// The inputs other stages read, which no option applies.
-const READ_INPUTS: [&str; 3] = ["resistancePenalty", "enemyLevel", "ruthlessSupportMode"];
+/// The inputs setup reads, which no option applies.
+const SETUP_INPUTS: [&str; 2] = ["resistancePenalty", "enemyLevel"];
+
+/// Whether a stage reads the input `name`: setup's, or one [`OFFENCE_INPUTS`] lists.
+fn read_by_stages(name: &str) -> bool {
+    SETUP_INPUTS.contains(&name) || OFFENCE_INPUTS.contains(&name)
+}
 
 /// The option whose value sets the enemy's boss placeholders.
 const BOSS_OPTION: &str = "enemyIsBoss";
@@ -26,10 +31,10 @@ const BOSS_OPTION: &str = "enemyIsBoss";
 const PINNACLE_LEVEL: u32 = 82;
 
 /// An option that applies, and the value `BuildModList` passes its `apply`.
-#[derive(Clone, Debug, PartialEq)]
-struct Applied<'d> {
-    option: &'d ConfigOption,
-    value: ConfigInput,
+#[derive(Clone, Debug)]
+pub(in crate::stages) struct Applied<'d> {
+    pub(in crate::stages) option: &'d ConfigOption,
+    pub(in crate::stages) value: ConfigInput,
 }
 
 /// The options that apply, in order, setting the boss placeholders on the way as
@@ -52,14 +57,16 @@ fn walk<'d>(
     Ok(applied)
 }
 
-/// The enemy level, and whether the build sets an input the engine does not read.
+/// The applying options in PoB's order, the enemy level, and whether the build sets an input the
+/// engine does not read.
 #[derive(Clone, Debug)]
-pub(in crate::stages) struct ConfigTab {
+pub(crate) struct ConfigTab<'d> {
+    applied: Box<[Applied<'d>]>,
     enemy_level: u32,
     unread: bool,
 }
 
-impl ConfigTab {
+impl<'d> ConfigTab<'d> {
     /// The config tab of `build` on `data`.
     ///
     /// # Errors
@@ -68,7 +75,7 @@ impl ConfigTab {
     /// table entry the boss placeholders read; [`CalcError::BudgetExceeded`].
     pub(in crate::stages) fn new(
         build: &Build,
-        data: &GameData,
+        data: &'d GameData,
         budget: &mut RequestBudget,
     ) -> Result<Self, CalcError> {
         let (entries, saved, level) = (data.config_options(), &build.config, build.level.get());
@@ -76,7 +83,7 @@ impl ConfigTab {
         let saved_len = saved.inputs.len().saturating_add(saved.placeholders.len());
         budget.charge_iter(Counter::Iterations, entries.len().saturating_mul(2))?;
         budget.charge_iter(Counter::Iterations, saved_len)?;
-        let options: Vec<&ConfigOption> = entries
+        let options: Vec<&'d ConfigOption> = entries
             .iter()
             .filter_map(|entry| match entry {
                 ConfigEntry::Option(option) => Some(&**option),
@@ -84,34 +91,35 @@ impl ConfigTab {
             })
             .collect();
         let max = tables.constant("misc", "MaxEnemyLevel")?;
-        let boss = || Boss {
+        let mut boss = Boss {
             level,
             max,
             snapshot,
             tables,
             unsupported: false,
         };
-        let (mut set, mut saved_boss) = (Set::new(&options, saved), boss());
-        let applied = walk(&options, &mut set, &mut saved_boss)?;
-        let (mut default, mut default_boss) = (Set::new(&options, &ConfigSet::default()), boss());
-        let default_applied = walk(&options, &mut default, &mut default_boss)?;
+        let mut set = Set::new(&options, saved);
+        let applied = walk(&options, &mut set, &mut boss)?;
         let enemy_level = set.enemy_level(level, max);
         Ok(Self {
+            applied: applied.into(),
             enemy_level: enemy_level.unwrap_or(PINNACLE_LEVEL),
             unread: enemy_level.is_none()
-                || saved_boss.unsupported
-                || applied != default_applied
+                || boss.unsupported
                 || set.unread_differs(&options, saved),
         })
     }
 
+    pub(in crate::stages) fn applied(&self) -> &[Applied<'d>] {
+        &self.applied
+    }
+
     /// PoB's `configTab.enemyLevel`.
-    pub(in crate::stages) fn enemy_level(&self) -> u32 {
+    pub(crate) fn enemy_level(&self) -> u32 {
         self.enemy_level
     }
 
-    /// Whether the build sets an input no stage reads, or applies an option other than as a new
-    /// build does.
+    /// Whether the build sets an input no stage reads or one the engine cannot apply.
     pub(in crate::stages) fn unread(&self) -> bool {
         self.unread
     }
@@ -171,7 +179,7 @@ impl<'d> Set<'d> {
         saved
             .inputs
             .iter()
-            .filter(|(name, _)| !READ_INPUTS.contains(&name.as_str()) && !applied(name))
+            .filter(|(name, _)| !read_by_stages(name) && !applied(name))
             .any(|(name, value)| self.defaults.get(name.as_str()) != Some(&input(value)))
     }
 

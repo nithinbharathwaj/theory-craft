@@ -1,0 +1,19 @@
+# Gear-dependent defence stages (PLAN M2-31): the armour-item outputs PoB writes only when an
+# equipped piece has the defence, for the M2-31 fixtures whose body armour has energy shield: the
+# slot's value, the total over the armour items and the lower of the slot's armour and evasion.
+# The other fixtures lack them, so they cannot be keys of slice M2-31.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M2-31-energy-shield-on-body-armour"
+mode = ["oracle", "parser"]
+fixtures = [
+  "port-itemmods-sacrosanctum-warrior-l90", "port-itemparse-catalyst-quality-warrior-l50",
+  "port-itemparse-quality-augmented-witch-l50",
+]
+actors = ["player"]
+keys = [
+  "/EnergyShieldOnBody Armour", "/EnergyShieldOnAllArmourItems",
+  "/LowestOfArmourAndEvasionOnBody Armour",
+]
+exact_keys = []
+absent_keys = []

@@ -18,7 +18,17 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "custom-deflection-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "custom-mana-spirit-druid-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "custom-mitigation-warrior-l50"
 level = "L4"
 status = "active"
 
@@ -299,6 +309,16 @@ status = "active"
 
 [[fixture]]
 id = "gear-evasion-local-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-item-condition-magic-smith-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-item-condition-normal-smith-warrior-l50"
 level = "L4"
 status = "active"
 
