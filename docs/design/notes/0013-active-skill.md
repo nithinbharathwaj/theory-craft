@@ -72,6 +72,7 @@ names (ADR-0002 §6), and the data is regenerated; nothing is copied by hand.
 | `skills.facebreaker_damage` | `UseFacebreakerItemDamage`, whose weapon damage sums are not built |
 | `skills.weapon_flag` | a weapon type whose flag `ModFlag` has no bit for (none at the pin) |
 | `skills.support_effects` | (note 0012) unchanged until M3-07 |
+| `skills.buffs` | an enabled active skill has `GlobalEffect` buffs, which are not applied yet (until M5-02) |
 
 ## 7. Prerequisite
 
