@@ -59,6 +59,8 @@ struct Sprite {
     h: u32,
 }
 
+/// Where a `ddsCoords` name sits, layers counted from 1: a whole layer, or an `[x, y, w, h, layer]`
+/// rectangle of one.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 enum Place {
@@ -84,6 +86,7 @@ impl Place {
     }
 }
 
+/// A `ddsCoords` table: each array's file name, and the place of each name in it.
 type ArrayTables = BTreeMap<String, BTreeMap<String, Place>>;
 
 /// What `tree.lua` names: texture arrays with their names, and the connector images by asset name.
@@ -96,6 +99,8 @@ struct TreeTables {
     sprite_coords: BTreeMap<String, Value>,
 }
 
+/// One texture array to pack, in the manifest `group` `tree` or `gems`; `name` is its file name
+/// without `.dds.zst`, `path` its path in the checkout.
 #[derive(Debug)]
 struct ArraySource {
     group: &'static str,
@@ -372,6 +377,8 @@ fn array_atlases(
     Ok(())
 }
 
+/// Packs the named layers into atlases at most `side` square (one layer each if a layer is larger),
+/// adding their images to `files`. Keys are `<group>/<name>`, suffixed `-1`, `-2`… if more than one.
 fn pack_array(
     array: &ArraySource,
     texture: &TextureArray<'_>,
@@ -408,6 +415,8 @@ fn pack_array(
         .collect()
 }
 
+/// The atlas rectangle of each name whose layer is among the page's sorted `layers`. Fails with
+/// [`Error::ImageSize`] when such a name's rectangle leaves its layer.
 fn page_sprites(
     places: &BTreeMap<String, Place>,
     layers: &[u32],
