@@ -230,27 +230,27 @@ fn refused(build: &Build, pools: &Pools<'_>, rng: &mut Rng) -> Option<Op> {
     };
     let one = near(&allocated);
     let two = near(&one);
-    let groups: [Vec<Op>; 3] = [
-        two.iter().copied().map(Op::Alloc).collect(),
-        one.iter().copied().map(Op::Dealloc).collect(),
-        SLOTS
-            .iter()
-            .map(|slot| Op::RemoveItem((*slot).to_owned()))
-            .collect(),
-    ];
-    let groups: Vec<Vec<Op>> = groups
-        .into_iter()
-        .map(|ops| {
-            ops.into_iter()
-                .filter(|op| refusal(build, op, &pools.tree).is_some_and(pob_refuses))
-                .collect::<Vec<_>>()
-        })
-        .filter(|ops| !ops.is_empty())
-        .collect();
+    let candidates = two
+        .iter()
+        .copied()
+        .map(Op::Alloc)
+        .chain(one.iter().copied().map(Op::Dealloc))
+        .chain(SLOTS.iter().map(|slot| Op::RemoveItem((*slot).to_owned())));
+    let mut groups: Vec<(OpFault, Vec<Op>)> = Vec::new();
+    for op in candidates {
+        let Some(fault) = refusal(build, &op, &pools.tree).filter(|&fault| pob_refuses(fault))
+        else {
+            continue;
+        };
+        match groups.iter_mut().find(|(seen, _)| *seen == fault) {
+            Some((_, ops)) => ops.push(op),
+            None => groups.push((fault, vec![op])),
+        }
+    }
     let sets = &build.passive_spec.weapon_sets;
     let near_set: Vec<&Op> = groups
         .iter()
-        .flatten()
+        .flat_map(|(_, ops)| ops)
         .filter(|op| match op {
             Op::Alloc(node) | Op::Dealloc(node) => {
                 near(&[*node]).iter().any(|id| sets.contains_key(id))
@@ -261,7 +261,7 @@ fn refused(build: &Build, pools: &Pools<'_>, rng: &mut Rng) -> Option<Op> {
     if !near_set.is_empty() && rng.below(2) == Some(0) {
         return rng.pick(&near_set).map(|op| (*op).clone());
     }
-    let group = rng.pick(&groups)?;
+    let (_, group) = rng.pick(&groups)?;
     rng.pick(group).cloned()
 }
 
