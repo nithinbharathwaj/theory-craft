@@ -613,6 +613,10 @@ pub(super) fn slot_weapon_set(name: &str) -> Option<f64> {
         .and_then(|slot| slot.weapon_set)
 }
 
+pub(super) fn base_weapon_slot_name(name: &str) -> String {
+    name.replace(" Swap", "").replace(" Set 3", "")
+}
+
 /// What the weapon slots of each weapon set hold, as skill setup reads them.
 #[derive(Debug)]
 pub(super) struct Weapons<'d> {
