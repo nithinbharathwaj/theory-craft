@@ -27,7 +27,7 @@ pub(in crate::stages::setup) struct Weapon<'d> {
     /// `weaponTypeInfo[type]`; none for an empty hand's `{}`.
     pub(in crate::stages::setup) info: Option<(&'d str, &'d WeaponType)>,
     /// The types `asThoughUsing` holds true.
-    pub(in crate::stages::setup) as_though: Vec<&'d str>,
+    pub(in crate::stages::setup) as_though: Vec<Box<str>>,
     /// `countsAsAll1H`.
     pub(in crate::stages::setup) counts_as_all_1h: bool,
 }
@@ -226,7 +226,7 @@ mod tests {
             Hand::Unusable(info)
         );
         let palm = Weapon {
-            as_though: vec!["Staff"],
+            as_though: vec!["Staff".into()],
             ..weapon("None")
         };
         let both = flags_of(weapon_flags(&palm, &[&staves, &bows]).unwrap());

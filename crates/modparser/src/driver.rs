@@ -405,9 +405,9 @@ mod tests {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 323, true),
+                ("local:mod", 365, true),
                 ("local:grantedExtraSkill", 2, true),
-                ("local:firstToUpper", 61, false),
+                ("local:firstToUpper", 79, false),
             ];
             let mut diverging = Vec::new();
             for (helper, count, reaches_grants) in cases {
