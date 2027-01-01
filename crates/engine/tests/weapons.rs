@@ -306,7 +306,7 @@ fn shield_charge_disabled(off_hand: Option<&str>) -> Option<DisableReason> {
     charge.skill.disabled
 }
 
-tc_crosscheck::at_pin!(a_shield_in_the_off_hand_lets_shield_skills_be_used);
+#[test]
 fn a_shield_in_the_off_hand_lets_shield_skills_be_used() {
     let disabled = (
         shield_charge_disabled(Some(SHIELD)),
