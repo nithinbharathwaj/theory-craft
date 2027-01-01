@@ -346,6 +346,8 @@ owner = "crates/engine/tests/instances.rs"
 diverging = [
   { id = "tree-variant-conflict-duelist-l50 no instance AfterDefence|player|RedbladeForgePlayer|-|main|1", catch_up = ["C6"], reason = "the tree-granted RedbladeForgePlayer, PoB's main skill there (CalcSetup.lua:249-250), has no instance of ours" },
   { id = "tree-variant-conflict-duelist-l50 no instance defence.exit|player|MeleeUnarmedPlayer|-|main|1", catch_up = ["C6"], reason = "our main skill stays the unarmed attack, which PoB does not run there" },
+  { id = "tree-variant-conflict-duelist-l50 no instance AfterDefenceEstimations|player|RedbladeForgePlayer|-|main|1", catch_up = ["C6"], reason = "the tree-granted RedbladeForgePlayer, PoB's main skill there (CalcSetup.lua:249-250), has no instance of ours" },
+  { id = "tree-variant-conflict-duelist-l50 no instance buildDefenceEstimations.exit|player|MeleeUnarmedPlayer|-|main|1", catch_up = ["C6"], reason = "our main skill stays the unarmed attack, which PoB does not run there" },
 ]
 
 # Each entry instance whose costs differ, as `<key> (<fixture>): <why>`, and how many match.
