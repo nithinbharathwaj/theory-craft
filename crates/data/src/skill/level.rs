@@ -85,7 +85,7 @@ pub struct SkillLevel {
     pub attack_speed_multiplier: Option<f64>,
     /// PoB's `attackTime`, in milliseconds.
     pub attack_time: Option<f64>,
-    /// PoB's `additionalAttackTime`, in milliseconds.
+    /// PoB's `additionalAttackTime`, in seconds.
     pub additional_attack_time: Option<f64>,
     /// The cooldown, in seconds.
     pub cooldown: Option<f64>,

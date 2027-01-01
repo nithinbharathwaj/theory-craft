@@ -311,7 +311,7 @@ pub fn resolve_skills<'d>(
         level: f64::from(build.level.get()),
         main: build.main_socket_group,
         active,
-        weapons: &weapons.classes,
+        weapons: &weapons.held,
     };
     let third_set_attack = granted::third_set_attack(data, &cx);
     let main = granted::apply(
