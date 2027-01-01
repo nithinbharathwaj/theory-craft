@@ -48,8 +48,9 @@ fn encode(modifier: &Modifier) -> String {
 fn committed_data_loads_with_the_counts_of_its_manifest() {
     let data = load(&files());
     let counts = data.manifest().counts;
-    assert_eq!((counts.classes, counts.nodes), (10, 5422));
-    assert_eq!((data.classes().len(), data.nodes().len()), (10, 5422));
+    let loaded = (data.classes().len(), data.nodes().len());
+    assert_eq!(loaded, (counts.classes, counts.nodes));
+    assert_eq!(loaded, (10, 5422));
     let dir = common::committed_dir();
     let name = dir.file_name().unwrap().to_str().unwrap();
     assert_eq!(name, format!("pob-{}", &data.manifest().pob_commit[..8]));
@@ -116,7 +117,7 @@ fn committed_default_attacks_name_pobs_resolved_gems() {
 #[test]
 fn committed_minions_hold_pobs_minions_and_spectres() {
     let data = load(&files());
-    assert_eq!(data.manifest().counts.minions, 641);
+    assert_eq!(data.minions().len(), data.manifest().counts.minions);
     assert_eq!(data.minions().len(), 641);
     let zombie = data.minion("RaisedZombie").unwrap();
     assert_eq!(
@@ -164,9 +165,12 @@ fn committed_minions_hold_pobs_minions_and_spectres() {
     );
     assert_eq!(cocoon.spectre_reservation, 90.0);
     let raise = data.skill("RaiseZombiePlayer").unwrap().unwrap();
-    assert_eq!(&*raise.minion_list, ["RaisedZombie".into()]);
+    assert_eq!(
+        raise.minion_list.as_deref(),
+        Some(&["RaisedZombie".into()][..])
+    );
     let fireball = data.skill("FireballPlayer").unwrap().unwrap();
-    assert!(fireball.minion_list.is_empty());
+    assert_eq!(fireball.minion_list, None);
 }
 
 // Behaviour reference: src/Data/Costs.lua, src/Data/Misc.lua data.monsterLifeTable,
