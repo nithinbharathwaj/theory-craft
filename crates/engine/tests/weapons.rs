@@ -176,6 +176,8 @@ fn witch(lines: &str, skill: &str, hands: [Option<&str>; 2]) -> Envs {
 
 const CLUB: &str = "Rarity: NORMAL\nWooden Club\nWooden Club\nImplicits: 0";
 const SHIELD: &str = "Rarity: NORMAL\nGolden Shield\nGolden Shield\nImplicits: 0";
+/// PoB's weapon type of a quarterstaff, which Hollow Palm attacks as.
+const QUARTERSTAFF: &str = "Quarterstaff";
 
 fn club_with(line: &str) -> String {
     format!("Rarity: MAGIC\nClub\nWooden Club\nImplicits: 0\n{line}")
@@ -236,7 +238,7 @@ fn hollow_palm_puts_the_unarmed_weapon_in_both_hands_as_though_a_staff() {
     let state = envs.get(PassEnv::Main);
     let [main, off] = weapons(state).map(Option::unwrap);
     assert_eq!(main, off);
-    assert_eq!(as_though(&main), ["Quarterstaff"]);
+    assert_eq!(as_though(&main), [QUARTERSTAFF]);
     assert_eq!(main.weapon_type, witch_unarmed().weapon_type);
     assert!(hollow_palm(state));
 }
@@ -256,8 +258,8 @@ fn hollow_palm_and_facebreaker_need_an_empty_main_hand() {
 fn facebreaker_attacks_unarmed_as_though_a_one_handed_mace() {
     let envs = witch("hollow palm\nmace unarmed", FIREBALL, [None, None]);
     let [main, off] = weapons(envs.get(PassEnv::Main)).map(Option::unwrap);
-    assert_eq!(as_though(&main), ["One Hand Mace", "Quarterstaff"]);
-    assert_eq!(as_though(&off), ["Quarterstaff"]);
+    assert_eq!(as_though(&main), ["One Hand Mace", QUARTERSTAFF]);
+    assert_eq!(as_though(&off), [QUARTERSTAFF]);
     let envs = witch("mace unarmed", FIREBALL, [None, None]);
     let [main, off] = weapons(envs.get(PassEnv::Main)).map(Option::unwrap);
     assert_eq!(as_though(&main), ["One Hand Mace"]);
