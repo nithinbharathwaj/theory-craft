@@ -11,7 +11,7 @@ use tc_core::RequestBudget;
 use tc_core::budget::BudgetLimits;
 use tc_core::canon::{self, CanonKey, CanonValue};
 use tc_engine::setup::{SetupStages, new_state, resolve};
-use tc_engine::{ActorRef, DiagnosticKind, Envs, PassEnv, State};
+use tc_engine::{ActorRef, CalcEnv, DiagnosticKind, Envs, PassEnv, State};
 
 use common::{DATA, WITCH, Xml};
 
@@ -28,7 +28,8 @@ fn set_up(inputs: &str) -> Envs {
     .build();
     let mut budget = RequestBudget::new(BudgetLimits::default());
     let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
-    let stages = SetupStages::new(&build, &DATA, &setup, DATA.oracle());
+    let env = CalcEnv::new(&build, &DATA, &setup);
+    let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
     let schedule = stages.schedule(&mut budget).unwrap();
     let mut envs = Envs::new(new_state(&DATA, &mut budget).unwrap());
     schedule.run(&mut envs, &mut budget).unwrap();
@@ -144,6 +145,7 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="ruthlessSupportMode" string="MAX"/>"##,
         r##"<Input name="EEIgnoreHitDamage" boolean="true"/>"##,
         r##"<Input name="ChanceToIgnoreEnemyPhysicalDamageReductionMode" string="MAX"/>"##,
+        r##"<Input name="PvpScaling" boolean="true"/>"##,
         r##"<Input name="repeatMode" string="AVERAGE"/>"##,
         r##"<Placeholder name="enemyLevel" number="1"/>"##,
     ];
@@ -154,6 +156,7 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
     }
 }
 
+/// PoB 0.28.1 adds these options; where the data lacks them, neither side holds their mods.
 #[test]
 fn config_defaults_add_the_life_percentage_flame_scale_and_dark_whisper_mods_as_pob_does() {
     let path = concat!(
@@ -170,8 +173,9 @@ fn config_defaults_add_the_life_percentage_flame_scale_and_dark_whisper_mods_as_
         "Multiplier:LeviathanScale",
         "CurseEffect",
     ] {
-        let ours: serde_json::Value =
-            serde_json::from_str(&mods(state, ActorRef::Player, name).unwrap()).unwrap();
+        let ours = mods(state, ActorRef::Player, name).map_or(serde_json::Value::Null, |text| {
+            serde_json::from_str(&text).unwrap()
+        });
         assert_eq!(
             ours, golden["actors"]["player"]["layers"][0]["mods"][name],
             "{name}"
