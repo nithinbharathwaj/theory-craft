@@ -77,6 +77,11 @@ pub enum OpFault {
     /// The node is already allocated.
     #[error("the node is already allocated")]
     AlreadyAllocated,
+    /// PoB2 would change the allocation when loading the build: infer a variant from the nodes
+    /// that require it, or deallocate nodes with no path to a start or whose variant requirement
+    /// is not met. [`crate::pathing`] makes those changes first.
+    #[error("PoB2 would change the allocation when loading the build")]
+    Unsettled,
     /// No allocated node outside weapon sets is linked to the node.
     #[error("the node is not next to the allocated tree")]
     NotAdjacent,
@@ -368,7 +373,7 @@ impl Build {
             }
             Op::RemoveItem(slot) => remove_item(self.items.as_mut(), slot),
             Op::SetVariant { node, effect } => self.edit_tree(tree, budget, |build, budget| {
-                build.set_variant(*node, *effect, tree, budget)
+                build.passive_spec.set_variant(*node, *effect, tree, budget)
             }),
         }
     }
@@ -406,13 +411,22 @@ impl Build {
             return Err(OpFault::AlreadyAllocated.into());
         }
         budget.charge_iter(Counter::Iterations, spec.nodes.len())?;
+        for _ in 0..spec.nodes.len().saturating_mul(3) {
+            reserve_btree_entry::<NodeId, u8>(budget)?;
+        }
         let allocated: BTreeSet<NodeId> = spec.nodes.iter().copied().collect();
         let is_allocated = |id: NodeId| allocated.contains(&id);
         let choices = tree.choices(&spec.variant_overrides);
+        let modes = modes(spec);
+        if !inferred(tree, &modes, &choices, budget)?.is_empty()
+            || settle(tree, &modes, &choices, budget)?.len() != modes.len()
+        {
+            return Err(OpFault::Unsettled.into());
+        }
         if !node.pathable(&is_allocated, &choices) {
             return Err(OpFault::Locked.into());
         }
-        let starts = tree.alternate_starts(&modes(spec), budget)?;
+        let starts = tree.alternate_starts(&modes, budget)?;
         // A path from a weapon-set node would move that branch out of its set.
         let adjacent = node.detached()
             || node.linked.iter().any(|link| {
@@ -447,41 +461,6 @@ impl Build {
             spec.attribute_overrides.insert(id, Attribute::Strength);
         }
         spec.variant_overrides.extend(first_variant);
-        Ok(())
-    }
-
-    // Behaviour reference: src/Classes/PassiveSpec.lua SwitchVariantNode, BuildAllDependsAndPaths
-    // (lines 3038-3057, 1610-1615) and src/Classes/TreeTab.lua ModifyVariantPopup @ 868135ae
-    fn set_variant(
-        &mut self,
-        id: NodeId,
-        effect: EffectId,
-        tree: &Tree,
-        budget: &mut RequestBudget,
-    ) -> Result<(), BuildError> {
-        let node = tree.node(id)?;
-        if !node.variants.contains(&effect) {
-            return Err(OpFault::UnknownVariant.into());
-        }
-        let spec = &self.passive_spec;
-        budget.charge_iter(Counter::Iterations, spec.nodes.len())?;
-        let allocated: BTreeSet<NodeId> = spec.nodes.iter().copied().collect();
-        let is_allocated = |id: NodeId| allocated.contains(&id);
-        let mut choices = tree.choices(&spec.variant_overrides);
-        choices.insert(id, effect);
-        let unmet = allocated.iter().any(|&other| {
-            tree.node(other).is_ok_and(|other| {
-                other.requirement_parent() == Some(id)
-                    && other.requirement_unmet(&is_allocated, &choices)
-            })
-        });
-        if unmet {
-            return Err(OpFault::HasDependents.into());
-        }
-        let overrides = &mut self.passive_spec.variant_overrides;
-        reserve_items(overrides, 1, budget)?;
-        overrides.retain(|o| o.node != id);
-        overrides.push(VariantOverride { node: id, effect });
         Ok(())
     }
 
@@ -535,6 +514,41 @@ impl Build {
 }
 
 impl PassiveSpec {
+    // Behaviour reference: src/Classes/PassiveSpec.lua SwitchVariantNode, BuildAllDependsAndPaths
+    // (lines 3038-3057, 1610-1615) and src/Classes/TreeTab.lua ModifyVariantPopup @ 868135ae
+    pub(crate) fn set_variant(
+        &mut self,
+        id: NodeId,
+        effect: EffectId,
+        tree: &Tree,
+        budget: &mut RequestBudget,
+    ) -> Result<(), BuildError> {
+        let node = tree.node(id)?;
+        if !node.variants.contains(&effect) {
+            return Err(OpFault::UnknownVariant.into());
+        }
+        let spec = &*self;
+        budget.charge_iter(Counter::Iterations, spec.nodes.len())?;
+        let allocated: BTreeSet<NodeId> = spec.nodes.iter().copied().collect();
+        let is_allocated = |id: NodeId| allocated.contains(&id);
+        let mut choices = tree.choices(&spec.variant_overrides);
+        choices.insert(id, effect);
+        let unmet = allocated.iter().any(|&other| {
+            tree.node(other).is_ok_and(|other| {
+                other.requirement_parent() == Some(id)
+                    && other.requirement_unmet(&is_allocated, &choices)
+            })
+        });
+        if unmet {
+            return Err(OpFault::HasDependents.into());
+        }
+        let overrides = &mut self.variant_overrides;
+        reserve_items(overrides, 1, budget)?;
+        overrides.retain(|o| o.node != id);
+        overrides.push(VariantOverride { node: id, effect });
+        Ok(())
+    }
+
     // Behaviour reference: src/Classes/PassiveSpec.lua DeallocNode, BuildAllDependsAndPaths,
     // FindStartFromNode (lines 1165-1178, 1213-1244, 1610-1615, 1957-2055) @ 868135ae
     pub(crate) fn dealloc(
@@ -643,6 +657,74 @@ pub(crate) fn connected(
     Ok(out)
 }
 
+// Behaviour reference: src/Classes/PassiveSpec.lua RestoreVariantsFromAllocations
+// (lines 495-515) @ 868135ae
+pub(crate) fn inferred(
+    tree: &Tree,
+    modes: &BTreeMap<NodeId, u8>,
+    choices: &BTreeMap<NodeId, EffectId>,
+    budget: &mut RequestBudget,
+) -> Result<BTreeMap<NodeId, EffectId>, BuildError> {
+    budget.charge_iter(Counter::Iterations, modes.len())?;
+    let mut named: BTreeMap<NodeId, Option<EffectId>> = BTreeMap::new();
+    for node in modes.keys().filter_map(|id| tree.node(*id).ok()) {
+        let Some(VariantRequirement {
+            node: parent,
+            effect: Some(effect),
+        }) = node.requirement
+        else {
+            continue;
+        };
+        let (parent, effect) = (NodeId(parent.get()), EffectId(effect.get()));
+        if modes.contains_key(&parent) && !choices.contains_key(&parent) {
+            if !named.contains_key(&parent) {
+                reserve_btree_entry::<NodeId, Option<EffectId>>(budget)?;
+            }
+            named
+                .entry(parent)
+                .and_modify(|seen| {
+                    if *seen != Some(effect) {
+                        *seen = None;
+                    }
+                })
+                .or_insert(Some(effect));
+        }
+    }
+    Ok(named
+        .into_iter()
+        .filter_map(|(parent, effect)| Some((parent, effect?)))
+        .filter(|(parent, effect)| {
+            tree.node(*parent)
+                .is_ok_and(|node| node.variants.contains(effect))
+        })
+        .collect())
+}
+
+/// The nodes of `modes` a rebuild keeps: it deallocates the nodes whose variant requirement is
+/// not met, then those with no path to a start. Nodes the tree does not have are kept.
+// Behaviour reference: src/Classes/PassiveSpec.lua BuildAllDependsAndPaths (lines 1610-1615,
+// 2000-2170) @ 868135ae
+pub(crate) fn settle(
+    tree: &Tree,
+    modes: &BTreeMap<NodeId, u8>,
+    choices: &BTreeMap<NodeId, EffectId>,
+    budget: &mut RequestBudget,
+) -> Result<BTreeSet<NodeId>, BuildError> {
+    budget.charge_iter(Counter::Iterations, modes.len())?;
+    let met: BTreeMap<NodeId, u8> = modes
+        .iter()
+        .filter(|(id, _)| {
+            !tree.node(**id).is_ok_and(|node| {
+                node.requirement_unmet(&|parent| modes.contains_key(&parent), choices)
+            })
+        })
+        .map(|(&id, &mode)| (id, mode))
+        .collect();
+    let mut kept = connected(tree, &met, budget)?;
+    kept.extend(met.keys().filter(|id| tree.node(**id).is_err()));
+    Ok(kept)
+}
+
 /// Empties `slot` in the active item set: the `ItemSet` whose id is the `activeItemSet`, else the
 /// first.
 // Behaviour reference: src/Classes/ItemsTab.lua SetActiveItemSet, Save and
@@ -736,12 +818,13 @@ pub(crate) mod tests {
     /// The tree of the tests: start 1; 2 and 3 linked to it, 3 an attribute node; 4 past 2; 5 a
     /// fixed node by 1; 6 past 4 and 7, unlocked by 4; 7 linked to 2, 3, 4 and 6, closing loops.
     /// Ascendancy `A`: start 10, 11 past it and linked to 2. Variant node 12 by 1, with variants
-    /// 100 and 200; 13 past it needs 200, 14 past it needs no variant.
+    /// 100 and 200; 13 past it needs 200, 14 past it needs no variant. 15 past 2 is free to
+    /// allocate.
     fn tree() -> Tree {
         let mut tree = Tree::default();
         for (id, role, linked) in [
             (1, Role::Start, &[2, 3, 5, 12, 20][..]),
-            (2, Role::Allocatable, &[1, 4, 7, 11]),
+            (2, Role::Allocatable, &[1, 4, 7, 11, 15]),
             (3, Role::Allocatable, &[1, 7]),
             (4, Role::Allocatable, &[2, 6, 7]),
             (5, Role::Fixed, &[1]),
@@ -752,9 +835,10 @@ pub(crate) mod tests {
             (12, Role::Allocatable, &[1, 13, 14]),
             (13, Role::Allocatable, &[12]),
             (14, Role::Allocatable, &[12]),
-            (15, Role::Allocatable, &[]),
+            (15, Role::Allocatable, &[2]),
             (16, Role::Allocatable, &[2]),
             (17, Role::Allocatable, &[]),
+            (18, Role::Allocatable, &[]),
             (20, Role::Allocatable, &[1, 21, 23]),
             (21, Role::Fixed, &[20, 22]),
             (22, Role::Allocatable, &[21]),
@@ -763,13 +847,14 @@ pub(crate) mod tests {
             tree.nodes.insert(NodeId(id), node(role, linked));
         }
         let nodes = &mut tree.nodes;
-        nodes.get_mut(&NodeId(15)).unwrap().free = true;
+        nodes.get_mut(&NodeId(18)).unwrap().free = true;
         nodes.get_mut(&NodeId(16)).unwrap().only_weapon_set = true;
         nodes.get_mut(&NodeId(20)).unwrap().multiple_choice = true;
         for id in [21, 23] {
             nodes.get_mut(&NodeId(id)).unwrap().option = true;
         }
         nodes.get_mut(&NodeId(3)).unwrap().attribute = true;
+        nodes.get_mut(&NodeId(15)).unwrap().free = true;
         nodes.get_mut(&NodeId(6)).unwrap().unlock_constraint = Box::new([NodeId(4)]);
         for id in [10, 11] {
             nodes.get_mut(&NodeId(id)).unwrap().ascendancy = Some("A".into());
@@ -847,14 +932,40 @@ pub(crate) mod tests {
 
     #[test]
     fn alloc_next_only_to_a_node_whose_unlock_constraint_is_unmet_is_refused() {
-        // 6 is allocated but 4, which unlocks it, is not: no path starts from 6.
-        for target in [4, 7] {
+        let mut locked = tree();
+        locked.nodes.get_mut(&NodeId(7)).unwrap().unlock_constraint = Box::new([NodeId(4)]);
+        let mut b = build("1,3,7", "", "");
+        let err = b.apply(
+            &Op::Alloc(NodeId(4)),
+            &locked,
+            &mut RequestBudget::default(),
+        );
+        assert!(
+            matches!(err, Err(BuildError::InvalidOp(OpFault::NotAdjacent))),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn alloc_refuses_a_build_holding_nodes_pob_prunes_on_load() {
+        for list in ["1,6", "1,12,13"] {
             refused(
-                build("1,6", "", ""),
-                &Op::Alloc(NodeId(target)),
-                OpFault::NotAdjacent,
+                build(list, "", ""),
+                &Op::Alloc(NodeId(2)),
+                OpFault::Unsettled,
             );
         }
+    }
+
+    #[test]
+    fn a_free_node_allocates_next_to_the_tree_and_keeps_itself_connected() {
+        let mut b = build("1,2", "", "");
+        apply(&mut b, &Op::Alloc(NodeId(15))).unwrap();
+        assert_eq!(nodes(&b), [1, 2, 15]);
+        apply(&mut b, &Op::Dealloc(NodeId(2))).unwrap();
+        assert_eq!(nodes(&b), [1, 15]);
+        apply(&mut b, &Op::Dealloc(NodeId(15))).unwrap();
+        assert_eq!(nodes(&b), [1]);
     }
 
     #[test]
@@ -1118,9 +1229,9 @@ pub(crate) mod tests {
     #[test]
     fn alloc_of_a_free_node_linked_to_none_appends_it_alone() {
         let mut b = build("1", "", "");
-        apply(&mut b, &Op::Alloc(NodeId(15))).unwrap();
-        assert_eq!(nodes(&b), [1, 15]);
-        apply(&mut b, &Op::Dealloc(NodeId(15))).unwrap();
+        apply(&mut b, &Op::Alloc(NodeId(18))).unwrap();
+        assert_eq!(nodes(&b), [1, 18]);
+        apply(&mut b, &Op::Dealloc(NodeId(18))).unwrap();
         assert_eq!(nodes(&b), [1]);
         refused(
             build("1", "", ""),
@@ -1171,8 +1282,12 @@ pub(crate) mod tests {
     #[test]
     fn alloc_imports_no_option_an_override_names_off_a_multiple_choice_node() {
         let off_parent = r#"<Overrides><VariantOverride nodeId="22" effectId="21"/></Overrides>"#;
+        let mut tree = tree();
+        tree.nodes.get_mut(&NodeId(1)).unwrap().linked = [2, 3, 5, 12, 20, 22].map(NodeId).into();
+        tree.nodes.get_mut(&NodeId(22)).unwrap().linked = [21, 1].map(NodeId).into();
         let mut b = build("1,20,22", off_parent, "");
-        apply(&mut b, &Op::Alloc(NodeId(2))).unwrap();
+        b.apply(&Op::Alloc(NodeId(2)), &tree, &mut RequestBudget::default())
+            .unwrap();
         assert_eq!(nodes(&b), [1, 20, 22, 2]);
         assert!(variants(&b).is_empty());
     }

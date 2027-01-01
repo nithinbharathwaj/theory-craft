@@ -10,6 +10,7 @@ import type {
   ClassInfo,
   ConfigSection,
   EngineInfo,
+  ItemRead,
   NumericOutputKey,
 } from "../engine/contract.ts";
 import {
@@ -84,6 +85,7 @@ export interface BuildState {
   ) => Promise<LoadedBuild | undefined>;
   readonly classes: () => Promise<readonly ClassInfo[]>;
   readonly configOptions: () => Promise<readonly ConfigSection[]>;
+  readonly readItems: (texts: readonly string[]) => Promise<readonly ItemRead[]>;
   readonly explain: (build: LoadedBuild, stat: NumericOutputKey) => Promise<Breakdown>;
 }
 
@@ -245,6 +247,7 @@ export function createBuildStore({
         ).then(save),
       classes: () => engine.classes(),
       configOptions: () => engine.configOptions(),
+      readItems: (texts) => engine.readItems(texts),
       editBuild: (id, change) => enqueue(() => edit(id, change)),
       explain: (build, stat) => {
         const cache = explained.get(build) ?? new Map<NumericOutputKey, Promise<Breakdown>>();

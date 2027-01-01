@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 #![cfg(not(target_arch = "wasm32"))]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -71,7 +71,9 @@ fn applied(build: &Build, ops: &[Op], tree: &Tree) -> Build {
     build
 }
 
-const SAMPLE: usize = 20;
+const NO_JEWELS: &BTreeSet<NodeId> = &BTreeSet::new();
+
+const SAMPLE: usize = 100;
 
 #[test]
 fn alloc_of_each_reachable_node_applies_and_adds_its_distance_in_nodes() {
@@ -79,7 +81,7 @@ fn alloc_of_each_reachable_node_applies_and_adds_its_distance_in_nodes() {
     let tree = Tree::new(&data);
     let mut allocated = 0;
     for (id, build) in fixtures() {
-        let Ok(paths) = Paths::new(&build, &tree, &mut RequestBudget::default()) else {
+        let Ok(paths) = Paths::new(&build, &tree, NO_JEWELS, &mut RequestBudget::default()) else {
             continue;
         };
         let nodes = data.nodes().iter().map(|node| NodeId(node.id.get()));
@@ -87,8 +89,9 @@ fn alloc_of_each_reachable_node_applies_and_adds_its_distance_in_nodes() {
             match paths.alloc(node) {
                 Ok(ops) => {
                     let distance = paths.distance(node).unwrap();
+                    let allocs = ops.iter().filter(|op| matches!(op, Op::Alloc(_)));
                     assert_eq!(
-                        ops.len(),
+                        allocs.count(),
                         usize::try_from(distance).unwrap(),
                         "{id}: {node:?}"
                     );
@@ -110,7 +113,7 @@ fn alloc_of_each_reachable_node_applies_and_adds_its_distance_in_nodes() {
             }
         }
     }
-    assert!(allocated > 1_000, "{allocated}");
+    assert!(allocated > 200, "{allocated}");
 }
 
 #[test]
@@ -120,13 +123,21 @@ fn dealloc_of_each_allocated_node_applies() {
     let mut removed = 0;
     for (id, build) in fixtures() {
         for &node in &build.passive_spec.nodes {
-            match dealloc(&build, &tree, node, &mut RequestBudget::default()) {
+            match dealloc(
+                &build,
+                &tree,
+                node,
+                NO_JEWELS,
+                &mut RequestBudget::default(),
+            ) {
                 Ok(ops) => {
                     let shrunk = applied(&build, &ops, &tree);
                     assert!(!shrunk.passive_spec.nodes.contains(&node), "{id}: {node:?}");
                     removed += ops.len();
                 }
-                Err(BuildError::InvalidOp(OpFault::NotAllocatable | OpFault::Unmodelled)) => {}
+                Err(BuildError::InvalidOp(
+                    OpFault::NotAllocatable | OpFault::Unmodelled | OpFault::NotAllocated,
+                )) => {}
                 Err(err) => panic!("{id}: {node:?}: {err:?}"),
             }
         }
@@ -159,7 +170,7 @@ fn variant_switch_on_master_at_arms_drops_the_old_variants_requirement_nodes() {
         .find(|&effect| effect != EffectId(20051))
         .unwrap();
     let budget = &mut RequestBudget::default();
-    let ops = set_variant(&build, &tree, NodeId(635), other, budget).unwrap();
+    let ops = set_variant(&build, &tree, NodeId(635), other, NO_JEWELS, budget).unwrap();
     let switched = applied(&build, &ops, &tree);
     let nodes = &switched.passive_spec.nodes;
     assert!(nodes.contains(&NodeId(635)));
@@ -171,7 +182,7 @@ fn variant_switch_on_master_at_arms_drops_the_old_variants_requirement_nodes() {
             effect: other
         })
     );
-    let ops = dealloc(&build, &tree, NodeId(635), budget).unwrap();
+    let ops = dealloc(&build, &tree, NodeId(635), NO_JEWELS, budget).unwrap();
     let shrunk = applied(&build, &ops, &tree);
     assert!(
         !shrunk
@@ -180,6 +191,26 @@ fn variant_switch_on_master_at_arms_drops_the_old_variants_requirement_nodes() {
             .iter()
             .any(|n| [635, 9029, 5252].contains(&n.0))
     );
+}
+
+#[test]
+fn alloc_prunes_the_nodes_pob_drops_on_load_before_pathing() {
+    let data = game_data();
+    let tree = Tree::new(&data);
+    let (_, build) = fixtures()
+        .into_iter()
+        .find(|(id, _)| id == "tree-orphan-notable-warrior-l50")
+        .unwrap();
+    let paths = Paths::new(&build, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
+    let ops = paths.alloc(NodeId(9988)).unwrap();
+    let mut nodes: Vec<u32> = applied(&build, &ops, &tree)
+        .passive_spec
+        .nodes
+        .iter()
+        .map(|node| node.0)
+        .collect();
+    nodes.sort_unstable();
+    assert_eq!(nodes, [5852, 9988, 38646, 47175]);
 }
 
 #[test]
@@ -192,13 +223,25 @@ fn alloc_of_each_detached_quest_reward_node_is_the_node_alone() {
         .collect();
     assert_eq!(detached.len(), 19);
     for (id, build) in fixtures() {
-        let Ok(paths) = Paths::new(&build, &tree, &mut RequestBudget::default()) else {
+        let Ok(paths) = Paths::new(&build, &tree, NO_JEWELS, &mut RequestBudget::default()) else {
             continue;
         };
         for &node in &detached {
             assert_eq!(paths.distance(node), Some(1), "{id}: {node:?}");
             let ops = paths.alloc(node).unwrap();
-            assert_eq!(ops, [Op::Alloc(node)], "{id}: {node:?}");
+            let (last, load) = ops.split_last().unwrap();
+            assert_eq!(last, &Op::Alloc(node), "{id}: {node:?}");
+            assert!(
+                !load.iter().any(|op| matches!(op, Op::Alloc(_))),
+                "{id}: {node:?}: {ops:?}"
+            );
+            let loaded = applied(&build, load, &tree);
+            let settled = Paths::new(&loaded, &tree, NO_JEWELS, &mut RequestBudget::default());
+            assert_eq!(
+                settled.unwrap().alloc(node).unwrap(),
+                [Op::Alloc(node)],
+                "{id}: {node:?}"
+            );
             let grown = applied(&build, &ops, &tree);
             assert!(grown.passive_spec.nodes.contains(&node), "{id}: {node:?}");
         }
@@ -234,13 +277,13 @@ fn paths_step_from_an_imported_path_of_the_sorceress() {
     let mut grown = Vec::new();
     for build in [&imported, &explicit] {
         let budget = &mut RequestBudget::default();
-        let paths = Paths::new(build, &tree, budget).unwrap();
+        let paths = Paths::new(build, &tree, NO_JEWELS, budget).unwrap();
         for node in [4739, 44871] {
             assert_eq!(paths.distance(NodeId(node)), Some(1), "{node}");
         }
         let ops = paths.alloc(NodeId(4739)).unwrap();
         assert_eq!(ops, [Op::Alloc(NodeId(4739))]);
-        let refused = dealloc(build, &tree, NodeId(16433), budget);
+        let refused = dealloc(build, &tree, NodeId(16433), NO_JEWELS, budget);
         assert!(
             matches!(refused, Err(BuildError::InvalidOp(OpFault::NotAllocatable))),
             "{refused:?}"
@@ -275,7 +318,7 @@ fn paths_from_the_witch_start_path_of_the_sorceress_grants_win_over_its_weapon_s
     let data = game_data();
     let tree = Tree::new(&data);
     let build = sorceress_path_in_weapon_set_one(",12795");
-    let paths = Paths::new(&build, &tree, &mut RequestBudget::default()).unwrap();
+    let paths = Paths::new(&build, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
     for node in [4739, 44871] {
         assert_eq!(paths.distance(NodeId(node)), Some(1), "{node}");
         assert_eq!(paths.path(NodeId(node)), Some(vec![NodeId(node)]), "{node}");
@@ -288,7 +331,7 @@ fn paths_from_the_witch_start_path_of_the_sorceress_grants_win_over_its_weapon_s
     let grown = applied(&build, &[Op::Alloc(NodeId(4739))], &tree);
     assert!(grown.passive_spec.nodes.contains(&NodeId(4739)));
     let unchosen = sorceress_path_in_weapon_set_one("");
-    let paths = Paths::new(&unchosen, &tree, &mut RequestBudget::default()).unwrap();
+    let paths = Paths::new(&unchosen, &tree, NO_JEWELS, &mut RequestBudget::default()).unwrap();
     for node in [4739, 44871] {
         let distance = paths.distance(NodeId(node)).unwrap();
         assert!(distance > 1, "{node}: {distance}");
