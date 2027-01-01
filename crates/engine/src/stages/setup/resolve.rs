@@ -40,7 +40,7 @@ pub struct Setup<'d> {
     unsupported: Box<[&'static str]>,
     variants: BTreeMap<NodeId, EffectId>,
     skills: SkillSetup<'d>,
-    config: ConfigTab,
+    config: ConfigTab<'d>,
 }
 
 /// PoB's `allocatedNotableCount` and `allocatedSmithBodyArmourNodeCount`, as the spec holds them
@@ -172,7 +172,7 @@ impl<'d> Setup<'d> {
         &self.skills
     }
 
-    pub(in crate::stages) fn config(&self) -> &ConfigTab {
+    pub(crate) fn config(&self) -> &ConfigTab<'d> {
         &self.config
     }
 }

@@ -83,7 +83,9 @@ task = "M1-17"
 cases = [
   { fixture = "custom-attributes-huntress-l1", control = "empty-huntress-l1" },
   { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
+  { fixture = "custom-deflection-ranger-l50", control = "empty-ranger-l50" },
   { fixture = "custom-mana-spirit-druid-l50", control = "empty-druid-l50" },
+  { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
 ]
 
 [[mechanic]]
@@ -310,6 +312,7 @@ description = "Flat Evasion Rating"
 task = "M1-20"
 cases = [
   { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
+  { fixture = "custom-deflection-ranger-l50", control = "empty-ranger-l50" },
   { fixture = "evasion-huntress-l90", control = "empty-huntress-l90" },
   { fixture = "tree-armour-evasion-mercenary-l50", control = "empty-mercenary-l50" },
   { fixture = "tree-evasion-ranger-l50", control = "empty-ranger-l50" },
@@ -547,6 +550,8 @@ id = "gear.item_conditions"
 description = "Mods conditional on the equipped items, such as a bonus per equipped item with a given modifier"
 task = "M2-30"
 cases = [
+  { fixture = "gear-item-condition-magic-smith-warrior-l50", control = "gear-item-condition-normal-smith-warrior-l50" },
+  { fixture = "gear-item-condition-normal-smith-warrior-l50", control = "gear-item-condition-magic-smith-warrior-l50" },
   { fixture = "port-defence-resist-per-item-warrior-l50", control = "empty-warrior-l50" },
 ]
 
@@ -694,6 +699,62 @@ cases = [
   { fixture = "port-skills-barrage-ice-shot-ranger-l50", control = "empty-ranger-l50" },
   { fixture = "port-skills-barrage-spiral-volley-ranger-l50", control = "port-skills-barrage-ice-shot-ranger-l50" },
   { fixture = "port-skills-fractional-count-fulldps-sorceress-l50", control = "empty-sorceress-l50" },
+]
+
+[[mechanic]]
+id = "defence.damage_reduction"
+description = "Damage reduction per damage type, from hits, and a lower maximum for one type"
+task = "M5-06"
+cases = [
+  { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
+]
+
+[[mechanic]]
+id = "defence.block_effect"
+description = "The share of a blocked hit's damage taken"
+task = "M5-06"
+cases = [
+  { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
+]
+
+[[mechanic]]
+id = "defence.block_luck"
+description = "Lucky block chances"
+task = "M5-06"
+cases = [
+  { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
+]
+
+[[mechanic]]
+id = "defence.block_recovery"
+description = "Life and Mana recovered on block"
+task = "M5-06"
+cases = [
+  { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
+]
+
+[[mechanic]]
+id = "defence.damage_avoidance"
+description = "A chance to avoid one damage type's damage from hits"
+task = "M5-06"
+cases = [
+  { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
+]
+
+[[mechanic]]
+id = "defence.evade_chance"
+description = "The enemy's chance to be evaded, from Evasion Rating and the enemy's accuracy"
+task = "M5-06"
+cases = [
+  { fixture = "custom-deflection-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "defence.deflection"
+description = "Deflection Rating, flat and gained from Evasion Rating, the chance to deflect and the damage it prevents"
+task = "M5-06"
+cases = [
+  { fixture = "custom-deflection-ranger-l50", control = "empty-ranger-l50" },
 ]
 
 # The mapping of tests/crosscheck/meta/mechanic_discovery.toml: each entry is matched by exactly

@@ -439,6 +439,31 @@ mod tests {
         assert_eq!(low, want);
     }
 
+    /// What `handler` gives for `captures`, against the committed tables.
+    fn answer(
+        handler: &dyn SpecialHandler,
+        captures: &[Captured],
+    ) -> Result<ParseResult, HandlerError> {
+        let (_, tables) = load(&committed_files());
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+            gems: &GemData::default(),
+        };
+        handler.apply(&Args::special(captures), &mut cx)
+    }
+
+    #[test]
+    fn abyssal_resistance_and_lucky_hits_answer_nil_or_raise_as_lua_on_captures_of_no_text() {
+        let text = |text: &str| Captured::Text(text.as_bytes().into());
+        let position = answer(&abyssal_resistance, &[text("13"), Captured::Position(4)]);
+        assert_eq!(position.unwrap().mods, None);
+        let got = answer(&abyssal_resistance, &[text("x"), text("lightning")]);
+        assert!(matches!(got, Err(HandlerError::Lua)));
+        let got = answer(&lucky_hits, &[Captured::Position(1)]);
+        assert!(matches!(got, Err(HandlerError::Lua)));
+    }
+
     #[test]
     fn lucky_hits_take_the_five_damage_types_only() {
         let fire = call(&lucky_hits, &["fire"]);

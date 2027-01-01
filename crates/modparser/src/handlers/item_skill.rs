@@ -204,4 +204,23 @@ mod tests {
         assert_eq!(field(&words, "key").cloned(), text("quality"));
         assert_eq!(field(&words, "gemRequirements"), None);
     }
+
+    #[test]
+    fn gem_property_limits_to_dexterity_and_strength_gems_and_refuses_text_lua_cannot_hold() {
+        for (requirement, key) in [("dexterity", "reqDex"), ("strength", "reqStr")] {
+            let want = ModValue::Table(fields([(key, Some(ModValue::Number(1.0)))]).unwrap());
+            let got = payload("level", "", requirement);
+            assert_eq!(field(&got, "gemRequirements"), Some(&want), "{requirement}");
+        }
+        let tables = ParserTables::default();
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+            gems: &GemData::default(),
+        };
+        let captures =
+            [&b"+1"[..], b"level", b"\xff", b"s"].map(|text| Captured::Text(text.into()));
+        let got = gem_property(&Args::special(&captures), &mut cx);
+        assert!(matches!(got, Err(HandlerError::Unrepresentable)));
+    }
 }
