@@ -12,6 +12,7 @@ import type {
   CalcResult,
   EngineImpl,
   EngineInfo,
+  ItemRead,
   Reply,
 } from "./contract.ts";
 
@@ -25,6 +26,7 @@ const BUILD: BuildText = { format: "code", text: "eJw" };
 const BREAKDOWN: Breakdown = [
   { term: "Value", kind: "Inc", value: 20, source: "Custom:A", sourceName: null, tags: [] },
 ];
+const UNREADABLE: ItemRead = { kind: "Unreadable", reason: "NoBase" };
 const TIMEOUT_MS = 1_000;
 const LOAD_TIMEOUT_MS = 5_000;
 
@@ -69,6 +71,7 @@ function harness(behaviours: readonly Calculate[], loadBehaviours: readonly Load
       classes: () => Promise.resolve({ ok: true, value: [WITCH] }),
       configOptions: () => Promise.resolve({ ok: true, value: CONFIG_SECTIONS }),
       explain: () => Promise.resolve({ ok: true, value: BREAKDOWN }),
+      readItems: () => Promise.resolve({ ok: true, value: [UNREADABLE] }),
     };
     expose(impl, port1);
     workers.push(worker);
@@ -150,6 +153,13 @@ describe("createEngineClient", () => {
     client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
 
     await expect(client.explain(BUILD, "Life")).resolves.toEqual(BREAKDOWN);
+  });
+
+  it("readItems returns the parsed reads", async () => {
+    const { spawn } = harness([answers({ ok: true, value: RESULT })]);
+    client = createEngineClient({ spawn, timeoutMs: TIMEOUT_MS });
+
+    await expect(client.readItems(["text"])).resolves.toEqual([UNREADABLE]);
   });
 
   it("calculate drops output keys outside the contract", async () => {
