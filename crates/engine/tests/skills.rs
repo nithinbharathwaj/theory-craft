@@ -1349,7 +1349,7 @@ fn active_skill_without_a_usable_weapon_is_disabled_with_only_the_disable_flag()
     assert_eq!(flag_names(&boneshatter), ["disable"]);
 }
 
-tc_crosscheck::at_pin!(active_skill_without_a_shield_is_disabled_with_only_the_disable_flag);
+#[test]
 fn active_skill_without_a_shield_is_disabled_with_only_the_disable_flag() {
     let cry = r#"<Skill><Gem skillId="FortifyingCryPlayer" level="1" quality="0"/></Skill>"#;
     let (skills, _) = active_skills(cry, "");
