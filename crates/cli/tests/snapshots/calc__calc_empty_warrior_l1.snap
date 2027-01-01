@@ -103,6 +103,7 @@ expression: stdout(&out)
 /InspirationChargesMax = 5
 /Int = 7
 /Life = 58
+/LifeBeforeChaosInoculation = 58
 /LifeCancellableReservation = 100
 /LifeHasOverride = false
 /LifeOnBlock = 0
