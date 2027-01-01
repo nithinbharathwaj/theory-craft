@@ -130,29 +130,33 @@ fn byte(value: u32) -> u8 {
     value.to_le_bytes()[0]
 }
 
-/// Packs `cells`, each `cell` pixels wide and high, row by row into a grid `columns` wide. Cell
+/// Packs `cells`, each `cell` (width, height) pixels, row by row into a grid `columns` wide. Cell
 /// `i` is at column `i % columns`, row `i / columns`.
 ///
 /// # Errors
 ///
-/// [`Error::ImageSize`] when a cell is not `cell` × `cell`, or `columns` is 0.
-pub fn pack_grid(cells: &[RgbaImage], cell: u32, columns: u32) -> Result<RgbaImage, Error> {
+/// [`Error::ImageSize`] when a cell is not `cell` in size, or `columns` is 0.
+pub fn pack_grid(
+    cells: &[RgbaImage],
+    (width, height): (u32, u32),
+    columns: u32,
+) -> Result<RgbaImage, Error> {
     let count = u32::try_from(cells.len()).map_err(|_| Error::ImageSize)?;
     if columns == 0 {
         return Err(Error::ImageSize);
     }
-    let width = cell
+    let atlas_width = width
         .checked_mul(columns.min(count))
         .ok_or(Error::ImageSize)?;
-    let height = cell
+    let atlas_height = height
         .checked_mul(count.div_ceil(columns))
         .ok_or(Error::ImageSize)?;
-    let mut atlas = RgbaImage::new(width, height);
+    let mut atlas = RgbaImage::new(atlas_width, atlas_height);
     for (index, image) in (0..).zip(cells) {
-        if image.dimensions() != (cell, cell) {
+        if image.dimensions() != (width, height) {
             return Err(Error::ImageSize);
         }
-        let (x, y) = (index % columns * cell, index / columns * cell);
+        let (x, y) = (index % columns * width, index / columns * height);
         imageops::replace(&mut atlas, image, i64::from(x), i64::from(y));
     }
     Ok(atlas)
@@ -181,16 +185,27 @@ mod tests {
     #[test]
     fn pack_grid_places_cells_row_by_row() {
         let cells: Vec<RgbaImage> = (1..=3u8)
-            .map(|v| RgbaImage::from_pixel(2, 2, Rgba([v, v, v, 255])))
+            .map(|v| RgbaImage::from_pixel(2, 3, Rgba([v, v, v, 255])))
             .collect();
-        let atlas = pack_grid(&cells, 2, 2).unwrap();
-        assert_eq!(atlas.dimensions(), (4, 4));
-        assert_eq!(atlas.get_pixel(3, 1).0[0], 2);
+        let atlas = pack_grid(&cells, (2, 3), 2).unwrap();
+        assert_eq!(atlas.dimensions(), (4, 6));
+        assert_eq!(atlas.get_pixel(3, 2).0[0], 2);
         assert_eq!(atlas.get_pixel(1, 3).0[0], 3);
-        assert_eq!(atlas.get_pixel(3, 3).0[3], 0);
-        assert_eq!(pack_grid(&cells, 2, 8).unwrap().dimensions(), (6, 2));
-        assert!(matches!(pack_grid(&cells, 3, 2), Err(Error::ImageSize)));
-        assert!(matches!(pack_grid(&cells, 2, 0), Err(Error::ImageSize)));
+        assert_eq!(atlas.get_pixel(1, 2).0[0], 1);
+        assert_eq!(atlas.get_pixel(3, 5).0[3], 0);
+        assert_eq!(pack_grid(&cells, (2, 3), 8).unwrap().dimensions(), (6, 3));
+        assert!(matches!(
+            pack_grid(&cells, (3, 3), 2),
+            Err(Error::ImageSize)
+        ));
+        assert!(matches!(
+            pack_grid(&cells, (2, 2), 2),
+            Err(Error::ImageSize)
+        ));
+        assert!(matches!(
+            pack_grid(&cells, (2, 3), 0),
+            Err(Error::ImageSize)
+        ));
     }
 
     #[test]
