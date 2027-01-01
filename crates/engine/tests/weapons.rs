@@ -87,10 +87,10 @@ fn hand_and_mod_flags_match_every_traced_skill_with_items() {
         let state = envs.get(PassEnv::Main);
         for checkpoint in player_entries(&id) {
             let traced = checkpoint.skill.unwrap();
-            let Some(ours) = skill(state, traced.id.as_str()) else {
-                continue;
-            };
-            let found = flag_differences(ours, &traced.calc.unwrap());
+            let found = skill(state, traced.id.as_str()).map_or_else(
+                || vec!["not set up".to_owned()],
+                |ours| flag_differences(ours, &traced.calc.unwrap()),
+            );
             if !found.is_empty() {
                 failures.push(format!("{id} {}: {found:?}", traced.id.as_str()));
             }
