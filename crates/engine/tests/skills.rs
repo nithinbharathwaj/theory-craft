@@ -1733,7 +1733,7 @@ fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Ve
 #[test]
 fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
     let fixtures = traced_fixtures();
-    assert_eq!(fixtures.len(), 62, "{fixtures:?}");
+    assert_eq!(fixtures.len(), 67, "{fixtures:?}");
     let (mut checked, mut failures) = (0, Vec::new());
     for id in fixtures {
         let envs = run_setup_xml(&fixture_xml(&id));

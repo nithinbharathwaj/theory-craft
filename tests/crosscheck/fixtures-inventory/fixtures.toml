@@ -343,6 +343,21 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "gear-shield-buckler-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-shield-crest-witch-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "gear-shield-targe-mercenary-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "gear-spell-block-warrior-l50"
 level = "L4"
 status = "active"
@@ -378,7 +393,37 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "offence-caster-staff-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "offence-conversion-skill-global-ranger-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-fakehit-ignite-incinerate-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-mysticism-spark-sorceress-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-quarterstaff-default-monk-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-shield-charge-targe-warrior-l50"
 level = "L4"
 status = "active"
 trace_state = true

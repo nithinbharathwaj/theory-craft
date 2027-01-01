@@ -1,0 +1,19 @@
+# A normal Ashen Staff, which PoB 0.28.1 makes a caster staff that is not a melee weapon
+# (Modules/Data.lua:635), and no skill: PoB grants the staff no default attack, so the main
+# skill is the unarmed attack.
+# Control: offence-quarterstaff-default-monk-l50, whose quarterstaff grants its default attack.
+schema = "fixture-l4.v1"
+id = "offence-caster-staff-sorceress-l50"
+description = "Level 50 Sorceress with a normal Ashen Staff"
+mechanics = ["skills.main_skill"]
+attribution = ""
+character = { class = "Sorceress", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Ashen Staff
+"""

@@ -1,0 +1,22 @@
+# A normal Leather Buckler: the base block chance and defences of a Buckler, one of the shield base
+# types of PoB 0.28.1, with Evasion.
+# PoB's main skill is the shield's default attack, Parry, which fills only the off hand.
+# Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "gear-shield-buckler-ranger-l50"
+description = "Level 50 Ranger with a normal Leather Buckler"
+mechanics = ["gear.block", "gear.evasion"]
+attribution = ""
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: NORMAL
+Leather Buckler
+"""
+
+[[expect_collection.Hand]]
+hand = "OffHand"

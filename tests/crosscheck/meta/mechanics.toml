@@ -431,6 +431,8 @@ cases = [
   { fixture = "port-itemparse-catalyst-quality-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "port-itemparse-magic-item-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "port-itemparse-quality-gloves-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "gear-shield-crest-witch-l50", control = "empty-witch-l50" },
+  { fixture = "gear-shield-targe-mercenary-l50", control = "empty-mercenary-l50" },
 ]
 
 [[mechanic]]
@@ -441,6 +443,8 @@ cases = [
   { fixture = "gear-evasion-boots-ranger-l50", control = "empty-ranger-l50" },
   { fixture = "gear-evasion-local-ranger-l50", control = "gear-evasion-boots-ranger-l50" },
   { fixture = "port-itemmods-jarngreipr-melee-skill-warrior-l50", control = "empty-warrior-l50" },
+  { fixture = "gear-shield-buckler-ranger-l50", control = "empty-ranger-l50" },
+  { fixture = "gear-shield-targe-mercenary-l50", control = "empty-mercenary-l50" },
 ]
 
 [[mechanic]]
@@ -453,6 +457,7 @@ cases = [
   { fixture = "port-defence-geofris-sanctuary-warrior-l50", control = "empty-warrior-l50" },
   { fixture = "port-itemmods-sacrosanctum-warrior-l90", control = "empty-warrior-l90" },
   { fixture = "port-itemparse-quality-augmented-witch-l50", control = "empty-witch-l50" },
+  { fixture = "gear-shield-crest-witch-l50", control = "empty-witch-l50" },
 ]
 
 [[mechanic]]
@@ -474,6 +479,9 @@ cases = [
   { fixture = "gear-spell-block-warrior-l50", control = "gear-shield-block-warrior-l50" },
   { fixture = "port-itemmods-ironbound-ranger-l90", control = "empty-ranger-l90" },
   { fixture = "port-itemparse-attribute-converted-monk-l90", control = "empty-monk-l90" },
+  { fixture = "gear-shield-buckler-ranger-l50", control = "empty-ranger-l50" },
+  { fixture = "gear-shield-crest-witch-l50", control = "empty-witch-l50" },
+  { fixture = "gear-shield-targe-mercenary-l50", control = "empty-mercenary-l50" },
 ]
 
 [[mechanic]]
@@ -594,6 +602,7 @@ cases = [
   { fixture = "skills-main-clamp-grant-duelist-l50", control = "tree-variant-inferred-duelist-l50" },
   { fixture = "skills-multi-effect-warrior-l1", control = "empty-warrior-l1" },
   { fixture = "skills-weapon-set-two-witch-l1", control = "empty-witch-l1" },
+  { fixture = "offence-caster-staff-sorceress-l50", control = "offence-quarterstaff-default-monk-l50" },
 ]
 
 [[mechanic]]
@@ -623,6 +632,8 @@ cases = [
   { fixture = "port-skills-inverted-resist-penetration-sorceress-l50", control = "empty-sorceress-l50" },
   { fixture = "port-skills-pinnacle-of-power-sorceress-l50", control = "empty-sorceress-l50" },
   { fixture = "port-attacks-explosive-concoction-ranger-l50", control = "empty-ranger-l50" },
+  { fixture = "offence-quarterstaff-default-monk-l50", control = "empty-monk-l50" },
+  { fixture = "offence-shield-charge-targe-warrior-l50", control = "gear-shield-targe-mercenary-l50" },
 ]
 
 [[mechanic]]
@@ -662,6 +673,7 @@ cases = [
   { fixture = "port-skills-flame-breath-attack-speed-druid-l50", control = "empty-druid-l50" },
   { fixture = "port-skills-flicker-strike-power-charges-monk-l50", control = "empty-monk-l50" },
   { fixture = "port-attacks-explosive-concoction-ranger-l50", control = "empty-ranger-l50" },
+  { fixture = "offence-quarterstaff-default-monk-l50", control = "empty-monk-l50" },
 ]
 
 [[mechanic]]
@@ -809,6 +821,7 @@ cases = [
   { fixture = "port-ailments-radiant-grief-firestorm-witch-l50", control = "port-ailments-radiant-grief-radiance-witch-l50" },
   { fixture = "port-ailments-radiant-grief-radiance-witch-l50", control = "port-ailments-radiant-grief-firestorm-witch-l50" },
   { fixture = "port-ailments-searing-flame-fireball-sorceress-l50", control = "port-ailments-fireball-sorceress-l50" },
+  { fixture = "offence-fakehit-ignite-incinerate-sorceress-l50", control = "empty-sorceress-l50" },
 ]
 
 [[mechanic]]
@@ -834,6 +847,14 @@ task = "M5-13"
 cases = [
   { fixture = "port-ailments-unbound-comet-invoker-l50", control = "port-ailments-unbound-elemental-focus-invoker-l50" },
   { fixture = "port-ailments-unbound-elemental-focus-invoker-l50", control = "port-ailments-unbound-comet-invoker-l50" },
+]
+
+[[mechanic]]
+id = "offence.mysticism"
+description = "Mysticism: its buff while on full Energy Shield and the Energy Shield cost it adds"
+task = "M5-02"
+cases = [
+  { fixture = "offence-mysticism-spark-sorceress-l50", control = "empty-sorceress-l50" },
 ]
 
 # The mapping of tests/crosscheck/meta/mechanic_discovery.toml: each entry is matched by exactly
