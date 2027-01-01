@@ -1,0 +1,18 @@
+# Setup stage, gear (PLAN M2-30): the outputs of the fixtures whose mods read an equipped item
+# through an ItemCondition tag. Kitavan Engraving's increased maximum Life applies with the normal
+# body armour and not with the magic one.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M2-30-item-conditions"
+mode = ["oracle"]
+fixtures = [
+  "gear-item-condition-magic-smith-warrior-l50", "gear-item-condition-normal-smith-warrior-l50",
+]
+actors = ["player"]
+keys = []
+exact_keys = [
+  "/Life", "/Str", "/Spirit",
+]
+absent_keys = [
+  "/Minion",
+]

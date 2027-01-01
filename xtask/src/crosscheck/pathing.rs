@@ -5,8 +5,8 @@
 //! PoB's tree view does, and the states must be equal. An allocation may take another path only
 //! when it is as long and PoB applies our ops to the same state.
 
-use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::Path;
 
@@ -30,6 +30,8 @@ const WALK: usize = 10;
 const SHORT: u32 = 3;
 
 const VARIANT_BASE_EVERY: usize = 4;
+
+const NO_JEWELS: &BTreeSet<NodeId> = &BTreeSet::new();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Edit {
@@ -123,9 +125,10 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         .filter(|&at| offers_variant(&committed[at].build, &tree, &data))
         .collect();
     let mut oracle = Oracle::start(root)?;
-    let mut loaded = BTreeMap::new();
     let mut tally = Tally::default();
-    let (mut done, mut differing) = (0, 0);
+    let mut differing = load_states(&mut oracle, &data, &tree, &committed, seed, &mut tally)?;
+    let mut loaded = BTreeMap::new();
+    let mut done = 0;
     let mut walk = 0;
     while done < steps {
         let mut rng = Rng::new(seed, walk);
@@ -182,6 +185,59 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         "{differing} of {done} edits (seed {seed}) leave different states"
     );
     Ok(())
+}
+
+/// Makes one allocation and one deallocation on each committed build PoB changes when loading it,
+/// as committed, so the ops must first make PoB's load changes. Only the passive spec comes from
+/// the committed build: PoB's resave settles the rest. Returns the number that differ.
+fn load_states(
+    oracle: &mut Oracle,
+    data: &GameData,
+    tree: &Tree,
+    committed: &[Base],
+    seed: u64,
+    tally: &mut Tally,
+) -> Result<usize> {
+    let mut differing = 0;
+    for (at, base) in committed.iter().enumerate() {
+        let mut rng = Rng::new(seed, u64::MAX - u64::try_from(at)?);
+        let allocs = allocs(&base.build, tree, data, &mut rng)?;
+        let settles = |(_, ops): &(Edit, Vec<Op>)| !matches!(ops.first(), Some(Op::Alloc(_)));
+        if !allocs.iter().any(settles) {
+            continue;
+        }
+        let resaved = match resave(oracle, base) {
+            Ok(resaved) => resaved,
+            Err(verdict) => {
+                println!("load state ({}, base): {verdict}", base.id);
+                differing += 1;
+                continue;
+            }
+        };
+        for candidates in [allocs, deallocs(&base.build, tree)] {
+            let Some((edit, ops)) = rng
+                .below(candidates.len())
+                .and_then(|i| candidates.into_iter().nth(i))
+            else {
+                continue;
+            };
+            let mut ours = base.build.clone();
+            for op in &ops {
+                ours.apply(op, tree, &mut RequestBudget::default())
+                    .with_context(|| format!("{}: {edit}: applying {op:?}", base.id))?;
+            }
+            let mut whole = resaved.build.clone();
+            whole.passive_spec = ours.passive_spec;
+            let outcome = check(oracle, data, base, &[], edit, &ops, &whole)?;
+            println!("load state ({}, {edit}): {outcome}", base.id);
+            tally.record(edit, &ops);
+            if let Outcome::Mismatch(_) = outcome {
+                println!("  our ops: {}", ops_to_json(&ops)?);
+                differing += 1;
+            }
+        }
+    }
+    Ok(differing)
 }
 
 fn parse_args(args: &[&str]) -> Result<(u64, u64)> {
@@ -243,7 +299,7 @@ fn pick_base(count: usize, variant_bases: &[usize], rng: &mut Rng) -> Option<usi
 }
 
 fn offers_variant(build: &Build, tree: &Tree, data: &GameData) -> bool {
-    let Ok(paths) = Paths::new(build, tree, &mut RequestBudget::default()) else {
+    let Ok(paths) = Paths::new(build, tree, NO_JEWELS, &mut RequestBudget::default()) else {
         return false;
     };
     data.nodes()
@@ -269,7 +325,7 @@ fn allocs(
     data: &GameData,
     rng: &mut Rng,
 ) -> Result<Vec<(Edit, Vec<Op>)>> {
-    let paths = match Paths::new(build, tree, &mut RequestBudget::default()) {
+    let paths = match Paths::new(build, tree, NO_JEWELS, &mut RequestBudget::default()) {
         Ok(paths) => paths,
         Err(_) => return Ok(Vec::new()),
     };
@@ -294,7 +350,7 @@ fn deallocs(build: &Build, tree: &Tree) -> Vec<(Edit, Vec<Op>)> {
     nodes
         .into_iter()
         .filter_map(|node| {
-            let ops = dealloc(build, tree, node, &mut RequestBudget::default()).ok()?;
+            let ops = dealloc(build, tree, node, NO_JEWELS, &mut RequestBudget::default()).ok()?;
             Some((Edit::Dealloc(node), ops))
         })
         .collect()
@@ -320,7 +376,7 @@ fn switches(build: &Build, tree: &Tree, data: &GameData) -> Vec<(Edit, Vec<Op>)>
                 continue;
             }
             let budget = &mut RequestBudget::default();
-            if let Ok(ops) = set_variant(build, tree, node, effect, budget) {
+            if let Ok(ops) = set_variant(build, tree, node, effect, NO_JEWELS, budget) {
                 out.push((Edit::SetVariant(node, effect), ops));
             }
         }
