@@ -19,14 +19,15 @@ use tc_core::calc::speed::{
     detonation_hit_time, hit_speed, hit_time, hit_time_override, tick_capped, time_of,
     trigger_time, use_rate,
 };
-use tc_core::model::{ActorLink, ModKind, ModName, ModValue, OutputName, SkillTypeId, VarId};
+use tc_core::model::{ActorLink, ModKind, ModName, ModValue, SkillTypeId, VarId};
 use tc_data::GameData;
 use tc_moddb::QueryCfg;
 
+pub(super) use combine::combine_stats;
 pub use combine::{CombineSpeed, RepeatMode};
 
 use super::BuffMode;
-use super::mods::{Mods, lua_number};
+use super::mods::{Mods, actor_number, lua_number};
 use crate::stages::setup::new_mod::{NewMod, condition};
 use crate::stages::setup::tables::{CHARACTER, Tables};
 use crate::{
@@ -328,7 +329,7 @@ impl HitChanceSpeed<'_> {
     }
 }
 
-fn skill_type(tables: Tables<'_>, name: &'static str) -> Result<SkillTypeId, CalcError> {
+pub(super) fn skill_type(tables: Tables<'_>, name: &'static str) -> Result<SkillTypeId, CalcError> {
     let value = tables.constant("SkillType", name)?;
     SkillTypeId::from_pob(value).ok_or(CalcError::MissingData {
         table: "SkillType",
@@ -336,7 +337,11 @@ fn skill_type(tables: Tables<'_>, name: &'static str) -> Result<SkillTypeId, Cal
     })
 }
 
-fn has_type(ctx: &StageCtx<'_>, skill: &SkillRef, id: SkillTypeId) -> Result<bool, CalcError> {
+pub(super) fn has_type(
+    ctx: &StageCtx<'_>,
+    skill: &SkillRef,
+    id: SkillTypeId,
+) -> Result<bool, CalcError> {
     Ok(ctx.skill_calc(skill)?.cfg().skill.types.contains(&id))
 }
 
@@ -353,7 +358,7 @@ struct BaseSpeed {
     clippy::struct_excessive_bools,
     reason = "one field per PoB skill flag or data switch the stages read"
 )]
-struct SkillInputs {
+pub(super) struct SkillInputs {
     attack: bool,
     fake_hit: bool,
     warcry: bool,
@@ -387,7 +392,7 @@ struct SkillInputs {
 }
 
 impl SkillInputs {
-    fn read(ctx: &StageCtx<'_>, skill: &SkillRef) -> Result<Self, CalcError> {
+    pub(super) fn read(ctx: &StageCtx<'_>, skill: &SkillRef) -> Result<Self, CalcError> {
         let calc = ctx.skill_calc(skill)?;
         let flag = |name| calc.flags.contains(name);
         let truthy = |key| calc.data.truthy(key);
@@ -426,7 +431,7 @@ impl SkillInputs {
         })
     }
 
-    fn wielding(self) -> Wielding {
+    pub(super) fn wielding(self) -> Wielding {
         match (self.both_weapons, self.combines_hits) {
             (false, _) => Wielding::Single,
             (true, false) => Wielding::Dual,
@@ -784,26 +789,6 @@ pub(super) fn enemy_of(ctx: &StageCtx<'_>, actor: ActorRef) -> Result<ActorRef, 
     enemy.ok_or(CalcError::UnknownActor {
         actor: ActorRef::Enemy,
     })
-}
-
-pub(super) fn actor_number(
-    ctx: &StageCtx<'_>,
-    actor: ActorRef,
-    name: &str,
-) -> Result<Option<f64>, CalcError> {
-    if let Some(stat) = OutStat::from_pob(name) {
-        return Ok(ctx.state().stats(actor)?.get(stat));
-    }
-    let state = ctx.state();
-    let id = state.actor_id(actor)?;
-    let name = OutputName::from_pob(name);
-    let mut stats = state.world().stats(id).map_err(|source| CalcError::ModDb {
-        stage: None,
-        source,
-    })?;
-    Ok(stats
-        .find(|(held, _)| **held == name)
-        .map(|(_, value)| value))
 }
 
 fn pass_number(ctx: &StageCtx<'_>, at: &OffenceAt, name: &str) -> Result<Option<f64>, CalcError> {
