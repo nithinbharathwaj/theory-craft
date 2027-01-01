@@ -144,7 +144,19 @@ impl<'d> SetupStages<'d> {
                 Phase::Bonuses,
                 build.level.get(),
             ),
-            skills: SkillsStage { setup, data },
+            skills: SkillsStage {
+                setup,
+                data,
+                gear: Gear::new(
+                    build.items.as_ref(),
+                    data,
+                    setup,
+                    source,
+                    Phase::Items,
+                    build.level.get(),
+                ),
+                config: &build.config,
+            },
         }
     }
 
