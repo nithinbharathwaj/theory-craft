@@ -1,14 +1,14 @@
 // Behaviour reference: CalcPerform.lua applyEnemyModifiers (lines 765-782, called at 1468) @
 // 868135ae
 
-use tc_core::model::{ModName, ModValue, Modifier};
+use tc_core::model::{ActorLink, ModName, ModValue, Modifier};
 use tc_moddb::{KindFilter, QueryCfg};
 
 use super::db::Db;
 use crate::{CalcError, StageCtx};
 
 pub(super) fn apply(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
-    let Some(enemy) = db.enemy(ctx)? else {
+    let Some(enemy) = db.linked(ctx, ActorLink::Enemy)? else {
         return Ok(());
     };
     let store = ctx.state().mod_db(db.actor)?;

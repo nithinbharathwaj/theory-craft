@@ -242,6 +242,46 @@ mod tests {
         handler.apply(&Args::special(&captures), &mut cx)
     }
 
+    /// The mod `{ type = "Condition", var = var, neg = neg }` tags.
+    fn condition(var: &str, neg: bool) -> tc_core::model::Tag {
+        tc_core::model::Tag {
+            kind: tc_core::model::TagKind::Condition(tc_core::model::ConditionTag {
+                actor: None,
+                vars: tc_core::model::OneOrList::One(tc_core::model::VarId::from_pob(var)),
+                neg,
+            }),
+            global_limit: None,
+            unscalable: false,
+        }
+    }
+
+    #[test]
+    fn the_inverted_resistance_and_defend_with_armour_entries_write_pobs_mods() {
+        let bound = |part| crate::handlers::bound_special(BINDINGS, part);
+        let armour = |value| list_mod("ArmourDefense", ModKind::Max, ModValue::Number(value));
+        let mods = |part, num| apply(bound(part), &[num]).unwrap().mods.unwrap();
+        let inverted = list_mod(
+            "HitsInvertEleResChance",
+            ModKind::Chance,
+            ModValue::Number(0.25),
+        );
+        assert_eq!(mods("as inverted$", "25"), [inverted]);
+        assert_eq!(
+            mods("^defend with (%d+)%% of armour$", "150"),
+            [armour(50.0)]
+        );
+        assert_eq!(mods("of armour during effect$", "120"), [armour(20.0)]);
+        let mut low = armour(30.0);
+        low.source = Some(tc_core::model::Source::new(
+            "Armour and Energy Shield Mastery",
+        ));
+        low.tags = Box::new([condition("LowEnergyShield", true)]);
+        assert_eq!(mods("while not on low energy shield$", "130"), [low]);
+        let mut shield = armour(40.0);
+        shield.tags = Box::new([condition("HaveEnergyShield", false)]);
+        assert_eq!(mods("while you have energy shield$", "140"), [shield]);
+    }
+
     #[test]
     fn of_num_computes_the_mod_from_num_and_raises_on_nil() {
         let handler = OfNum(|num| stat("ArmourDefense").max(lit(num - 100.0)));
