@@ -24,3 +24,6 @@ node_modules/
 /apps/web/public/data/
 /apps/web/public/icons/
 /apps/web/src/engine/wasm/pkg/
+
+# Pending insta snapshots
+*.snap.new
