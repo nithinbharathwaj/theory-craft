@@ -387,7 +387,7 @@ name = "offence.average_dps"
 owner = "crates/engine/tests/offence_average_dps.rs"
 diverging = [
 ]
-counts = { "M3-15-main-hand" = 21, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
+counts = { "M3-15-main-hand" = 22, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
 
 # Each traced skill with items whose hand or mod flags differ from PoB's, as `<fixture> <skill>:
 # <differences>`, and how many skills it checks.
