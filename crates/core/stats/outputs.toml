@@ -130,7 +130,7 @@ numbers = [
   "LowestOfArmourAndEvasionOn{slot}",
 ]
 
-# Behaviour reference: CalcDefence.lua calcs.defence § Block (lines 1003-1078) @ 868135ae
+# Behaviour reference: CalcDefence.lua calcs.defence § Block (lines 1003-1103) @ 868135ae
 [[family]]
 name = "Block"
 scope = "actor"
@@ -138,7 +138,25 @@ numbers = [
   "BlockChanceMax", "BlockChanceOverCap", "SpellBlockChanceOverCap", "ShieldBlockChance",
   "BlockChance", "ProjectileBlockChance", "SpellBlockChanceMax", "SpellBlockChance",
   "SpellProjectileBlockChance",
+  "EffectiveBlockChance", "EffectiveProjectileBlockChance", "EffectiveSpellBlockChance",
+  "EffectiveSpellProjectileBlockChance", "EffectiveAverageBlockChance", "BlockEffect",
+  "DamageTakenOnBlock",
 ]
+flags = ["ShowBlockEffect"]
+
+# Behaviour reference: CalcDefence.lua calcs.defence § Damage Reduction (lines 1875-1890),
+# § recovery on block and damage avoidances (lines 1915-1939) @ 868135ae
+[[family]]
+name = "Mitigation"
+scope = "actor"
+numbers = [
+  "DamageReductionMax", "{damage}DamageReductionMax", "Base{damage}DamageReduction",
+  "Base{damage}DamageReductionWhenHit",
+  "LifeOnBlock", "LifeOnSuppress", "ManaOnBlock", "WardOnBlock", "EnergyShieldOnBlock",
+  "EnergyShieldOnSpellBlock", "EnergyShieldOnSuppress",
+  "Avoid{damage}DamageChance", "AvoidProjectilesChance", "AvoidAllDamageFromHitsChance",
+]
+flags = ["specificTypeAvoidance"]
 
 # Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
 # @ 0ed218c5
