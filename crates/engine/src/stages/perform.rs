@@ -1,13 +1,15 @@
-//! The `perform` part of the schedule: the attribute, charge, misc buff, pool, resistance,
-//! base-defence and speed stages for the player, then the `AfterDefence` checkpoint (design notes
-//! 0002 §9 and 0021).
+//! The `perform` part of the schedule: the attribute, charge, misc buff, pool, armour-item,
+//! resistance, block, base-defence and speed stages for the player, then the `AfterDefence`
+//! checkpoint (design notes 0002 §9 and 0021).
 
 // Behaviour reference: CalcPerform.lua calcs.perform § doActorAttribsConditions (line 1863),
 // calcs.defence (line 3451); CalcSetup.lua calcs.initEnv § the default main skill
 // (lines 2483-2494) @ 0ed218c5
 
+mod armour_items;
 mod attributes;
 mod base_defences;
+mod block;
 mod charges;
 mod charms;
 mod db;
@@ -29,8 +31,10 @@ use tc_core::model::{Modifier, Source};
 use crate::explain::TermNames;
 use crate::{ActorRef, CalcError, CheckpointId, Schedule, Scope, SkillRef, Stage};
 
+pub use self::armour_items::ArmourItems;
 pub use self::attributes::Attributes;
 pub use self::base_defences::BaseDefences;
+pub use self::block::Block;
 pub use self::charges::Charges;
 pub use self::keystones::{KeystoneMerge, Keystones};
 pub use self::misc::MiscBuffs;
@@ -80,8 +84,12 @@ pub struct PerformStages<'s> {
     pub misc_buffs: &'s dyn Stage,
     /// Life, mana and spirit (`defence.pools`).
     pub pools: &'s dyn Stage,
+    /// How much of each defence the armour items have (`defence.armour_items`).
+    pub armour_items: &'s dyn Stage,
     /// Resistances (`defence.resists`).
     pub resistances: &'s dyn Stage,
+    /// Block chances (`defence.block`).
+    pub block: &'s dyn Stage,
     /// Armour, evasion, energy shield and ward (`defence.base_defences`).
     pub base_defences: &'s dyn Stage,
     /// Action and movement speed (`defence.speed`).
@@ -109,7 +117,7 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE, scope, budget)
     }
 
-    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 9] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 11] {
         [
             self.keystones,
             self.attributes,
@@ -117,7 +125,9 @@ impl<'s> PerformStages<'s> {
             self.charges,
             self.misc_buffs,
             self.pools,
+            self.armour_items,
             self.resistances,
+            self.block,
             self.base_defences,
             self.speed,
         ]

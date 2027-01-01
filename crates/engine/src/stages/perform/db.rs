@@ -26,15 +26,24 @@ impl Db {
         })
     }
 
-    pub(super) fn enemy(self, ctx: &StageCtx<'_>) -> Result<Option<Self>, CalcError> {
-        let Some(actor) = ctx.state().resolve(self.actor, ActorLink::Enemy) else {
+    /// The ModDb of the actor `link` reaches from this one, if any.
+    pub(super) fn linked(
+        self,
+        ctx: &StageCtx<'_>,
+        link: ActorLink,
+    ) -> Result<Option<Self>, CalcError> {
+        let Some(actor) = ctx.state().resolve(self.actor, link) else {
             return Ok(None);
         };
-        Ok(Some(Self {
+        self.with_actor(ctx, actor).map(Some)
+    }
+
+    pub(super) fn with_actor(self, ctx: &StageCtx<'_>, actor: ActorRef) -> Result<Self, CalcError> {
+        Ok(Self {
             actor,
             store: ctx.state().mod_db(actor)?,
             stage: self.stage,
-        }))
+        })
     }
 
     /// `modDB:Sum(kind, nil, name)`.
