@@ -267,6 +267,7 @@ fn maxima(ctx: &mut StageCtx<'_>, db: Db) -> Result<[f64; 3], CalcError> {
         ctx.set_stat(db.actor, pool.maximum, *slot)?;
     }
     let [life, mana, _] = &mut maxima;
+    ctx.set_stat(db.actor, OutStat::LifeBeforeChaosInoculation, *life)?;
     if inoculation {
         *life = 1.0;
         ctx.set_stat(db.actor, OutStat::Life, *life)?;
