@@ -180,7 +180,7 @@ fn witch(lines: &str, skill: &str, hands: [Option<&str>; 2]) -> Envs {
 const CLUB: &str = "Rarity: NORMAL\nWooden Club\nWooden Club\nImplicits: 0";
 const SHIELD: &str = "Rarity: NORMAL\nGolden Shield\nGolden Shield\nImplicits: 0";
 /// PoB's weapon type of a quarterstaff, which Hollow Palm attacks as.
-const QUARTERSTAFF: &str = "Staff";
+const QUARTERSTAFF: &str = "Quarterstaff";
 
 fn club_with(line: &str) -> String {
     format!("Rarity: MAGIC\nClub\nWooden Club\nImplicits: 0\n{line}")
