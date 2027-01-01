@@ -586,3 +586,20 @@ fn skill_attack_time_scales_the_base_time_only_when_positive() {
     let speed = main_hand_speed(&[], &[added, removed], rate(1.0));
     assert_eq!(speed, 1.0 / (1.0 + 0.5));
 }
+
+#[test]
+fn an_additional_attack_time_is_reported_unless_zero() {
+    for (time, want) in [(0.0, &[][..]), (0.45, &["offence.attack_time"][..])] {
+        let data = [("additionalAttackTime", number(time))];
+        let mut rig = Rig::new("BoneshatterPlayer", &ATTACK, &data);
+        rig.weapons(AttackHands::MainHand, [rate(1.2), WeaponSource::default()]);
+        rig.run(&stage(), Some(Hand::MainHand)).unwrap();
+        let mechanics: Vec<_> = (rig.state.diagnostics().iter())
+            .filter_map(|diagnostic| match diagnostic.kind {
+                crate::DiagnosticKind::Unsupported { mechanic } => Some(mechanic),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(mechanics, want, "{time}");
+    }
+}
