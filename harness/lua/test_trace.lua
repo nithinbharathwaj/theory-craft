@@ -1003,6 +1003,8 @@ do
 		env.player.weaponData2 = { type = "Wand" }
 		env.player.weaponRange1 = 16
 		env.configInput = { repeatMode = "AVERAGE", unread = true }
+		env.itemModDB = { multipliers = { LifeFlaskRecovery = 2 } }
+		env.partyMembers = { modDB = { mods = { Life = { {}, {} }, Mana = { {} } } } }
 		env.enemyLevel, env.keystonesAdded = 70, { ["Precise Technique"] = true }
 		skill.activeEffect.level = 7
 		skill.supportList = { { grantedEffect = { id = "S" }, gemData = { id = "G" }, level = 3, quality = 20, isSupporting = { [skill] = true } } }
@@ -1047,7 +1049,8 @@ do
 		local inputs = at_entry.data.env
 		check("an injection point captures the env inputs offence reads",
 			inputs.configInput.repeatMode == "AVERAGE" and inputs.configInput.unread == nil and inputs.enemyLevel == 70
-			and inputs.mode == "MAIN" and inputs.keystonesAdded["Precise Technique"] == true, got)
+			and inputs.mode == "MAIN" and inputs.keystonesAdded["Precise Technique"] == true
+			and inputs.itemMultipliers.LifeFlaskRecovery == 2 and inputs.partyMods == 3, got)
 		check("a point with output only has no state", by_point["perform.exit"].state == nil, got)
 	end
 end

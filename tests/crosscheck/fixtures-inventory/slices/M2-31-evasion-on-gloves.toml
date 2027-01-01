@@ -1,0 +1,18 @@
+# Gear-dependent defence stages (PLAN M2-31): the armour-item outputs PoB writes only when an
+# equipped piece has the defence, for the M2-31 fixtures whose gloves have evasion: the
+# slot's value, the total over the armour items and the lower of the slot's armour and evasion.
+# The other fixtures lack them, so they cannot be keys of slice M2-31.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
+schema = "slice.v1"
+name = "M2-31-evasion-on-gloves"
+mode = ["oracle", "parser"]
+fixtures = [
+  "port-itemmods-jarngreipr-melee-skill-warrior-l50",
+  "port-itemmods-jarngreipr-melee-weapon-warrior-l50",
+]
+actors = ["player"]
+keys = [
+  "/EvasionOnGloves", "/EvasionOnAllArmourItems", "/LowestOfArmourAndEvasionOnGloves",
+]
+exact_keys = []
+absent_keys = []
