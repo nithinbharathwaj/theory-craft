@@ -1,8 +1,9 @@
 //! The block stage, `defence.block`: the chances to block attacks and spells, their projectile
 //! variants and their maxima.
 
-// Behaviour reference: CalcDefence.lua calcs.defence § Block (lines 1003-1078) @ 868135ae
+// Behaviour reference: CalcDefence.lua calcs.defence § Block (lines 1003-1103) @ 868135ae
 
+use tc_core::calc::avoidance::with_luck;
 use tc_core::calc::pob_math::{helpers, lua};
 use tc_core::model::{ActorLink, ModKind};
 use tc_data::GameData;
@@ -27,8 +28,35 @@ const FROM_ALLY: [&str; 4] = [
     "BlockAttackChanceIsEqualToPartyMember",
 ];
 
+const EFFECTIVE: [(OutStat, OutStat, &str, &str); 4] = [
+    (
+        OutStat::BlockChance,
+        OutStat::EffectiveBlockChance,
+        "BlockChanceIsLucky",
+        "BlockChanceIsUnlucky",
+    ),
+    (
+        OutStat::ProjectileBlockChance,
+        OutStat::EffectiveProjectileBlockChance,
+        "ProjectileBlockChanceIsLucky",
+        "ProjectileBlockChanceIsUnlucky",
+    ),
+    (
+        OutStat::SpellBlockChance,
+        OutStat::EffectiveSpellBlockChance,
+        "SpellBlockChanceIsLucky",
+        "SpellBlockChanceIsUnlucky",
+    ),
+    (
+        OutStat::SpellProjectileBlockChance,
+        OutStat::EffectiveSpellProjectileBlockChance,
+        "SpellProjectileBlockChanceIsLucky",
+        "SpellProjectileBlockChanceIsUnlucky",
+    ),
+];
+
 /// Every other mod name the stage reads on the actor.
-const READS: [&str; 16] = [
+const READS: [&str; 17] = [
     "MaxBlockChanceModsApplyMaxResist",
     "BlockChanceMax",
     "BaseBlockChanceMax",
@@ -45,6 +73,7 @@ const READS: [&str; 16] = [
     "ProjectileSpellBlockChance",
     "CannotBlockAttacks",
     "CannotBlockSpells",
+    "BlockEffect",
 ];
 
 /// The block stage of one calculation.
@@ -61,7 +90,15 @@ impl<'d> Block<'d> {
     pub fn new(data: &'d GameData) -> Self {
         Self {
             tables: Tables::new(data),
-            reads: FROM_ALLY.into_iter().chain(READS).collect(),
+            reads: FROM_ALLY
+                .into_iter()
+                .chain(READS)
+                .chain(
+                    EFFECTIVE
+                        .iter()
+                        .flat_map(|&(.., lucky, unlucky)| [lucky, unlucky]),
+                )
+                .collect(),
         }
     }
 }
@@ -90,7 +127,9 @@ impl Stage for Block<'_> {
         let cap = self.tables.constant("misc", "BlockChanceCap")?;
         let attack = attack_block(ctx, db, cap)?;
         spell_block(ctx, db, cap, attack)?;
-        cannot_block(ctx, db)
+        cannot_block(ctx, db)?;
+        effective(ctx, db)?;
+        block_effect(ctx, db)
     }
 }
 
@@ -244,4 +283,43 @@ fn cannot_block(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
         }
     }
     Ok(())
+}
+
+fn effective(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
+    let effective_mode = db.condition(ctx, "Effective")?;
+    let reduction = match db.linked(ctx, ActorLink::Enemy)? {
+        Some(enemy) if effective_mode => enemy.sum(ctx, ModKind::Base, "reduceEnemyBlock")?,
+        Some(_) | None => 0.0,
+    };
+    let mut total = 0.0;
+    for (stat, effective, lucky, unlucky) in EFFECTIVE {
+        let chance = written(ctx, db, stat)?;
+        let value = if effective_mode {
+            let luck = i32::from(db.flag(ctx, lucky)?) - i32::from(db.flag(ctx, unlucky)?);
+            with_luck(lua::max(chance - reduction, 0.0), luck)
+        } else {
+            chance
+        };
+        ctx.set_stat(db.actor, effective, value)?;
+        total += value;
+    }
+    ctx.set_stat(db.actor, OutStat::EffectiveAverageBlockChance, total / 4.0)
+}
+
+fn block_effect(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
+    let effect = 100.0 - db.sum(ctx, ModKind::Base, "BlockEffect")?;
+    ctx.set_stat(db.actor, OutStat::BlockEffect, effect)?;
+    if effect != 0.0 {
+        ctx.set_flag(db.actor, OutStat::ShowBlockEffect, true)?;
+        ctx.set_stat(db.actor, OutStat::DamageTakenOnBlock, 100.0 - effect)?;
+    }
+    Ok(())
+}
+
+fn written(ctx: &StageCtx<'_>, db: Db, stat: OutStat) -> Result<f64, CalcError> {
+    let value = ctx.state().stats(db.actor)?.get(stat);
+    value.ok_or(CalcError::NotANumber {
+        stage: ID,
+        stat: stat.pob_name(),
+    })
 }

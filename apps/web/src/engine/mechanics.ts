@@ -24,6 +24,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "items.mod_range":
       "Some saved item modifier rolls differ from the item text, so item stats may differ.",
     "items.rejected": "Some items couldn't be read, so they're ignored.",
+    "items.slot_weapon_data": "Weapon modifiers that apply in only one hand aren't calculated yet.",
     "items.special_uniques": "Some uniques with special handling aren't calculated yet.",
     "items.ties":
       "Some item modifiers match more than one game modifier, so item stats may differ.",
@@ -65,10 +66,14 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Some gems with more than one version can't be told apart yet, so they're ignored.",
     "skills.granted_unknown":
       "Some skills granted by passives aren't in the game data yet, so they're ignored.",
+    "skills.hollow_palm_damage":
+      "Hollow Palm Technique's added physical damage isn't calculated yet.",
     "skills.instance_stats": "Some skill gem stats can't be worked out yet, so they're ignored.",
     "skills.item_granted": "Skills granted by items aren't calculated yet.",
     "skills.minion_buff_name":
       "Buffs named after the minion a skill creates aren't calculated yet.",
+    "skills.minion_list": "Spectre and Companion minions aren't calculated yet.",
+    "skills.skill_data": "Some skill data set by modifiers isn't calculated yet, so it's ignored.",
     "skills.stat_map":
       "Some skill gem stats can't be turned into modifiers yet, so they're ignored.",
     "skills.support_contexts":

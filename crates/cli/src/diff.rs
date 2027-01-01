@@ -23,7 +23,7 @@ use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
 use tc_engine::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
-    PerformStages, Pools, Resistances,
+    Mitigation, PerformStages, Pools, Resistances,
 };
 use tc_engine::{Stage, calculate_with, instances_json};
 
@@ -307,11 +307,12 @@ fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
         keystones_after_buffs: Keystones::new(data, mod_source(data), KeystoneMerge::AfterBuffs),
         charges: Charges::new(),
         misc_buffs: MiscBuffs::new(),
-        pools: Pools::new(data),
         armour_items: ArmourItems,
+        pools: Pools::new(data),
         resistances: Resistances::new(data),
         block: Block::new(data),
         base_defences: BaseDefences::new(),
+        mitigation: Mitigation::new(data),
     }
 }
 
@@ -322,11 +323,12 @@ struct PerformStageSet<'d> {
     keystones_after_buffs: Keystones<'d>,
     charges: Charges,
     misc_buffs: MiscBuffs,
-    pools: Pools<'d>,
     armour_items: ArmourItems,
+    pools: Pools<'d>,
     resistances: Resistances<'d>,
     block: Block<'d>,
     base_defences: BaseDefences,
+    mitigation: Mitigation<'d>,
 }
 
 impl PerformStageSet<'_> {
@@ -337,11 +339,12 @@ impl PerformStageSet<'_> {
             keystones_after_buffs: &self.keystones_after_buffs,
             charges: &self.charges,
             misc_buffs: &self.misc_buffs,
-            pools: &self.pools,
             armour_items: &self.armour_items,
+            pools: &self.pools,
             resistances: &self.resistances,
             block: &self.block,
             base_defences: &self.base_defences,
+            mitigation: &self.mitigation,
         }
     }
 }
@@ -349,15 +352,16 @@ impl PerformStageSet<'_> {
 fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
     let set = perform_stages(data);
     let perform = set.slots();
-    let stages: [&dyn Stage; 8] = [
+    let stages: [&dyn Stage; 9] = [
         perform.attributes,
         perform.charges,
         perform.misc_buffs,
-        perform.pools,
         perform.armour_items,
+        perform.pools,
         perform.resistances,
         perform.block,
         perform.base_defences,
+        perform.mitigation,
     ];
     stages
         .iter()

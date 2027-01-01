@@ -1,5 +1,5 @@
 //! The `perform` part of the schedule: the attribute, charge, misc buff, pool, armour-item,
-//! resistance, block and base-defence stages for the player, then the `AfterDefence` checkpoint
+//! resistance, block, base-defence and mitigation stages for the player, then the `AfterDefence` checkpoint
 //! (design notes 0002 §9 and 0021).
 
 // Behaviour reference: CalcPerform.lua calcs.perform § doActorAttribsConditions (line 1863),
@@ -16,6 +16,7 @@ mod db;
 mod enemy_modifiers;
 mod keystones;
 mod misc;
+mod mitigation;
 mod pools;
 mod resistances;
 pub(in crate::stages) mod unmodelled;
@@ -37,6 +38,7 @@ pub use self::block::Block;
 pub use self::charges::Charges;
 pub use self::keystones::{KeystoneMerge, Keystones};
 pub use self::misc::MiscBuffs;
+pub use self::mitigation::Mitigation;
 pub use self::pools::Pools;
 pub use self::resistances::Resistances;
 
@@ -80,16 +82,18 @@ pub struct PerformStages<'s> {
     pub charges: &'s dyn Stage,
     /// Misc buffs and debuffs (`perform.misc_buffs`).
     pub misc_buffs: &'s dyn Stage,
-    /// Life, mana and spirit (`defence.pools`).
-    pub pools: &'s dyn Stage,
     /// How much of each defence the armour items have (`defence.armour_items`).
     pub armour_items: &'s dyn Stage,
+    /// Life, mana and spirit (`defence.pools`).
+    pub pools: &'s dyn Stage,
     /// Resistances (`defence.resists`).
     pub resistances: &'s dyn Stage,
     /// Block chances (`defence.block`).
     pub block: &'s dyn Stage,
     /// Armour, evasion, energy shield and ward (`defence.base_defences`).
     pub base_defences: &'s dyn Stage,
+    /// Damage reduction, recovery on block and damage avoidance (`defence.mitigation`).
+    pub mitigation: &'s dyn Stage,
 }
 
 impl<'s> PerformStages<'s> {
@@ -113,18 +117,19 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE, scope, budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 10] {
+    fn in_order(&self) -> [&'s dyn Stage; 11] {
         [
             self.keystones,
             self.attributes,
             self.keystones_after_buffs,
             self.charges,
             self.misc_buffs,
-            self.pools,
             self.armour_items,
+            self.pools,
             self.resistances,
             self.block,
             self.base_defences,
+            self.mitigation,
         ]
     }
 }
