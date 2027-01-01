@@ -11,6 +11,7 @@ element = ["Fire", "Cold", "Lightning", "Chaos"]
 pool = ["Life", "Mana", "Spirit"]
 damage = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
 leech = ["Life", "Mana", "EnergyShield"]
+slot = ["Helmet", "Gloves", "Boots", "Body Armour", "Weapon 2"]
 cost = [
   "Mana", "Life", "ES", "Ward", "Soul", "Rage", "ManaPercent", "LifePercent", "WardPercent",
   "ManaPerSecond", "LifePerSecond", "WardPerSecond", "ManaPercentPerSecond",
@@ -117,6 +118,46 @@ numbers = [
   "PhysicalResist",
 ]
 
+# Behaviour reference: CalcDefence.lua calcs.defence § Armour defence types for conditionals
+# (lines 803-856) @ 868135ae
+[[family]]
+name = "ArmourItems"
+scope = "actor"
+numbers = [
+  "WardOnAllArmourItems", "EnergyShieldOnAllArmourItems", "ArmourOnAllArmourItems",
+  "EvasionOnAllArmourItems",
+  "WardOn{slot}", "EnergyShieldOn{slot}", "ArmourOn{slot}", "EvasionOn{slot}",
+  "LowestOfArmourAndEvasionOn{slot}",
+]
+
+# Behaviour reference: CalcDefence.lua calcs.defence § Block (lines 1003-1103) @ 868135ae
+[[family]]
+name = "Block"
+scope = "actor"
+numbers = [
+  "BlockChanceMax", "BlockChanceOverCap", "SpellBlockChanceOverCap", "ShieldBlockChance",
+  "BlockChance", "ProjectileBlockChance", "SpellBlockChanceMax", "SpellBlockChance",
+  "SpellProjectileBlockChance",
+  "EffectiveBlockChance", "EffectiveProjectileBlockChance", "EffectiveSpellBlockChance",
+  "EffectiveSpellProjectileBlockChance", "EffectiveAverageBlockChance", "BlockEffect",
+  "DamageTakenOnBlock",
+]
+flags = ["ShowBlockEffect"]
+
+# Behaviour reference: CalcDefence.lua calcs.defence § Damage Reduction (lines 1875-1890),
+# § recovery on block and damage avoidances (lines 1915-1939) @ 868135ae
+[[family]]
+name = "Mitigation"
+scope = "actor"
+numbers = [
+  "DamageReductionMax", "{damage}DamageReductionMax", "Base{damage}DamageReduction",
+  "Base{damage}DamageReductionWhenHit",
+  "LifeOnBlock", "LifeOnSuppress", "ManaOnBlock", "WardOnBlock", "EnergyShieldOnBlock",
+  "EnergyShieldOnSpellBlock", "EnergyShieldOnSuppress",
+  "Avoid{damage}DamageChance", "AvoidProjectilesChance", "AvoidAllDamageFromHitsChance",
+]
+flags = ["specificTypeAvoidance"]
+
 # Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
 # @ 0ed218c5
 [[family]]
@@ -165,7 +206,7 @@ numbers = [
   "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
-  "CritBifurcates",
+  "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
@@ -216,7 +257,7 @@ numbers = [
   "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
-  "CritBifurcates",
+  "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
@@ -302,6 +343,14 @@ flags = ["ExertedAttackUptimeRatioCalculated"]
 name = "OffenceDamageEffects"
 scope = "actor"
 numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § average damage and DPS, burst damage
+# (lines 4800-4817) @ 868135ae
+[[family]]
+name = "OffenceDps"
+scope = "actor"
+numbers = ["AverageBurstDamage"]
+flags = ["ShowBurst"]
 
 # Typed collections. A `list` is a PoB array, `/<pob>/#<n>/<field>`, whose entries keep PoB's
 # insertion order; `identity` names the fields that label an entry. Identity is a label, not a

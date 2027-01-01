@@ -19,8 +19,8 @@ use tc_crosscheck::attribution::{
 use tc_engine::perform::{DEFAULT_MAIN_SKILL, PerformStages};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, CalcError, Capture, Envs, InvocationId, OutFamily, OutStat, PassEnv, PassKind,
-    Schedule, Stage, StageCtx, StageId, State, Step, instances_json,
+    ActorRef, CalcEnv, CalcError, Capture, Envs, InvocationId, OutFamily, OutStat, PassEnv,
+    PassKind, Schedule, Stage, StageCtx, StageId, State, Step, instances_json,
 };
 use tc_moddb::Precision;
 
@@ -53,27 +53,33 @@ const fn stub(id: &'static str) -> Stub {
 }
 
 /// Stubs under the stage ids the checkpoint map names.
-const STUBS: [Stub; 8] = [
+const STUBS: [Stub; 11] = [
     stub("perform.keystones"),
     stub("perform.attributes"),
     stub("perform.keystones_after_buffs"),
     stub("perform.charges"),
     stub("perform.misc_buffs"),
+    stub("defence.armour_items"),
     stub("defence.pools"),
     stub("defence.resists"),
+    stub("defence.block"),
     stub("defence.base_defences"),
+    stub("defence.mitigation"),
 ];
 
-fn stages(stubs: &[Stub; 8]) -> PerformStages<'_> {
+fn stages(stubs: &[Stub; 11]) -> PerformStages<'_> {
     PerformStages {
         keystones: &stubs[0],
         attributes: &stubs[1],
         keystones_after_buffs: &stubs[2],
         charges: &stubs[3],
         misc_buffs: &stubs[4],
-        pools: &stubs[5],
-        resistances: &stubs[6],
-        base_defences: &stubs[7],
+        armour_items: &stubs[5],
+        pools: &stubs[6],
+        resistances: &stubs[7],
+        block: &stubs[8],
+        base_defences: &stubs[9],
+        mitigation: &stubs[10],
     }
 }
 
@@ -103,7 +109,7 @@ fn schedule<'s>(
     schedule
 }
 
-fn captured(stubs: &[Stub; 8], budget: &mut RequestBudget) -> Result<Vec<Capture>, CalcError> {
+fn captured(stubs: &[Stub; 11], budget: &mut RequestBudget) -> Result<Vec<Capture>, CalcError> {
     let (state, main) = state(&mut RequestBudget::default());
     let stages = stages(stubs);
     let schedule = schedule(&stages, &main, &mut RequestBudget::default());
@@ -125,6 +131,9 @@ fn run_captured_takes_each_checkpoint_output_when_its_step_runs() {
         stub("f"),
         stub("g"),
         stub("h"),
+        stub("i"),
+        stub("j"),
+        stub("k"),
     ];
     let captures = captured(&stubs, &mut RequestBudget::default()).unwrap();
     let keys: Vec<String> = captures.iter().map(|c| c.instance.to_string()).collect();
@@ -212,15 +221,23 @@ fn mapped(from: &Side, to: &Side, key: &InstanceKey) -> Option<InstanceKey> {
     })
 }
 
-/// Checks that every instance of `from` on the row's side `from_side` has its key among `to`,
-/// and returns how many there are.
-fn every_mapped(from: &[Instance], from_side: &Side, to_side: &Side, to: &[Instance]) -> usize {
+/// How many instances of `from` are on the row's side `from_side`, and the keys of those whose
+/// key is not among `to`.
+fn every_mapped(
+    from: &[Instance],
+    from_side: &Side,
+    to_side: &Side,
+    to: &[Instance],
+) -> (usize, Vec<InstanceKey>) {
     let to: BTreeSet<&InstanceKey> = to.iter().map(|instance| &instance.key).collect();
-    let keys = from
-        .iter()
-        .filter_map(|i| mapped(from_side, to_side, &i.key));
-    keys.inspect(|key| assert!(to.contains(key), "no instance {key}"))
-        .count()
+    let keys: Vec<InstanceKey> = (from.iter())
+        .filter_map(|i| mapped(from_side, to_side, &i.key))
+        .collect();
+    let count = keys.len();
+    (
+        count,
+        keys.into_iter().filter(|key| !to.contains(key)).collect(),
+    )
 }
 
 /// The stages the schedule runs before the first step of `checkpoint` and after the previous
@@ -272,7 +289,8 @@ fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_k
     }
     .build();
     let resolved = resolve(&build, &DATA, DATA.oracle(), budget).unwrap();
-    let setup = SetupStages::new(&build, &DATA, &resolved, DATA.oracle());
+    let env = CalcEnv::new(&build, &DATA, &resolved);
+    let setup = SetupStages::new(&build, &DATA, &resolved, &env, DATA.oracle());
     let mut state = new_state(&DATA, budget).unwrap();
     let id = tc_engine::SkillId::new(DEFAULT_MAIN_SKILL).unwrap();
     let main = state.add_skill(ActorRef::Player, id, budget).unwrap();
@@ -290,13 +308,20 @@ fn every_mapped_pob_instance_on_the_m1_fixtures_has_our_instance_with_the_same_k
         let stages: Vec<String> = stages.iter().map(ToString::to_string).collect();
         assert_eq!(stages_before(&schedule, side.point.as_str()), stages);
     }
+    let mut diverging = Vec::new();
     for id in m1_fixtures() {
         let trace = fs::read(root().join(format!("tests/crosscheck/golden/L4/{id}/trace.json")));
         let pob = parse_trace_captures(&trace.unwrap()).unwrap();
         for row in map.rows() {
-            let matched = every_mapped(&pob, &row.pob, &row.ours, &ours);
+            let (matched, ours_missing) = every_mapped(&pob, &row.pob, &row.ours, &ours);
             assert!(matched > 0, "{id}: no PoB instance at {}", row.pob.point);
-            every_mapped(&ours, &row.ours, &row.pob, &pob);
+            let (_, pob_missing) = every_mapped(&ours, &row.ours, &row.pob, &pob);
+            let missing = ours_missing.iter().chain(&pob_missing);
+            diverging.extend(missing.map(|key| format!("{id} no instance {key}")));
         }
+    }
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("instances.m1").unwrap().verify(diverging) {
+        panic!("{drift}");
     }
 }

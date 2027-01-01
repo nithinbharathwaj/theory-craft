@@ -1,5 +1,6 @@
 // Behaviour reference: Classes/Item.lua calcLocal, ItemClass:GetPrimarySlot, BuildModList,
 // BuildModListForSlotNum, GetActiveModListForSlotNum @ 868135ae
+// Behaviour reference: Classes/Item.lua ItemClass:GetPrimarySlot (line 2635) @ 60e8e7c4
 
 use tc_core::calc::pob_math::helpers::round;
 use tc_core::canon::{CanonKey, CanonValue};
@@ -188,7 +189,8 @@ fn primary_slot(base: &ItemBase) -> &str {
     match &*base.kind {
         _ if base.weapon.is_some() => "Weapon 1",
         "Wand" | "Sceptre" | "Staff" => "Weapon 1",
-        "Quiver" | "Shield" => "Weapon 2",
+        "Quiver" => "Weapon 2",
+        _ if base.has_tag("shield") => "Weapon 2",
         "Ring" => "Ring 1",
         "Flask" => "Flask 1",
         _ if sub_type == Some("Transcendent Leg") => "Leg 1",
@@ -323,6 +325,18 @@ fn is_critical_strike(tag: &Tag) -> bool {
 }
 
 impl Item {
+    /// Whether a mod of a line the item adds keeps to one slot by an `InSlot` or `SlotNumber`
+    /// tag, so its slots' local stats may differ.
+    #[must_use]
+    pub fn keeps_to_a_slot(&self) -> bool {
+        self.lines
+            .iter()
+            .filter(|line| line.copies > 0)
+            .flat_map(|line| &line.mods)
+            .flat_map(|modifier| modifier.tags.iter())
+            .any(|tag| matches!(slot_tag(tag), Some(("InSlot" | "SlotNumber", _))))
+    }
+
     /// The mods the item adds in slot `slot`, with `source` as their source, as PoB's
     /// `GetActiveModListForSlotNum` gives them without bonded mods: one list per slot for a
     /// weapon, wand, sceptre, staff or ring, which `slot` picks, and one list for any other

@@ -19,8 +19,8 @@ use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{FileName, GameData};
 use tc_engine::setup::{SetupStages, new_state, resolve};
 use tc_engine::{
-    ActorRef, CalcError, CheckpointId, DiagnosticKind, Envs, LineOrigin, LineProblem, PassEnv,
-    PassKind, Schedule, ScheduleProblem, Scope, State,
+    ActorRef, CalcEnv, CalcError, CheckpointId, DiagnosticKind, Envs, LineOrigin, LineProblem,
+    PassEnv, PassKind, Schedule, ScheduleProblem, Scope, State,
 };
 
 use common::{DATA, WITCH, Xml, data_with, data_with_each};
@@ -48,7 +48,8 @@ fn run_on(
 ) -> Result<Envs, CalcError> {
     let mut budget = RequestBudget::new(limits);
     let setup = resolve(build, data, source, &mut budget)?;
-    let stages = SetupStages::new(build, data, &setup, source);
+    let env = CalcEnv::new(build, data, &setup);
+    let stages = SetupStages::new(build, data, &setup, &env, source);
     let schedule = stages.schedule(&mut budget)?;
     let mut envs = Envs::new(new_state(data, &mut budget)?);
     schedule.run(&mut envs, &mut budget)?;
@@ -138,9 +139,14 @@ fn notable_count(name: &str, value: u32) -> String {
 }
 
 #[test]
-fn setup_counts_allocated_notables_and_none_apply_to_armour_on_tree_1_0() {
-    let [all, armour] = smith_notable_counts(&DATA);
+fn setup_counts_allocated_notables_on_tree_1_0() {
+    let [all, _] = smith_notable_counts(&DATA);
     assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
+}
+
+tc_crosscheck::at_pin!(setup_counts_no_allocated_notable_that_applies_to_armour_on_tree_1_0);
+fn setup_counts_no_allocated_notable_that_applies_to_armour_on_tree_1_0() {
+    let [_, armour] = smith_notable_counts(&DATA);
     // Tree 1_0 marks no node `applyToArmour`, so PoB adds no connected-notable count.
     assert_eq!(armour, None);
 }
@@ -231,7 +237,7 @@ fn setup_resist_penalty_takes_the_saved_input() {
         let state = envs.get(PassEnv::Main);
         let fire = player_mods(state, "FireResist").unwrap();
         let want = format!(
-            r#"[{{"flags":0,"keywordFlags":0,"name":"FireResist","source":"Base","type":"BASE","value":{want}}},"#
+            r#"[{{"flags":0,"keywordFlags":0,"name":"FireResist","source":"Base","type":"BASE","value":{want}}}"#
         );
         assert!(fire.starts_with(&want), "{input}: {fire}");
         assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
@@ -329,15 +335,10 @@ fn setup_with_a_trap_limit_constant_that_is_not_a_number_is_missing_data() {
 
 #[test]
 fn setup_reports_config_options_and_party_buffs_it_does_not_read() {
-    let changed = [
-        r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#,
-        r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="1"/></ConfigSet></Config>"#,
-    ];
-    for config in changed {
-        let envs = set_up(&witch("", config));
-        let state = envs.get(PassEnv::Main);
-        assert_eq!(unsupported(state), ["config.options"], "{config}");
-    }
+    let changed = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>"#;
+    let envs = set_up(&witch("", changed));
+    let state = envs.get(PassEnv::Main);
+    assert_eq!(unsupported(state), ["config.options"]);
     let defaults = r#"<Config activeConfigSet="1"><ConfigSet id="1"><Placeholder name="enemyLevel" number="82"/></ConfigSet></Config>"#;
     let envs = set_up(&witch("", defaults));
     let state = envs.get(PassEnv::Main);
@@ -357,6 +358,34 @@ fn setup_reports_config_options_and_party_buffs_it_does_not_read() {
     let envs = set_up(&witch("", ignored));
     let state = envs.get(PassEnv::Main);
     assert_eq!(unsupported(state), Vec::<&str>::new());
+}
+
+#[test]
+fn setup_config_options_skips_inputs_only_offence_reads_and_reports_applied_ones() {
+    let reported: &[&str] = &["config.options"];
+    let cases = [
+        (
+            r#"<Input name="ruthlessSupportMode" string="MAX"/>"#,
+            &[][..],
+        ),
+        (r#"<Input name="EEIgnoreHitDamage" boolean="true"/>"#, &[]),
+        (
+            r#"<Input name="ChanceToIgnoreEnemyPhysicalDamageReductionMode" string="MAX"/>"#,
+            &[],
+        ),
+        (r#"<Input name="PvpScaling" boolean="true"/>"#, &[]),
+        (r#"<Input name="resistancePenalty" number="0"/>"#, &[]),
+        (r#"<Input name="repeatMode" string="FINAL"/>"#, reported),
+        (r#"<Input name="enemyFireResist" number="40"/>"#, &[]),
+        (r#"<Input name="enemyLevel" number="70"/>"#, &[]),
+    ];
+    for (input, want) in cases {
+        let config = format!(
+            r#"<Config activeConfigSet="1"><ConfigSet id="1">{input}</ConfigSet></Config>"#
+        );
+        let envs = set_up(&witch("", &config));
+        assert_eq!(unsupported(envs.get(PassEnv::Main)), want, "{input}");
+    }
 }
 
 #[test]
@@ -709,7 +738,8 @@ fn setup_pushes_into_the_open_pass_of_a_callers_schedule() {
     let build = witch("", "");
     let mut budget = RequestBudget::default();
     let setup = resolve(&build, &DATA, DATA.oracle(), &mut budget).unwrap();
-    let stages = SetupStages::new(&build, &DATA, &setup, DATA.oracle());
+    let env = CalcEnv::new(&build, &DATA, &setup);
+    let stages = SetupStages::new(&build, &DATA, &setup, &env, DATA.oracle());
     let mut schedule = Schedule::new();
     let outside = stages.push(&mut schedule, &mut budget);
     assert!(

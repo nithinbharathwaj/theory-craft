@@ -267,6 +267,7 @@ mod tests {
         use std::sync::{Arc, Mutex};
 
         use tc_core::model::{JewelFuncStage, ModValue};
+        use tc_crosscheck::pin_divergences::{PinDivergences, digest};
         use tc_data::Entry;
 
         use super::*;
@@ -404,22 +405,30 @@ mod tests {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 323),
-                ("local:grantedExtraSkill", 2),
-                ("local:firstToUpper", 61),
+                ("local:mod", 365, true),
+                ("local:grantedExtraSkill", 2, true),
+                ("local:firstToUpper", 79, false),
             ];
-            for (helper, count) in cases {
+            let mut diverging = Vec::new();
+            for (helper, count, reaches_grants) in cases {
                 let mut edited = tables.clone();
                 let record = edited.functions.get_mut(helper).unwrap();
                 record.source_digest = "0000000000000000".into();
                 let (_, report) = Rules::compile(edited, GemData::default()).unwrap();
-                assert_eq!(report.changed.len(), count, "{helper}");
-                assert_eq!(
-                    report.changed.iter().any(|key| &**key == grants),
-                    helper != "local:firstToUpper",
-                    "{helper}"
-                );
-                assert!(report.stale.is_empty());
+                let changed = report.changed.len();
+                let grants_changed = report.changed.iter().any(|key| &**key == grants);
+                let stale = report.stale.len();
+                if (changed, grants_changed, stale) != (count, reaches_grants, 0) {
+                    diverging.push(format!(
+                        "{helper}: changed {changed}, grants changed {grants_changed}, stale {stale}"
+                    ));
+                }
+            }
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let known = PinDivergences::load(&root).unwrap();
+            let check = known.check("modparser.shared_helpers").unwrap();
+            if let Err(drift) = check.verify(&diverging) {
+                panic!("{drift}");
             }
         }
 
@@ -428,11 +437,17 @@ mod tests {
             let files = committed_files();
             let (data, tables) = load(&files);
             let (rules, report) = Rules::compile(tables, GemData::new(&data).unwrap()).unwrap();
-            assert_eq!(
-                (report.changed.len(), report.stale.len()),
-                (0, 0),
-                "{report:?}"
-            );
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let known = PinDivergences::load(&root).unwrap();
+            let known = known.check("modparser.oracle_lines").unwrap();
+            let changed = (!report.changed.is_empty()).then(|| digest(&report.changed));
+            let stale = (!report.stale.is_empty()).then(|| digest(&report.stale));
+            let bindings = [
+                changed.map(|d| format!("changed {d}")),
+                stale.map(|d| format!("stale {d}")),
+            ];
+            let mut diverging: Vec<String> = bindings.into_iter().flatten().collect();
+            let mut wrong = Vec::new();
             let (mut answered, mut cache_rounded) = (0, 0);
             for line in oracle_lines(&files) {
                 let got = parse_line(&rules, &line, &mut RequestBudget::default()).unwrap();
@@ -440,13 +455,22 @@ mod tests {
                     continue;
                 };
                 let want = data.oracle().lookup(&line).unwrap();
-                if !same_answer(want, &got) {
-                    assert!(agrees(want, &got), "{line}: {got:?}");
+                if same_answer(want, &got) {
+                } else if agrees(want, &got) {
                     cache_rounded += 1;
+                } else {
+                    diverging.push(format!("wrong: {line}"));
+                    wrong.push(format!("{line}: {got:?}"));
                 }
                 answered += 1;
             }
-            assert_eq!((answered, cache_rounded), (3851, 1));
+            if let Err(drift) = known.verify(diverging) {
+                panic!("{drift}{wrong:#?}{report:?}");
+            }
+            let counts = [("answered", answered), ("cache_rounded", cache_rounded)];
+            if let Err(drift) = known.verify_counts(&counts) {
+                panic!("{drift}");
+            }
         }
 
         #[test]

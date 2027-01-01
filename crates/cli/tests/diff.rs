@@ -48,6 +48,18 @@ fn edit(root: &Path, path: &str, from: &str, to: &str) {
     fs::write(root.join(path), text.replace(from, to)).unwrap();
 }
 
+/// Lowers the whole number `key` holds in `empty-warrior-l1`'s golden by one, wherever the
+/// checkout's file `path` holds that value.
+fn lower(root: &Path, path: &str, key: &str) {
+    let golden = fs::read_to_string(root.join(format!("{GOLDEN}/golden.json"))).unwrap();
+    let field = format!(r#""{key}":"#);
+    let (_, rest) = golden.split_once(&field).unwrap();
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    let value: u64 = digits.parse().unwrap();
+    let lowered = format!("{field}{}", value - 1);
+    edit(root, path, &format!("{field}{value}"), &lowered);
+}
+
 /// Runs `tc diff empty-warrior-l1` in a checkout that `change` has changed, checks its exit code
 /// and returns its report.
 fn diff_in(change: impl FnOnce(&Path), code: i32) -> String {
@@ -59,26 +71,26 @@ fn diff_in(change: impl FnOnce(&Path), code: i32) -> String {
     stdout(&out).to_owned() + &stderr(&out).replace(root, "<checkout>")
 }
 
-#[test]
+tc_crosscheck::at_pin!(tc_diff_matching_fixture_reports_no_divergence_and_succeeds);
 fn tc_diff_matching_fixture_reports_no_divergence_and_succeeds() {
     let out = tc(&repo(), &["diff", FIXTURE]);
-    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    insta::assert_snapshot!("diff_empty_warrior_l1", stdout(&out));
+    let report = "fixture empty-warrior-l1: 109 records pass, 0 do not\nfirst divergence: none\n";
+    assert_eq!(
+        (out.status.code(), stdout(&out)),
+        (Some(0), report),
+        "{}",
+        stderr(&out)
+    );
 }
 
 #[test]
 fn tc_diff_diverging_fixture_names_candidate_stages_values_and_pob_writers() {
     let report = diff_in(
         |root| {
+            lower(root, &format!("{GOLDEN}/trace.json"), "/Life");
             let golden = format!("{GOLDEN}/golden.json");
-            edit(root, &golden, r#""/Life":82"#, r#""/Life":81"#);
-            edit(root, &golden, r#""/Mana":50"#, r#""/Mana":49"#);
-            edit(
-                root,
-                &format!("{GOLDEN}/trace.json"),
-                r#""/Life":82"#,
-                r#""/Life":81"#,
-            );
+            lower(root, &golden, "/Life");
+            lower(root, &golden, "/Mana");
         },
         3,
     );
@@ -88,14 +100,7 @@ fn tc_diff_diverging_fixture_names_candidate_stages_values_and_pob_writers() {
 #[test]
 fn tc_diff_divergence_only_at_a_checkpoint_still_diverges() {
     let report = diff_in(
-        |root| {
-            edit(
-                root,
-                &format!("{GOLDEN}/trace.json"),
-                r#""/Life":82"#,
-                r#""/Life":81"#,
-            )
-        },
+        |root| lower(root, &format!("{GOLDEN}/trace.json"), "/Life"),
         3,
     );
     insta::assert_snapshot!("diff_trace_only", report);

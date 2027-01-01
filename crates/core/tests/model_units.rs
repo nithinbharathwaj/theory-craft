@@ -70,7 +70,7 @@ fn mod_kinds_are_pobs_exact_type_strings() {
 
 /// PoB `ModFlag`, copied from `Data/Global.lua` (lines 231-266) @ 0ed218c5, with `Trap` added
 /// @ 868548716.
-const POB_MOD_FLAGS: [(&str, u64); 34] = [
+const POB_MOD_FLAGS: [(&str, u64); 35] = [
     ("ATTACK", 0x0000000000000001),
     ("SPELL", 0x0000000000000002),
     ("HIT", 0x0000000000000004),
@@ -98,6 +98,7 @@ const POB_MOD_FLAGS: [(&str, u64); 34] = [
     ("FLAIL", 0x0000000008000000),
     ("SPEAR", 0x0000000010000000),
     ("WARSTAFF", 0x0000000020000000),
+    ("QUARTERSTAFF", 0x0000000020000000),
     ("TALISMAN", 0x0000000040000000),
     ("TRAP", 0x0000000080000000),
     ("WEAPON_MELEE", 0x0000000100000000),
@@ -157,6 +158,21 @@ fn assert_flags_match<F: Flags<Bits = u64>>(pob: &[(&str, u64)]) {
 fn flag_constants_are_pobs_values() {
     assert_flags_match::<ModFlags>(&POB_MOD_FLAGS);
     assert_flags_match::<KeywordFlags>(&POB_KEYWORD_FLAGS);
+}
+
+#[test]
+fn mod_flags_renamed_pairs_name_one_bit_under_both_names() {
+    for (old, new) in ModFlags::RENAMED {
+        let bits = |name| ModFlags::from_name(name).map(|flag| flag.bits());
+        assert_eq!(
+            (bits(old), bits(new)),
+            (Some(0x2000_0000), Some(0x2000_0000))
+        );
+    }
+    assert_eq!(
+        format!("{:?}", ModFlags::QUARTERSTAFF),
+        "ModFlags(WARSTAFF)"
+    );
 }
 
 #[test]

@@ -228,6 +228,13 @@ impl GameData {
         types.get(index)
     }
 
+    /// The name of the weapon type of quarterstaves: `Staff` before PoB 0.28.1, `Quarterstaff`
+    /// from it on.
+    #[must_use]
+    pub fn quarterstaff_type(&self) -> &str {
+        WeaponType::quarterstaff(&self.tables.weapon_types)
+    }
+
     /// The weapon the class with `integerId` `class` holds when it has none, PoB's
     /// `data.unarmedWeaponData[class]`.
     #[must_use]

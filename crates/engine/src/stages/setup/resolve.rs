@@ -16,6 +16,7 @@ use tc_core::model::{ModName, Modifier};
 use tc_core::{ModSource, RequestBudget};
 use tc_data::{Ascendancy, Class, EffectId, GameData, Node, NodeId, NodeKind, NodeOptions};
 
+use super::config::ConfigTab;
 use super::gear::read_weapons;
 use super::prune::{Allocated, BYTES_PER_NODE, prune};
 use super::skills::{Equipped, SetupOverride, SkillSetup, resolve_skills};
@@ -39,6 +40,7 @@ pub struct Setup<'d> {
     unsupported: Box<[&'static str]>,
     variants: BTreeMap<NodeId, EffectId>,
     skills: SkillSetup<'d>,
+    config: ConfigTab<'d>,
 }
 
 /// PoB's `allocatedNotableCount` and `allocatedSmithBodyArmourNodeCount`, as the spec holds them
@@ -169,6 +171,10 @@ impl<'d> Setup<'d> {
     pub fn skills(&self) -> &SkillSetup<'d> {
         &self.skills
     }
+
+    pub(crate) fn config(&self) -> &ConfigTab<'d> {
+        &self.config
+    }
 }
 
 /// Resolves `build`'s passive spec against `data` as PoB loads it, charging `budget` for each
@@ -265,6 +271,7 @@ pub fn resolve<'d>(
         unsupported: load.unsupported.into(),
         variants: variants.into_chosen(),
         skills,
+        config: ConfigTab::new(build, data, budget)?,
     })
 }
 
@@ -306,6 +313,7 @@ pub fn resolve_with<'d>(
         unsupported: base.unsupported.clone(),
         variants: base.variants.clone(),
         skills,
+        config: base.config.clone(),
     })
 }
 
