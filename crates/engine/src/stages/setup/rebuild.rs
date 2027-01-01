@@ -3,9 +3,9 @@
 //! (docs/design/notes/0030-full-dps-passes.md §2, §4).
 
 // Behaviour reference: src/Modules/CalcSetup.lua wipeEnv (lines 463-488), calcs.initEnv
-// (lines 2764-2793) @ 60e8e7c4b
+// (lines 2641-2669) @ 868135ae
 
-use tc_core::model::{ModName, ModValue, TableKey, VarId};
+use tc_core::model::{ModName, ModValue, TableKey};
 
 use super::Setups;
 use super::skills::{set_mote_multipliers, set_support_gems};
@@ -14,18 +14,15 @@ use crate::{
     StageCtx, StageId,
 };
 
-/// The condition a wipe keeps on the player, as the skill setup that sets it does not run again.
-const HOLLOW_PALM: &str = "HollowPalm";
-
 /// The `skillData` keys a re-derivation takes from the table it replaces, set or not.
-const KEPT_KEYS: [&str; 10] = [
+// PoB 0.28.1 (60e8e7c4b) also keeps `additionalAttackTime`; the pin bump's catch-up adds it.
+const KEPT_KEYS: [&str; 9] = [
     "manaReservationPercent",
     "cooldown",
     "storedUses",
     "CritChance",
     "attackTime",
     "attackSpeedMultiplier",
-    "additionalAttackTime",
     "soulPreventionDuration",
     "totemLevel",
     "damageEffectiveness",
@@ -36,7 +33,7 @@ const KEPT_KEYS: [&str; 10] = [
 const SKILL_DATA_ENTRY: &str = "skills.skill_data_entry";
 
 /// `setup.wipe`: empties the player's, the enemy's and any minion's own ModDb of its mods,
-/// conditions and multipliers, keeping the player's `HollowPalm` condition.
+/// conditions and multipliers.
 #[derive(Debug)]
 pub(super) struct Wipe;
 
@@ -50,26 +47,18 @@ impl Stage for Wipe {
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
-        let hollow_palm = VarId::from_pob(HOLLOW_PALM);
-        let player = ActorRef::Player;
-        for actor in [player, ActorRef::Enemy] {
+        for actor in [ActorRef::Player, ActorRef::Enemy] {
             if ctx.state().cache_db(actor)?.is_none() {
                 return Err(CalcError::NoCache { actor });
             }
         }
-        let own = ctx.state().mod_db(player)?;
-        let held = ctx.state().world().own_condition(own, &hollow_palm);
-        let kept = held.map_err(|source| CalcError::ModDb {
-            stage: None,
-            source,
-        })? == Some(true);
+        // PoB 0.28.1 (60e8e7c4b) keeps the player's `HollowPalm` condition across the wipe, as
+        // its rebuild skips the weapon setup that sets it; the pin bump's catch-up restores
+        // that carve-out.
         for actor in [ActorRef::Player, ActorRef::Enemy, ActorRef::Minion] {
             if ctx.state().mod_db(actor).is_ok() {
                 ctx.wipe_mod_db(actor)?;
             }
-        }
-        if kept {
-            ctx.set_condition(player, hollow_palm, true)?;
         }
         Ok(())
     }
@@ -176,7 +165,7 @@ mod tests {
     use tc_build::{Build, Limits};
     use tc_core::RequestBudget;
     use tc_core::canon::{self, CanonValue};
-    use tc_core::model::{ModKind, Modifier};
+    use tc_core::model::{ModKind, Modifier, VarId};
     use tc_moddb::{QueryCfg, StoreId};
 
     use super::super::{SetupStages, Setups, new_state, resolve};
@@ -389,6 +378,8 @@ mod tests {
             let mut data = SkillData::default();
             data.set("radius", ModValue::Number(5.0)).unwrap();
             data.set("attackTime", ModValue::Number(2.0)).unwrap();
+            data.set("additionalAttackTime", ModValue::Number(7.0))
+                .unwrap();
             let flags = crate::SkillFlags::default();
             let calc = SkillCalc::new(flags, data, QueryCfg::default(), [None, None]);
             ctx.set_skill_calc(&skill, calc)
@@ -408,7 +399,7 @@ mod tests {
         }
 
         fn run(&self, ctx: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
-            for name in [HOLLOW_PALM, "RoundVar"] {
+            for name in ["HollowPalm", "RoundVar"] {
                 ctx.set_condition(ActorRef::Player, VarId::from_pob(name), true)?;
             }
             Ok(())
@@ -416,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn rebuild_rederives_skill_data_from_its_mods_and_old_kept_keys_and_keeps_hollow_palm() {
+    fn rebuild_rederives_skill_data_from_its_mods_and_old_kept_keys_and_wipes_hollow_palm() {
         let build = sorceress();
         let envs = full_dps(&build, |setup, schedule, budget| {
             let scope = Scope::actor(ActorRef::Player);
@@ -453,10 +444,11 @@ mod tests {
             .collect();
         assert_eq!(unsupported, ["setup.skill_data|player|-|-|fulldps|1"]);
         let own = state.mod_db(ActorRef::Player).unwrap();
-        let hollow_palm = VarId::from_pob(HOLLOW_PALM);
         let conditions = &contents(state, own).1;
-        assert!(conditions.contains(&(hollow_palm.pob_name(), true)));
-        assert!(!conditions.iter().any(|&(name, _)| name == "RoundVar"));
+        assert!(
+            !(conditions.iter()).any(|&(name, _)| ["HollowPalm", "RoundVar"].contains(&name)),
+            "{conditions:?}"
+        );
     }
 
     #[test]

@@ -152,7 +152,7 @@ mod tests {
     use crate::pipeline::full_dps::captured;
     use crate::setup::new_state;
     use crate::test_data::DATA;
-    use crate::{ActorRef, DiagnosticKind, EnvSetup, PassKind, State, calculate};
+    use crate::{ActorRef, EnvSetup, PassKind, State, calculate};
 
     const KEYS: [&str; 3] = ["/SkillDPS", "/FullDPS", "/FullDotDPS"];
 
@@ -307,7 +307,7 @@ mod tests {
     }
 
     #[test]
-    fn full_dps_output_leaves_out_a_round_without_total_dps_and_reports_nothing() {
+    fn full_dps_output_leaves_out_a_round_without_total_dps() {
         let ignite = Harvest {
             ignite_dps: Some(3.0),
             ..Harvest::default()
@@ -321,7 +321,7 @@ mod tests {
             player("Spark", hit),
             player("Arc", ignite),
         ];
-        let (ours, state) = written(passes);
+        let (ours, _) = written(passes);
         assert_eq!(
             ours,
             [
@@ -336,9 +336,5 @@ mod tests {
                 "/SkillDPS/#2/source=\"Fireball\"",
             ]
         );
-        let kinds: Vec<&DiagnosticKind> = (state.diagnostics().iter())
-            .map(|diagnostic| &diagnostic.kind)
-            .collect();
-        assert_eq!(kinds, Vec::<&DiagnosticKind>::new());
     }
 }

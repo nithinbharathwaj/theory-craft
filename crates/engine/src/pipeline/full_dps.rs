@@ -7,6 +7,8 @@
 // calcs.getActiveSkillDisplayName (lines 282-297); Modules/CalcTriggers.lua
 // calcs.isLivingLightningSkill (lines 719-723) @ 60e8e7c4b
 
+mod dot_sources;
+
 use std::collections::HashMap;
 
 use tc_core::RequestBudget;
@@ -16,6 +18,7 @@ use tc_core::calc::full_dps::{
 };
 use tc_data::{GameData, Skill, SupportContext};
 
+pub use self::dot_sources::DotSources;
 use super::{Passes, PerformCall};
 use crate::setup::{GemInstance, Group, SetupStages, SkillSetup, new_state};
 use crate::{
@@ -36,21 +39,24 @@ pub struct FullDpsRounds<'s> {
     setup: &'s SetupStages<'s>,
     skills: &'s SkillSetup<'s>,
     perform: PerformCall<'s>,
+    dot_sources: &'s DotSources<'s>,
 }
 
 impl<'s> FullDpsRounds<'s> {
-    /// The rounds of `skills`, the main setup's skill setup, with `setup`'s stages and the
-    /// perform call `perform`.
+    /// The rounds of `skills`, the main setup's skill setup, with `setup`'s stages, the
+    /// perform call `perform` and `dot_sources` after it.
     #[must_use]
     pub const fn new(
         setup: &'s SetupStages<'s>,
         skills: &'s SkillSetup<'s>,
         perform: PerformCall<'s>,
+        dot_sources: &'s DotSources<'s>,
     ) -> Self {
         Self {
             setup,
             skills,
             perform,
+            dot_sources,
         }
     }
 
@@ -81,7 +87,7 @@ impl<'s> FullDpsRounds<'s> {
         reserve_vec(&mut harvests, plan.len(), budget)?;
         for (index, skill) in plan.iter().enumerate() {
             if let Some(stage) = skill.unmodelled.stage() {
-                let scope = Scope::in_perform(ActorRef::Player, skill.skill.clone());
+                let scope = round_scope(&skill.skill);
                 passes.run(
                     |schedule, budget| schedule.invoke(stage, scope, budget),
                     budget,
@@ -91,6 +97,11 @@ impl<'s> FullDpsRounds<'s> {
                 continue;
             }
             self.perform.run(passes, &skill.skill, budget)?;
+            let (dot_sources, scope) = (self.dot_sources, round_scope(&skill.skill));
+            passes.run(
+                |schedule, budget| schedule.invoke(dot_sources, scope, budget),
+                budget,
+            )?;
             let state = full_dps(passes.envs())?;
             let entry = skill.entry(dot_stacking(state, &skill.skill)?);
             let player = harvested(state.stats(ActorRef::Player)?);
@@ -107,6 +118,10 @@ impl<'s> FullDpsRounds<'s> {
         passes.resume(budget)?;
         Ok(harvests)
     }
+}
+
+fn round_scope(skill: &SkillRef) -> Scope {
+    Scope::in_perform(ActorRef::Player, skill.clone())
 }
 
 fn full_dps(envs: &Envs) -> Result<&State, CalcError> {

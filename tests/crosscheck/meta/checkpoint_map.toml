@@ -63,17 +63,24 @@ boundary = "coupled"
 
 # The rebuild of the Full DPS env after a round (docs/design/notes/0030-full-dps-passes.md §4). The
 # capture holds the previous round's output, which the next perform resets, so the rows stay
-# coupled; the enemy's checkpoint follows the player's with no stage between.
+# coupled; the previous round's fulldps.dot_sources runs first, and the enemy's checkpoint follows
+# the player's with no stage between.
 [[map]]
 pob = { point = "initEnv.exit", actor = "player", pass = "fulldps" }
 ours = { checkpoint = "RebuiltModDb", actor = "player", pass = "fulldps" }
-stages = ["setup.wipe", "setup.items", "setup.tree", "setup.item_bonuses", "setup.skill_data"]
+stages = [
+  "fulldps.dot_sources",
+  "setup.wipe", "setup.items", "setup.tree", "setup.item_bonuses", "setup.skill_data",
+]
 boundary = "coupled"
 
 [[map]]
 pob = { point = "initEnv.exit", actor = "enemy", pass = "fulldps" }
 ours = { checkpoint = "RebuiltModDb", actor = "enemy", pass = "fulldps" }
-stages = ["setup.wipe", "setup.items", "setup.tree", "setup.item_bonuses", "setup.skill_data"]
+stages = [
+  "fulldps.dot_sources",
+  "setup.wipe", "setup.items", "setup.tree", "setup.item_bonuses", "setup.skill_data",
+]
 boundary = "coupled"
 
 [[map]]

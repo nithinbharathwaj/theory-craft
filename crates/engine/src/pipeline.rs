@@ -16,7 +16,7 @@ use tc_build::Build;
 use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 
-pub use self::full_dps::FullDpsRounds;
+pub use self::full_dps::{DotSources, FullDpsRounds};
 pub use self::passes::{Passes, ScheduleRun};
 pub use self::perform_call::PerformCall;
 use crate::build_output::{FullDpsOutput, SpecTotals};
@@ -57,6 +57,7 @@ pub struct Pipeline<'d> {
     maximum_hit: MaximumHit<'d>,
     offence: Offence<'d>,
     full_dps_output: FullDpsOutput<'d>,
+    dot_sources: DotSources<'d>,
 }
 
 impl<'d> Pipeline<'d> {
@@ -97,6 +98,7 @@ impl<'d> Pipeline<'d> {
             maximum_hit: MaximumHit::new(data),
             offence: Offence::new(data, env)?,
             full_dps_output: FullDpsOutput::new(data),
+            dot_sources: DotSources::new(data),
         })
     }
 
@@ -160,6 +162,7 @@ impl<'d> Pipeline<'d> {
             perform: self.perform(),
             offence: Some(self.offence.stages()),
             full_dps_output: &self.full_dps_output,
+            dot_sources: &self.dot_sources,
         };
         calc.run(budget)
     }
@@ -180,6 +183,7 @@ pub(crate) struct Calc<'s> {
     pub(crate) perform: PerformStages<'s>,
     pub(crate) offence: Option<OffenceStages<'s>>,
     pub(crate) full_dps_output: &'s FullDpsOutput<'s>,
+    pub(crate) dot_sources: &'s DotSources<'s>,
 }
 
 impl<'s> Calc<'s> {
@@ -200,7 +204,7 @@ impl<'s> Calc<'s> {
         };
         call(false).run(&mut passes, &main, budget)?;
         let skills = self.setups.get(SetupKey::Main)?.skills();
-        let rounds = FullDpsRounds::new(setup, skills, call(true));
+        let rounds = FullDpsRounds::new(setup, skills, call(true), self.dot_sources);
         let full_dps = rounds.run(&mut passes, self.data, budget)?;
         (passes.envs_mut().state_mut(PassEnv::Main)?).set_full_dps(full_dps);
         let (full_dps_output, player) = (self.full_dps_output, Scope::actor(ActorRef::Player));

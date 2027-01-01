@@ -168,6 +168,6 @@ name = "build_output.full_dps"
 owner = "crates/engine/tests/build_output.rs"
 diverging = [
   { id = "pass-minion-fulldps-witch-l50", reason = "the Raise Zombie round runs on its minion, whose offence is not calculated (fulldps.minion)" },
-  { id = "port-offence-armour-break-fulldps-witch-l50", reason = "Bonestorm's TotalDPS, the main pass's included, reads skill data state the offence.entry prelude does not build yet" },
-  { id = "proj-two-skill-sorceress-l50", reason = "the Fireball round's IgniteDPS is not written, as offence does not calculate ailments yet, so its Best Ignite DPS entry is missing" },
+  { id = "port-offence-armour-break-fulldps-witch-l50", reason = "Bonestorm's preDamageFunc, an embedded skill function, does not run (skill.embedded_function), so its TotalDPS, the main pass's included, differs" },
+  { id = "proj-two-skill-sorceress-l50", reason = "the Fireball round's IgniteDPS is not written, as offence does not calculate ailments yet (fulldps.ailments), so its Best Ignite DPS entry is missing" },
 ]

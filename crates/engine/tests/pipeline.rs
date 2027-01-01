@@ -425,6 +425,60 @@ fn calculate_drops_offence_and_reports_its_error_but_keeps_setup_and_perform_out
 }
 
 #[test]
+fn calculate_reports_an_offence_error_in_a_full_dps_round_and_keeps_the_main_offence() {
+    let data = data_with(FileName::Enums, |record| {
+        let CanonValue::Object(enums) = record else {
+            panic!("{record:?}");
+        };
+        let Some(CanonValue::Object(types)) = enums.get_mut(&CanonKey::Str("SkillType".into()))
+        else {
+            panic!("{enums:?}");
+        };
+        types.remove(&CanonKey::Str("Spell".into())).unwrap();
+    });
+    let spark = r#"<Skill enabled="true" includeInFullDPS="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="nil" set1="true" set2="true" set3="true"><Gem corruptLevel="0" corrupted="false" count="1" enableGlobal1="true" enableGlobal2="true" enabled="true" gemId="Metadata/Items/Gems/SkillGemSpark" level="1" nameSpec="Spark" quality="0" skillId="SparkPlayer" variantId="Spark"/></Skill>"#;
+    let id = "pass-dual-wield-maces-warrior-l50";
+    let xml = fixture_xml(id).replacen("</SkillSet>", &format!("{spark}</SkillSet>"), 1);
+    let budget = &mut RequestBudget::default();
+    let build = Build::from_xml(xml.as_bytes(), &Limits::default(), budget).unwrap();
+    let calculation = calculate(&build, &data, data.oracle(), budget).unwrap();
+    let rounds: Vec<(&str, Option<f64>)> = (calculation.full_dps().iter())
+        .map(|round| (round.player.name.as_str(), round.player.harvest.total_dps))
+        .collect();
+    let [("Boneshatter", Some(boneshatter)), ("Spark", None)] = rounds[..] else {
+        panic!("{rounds:?}");
+    };
+    assert!(boneshatter > 0.0, "{boneshatter}");
+    let failed: Vec<(String, &str)> = (calculation.diagnostics().iter())
+        .filter_map(|diagnostic| match &diagnostic.kind {
+            DiagnosticKind::Failed { mechanic, .. } => {
+                Some((diagnostic.invocation.to_string(), *mechanic))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        failed,
+        [(
+            "offence.skill_data|player|SparkPlayer|-|fulldps|1".to_owned(),
+            "offence.error"
+        )]
+    );
+    let unchanged = calculate(&build, &DATA, DATA.oracle(), budget).unwrap();
+    let CanonValue::Object(output) = calculation.output() else {
+        panic!("{:?}", calculation.output());
+    };
+    let CanonValue::Object(unchanged) = unchanged.output() else {
+        panic!("{:?}", unchanged.output());
+    };
+    for kept in ["TotalDPS", "HitChance", "Speed", "MainHand", "OffHand"] {
+        let key = CanonKey::Str(kept.into());
+        assert!(output.contains_key(&key), "{kept}");
+        assert_eq!(output.get(&key), unchanged.get(&key), "{kept}");
+    }
+}
+
+#[test]
 fn calculate_adds_the_wolf_and_bear_form_mods_of_the_main_skill() {
     let output = |skill: &str| {
         let budget = &mut RequestBudget::default();

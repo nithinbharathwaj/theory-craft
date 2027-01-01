@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use tc_build::{Build, Limits};
 use tc_core::RequestBudget;
+use tc_core::calc::full_dps::Harvest;
 use tc_core::canon::{CanonValue, TypedPath};
 use tc_crosscheck::attribution::{Instance, parse_instances, parse_trace_captures};
 use tc_engine::{Calculation, DiagnosticKind, PassKind, calculate, instances_json};
@@ -123,6 +124,113 @@ fn calculate_full_dps_rounds_after_a_rebuild_match_pob_offence_exit_and_total_dp
         .map(|round| CanonValue::Number(round.player.harvest.total_dps.unwrap()))
         .collect();
     assert_eq!(harvested, total_dps);
+}
+
+/// The L4 fixtures with a Full DPS entry.
+const FULL_DPS_FIXTURES: [&str; 7] = [
+    "pass-dual-wield-maces-warrior-l50",
+    "pass-fulldps-two-skills-sorceress-l50",
+    "pass-minion-fulldps-witch-l50",
+    "port-offence-armour-break-fulldps-witch-l50",
+    "port-skills-fractional-count-fulldps-sorceress-l50",
+    "proj-dual-wield-warrior-l50",
+    "proj-two-skill-sorceress-l50",
+];
+
+/// Each harvest field of a Full DPS round that PoB's `offence.exit` holds with a value the merge
+/// reads and our harvest of the round lacks: the fixture, the actor, the capture's skill, the
+/// field, and the `Unsupported` mechanic the calculation reports for it.
+const MISSING_HARVEST: [(&str, &str, &str, &str, &str); 2] = [
+    (
+        "pass-minion-fulldps-witch-l50",
+        "minion",
+        "MinionMeleeStep",
+        "TotalDPS",
+        "fulldps.minion",
+    ),
+    (
+        "proj-two-skill-sorceress-l50",
+        "player",
+        "FireballPlayer",
+        "IgniteDPS",
+        "fulldps.ailments",
+    ),
+];
+
+/// `harvestFields` of `Calcs.lua` and our harvest of each; `CorruptingBloodDPS` has no field.
+fn harvest_fields(harvest: Option<&Harvest>) -> [(&'static str, Option<f64>); 11] {
+    let field = |get: fn(&Harvest) -> Option<f64>| harvest.and_then(get);
+    [
+        ("TotalDPS", field(|h| h.total_dps)),
+        ("BleedDPS", field(|h| h.bleed_dps)),
+        ("CorruptingBloodDPS", None),
+        ("IgniteDPS", field(|h| h.ignite_dps)),
+        ("BurningGroundDPS", field(|h| h.burning_ground_dps)),
+        ("PoisonDPS", field(|h| h.poison.map(|poison| poison.dps))),
+        ("CausticGroundDPS", field(|h| h.caustic_ground_dps)),
+        ("ImpaleDPS", field(|h| h.impale_dps)),
+        ("DecayDPS", field(|h| h.decay_dps)),
+        ("TotalDot", field(|h| h.total_dot)),
+        ("CullMultiplier", field(|h| h.cull_multiplier)),
+    ]
+}
+
+/// Every harvest field PoB's rounds hold with a value `mergeFullDPSPass` reads, above 1 for
+/// `CullMultiplier` and above 0 for the others, is in our harvest of the round or in
+/// `MISSING_HARVEST`, whose mechanic the calculation reports; `fulldps.ailments` is reported
+/// exactly where a listed field names it.
+#[test]
+fn calculate_full_dps_rounds_harvest_every_field_pob_merges_but_the_listed_unsupported() {
+    let mut missing = Vec::new();
+    for id in FULL_DPS_FIXTURES {
+        let calculation = calculated(id);
+        let trace = fs::read(golden(id).join("trace.json")).unwrap();
+        let rounds = (parse_trace_captures(&trace).unwrap().into_iter()).filter(|capture| {
+            capture.key.point.to_string() == "offence.exit"
+                && capture.key.pass.to_string() == "fulldps"
+        });
+        let (mut players, mut minions) = (
+            calculation.full_dps().iter().map(|round| &round.player),
+            (calculation.full_dps().iter()).filter_map(|round| round.minion.as_ref()),
+        );
+        for capture in rounds {
+            let actor = capture.key.actor.to_string();
+            let ours = match actor.as_str() {
+                "player" => Some(players.next().unwrap()),
+                _ => minions.next(),
+            };
+            let skill = capture.key.skill.as_ref().unwrap().as_str().to_owned();
+            let pob = capture.output.unwrap_or_default();
+            for (field, harvested) in harvest_fields(ours.map(|actor| &actor.harvest)) {
+                let path = TypedPath::parse(&format!("/{field}")).unwrap();
+                let floor = if field == "CullMultiplier" { 1.0 } else { 0.0 };
+                let merged = matches!(pob.get(&path), Some(CanonValue::Number(n)) if *n > floor);
+                if merged && harvested.is_none() {
+                    missing.push((id, actor.clone(), skill.clone(), field));
+                }
+            }
+        }
+        assert_eq!(players.next(), None, "{id}");
+        let unsupported: Vec<&str> = (calculation.diagnostics().iter())
+            .filter_map(|diagnostic| match diagnostic.kind {
+                DiagnosticKind::Unsupported { mechanic } => Some(mechanic),
+                _ => None,
+            })
+            .collect();
+        for (_, _, _, _, mechanic) in MISSING_HARVEST.iter().filter(|row| row.0 == id) {
+            assert!(unsupported.contains(mechanic), "{id}: {mechanic}");
+        }
+        let listed = (MISSING_HARVEST.iter()).any(|row| row.0 == id && row.4 == "fulldps.ailments");
+        assert_eq!(
+            unsupported.contains(&"fulldps.ailments"),
+            listed,
+            "{id}: {unsupported:?}"
+        );
+    }
+    let listed: Vec<(&str, String, String, &str)> = (MISSING_HARVEST.iter())
+        .map(|&(id, actor, skill, field, _)| (id, actor.to_owned(), skill.to_owned(), field))
+        .collect();
+    assert_eq!(missing, listed);
 }
 
 /// The Full DPS pass reports its own mechanics in the main env, and none whose kind the main

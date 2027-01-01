@@ -10,7 +10,7 @@ use tc_data::GameData;
 
 use crate::build_output::FullDpsOutput;
 use crate::perform::PerformStages;
-use crate::pipeline::Calc;
+use crate::pipeline::{Calc, DotSources};
 use crate::setup::{SetupKey, SetupStages, Setups, resolve};
 use crate::{ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, Pipeline, State};
 
@@ -109,6 +109,7 @@ pub fn calculate_with(
     let setups = Setups::new(resolve(build, data, source, budget)?, budget)?;
     let setup = SetupStages::new(build, data, &setups, source);
     let full_dps_output = FullDpsOutput::new(data);
+    let dot_sources = DotSources::new(data);
     let calc = Calc {
         data,
         setups: &setups,
@@ -116,6 +117,7 @@ pub fn calculate_with(
         perform,
         offence: None,
         full_dps_output: &full_dps_output,
+        dot_sources: &dot_sources,
     };
     let run = calc.run(budget)?;
     Calculation::of(run.envs, run.captures, budget)
