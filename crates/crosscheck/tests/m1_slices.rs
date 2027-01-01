@@ -71,8 +71,8 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 6]) 
     let build = Build::from_xml(&xml, &Limits::default(), budget).unwrap();
     let [
         attributes,
-        pools,
         armour_items,
+        pools,
         resistances,
         block,
         base_defences,
@@ -86,8 +86,8 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 6]) 
         keystones_after_buffs: &after_buffs,
         charges: &charges,
         misc_buffs: &misc_buffs,
-        pools: pools.as_ref(),
         armour_items: armour_items.as_ref(),
+        pools: pools.as_ref(),
         resistances: resistances.as_ref(),
         block: block.as_ref(),
         base_defences: base_defences.as_ref(),
@@ -239,8 +239,8 @@ fn failures_on(
 fn m1_18(data: &'static GameData) -> [Box<dyn Stage>; 6] {
     [
         Box::new(Attributes::new(data)),
-        Box::new(Stub("defence.pools")),
         Box::new(Stub("defence.armour_items")),
+        Box::new(Stub("defence.pools")),
         Box::new(Stub("defence.resists")),
         Box::new(Stub("defence.block")),
         Box::new(Stub("defence.base_defences")),
@@ -258,8 +258,8 @@ fn slice_m1_18_attribute_keys_match_every_golden_byte_for_byte() {
 fn m1_19(data: &'static GameData) -> [Box<dyn Stage>; 6] {
     [
         Box::new(Attributes::new(data)),
-        Box::new(Pools::new(data)),
         Box::new(Stub("defence.armour_items")),
+        Box::new(Pools::new(data)),
         Box::new(Stub("defence.resists")),
         Box::new(Stub("defence.block")),
         Box::new(Stub("defence.base_defences")),
@@ -279,8 +279,8 @@ fn slice_m1_19_pool_keys_match_every_golden_byte_for_byte() {
 fn m1_20(data: &'static GameData) -> [Box<dyn Stage>; 6] {
     [
         Box::new(Attributes::new(data)),
-        Box::new(Pools::new(data)),
         Box::new(ArmourItems),
+        Box::new(Pools::new(data)),
         Box::new(Resistances::new(data)),
         Box::new(Block::new(data)),
         Box::new(BaseDefences::new()),
@@ -312,16 +312,36 @@ fn after_defence_instance_matches_pob_defence_exit_on_every_m1_perform_key() {
     }
 }
 
+/// Slice M2-31 and its armour-item slices, one per defence and slot a fixture has.
+const M2_31: [&str; 12] = [
+    "M2-31",
+    "M2-31-armour-on-gloves",
+    "M2-31-armour-on-body-armour",
+    "M2-31-armour-on-off-hand",
+    "M2-31-evasion-on-gloves",
+    "M2-31-evasion-on-boots",
+    "M2-31-evasion-on-body-armour",
+    "M2-31-energy-shield-on-helmet",
+    "M2-31-energy-shield-on-gloves",
+    "M2-31-energy-shield-on-body-armour",
+    "M2-31-ward-on-gloves",
+    "M2-31-ward-on-body-armour",
+];
+
 #[test]
 fn slice_m2_31_gear_defence_keys_match_every_golden_byte_for_byte() {
-    let failures = failures_against("M2-31", m1_20, golden_output, Diagnostics::Ignore);
-    assert!(failures.is_empty(), "{failures:#?}");
+    for name in M2_31 {
+        let failures = failures_against(name, m1_20, golden_output, Diagnostics::Ignore);
+        assert!(failures.is_empty(), "{name}: {failures:#?}");
+    }
 }
 
 #[test]
 fn after_defence_instance_matches_pob_defence_exit_on_every_m2_31_key() {
-    let failures = failures_against("M2-31", m1_20, pob_defence_exit, Diagnostics::Ignore);
-    assert!(failures.is_empty(), "{failures:#?}");
+    for name in M2_31 {
+        let failures = failures_against(name, m1_20, pob_defence_exit, Diagnostics::Ignore);
+        assert!(failures.is_empty(), "{name}: {failures:#?}");
+    }
 }
 
 #[test]
