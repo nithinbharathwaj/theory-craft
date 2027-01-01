@@ -75,13 +75,6 @@ impl Stage for HitChanceSpeed<'_> {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let pass = Pass::of(ctx, invocation, self.id())?;
-        if let Some(hits) = pass.skill.average_burst_hits {
-            pass.put(ctx, HandStat::AverageBurstHits, hits)?;
-        } else if let Some(repeats) = ctx.pass_stat(&pass.at, HandStat::Repeats)?
-            && repeats > 1.0
-        {
-            pass.put(ctx, HandStat::AverageBurstHits, repeats)?;
-        }
         let accuracy = self.accuracy(ctx, &pass)?;
         let hit_chance = self.hit_chance(ctx, &pass, accuracy.vs_enemy)?;
         pass.compare_with_life(ctx, accuracy.rating)?;
@@ -381,7 +374,6 @@ pub(super) struct SkillInputs {
     cast_time_overrides_attack_time: bool,
     combines_hits: bool,
     hit_rate_limited_by_detonation: bool,
-    average_burst_hits: Option<f64>,
     cast_time_override: Option<f64>,
     time_override: Option<f64>,
     trigger_time: Option<f64>,
@@ -421,7 +413,6 @@ impl SkillInputs {
             cast_time_overrides_attack_time: truthy("castTimeOverridesAttackTime"),
             combines_hits: truthy("combinesHitsWhenDualWielding"),
             hit_rate_limited_by_detonation: truthy("hitRateLimitedByDetonation"),
-            average_burst_hits: number("averageBurstHits"),
             cast_time_override: number("castTimeOverride"),
             time_override: number("timeOverride"),
             trigger_time: number("triggerTime"),
