@@ -450,19 +450,164 @@ fn wielding(xml: &str, main: &str, off: Option<&str>) -> String {
     }
 }
 
-#[test]
-fn skill_setup_spear_attacks_depend_on_a_buckler_or_empty_off_hand() {
-    let empty = setup(&maces("", |xml| wielding(&xml, "Hardwood Spear", None)));
-    assert_eq!(
-        group_skills(&empty),
-        [["MeleeSpearPlayer"], ["SpearThrowPlayer"]],
-    );
-    let slot_1 = default_attack("Weapon 1", SET_1);
-    assert_eq!(group_origins(&empty), [slot_1.clone(), slot_1]);
-    let buckler = maces("", |xml| {
-        wielding(&xml, "Hardwood Spear", Some("Leather Buckler"))
+/// The skill and slot of each default attack group of [`DUAL_MACES`] with `main` and `off`
+/// wielded, the off hand's item text after its base line replaced by `off_rest`, if given.
+fn default_attacks(main: &str, off: Option<&str>, off_rest: Option<&str>) -> Vec<(String, String)> {
+    let build = maces("", |xml| {
+        let xml = wielding(&xml, main, off);
+        match off_rest {
+            Some(rest) => xml.replacen("Quality: 0\nLevelReq: 49\nImplicits: 0", rest, 1),
+            None => xml,
+        }
     });
-    assert!(setup(&buckler).skills().groups().is_empty());
+    let setup = setup(&build);
+    let groups = setup.skills().groups().iter();
+    groups
+        .map(|group| {
+            let skill = group.gems.first().and_then(|gem| gem.skill_id.as_deref());
+            (
+                skill.unwrap_or("-").to_owned(),
+                group.slot.as_deref().unwrap_or("-").to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// A main-hand item, an off-hand item, the off hand's text after its base line, and the skill
+/// and slot of each default attack group they give.
+type AttackCase = (
+    &'static str,
+    Option<&'static str>,
+    Option<&'static str>,
+    &'static [(&'static str, &'static str)],
+);
+
+const ATTACK_CASES: [AttackCase; 13] = [
+    (
+        "Hardwood Spear",
+        None,
+        None,
+        &[
+            ("MeleeSpearPlayer", "Weapon 1"),
+            ("SpearThrowPlayer", "Weapon 1"),
+        ],
+    ),
+    (
+        "Hardwood Spear",
+        Some("Leather Buckler"),
+        None,
+        &[
+            ("MeleeSpearOffHandPlayer", "Weapon 1"),
+            ("SpearThrowPlayer", "Weapon 1"),
+            ("ParryPlayer", "Weapon 2"),
+        ],
+    ),
+    ("Crude Bow", None, None, &[("MeleeBowPlayer", "Weapon 1")]),
+    (
+        "Parrying Dagger",
+        None,
+        None,
+        &[("MeleeDaggerPlayer", "Weapon 1")],
+    ),
+    (
+        "Basket Trap",
+        None,
+        None,
+        &[("ShrapnelTrapThrowPlayer", "Weapon 1")],
+    ),
+    (
+        "Flourished Longsword",
+        None,
+        None,
+        &[
+            ("Melee2HSwordPlayer", "Weapon 1"),
+            ("ParrySwordTwoHandPlayer", "Weapon 1"),
+        ],
+    ),
+    (
+        "Wooden Club",
+        Some("Hardwood Targe"),
+        None,
+        &[
+            ("Melee1HMacePlayer", "Weapon 1"),
+            ("ParryPlayer", "Weapon 2"),
+        ],
+    ),
+    (
+        "Wooden Club",
+        Some("Golden Shield"),
+        Some("Implicits: 1\nGrants Skill: Parry"),
+        &[
+            ("Melee1HMacePlayer", "Weapon 1"),
+            ("ParryPlayer", "Weapon 2"),
+        ],
+    ),
+    (
+        "Wooden Club",
+        Some("Golden Shield"),
+        None,
+        &[("Melee1HMacePlayer", "Weapon 1")],
+    ),
+    (
+        "Wooden Club",
+        Some("Leather Buckler"),
+        Some("Implicits: 1\n{disabled}Grants Skill: Parry"),
+        &[("Melee1HMacePlayer", "Weapon 1")],
+    ),
+    (
+        "Wooden Club",
+        Some("Parrying Dagger"),
+        None,
+        &[
+            ("Melee1HMacePlayer", "Weapon 1"),
+            ("ParryDaggerPlayer", "Weapon 2"),
+        ],
+    ),
+    (
+        "Shortsword",
+        Some("Shortsword"),
+        None,
+        &[
+            ("MeleeSwordSwordPlayer", "Weapon 1"),
+            ("ParrySwordPlayer", "Weapon 1"),
+        ],
+    ),
+    (
+        "Shortsword",
+        Some("Shortsword"),
+        Some("Implicits: 1\n{disabled}Grants Skill: Parry"),
+        &[("MeleeSwordSwordPlayer", "Weapon 1")],
+    ),
+];
+
+#[test]
+fn skill_setup_default_attacks_follow_the_weapon_pair_then_each_hands_class() {
+    for (main, off, off_rest, want) in ATTACK_CASES {
+        let want: Vec<_> = want
+            .iter()
+            .map(|&(skill, slot)| (skill.to_owned(), slot.to_owned()))
+            .collect();
+        assert_eq!(
+            default_attacks(main, off, off_rest),
+            want,
+            "{main} {off:?} {off_rest:?}"
+        );
+    }
+}
+
+#[test]
+fn skill_setup_off_hand_default_attack_group_takes_the_off_hand_slots_weapon_set() {
+    let build = maces("", |xml| {
+        wielding(&xml, "Wooden Club", Some("Leather Buckler"))
+    });
+    let setup = setup(&build);
+    assert_eq!(
+        group_origins(&setup),
+        [
+            default_attack("Weapon 1", SET_1),
+            default_attack("Weapon 2", SET_1)
+        ]
+    );
 }
 
 #[test]
@@ -512,6 +657,25 @@ fn skill_setup_default_attack_takes_over_a_players_group_used_in_its_set() {
         group_origins(&setup_other),
         [
             (None, None, [false, true, false]),
+            default_attack("Weapon 1", SET_1)
+        ]
+    );
+}
+
+#[test]
+fn skill_setup_default_attack_takes_over_a_players_group_of_a_gem_skill() {
+    let own = r#"<Skill><Gem skillId="ParryPlayer" level="1"/><Gem skillId="ArcPlayer"/></Skill>"#;
+    let setup = setup(&maces(own, |xml| {
+        wielding(&xml, "Wooden Club", Some("Leather Buckler"))
+    }));
+    assert_eq!(
+        group_skills(&setup),
+        [vec!["ParryPlayer", "ArcPlayer"], vec!["Melee1HMacePlayer"]]
+    );
+    assert_eq!(
+        group_origins(&setup),
+        [
+            default_attack("Weapon 2", SET_1),
             default_attack("Weapon 1", SET_1)
         ]
     );
@@ -770,6 +934,11 @@ fn skill_setup_reports_only_supports_an_effect_takes_and_other_weapon_set_groups
 
 /// The mechanics `setup.skills` reports for `build`, parsing mod lines with `source`.
 fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
+    mechanics_of(build, source, "setup.skills")
+}
+
+/// The mechanics the stage `stage` reports for `build`, its lines read by `source`.
+fn mechanics_of(build: &Build, source: &dyn ModSource, stage: &'static str) -> Vec<&'static str> {
     let setup = resolve(build, &DATA, source, &mut RequestBudget::default()).unwrap();
     let env = CalcEnv::new(build, &DATA, &setup);
     let stages = SetupStages::new(build, &DATA, &setup, &env, source);
@@ -781,7 +950,7 @@ fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
     state
         .diagnostics()
         .iter()
-        .filter(|d| d.invocation.stage == StageId::new("setup.skills"))
+        .filter(|d| d.invocation.stage == StageId::new(stage))
         .map(|d| match d.kind {
             DiagnosticKind::Unsupported { mechanic } => mechanic,
             ref other => panic!("{other:?}"),
@@ -972,6 +1141,12 @@ impl ModSource for Lines {
                 r#"{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"INC","value":1}"#
             }
             "chaos" => r#"{"flags":0,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":1}"#,
+            "Grants Skill: Parry" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ParryPlayer"}}"#
+            }
+            "Grants Skill: Raise Shield" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ShieldBlockPlayer"}}"#
+            }
             "grants spark" | "Adds 4 to 6 Fire Damage" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":5,"skillId":"SparkPlayer"}}"#
             }
@@ -1071,8 +1246,8 @@ fn skill_setup_reports_a_third_set_group_only_when_the_player_has_a_third_set() 
     assert_eq!(stage_mechanics(&build, &Lines), contexts);
 }
 
-/// `xml` with a buckler granting Spark in the slot `slot`, as item 3. A buckler alone grants no
-/// default attack.
+/// `xml` with a buckler granting Spark in the slot `slot`, as item 3. The buckler also grants
+/// Parry as a default attack in the slot's weapon set.
 fn spark_buckler_in(xml: &str, slot: &str) -> String {
     let buckler = "Rarity: RARE\nA\nLeather Buckler\nImplicits: 0\ngrants spark";
     item_in(xml, buckler, slot)
@@ -1094,18 +1269,49 @@ fn skill_setup_reports_items_granting_skills_in_other_weapon_sets_and_item_group
         setup.skills().unsupported().to_vec()
     };
     let swap = maces("", |xml| spark_buckler_in(&xml, "Weapon 2 Swap"));
-    assert_eq!(unsupported(&swap), ["skills.item_granted"]);
+    assert_eq!(
+        unsupported(&swap),
+        ["skills.weapon_set_contexts", "skills.item_granted"]
+    );
     let third = maces("", |xml| spark_buckler_in(&xml, "Weapon 2 Set 3"));
     assert!(unsupported(&third).is_empty());
     let block = r#"<ConfigSet id="1"><CustomModifierBlock enabled="true" title="T">third set</CustomModifierBlock>"#;
     let third_set = maces("", |xml| {
         spark_buckler_in(&xml, "Weapon 2 Set 3").replacen(r#"<ConfigSet id="1">"#, block, 1)
     });
-    assert_eq!(stage_mechanics(&third_set, &Lines), ["skills.item_granted"]);
+    assert_eq!(
+        stage_mechanics(&third_set, &Lines),
+        ["skills.weapon_set_contexts", "skills.item_granted"]
+    );
     let group = r#"<Skill source="Item:3:A, Leather Buckler" slot="Weapon 2 Swap"><Gem skillId="SparkPlayer" level="1"/></Skill>"#;
     assert_eq!(
         unsupported(&maces(group, |xml| xml)),
         ["skills.item_granted"]
+    );
+}
+
+#[test]
+fn skill_setup_implicit_line_of_a_default_attack_grants_no_item_skill() {
+    let with_buckler = |rest: &str| {
+        maces("", |xml| {
+            xml.replacen(
+                "Rarity: NORMAL\nJade Club\nQuality: 0\nLevelReq: 49\nImplicits: 0",
+                &format!("Rarity: RARE\nA\nLeather Buckler\n{rest}"),
+                1,
+            )
+        })
+    };
+    let implicit = with_buckler("Implicits: 1\nGrants Skill: Parry");
+    let other = with_buckler("Implicits: 1\nGrants Skill: Parry\nGrants Skill: Raise Shield");
+    assert!(mechanics_of(&implicit, &Lines, "setup.items").is_empty());
+    assert_eq!(
+        mechanics_of(&other, &Lines, "setup.items"),
+        ["skills.item_granted"]
+    );
+    let setup = resolve(&implicit, &DATA, &Lines, &mut RequestBudget::default()).unwrap();
+    assert_eq!(
+        group_skills(&setup),
+        [["Melee1HMacePlayer"], ["ParryPlayer"]]
     );
 }
 
@@ -1122,9 +1328,12 @@ fn skill_setup_reports_a_socketed_rune_granting_a_skill_in_another_weapon_set() 
         setup.skills().unsupported().to_vec()
     };
     let rune = club("{enchant}{rune}Adds 4 to 6 Fire Damage");
-    assert_eq!(unsupported(&rune), ["skills.item_granted"]);
+    assert_eq!(
+        unsupported(&rune),
+        ["skills.weapon_set_contexts", "skills.item_granted"]
+    );
     let empty = "Rarity: RARE\nA\nWooden Club\nImplicits: 0";
-    assert!(unsupported(empty).is_empty());
+    assert_eq!(unsupported(empty), ["skills.weapon_set_contexts"]);
 }
 
 #[test]
