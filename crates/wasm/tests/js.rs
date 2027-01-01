@@ -12,7 +12,7 @@ use js_sys::{JSON, Map, Uint8Array};
 use serde_json::Value;
 use tc_core::RequestBudget;
 use tc_data::Manifest;
-use tc_wasm::{BuildInput, Engine, calculate, calculation_json};
+use tc_wasm::{BuildInput, Engine, calculate, calculation_json, items_json, read_items};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -65,6 +65,15 @@ fn calculate_code_that_is_not_a_build_throws_a_build_payload() {
         stringify(&thrown),
         r#"{"source":"build","error":{"kind":"Truncated"}}"#
     );
+}
+
+#[test]
+fn read_items_returns_the_array_items_json_writes() {
+    let (manifest, files) = data_files();
+    let engine = Engine::load(&manifest, &files).unwrap();
+    let texts = vec!["Rarity: Magic\nRuby Ring".to_owned(), "nothing".to_owned()];
+    let object = engine.read_items(texts.clone()).unwrap();
+    assert_eq!(stringify(&object), items_json(&read_items(&DATA, &texts)));
 }
 
 #[test]
