@@ -8,7 +8,7 @@ fixture empty-warrior-l1: 104 records pass, 3 do not
   FAIL player setup-mods
 first divergence: none
 candidate stages at a coupled boundary: ours AfterDefence|player|MeleeUnarmedPlayer|-|main|1, PoB defence.exit|player|MeleeUnarmedPlayer|-|main|1
-  stages: perform.keystones, perform.attributes, perform.keystones_after_buffs, perform.charges, perform.misc_buffs, defence.pools, defence.armour_items, defence.resists, defence.block, defence.base_defences
+  stages: perform.keystones, perform.attributes, perform.keystones_after_buffs, perform.charges, perform.misc_buffs, defence.armour_items, defence.pools, defence.resists, defence.block, defence.base_defences
   /Life FAIL: PoB 57, ours 58
     PoB writers: Modules/CalcDefence.lua:101, Modules/CalcDefence.lua:1394
   /Spirit FAIL: PoB 0, ours 1
