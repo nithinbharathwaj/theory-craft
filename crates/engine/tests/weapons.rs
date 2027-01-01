@@ -97,8 +97,13 @@ fn hand_and_mod_flags_match_every_traced_skill_with_items() {
             checked += 1;
         }
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert!(checked >= 28, "{checked} skills");
+    let checked = u64::try_from(checked).unwrap();
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    let check = known.check("weapons.flags").unwrap();
+    if let Err(drift) = (check.verify(&failures)).and(check.verify_counts(&[("checked", checked)]))
+    {
+        panic!("{drift}");
+    }
 }
 
 /// A mod source for the custom mod and item lines of the tests below.
@@ -119,6 +124,9 @@ impl ModSource for Lines {
             }
             "grenades main hand" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"GrenadesUseMainHandMartialWeapon","type":"FLAG","value":true}"#
+            }
+            "hollow palm damage" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"UseHollowPalmDamage","type":"FLAG","value":true}"#
             }
             "facebreaker" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"UseFacebreakerItemDamage","type":"FLAG","value":true}"#
@@ -171,6 +179,8 @@ fn witch(lines: &str, skill: &str, hands: [Option<&str>; 2]) -> Envs {
 
 const CLUB: &str = "Rarity: NORMAL\nWooden Club\nWooden Club\nImplicits: 0";
 const SHIELD: &str = "Rarity: NORMAL\nGolden Shield\nGolden Shield\nImplicits: 0";
+/// PoB's weapon type of a quarterstaff, which Hollow Palm attacks as.
+const QUARTERSTAFF: &str = "Staff";
 
 fn club_with(line: &str) -> String {
     format!("Rarity: MAGIC\nClub\nWooden Club\nImplicits: 0\n{line}")
@@ -231,7 +241,7 @@ fn hollow_palm_puts_the_unarmed_weapon_in_both_hands_as_though_a_staff() {
     let state = envs.get(PassEnv::Main);
     let [main, off] = weapons(state).map(Option::unwrap);
     assert_eq!(main, off);
-    assert_eq!(as_though(&main), ["Staff"]);
+    assert_eq!(as_though(&main), [QUARTERSTAFF]);
     assert_eq!(main.weapon_type, witch_unarmed().weapon_type);
     assert!(hollow_palm(state));
 }
@@ -251,8 +261,8 @@ fn hollow_palm_and_facebreaker_need_an_empty_main_hand() {
 fn facebreaker_attacks_unarmed_as_though_a_one_handed_mace() {
     let envs = witch("hollow palm\nmace unarmed", FIREBALL, [None, None]);
     let [main, off] = weapons(envs.get(PassEnv::Main)).map(Option::unwrap);
-    assert_eq!(as_though(&main), ["One Hand Mace", "Staff"]);
-    assert_eq!(as_though(&off), ["Staff"]);
+    assert_eq!(as_though(&main), ["One Hand Mace", QUARTERSTAFF]);
+    assert_eq!(as_though(&off), [QUARTERSTAFF]);
     let envs = witch("mace unarmed", FIREBALL, [None, None]);
     let [main, off] = weapons(envs.get(PassEnv::Main)).map(Option::unwrap);
     assert_eq!(as_though(&main), ["One Hand Mace"]);
@@ -282,22 +292,30 @@ fn a_weapon_that_counts_as_dual_wielding_is_in_both_hands() {
 }
 
 #[test]
-fn a_shield_in_the_off_hand_is_no_weapon_but_lets_shield_skills_be_used() {
+fn a_shield_in_the_off_hand_is_no_weapon() {
     let envs = witch("", "ShieldChargePlayer", [Some(CLUB), Some(SHIELD)]);
-    let state = envs.get(PassEnv::Main);
-    let [main, off] = weapons(state).map(Option::unwrap);
+    let [main, off] = weapons(envs.get(PassEnv::Main)).map(Option::unwrap);
     assert_eq!(main.weapon_type.as_deref(), Some("One Hand Mace"));
     assert_eq!(main.attack_rate, Some(1.45));
     assert_eq!(off, WeaponSource::default());
-    let [charge] = state.effects() else {
-        panic!("{:?}", state.effects());
-    };
-    assert_eq!(charge.skill.disabled, None);
-    let envs = witch("", "ShieldChargePlayer", [Some(CLUB), None]);
+}
+
+/// Why Shield Charge is disabled with a club in the main hand and `off_hand` in the other.
+fn shield_charge_disabled(off_hand: Option<&str>) -> Option<DisableReason> {
+    let envs = witch("", "ShieldChargePlayer", [Some(CLUB), off_hand]);
     let [charge] = envs.get(PassEnv::Main).effects() else {
         panic!("one effect");
     };
-    assert_eq!(charge.skill.disabled, Some(DisableReason::RequiresShield));
+    charge.skill.disabled
+}
+
+#[test]
+fn a_shield_in_the_off_hand_lets_shield_skills_be_used() {
+    let disabled = (
+        shield_charge_disabled(Some(SHIELD)),
+        shield_charge_disabled(None),
+    );
+    assert_eq!(disabled, (None, Some(DisableReason::RequiresShield)));
 }
 
 #[test]
@@ -324,4 +342,21 @@ fn a_grenade_thrown_with_the_main_hand_needs_a_weapon_there() {
         panic!("one effect");
     };
     assert_eq!(thrown.skill.disabled, Some(DisableReason::MainHand));
+}
+
+#[test]
+fn hollow_palm_added_damage_is_reported_for_staff_skills_and_those_that_use_it() {
+    let reported = |lines: &str, skill: &str| {
+        let envs = witch(lines, skill, [None, None]);
+        mechanics(envs.get(PassEnv::Main)).contains(&"skills.hollow_palm_damage")
+    };
+    assert!(reported("hollow palm", "MeleeQuarterstaffPlayer"));
+    assert!(!reported("", "MeleeQuarterstaffPlayer"));
+    assert!(!reported("hollow palm", FIREBALL));
+    assert!(reported("hollow palm\nhollow palm damage", FIREBALL));
+    assert!(reported("hollow palm", "GuillotineDropPlayer"));
+    assert!(!reported(
+        "hollow palm\nfacebreaker",
+        "GuillotineDropPlayer"
+    ));
 }
