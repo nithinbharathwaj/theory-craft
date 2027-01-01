@@ -167,6 +167,13 @@ owner = "crates/engine/tests/skills.rs"
 name = "skills.default_attacks"
 owner = "crates/engine/tests/skills.rs"
 
+# Each traced player skill whose skill calc differs from PoB's or that we do not set up, as
+# `<fixture> <skill>: <differences>`, and how many skills it checks.
+[[check]]
+name = "skills.calc"
+owner = "crates/engine/tests/skills.rs"
+counts = { checked = 49 }
+
 # Each node or option whose walked mods differ from the oracle's, as
 # `node <node> <option>: <the mod names that differ>`.
 [[check]]

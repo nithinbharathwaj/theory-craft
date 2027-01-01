@@ -1733,19 +1733,25 @@ fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
         for checkpoint in player_entries(&id) {
             let traced = checkpoint.skill.unwrap();
             let skill_id = traced.id.as_str();
-            let ours = traced_skill(state, skill_id)
-                .unwrap_or_else(|| panic!("{id}: no skill {skill_id}"));
-            let calc = state.skill_calc(&ours.mod_list).unwrap();
-            let pob = traced.calc.unwrap();
-            let found = calc_differences(&SkillCalcCheckpoint::from(calc), &pob);
+            let found = traced_skill(state, skill_id).map_or_else(
+                || vec!["not set up".to_owned()],
+                |ours| {
+                    let calc = state.skill_calc(&ours.mod_list).unwrap();
+                    calc_differences(&SkillCalcCheckpoint::from(calc), &traced.calc.unwrap())
+                },
+            );
             if !found.is_empty() {
                 failures.push(format!("{id} {skill_id}: {}", found.join("; ")));
             }
             checked += 1;
         }
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(checked, 49);
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    let check = known.check("skills.calc").unwrap();
+    if let Err(drift) = (check.verify(&failures)).and(check.verify_counts(&[("checked", checked)]))
+    {
+        panic!("{drift}");
+    }
 }
 
 /// The skill calc of the one skill of a Witch with the gem `gem`, custom mod lines `lines` and
