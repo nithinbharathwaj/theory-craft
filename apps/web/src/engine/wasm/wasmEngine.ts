@@ -10,6 +10,8 @@ import {
   type CalcResult,
   type EngineImpl,
   type EngineInfo,
+  type ItemRead,
+  ItemReadListSchema,
   type NumericOutputKey,
   type Reply,
 } from "../contract.ts";
@@ -28,6 +30,7 @@ export interface WasmCalculator {
   tree(): unknown;
   explainXml(xml: string, stat: string): unknown;
   explainCode(code: string, stat: string): unknown;
+  readItems(texts: string[]): unknown;
 }
 
 export type DataFiles = ReadonlyMap<string, Uint8Array>;
@@ -325,6 +328,15 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
       return breakdown.success
         ? { ok: true, value: breakdown.data }
         : violation("breakdown", breakdown.error);
+    },
+    async readItems(texts: readonly string[]): Promise<Reply<readonly ItemRead[]>> {
+      const reply = await loaded();
+      if (!reply.ok) return reply;
+      const { engine } = reply.value;
+      const ran = run(() => engine.readItems([...texts]));
+      if (!ran.ok) return ran;
+      const items = ItemReadListSchema.safeParse(ran.value);
+      return items.success ? { ok: true, value: items.data } : violation("items", items.error);
     },
   };
 }

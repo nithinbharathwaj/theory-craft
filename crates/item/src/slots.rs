@@ -11,7 +11,7 @@ use tc_core::model::{
 use tc_data::ItemBase;
 
 use crate::local::{NO_ENERGY_SHIELD, scaled_rune_mods, slot_tag};
-use crate::model::{Item, LineFlag};
+use crate::model::{Item, LineFlag, ModLine};
 use crate::{ItemData, ItemError};
 
 /// What an item adds in one equipment slot: PoB's slot mod list, and the spirit and charm slots
@@ -325,6 +325,18 @@ fn is_critical_strike(tag: &Tag) -> bool {
 }
 
 impl Item {
+    /// Whether a mod of a line the item adds keeps to one slot by an `InSlot` or `SlotNumber`
+    /// tag, so its slots' local stats may differ.
+    #[must_use]
+    pub fn keeps_to_a_slot(&self) -> bool {
+        self.lines
+            .iter()
+            .filter(|line| line.copies > 0)
+            .flat_map(|line| &line.mods)
+            .flat_map(|modifier| modifier.tags.iter())
+            .any(|tag| matches!(slot_tag(tag), Some(("InSlot" | "SlotNumber", _))))
+    }
+
     /// The mods the item adds in slot `slot`, with `source` as their source, as PoB's
     /// `GetActiveModListForSlotNum` gives them without bonded mods: one list per slot for a
     /// weapon, wand, sceptre, staff or ring, which `slot` picks, and one list for any other
@@ -357,16 +369,32 @@ impl Item {
         Ok(Some(self.for_slot(base, base_list, slot, source)))
     }
 
+    /// Whether the item grants a skill, as PoB's `grantedSkills` reads its base mod list: an
+    /// `ExtraSkill` or `ExtraSkillVariant` mod of a line `BuildModList` adds there, a socketed
+    /// rune's or soul core's included. An `ExtraSkill` named `Unknown`, which PoB skips, still
+    /// counts, so a caller reporting the skill as unmodelled errs on the side of reporting.
+    #[must_use]
+    pub fn grants_skill(&self) -> bool {
+        let names = ["ExtraSkill", "ExtraSkillVariant"].map(ModName::from_pob);
+        self.base_lines()
+            .flat_map(|line| &line.mods)
+            .any(|modifier| names.contains(&modifier.name))
+    }
+
+    /// The lines whose mods `BuildModList` adds to the base mod list: included, fully parsed,
+    /// not disabled and not bonded.
+    fn base_lines(&self) -> impl Iterator<Item = &ModLine> {
+        self.lines.iter().filter(|line| {
+            line.copies > 0
+                && line.extra.is_none()
+                && !line.flags.contains(&LineFlag::Disabled)
+                && !line.flags.contains(&LineFlag::Bonded)
+        })
+    }
+
     fn base_list(&self, data: &ItemData<'_>, source: &str) -> Result<Vec<Modifier>, ItemError> {
         let mut mods: Vec<Modifier> = self
-            .lines
-            .iter()
-            .filter(|line| {
-                line.copies > 0
-                    && line.extra.is_none()
-                    && !line.flags.contains(&LineFlag::Disabled)
-                    && !line.flags.contains(&LineFlag::Bonded)
-            })
+            .base_lines()
             .flat_map(|line| {
                 let copies = usize::try_from(line.copies).unwrap_or(0);
                 line.mods

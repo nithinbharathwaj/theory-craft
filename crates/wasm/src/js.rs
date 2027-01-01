@@ -11,7 +11,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{
     BuildInput, Error, TreeEdit, calculate, calculation_json, edit_json, explain, explanation_json,
-    path_json, tree_geometry_json, tree_json,
+    items_json, path_json, read_items, tree_geometry_json, tree_json,
 };
 
 #[wasm_bindgen]
@@ -142,12 +142,28 @@ impl Engine {
     pub fn explain_code(&self, code: &str, stat: &str) -> Result<JsValue, JsValue> {
         self.explain(BuildInput::Code(code), stat)
     }
+
+    /// Reads each of `texts` as item text: an array, in order, of the objects [`items_json`]
+    /// writes. Text that is not an item is an `Unreadable` entry, never a throw.
+    ///
+    /// # Errors
+    ///
+    /// Throws the `SyntaxError` of `JSON.parse` should the JSON not parse, which it always does.
+    #[wasm_bindgen(js_name = readItems)]
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen hands a JavaScript array of strings over as an owned Vec"
+    )]
+    pub fn read_items(&self, texts: Vec<String>) -> Result<JsValue, JsValue> {
+        JSON::parse(&items_json(&read_items(&self.data, &texts)))
+    }
 }
 
 #[wasm_bindgen]
 impl Engine {
-    /// The ops that allocate `node` on build XML along its path, nearest the tree first:
-    /// `{ops: [{op: "alloc", node_id}]}` (`l6-ops.v1`). Apply them in order; `xml` is unchanged.
+    /// The ops that allocate `node` on build XML along its path, nearest the tree first, after
+    /// any ops for the changes PoB makes when loading the XML: `{ops}` (`l6-ops.v1`). Apply them
+    /// in order; `xml` is unchanged.
     ///
     /// # Errors
     ///

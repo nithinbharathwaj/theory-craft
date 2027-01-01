@@ -19,6 +19,8 @@ import {
   type EngineInfo,
   EngineInfoSchema,
   ErrorPayloadSchema,
+  type ItemRead,
+  ItemReadListSchema,
   type NumericOutputKey,
 } from "./contract.ts";
 import { TreeSchema } from "./tree.ts";
@@ -168,6 +170,11 @@ export function createEngineClient({
       const gen = generation();
       await loaded(gen);
       return call(gen, (api) => api.explain(build, stat), BreakdownSchema);
+    },
+    async readItems(texts: readonly string[]): Promise<readonly ItemRead[]> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.readItems(texts), ItemReadListSchema);
     },
     dispose() {
       if (current === undefined) return;

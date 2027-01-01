@@ -10,6 +10,7 @@ import type {
   ClassInfo,
   ConfigSection,
   EngineInfo,
+  ItemRead,
   NumericOutputKey,
 } from "../engine/contract.ts";
 import {
@@ -90,6 +91,7 @@ export interface BuildState {
   /** The passive tree, loaded once per store; a failed load is not cached, so a later call retries. */
   readonly tree: () => Promise<TreeModel>;
   readonly configOptions: () => Promise<readonly ConfigSection[]>;
+  readonly readItems: (texts: readonly string[]) => Promise<readonly ItemRead[]>;
   readonly explain: (build: LoadedBuild, stat: NumericOutputKey) => Promise<Breakdown>;
 }
 
@@ -288,6 +290,7 @@ export function createBuildStore({
         return tree;
       },
       configOptions: () => engine.configOptions(),
+      readItems: (texts) => engine.readItems(texts),
       editBuild: (id, change) => enqueue(() => edit(id, change)),
       explain: (build, stat) => {
         const cache = explained.get(build) ?? new Map<NumericOutputKey, Promise<Breakdown>>();
