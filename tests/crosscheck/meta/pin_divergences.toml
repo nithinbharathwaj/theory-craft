@@ -180,8 +180,7 @@ owner = "crates/crosscheck/tests/m1_slices.rs"
 [[check]]
 name = "m1.defence_exit"
 owner = "crates/crosscheck/tests/m1_slices.rs"
-diverging = [
-]
+diverging = []
 
 # Each off-hand case whose item is equipped otherwise than PoB equips it, as
 # `<main hand base> + <off-hand rarity> <base>: equipped=<ours>`.
@@ -211,19 +210,14 @@ diverging = [
 [[check]]
 name = "skills.default_attacks"
 owner = "crates/engine/tests/skills.rs"
-diverging = [
-]
+diverging = []
 
 # Each traced player skill whose skill calc differs from PoB's or that we do not set up, as
 # `<fixture> <skill>: <differences>`, and how many skills it checks.
 [[check]]
 name = "skills.calc"
 owner = "crates/engine/tests/skills.rs"
-diverging = [
-  { id = 'BoneshatterPlayer: data: ours SkillData({"doubleHitsWhenDualWielding": Number(1.0)}), PoB SkillData({"additionalAttackTime": Number(0.45), "doubleHitsWhenDualWielding": Number(1.0)})', items = ["pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-double-warrior-l50"], catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
-  { id = 'port-attacks-dual-wield-alternating-warrior-l50 ArmourBreakerPlayer: data: ours SkillData({}), PoB SkillData({"additionalAttackTime": Number(0.15)})', catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
-  { id = 'port-skills-barrage-spiral-volley-ranger-l50 SpiralVolleyPlayer: data: ours SkillData({"extraBaseProjectiles": Number(24.0), "radius": Number(60.0)}), PoB SkillData({"additionalAttackTime": Number(0.4), "extraBaseProjectiles": Number(24.0), "radius": Number(60.0)})', catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
-]
+diverging = []
 counts = { checked = 49 }
 
 # Each node or option whose walked mods differ from the oracle's, as
@@ -295,8 +289,7 @@ counts = { "M3-15-hand-buffs-main-hand" = 25, "M3-15-hand-buffs-minion" = 1, "M3
 [[check]]
 name = "offence.average_dps"
 owner = "crates/engine/tests/offence_average_dps.rs"
-diverging = [
-]
+diverging = []
 counts = { "M3-15-main-hand" = 22, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
 
 # Each traced skill with items whose hand or mod flags differ from PoB's or that we do not set
@@ -315,8 +308,7 @@ owner = "crates/engine/tests/projection.rs"
 [[check]]
 name = "projection.prefixes"
 owner = "xtask/tests/projection.rs"
-diverging = [
-]
+diverging = []
 
 # The paths of each declared table the projection gets wrong, as `<fixture>: /<table>: ` and the
 # digest of their `<fixture>: <path>: ours <v>, PoB <v>` lines, and each declared table it leaves
