@@ -17,7 +17,7 @@ use tc_data::GameData;
 use crate::offence::{Offence, OffenceStages, PassList};
 use crate::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
-    PerformStages, Pools, Resistances, SpeedMods,
+    Mitigation, PerformStages, Pools, Resistances, SpeedMods,
 };
 use crate::setup::{Setup, SetupStages, new_state};
 use crate::{
@@ -38,6 +38,7 @@ pub struct Pipeline<'d> {
     resistances: Resistances<'d>,
     block: Block<'d>,
     base_defences: BaseDefences,
+    mitigation: Mitigation<'d>,
     speed: SpeedMods<'d>,
     offence: Offence<'d>,
 }
@@ -79,6 +80,7 @@ impl<'d> Pipeline<'d> {
             resistances: Resistances::new(data),
             block: Block::new(data),
             base_defences: BaseDefences::new(),
+            mitigation: Mitigation::new(data),
             speed: SpeedMods::new(data),
             offence: Offence::new(data, env)?,
         })
@@ -98,6 +100,7 @@ impl<'d> Pipeline<'d> {
             resistances: &self.resistances,
             block: &self.block,
             base_defences: &self.base_defences,
+            mitigation: &self.mitigation,
             speed: &self.speed,
         }
     }
