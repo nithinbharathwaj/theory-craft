@@ -153,6 +153,7 @@ impl<'d> SetupStages<'d> {
                     Phase::Items,
                     build.level.get(),
                 ),
+                config: &build.config,
             },
         }
     }
