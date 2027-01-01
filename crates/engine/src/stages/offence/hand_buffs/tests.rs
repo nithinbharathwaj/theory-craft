@@ -99,6 +99,7 @@ impl Rig {
                 disabled: None,
                 mod_list: self.skill.clone(),
                 buffs: Box::new([]),
+                fake_hit_ailment: None,
             },
         };
         self.state.push_effect(effect, &mut self.budget).unwrap();
