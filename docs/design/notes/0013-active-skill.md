@@ -71,9 +71,9 @@ main hand, and in the off hand only with Hollow Palm Technique. The skill cfg is
   disabled: Option<DisableReason> }`. `SkillFlags` is a set of PoB's flag names (the stat sets'
   `baseFlags` and the stat maps' `skillFlag`s are open sets of strings in the data), with typed
   accessors for the ones the engine reads.
-- `ActiveSkill` also holds `fake_hit_ailment`, `attack_time` (PoB's `skillData.attackTime`, in
-  milliseconds: the level's, else a concoction's) and `additional_attack_time`
-  (`skillData.additionalAttackTime`, in seconds).
+- `ActiveSkill` also holds `fake_hit_ailment`. The skill data gets `attackTime` (in
+  milliseconds: a concoction's, then the level's over it) and `additionalAttackTime` (in seconds,
+  from the level).
 - The query cfg carries `tc_moddb::SkillCfg` (name without a leading `Vaal `, id, types, gem,
   distance from `enemyDistance`) and the skill conditions; `MainHandAttack` and
   `OffHandAttack` go through `QueryCfg::set_skill_condition`.
