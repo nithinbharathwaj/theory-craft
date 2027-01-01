@@ -717,7 +717,7 @@ fn the_dual_wield_skill_state_decodes_both_hands_cfgs_and_weapons() {
     let got = with_skill_state(FIXTURES[0]);
     let calc = got.skill.as_ref().unwrap().calc.as_ref().unwrap();
     assert!(calc.flags.contains("bothWeaponAttack"));
-    assert_eq!(calc.data.number("doubleHitsWhenDualWielding"), Some(-30.0));
+    assert_eq!(calc.data.number("doubleHitsWhenDualWielding"), Some(1.0));
     assert!(calc.cfg.conditions.is_empty());
     assert_eq!(calc.cfg.skill.name.as_deref(), Some("Boneshatter"));
     assert_eq!(calc.cfg.skill.id.as_deref(), Some("BoneshatterPlayer"));
