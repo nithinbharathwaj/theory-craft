@@ -1151,6 +1151,25 @@ mod tests {
         assert_eq!(leech(&slower, "life and mana", "10"), nil);
     }
 
+    #[test]
+    fn leech_rate_names_mana_and_raises_on_a_number_that_is_no_text() {
+        let faster = LeechRate {
+            of: StatName::inc,
+            negate: false,
+        };
+        let mana = list_mod("ManaLeechRate", ModKind::Inc, ModValue::Number(20.0));
+        assert_eq!(leech(&faster, "mana", "20").mods, Some(vec![mana]));
+        let tables = ParserTables::default();
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+            gems: &GemData::default(),
+        };
+        let captures = [Captured::Text(b"mana"[..].into()), Captured::Position(3)];
+        let got = faster.apply(&Args::special(&captures), &mut cx);
+        assert!(matches!(got, Err(HandlerError::Lua)));
+    }
+
     /// The answer of `handler` for `captures`, with three skill types dumped.
     fn call(handler: &dyn SpecialHandler, captures: &[&str]) -> Option<Vec<Modifier>> {
         let mut tables = ParserTables::default();

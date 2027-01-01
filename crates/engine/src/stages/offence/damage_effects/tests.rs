@@ -35,6 +35,10 @@ fn flag(name: &str) -> Modifier {
 
 impl Rig {
     fn new(flags: &[&str], data: &[(&str, ModValue)]) -> Self {
+        Self::of_types(flags, data, QueryCfg::table())
+    }
+
+    fn of_types(flags: &[&str], data: &[(&str, ModValue)], cfg: QueryCfg) -> Self {
         let mut budget = RequestBudget::default();
         let mut state = State::new(Precision::new(2).unwrap());
         for actor in [PLAYER, ENEMY] {
@@ -57,7 +61,7 @@ impl Rig {
         let calc = SkillCalc::new(
             SkillFlags::from_iter(flags.iter().copied()),
             SkillData::try_from(entries).unwrap(),
-            QueryCfg::table(),
+            cfg,
             [hand("MainHandAttack"), hand("OffHandAttack")],
         );
         state.set_skill_calc(&skill, calc, &mut budget).unwrap();
@@ -339,4 +343,46 @@ fn a_hand_pass_writes_its_table_and_the_actors_cull_and_sums_the_dps_mod_with_th
     assert_eq!(stats.hand(Hand::MainHand, HandStat::DpsMultiplier), None);
     assert_eq!(rig.stat(OutStat::DoubleDamageChance), None);
     assert_eq!(rig.stat(OutStat::CullMultiplier), Some(1.0));
+}
+
+/// A slam whose skill data holds `data`, with a 30% chance to cause an aftershock.
+fn slam(data: &[(&str, ModValue)]) -> Rig {
+    let mut cfg = QueryCfg::table();
+    let slam = Tables::new(&DATA).constant("SkillType", "Slam").unwrap();
+    cfg.skill.types.extend(SkillTypeId::from_pob(slam));
+    let mut rig = Rig::of_types(&[], data, cfg);
+    rig.skill_mod(modifier("AftershockChance", ModKind::Base, 30.0))
+        .skill_mod(modifier("DPS", ModKind::Inc, 50.0));
+    rig
+}
+
+/// The aftershock chance, aftershock effect and DPS multiplier `rig` writes.
+fn aftershock(mut rig: Rig) -> [Option<f64>; 3] {
+    let stats = [
+        OutStat::AftershockChance,
+        OutStat::AftershockEffect,
+        OutStat::DpsMultiplier,
+    ];
+    rig.run();
+    stats.map(|stat| rig.stat(stat))
+}
+
+#[test]
+fn a_slams_aftershock_chance_multiplies_its_dps() {
+    assert_eq!(
+        aftershock(slam(&[])),
+        [Some(30.0), Some(1.3), Some(1.5 * 1.3)]
+    );
+}
+
+#[test]
+fn a_slam_that_cannot_cause_aftershocks_and_a_spell_take_no_aftershock() {
+    let cannot = slam(&[("cannotCauseAftershock", ModValue::Bool(true))]);
+    let mut spell = Rig::spell();
+    spell.skill_mod(modifier("AftershockChance", ModKind::Base, 30.0));
+    let got = [aftershock(cannot), aftershock(spell)];
+    assert_eq!(
+        got,
+        [[None, Some(1.0), Some(1.5)], [None, Some(1.0), Some(1.0)]]
+    );
 }

@@ -56,8 +56,8 @@ pub struct Skill {
     pub grants_thorns_damage: bool,
     /// PoB's `ignoreMinionTypes`: a support matches the skill's own types, not its minion's.
     pub ignore_minion_types: bool,
-    /// The ids of the minions the skill summons, PoB's `minionList`, in its order.
-    pub minion_list: Box<[Box<str>]>,
+    /// The minions the skill summons, PoB's `minionList`, in order; `None` without one.
+    pub minion_list: Option<Box<[Box<str>]>>,
     /// The skill's gem colour, if it has one.
     pub colour: Option<Colour>,
     /// The name of the item base whose skill this is, for an item's skill.
@@ -160,7 +160,8 @@ impl Skill {
             ignore_minion_types: flag(at, "ignoreMinionTypes")?,
             minion_list: at
                 .opt_field("minionList")?
-                .map_or(Ok(Box::default()), |list| list.list(At::text))?,
+                .map(|list| list.list(At::text))
+                .transpose()?,
             colour: at
                 .opt_field("color")?
                 .map(|colour| match colour.u32()? {
@@ -559,7 +560,7 @@ mod tests {
     fn skill_read_gives_support_and_calculation_fields() {
         let json = ARC.replacen(
             r#""support":false"#,
-            r##""addFlags":{"totem":true},"baseTypeName":"Arc Staff","gemFamily":["Chain","Arc"],"grantsThornsDamage":true,"ignoreMinionTypes":true,"minionSkillTypes":{"#3":true,"#1":true},"skillTotemId":5,"support":true,"supportContext":"spell""##,
+            r##""addFlags":{"totem":true},"baseTypeName":"Arc Staff","gemFamily":["Chain","Arc"],"grantsThornsDamage":true,"ignoreMinionTypes":true,"minionList":["RaisedZombie"],"minionSkillTypes":{"#3":true,"#1":true},"skillTotemId":5,"support":true,"supportContext":"spell""##,
             1,
         );
         let arc = read(&json, skill).unwrap();
@@ -573,8 +574,13 @@ mod tests {
         assert!(arc.grants_thorns_damage && arc.ignore_minion_types);
         let minion = arc.minion_skill_types.iter().map(|t| t.pob_value());
         assert_eq!(minion.collect::<Vec<_>>(), [1.0, 3.0]);
+        assert_eq!(
+            arc.minion_list.as_deref(),
+            Some(&[Box::from("RaisedZombie")][..])
+        );
         let bare = read(ARC, skill).unwrap();
         assert!(bare.minion_skill_types.is_empty());
+        assert_eq!(bare.minion_list, None);
         assert_eq!((bare.support_context, bare.skill_totem_id), (None, None));
         assert!(bare.gem_family.is_empty() && bare.add_flags.is_empty());
         for (from, to, want) in [

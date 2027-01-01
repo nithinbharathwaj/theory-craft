@@ -38,3 +38,4 @@ absent_keys = ["/MainHand", "/OffHand", "/Minion"]
 entry = "offence.average_dps"
 exit = ["offence.hand_buffs", "offence.combine_leech"]
 pass = "main"
+hand = "skill"
