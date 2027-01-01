@@ -224,7 +224,8 @@ fn hollow_palm_damage(
     if uses("One Hand Mace") && list_flag(list, &nil, "UseFacebreakerItemDamage")? {
         return Ok(false);
     }
-    Ok(uses("Staff") || list_flag(list, cfg, "UseHollowPalmDamage")?)
+    let quarterstaff = uses("Staff") || uses("Quarterstaff"); // the old pin's name, then 0.28.1's
+    Ok(quarterstaff || list_flag(list, cfg, "UseHollowPalmDamage")?)
 }
 
 /// `skillModList:Flag(cfg, name)`.
