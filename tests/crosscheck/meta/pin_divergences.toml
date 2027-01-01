@@ -297,6 +297,17 @@ diverging = [
   { id = 'golden=["Weapon 2"] ours=[]', catch_up = ["C5"], reason = "PoB 0.28.1 grants each weapon set's default attacks from its items (CalcSetup.lua:1984-2003, itemLib.getDefaultSkills)", items = ["gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50", "gear-spell-block-warrior-l50"] },
 ]
 
+# Each traced player skill whose skill calc differs from PoB's or that we do not set up, as
+# `<fixture> <skill>: <differences>`, and how many skills it checks.
+[[check]]
+name = "skills.calc"
+owner = "crates/engine/tests/skills.rs"
+diverging = [
+  { id = "MeleeBowPlayer: not set up", items = ["port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50", "port-attacks-heavy-bow-crit-chance-ranger-l50", "port-attacks-heavy-bow-crit-damage-ranger-l50", "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50", "port-attacks-inevitable-crit-zero-chance-ranger-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
+  { id = "MeleeQuarterstaffPlayer: not set up", items = ["port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50", "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", "port-attacks-integrated-efficiency-damage-mercenary-l50", "port-attacks-integrated-efficiency-speed-mercenary-l50", "port-skills-culmination-combo-cap-monk-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
+]
+counts = { checked = 49 }
+
 # Each node or option whose walked mods differ from the oracle's, as
 # `node <node> <option>: <the mod names that differ>`.
 [[check]]
