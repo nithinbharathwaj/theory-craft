@@ -124,6 +124,7 @@ pub struct State {
     diagnostics: BudgetedVec<Diagnostic>,
     full_dps: Vec<FullDpsPass>,
     env: EnvSetup,
+    captured: bool,
 }
 
 impl State {
@@ -148,6 +149,7 @@ impl State {
             diagnostics: BudgetedVec::new(),
             full_dps: Vec::new(),
             env,
+            captured: false,
         }
     }
 
@@ -161,6 +163,17 @@ impl State {
     #[must_use]
     pub fn setup_key(&self) -> SetupKey {
         self.env.setup
+    }
+
+    /// Marks the state as captured from PoB, with every result `calcs.perform` set.
+    pub(crate) fn mark_captured(&mut self) {
+        self.captured = true;
+    }
+
+    /// Whether the state was captured from PoB, so no step it holds the results of is
+    /// unmodelled.
+    pub(crate) fn is_captured(&self) -> bool {
+        self.captured
     }
 
     /// Adds `actor` with an empty ModDb, no links and no results. The player also gets an empty
