@@ -365,7 +365,8 @@ fn trauma_adds_the_sustainable_stacks_and_counts_them_as_the_stacks() {
     // One hit per second that always lands, each stack lasting 4 s, sustains 4 stacks.
     let mut rig = Rig::new("BoneshatterPlayer", &ATTACK, &[]);
     let duration = modifier("TraumaDuration", ModKind::Base, 4.0, &[]);
-    let ailment = modifier("DamagingAilmentDuration", ModKind::Inc, 100.0, &[]);
+    // 60e8e7c4b no longer scales the trauma duration by this: the 4 stacks must not change.
+    let ailment = modifier("DamagingAilmentDuration", ModKind::Inc, 50.0, &[]);
     rig.skill_mod(flag("HasTrauma"))
         .skill_mod(duration)
         .skill_mod(ailment)

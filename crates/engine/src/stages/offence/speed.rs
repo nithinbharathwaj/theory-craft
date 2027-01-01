@@ -614,7 +614,8 @@ impl Pass {
         let (cfg, skill_cfg) = (self.at.cfg(), CfgSel::Skill(&self.at.skill));
         let mods = self.mods;
         let duration = mods.sum(ctx, ModKind::Base, cfg, &names(["TraumaDuration"]))?;
-        let duration = duration * mods.modifier(ctx, skill_cfg, &names(["Duration"]))?;
+        let duration_names = names(["Duration"]);
+        let duration = duration * mods.modifier(ctx, skill_cfg, &duration_names)?;
         let extra_per_hit = mods.sum(ctx, ModKind::Base, cfg, &names(["ExtraTrauma"]))?;
         let per_stack = names(["SpeedPerTrauma"]);
         let increased_per_stack = mods.sum(ctx, ModKind::Inc, skill_cfg, &per_stack)?;
