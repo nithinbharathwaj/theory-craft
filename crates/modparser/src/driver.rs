@@ -405,9 +405,9 @@ mod tests {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 323, true),
+                ("local:mod", 365, true),
                 ("local:grantedExtraSkill", 2, true),
-                ("local:firstToUpper", 61, false),
+                ("local:firstToUpper", 79, false),
             ];
             let mut diverging = Vec::new();
             for (helper, count, reaches_grants) in cases {
@@ -499,6 +499,50 @@ mod tests {
                     "{counter}: {got:?}"
                 );
             }
+        }
+
+        /// A handler that answers `extra` "inner" or no fragment, for a [`Witness`] to wrap.
+        struct Inner;
+
+        impl SpecialHandler for Inner {
+            fn apply(
+                &self,
+                _: &Args<'_>,
+                _: &mut HandlerCx<'_>,
+            ) -> Result<ParseResult, HandlerError> {
+                Ok(ParseResult {
+                    mods: None,
+                    extra: Some("inner".into()),
+                })
+            }
+        }
+
+        impl FragmentHandler for Inner {
+            fn apply(
+                &self,
+                _: &Args<'_>,
+                _: &mut HandlerCx<'_>,
+            ) -> Result<Option<Fragment>, HandlerError> {
+                Ok(None)
+            }
+        }
+
+        #[test]
+        fn witness_notes_its_key_and_answers_as_the_handler_it_wraps() {
+            let (log, tables) = (Log::default(), ParserTables::default());
+            let mut cx = HandlerCx {
+                budget: &mut RequestBudget::default(),
+                tables: &tables,
+                gems: &GemData::default(),
+            };
+            let args = Args::special(&[]);
+            let special = Witness::<dyn SpecialHandler>::leak("special", &Inner, &log);
+            let answer = special.apply(&args, &mut cx).unwrap();
+            assert_eq!(answer.extra.as_deref(), Some("inner"));
+            let fragment = Witness::<dyn FragmentHandler>::leak("fragment", &Inner, &log);
+            assert_eq!(fragment.apply(&args, &mut cx).unwrap(), None);
+            let noted: Vec<_> = log.lock().unwrap().iter().cloned().collect();
+            assert_eq!(noted, [Box::from("fragment"), Box::from("special")]);
         }
 
         /// A handler counts once it runs in the pass that answers a line with a non-empty mod
