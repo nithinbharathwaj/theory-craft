@@ -6,6 +6,7 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -13,7 +14,9 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, Source};
+use tc_core::model::{
+    KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, Source, TableKey,
+};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_crosscheck::attribution::parse_trace_captures;
 use tc_crosscheck::injected::checkpoint_with;
@@ -22,7 +25,7 @@ use tc_data::AltQuality;
 use tc_engine::offence::skill_data::SkillStats;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
 use tc_engine::testkit::{SkillCalcCheckpoint, ctx_from_checkpoint};
-use tc_engine::{ActiveSkill, CalcEnv, CalcError, DisableReason};
+use tc_engine::{ActiveSkill, CalcEnv, CalcError, DisableReason, SkillData};
 use tc_engine::{ActorRef, InvocationId, OutStat, PassKind, Stage};
 use tc_engine::{DiagnosticKind, Envs, PassEnv, StageId};
 use tc_moddb::Precision;
@@ -1949,6 +1952,53 @@ fn traced_skill<'s>(state: &'s tc_engine::State, id: &str) -> Option<&'s ActiveS
         .find(|skill| &*skill.id == id)
 }
 
+/// `ours` with PoB's value for each data key that the skill's mods write more than one value
+/// to, when PoB's is one of them and the setup reports that PoB's pick depends on its `pairs()`
+/// order.
+fn with_order_dependent_data(
+    state: &tc_engine::State,
+    skill: &ActiveSkill,
+    mut ours: SkillCalcCheckpoint,
+    pob: &SkillCalcCheckpoint,
+) -> SkillCalcCheckpoint {
+    let reported = state.diagnostics().iter().any(|d| {
+        matches!(
+            d.kind,
+            DiagnosticKind::Unsupported {
+                mechanic: "skills.stat_set_write_order"
+            }
+        )
+    });
+    if !reported {
+        return ours;
+    }
+    let field = |table: &tc_core::model::LuaTable, name: &str| {
+        table.get(&TableKey::Str(name.into())).cloned()
+    };
+    let written: Vec<(ModValue, ModValue)> = (state.skill_mods(&skill.mod_list).unwrap().iter())
+        .filter(|m| m.name == ModName::from_pob("SkillData"))
+        .filter_map(|m| match &m.value {
+            ModValue::Table(table) => Some((field(table, "key")?, field(table, "value")?)),
+            _ => None,
+        })
+        .collect();
+    let mut data: BTreeMap<Box<str>, ModValue> = (ours.data.iter())
+        .map(|(key, value)| (key.into(), value.clone()))
+        .collect();
+    for (key, value) in pob.data.iter() {
+        let key_value = ModValue::Str(key.into());
+        let values: Vec<_> = (written.iter())
+            .filter(|(k, _)| *k == key_value)
+            .map(|(_, v)| v)
+            .collect();
+        if values.contains(&value) && values.iter().any(|v| *v != value) {
+            data.insert(key.into(), value.clone());
+        }
+    }
+    ours.data = SkillData::try_from(data).unwrap();
+    ours
+}
+
 /// Each field of `ours` that differs from `pob`, but the data, with both values.
 fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Vec<String> {
     let mut found = Vec::new();
@@ -2004,8 +2054,9 @@ fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
             let found = traced_skill(state, skill_id).map_or_else(
                 || vec!["not set up".to_owned()],
                 |ours| {
-                    let calc = state.skill_calc(&ours.mod_list).unwrap();
-                    calc_differences(&SkillCalcCheckpoint::from(calc), &traced.calc.unwrap())
+                    let pob = traced.calc.unwrap();
+                    let calc = SkillCalcCheckpoint::from(state.skill_calc(&ours.mod_list).unwrap());
+                    calc_differences(&with_order_dependent_data(state, ours, calc, &pob), &pob)
                 },
             );
             if !found.is_empty() {
