@@ -10,7 +10,7 @@
 
 | What | Where |
 |---|---|
-| An active skill from an active effect and its group's applied supports: skill types, stat set, base flags, `hit` and `attack`, the effect list with each support it takes, `isSupporting`, support `addFlags` | `Modules/CalcActiveSkill.lua:144-237` (`createActiveSkill`), `Modules/CalcTools.lua:80-133` |
+| An active skill from an active effect and its group's applied supports: skill types, stat set, base flags, `hit`, the effect list with each support it takes, `isSupporting`, support `addFlags` | `Modules/CalcActiveSkill.lua:144-237` (`createActiveSkill`), `Modules/CalcTools.lua:80-133` |
 | The default main skill, `MeleeUnarmedPlayer` at level 1 with no supports | `Modules/CalcSetup.lua:2563-2576` |
 | The order skills get their mod lists: skills of a support gem last | `CalcSetup.lua:2586-2599` |
 | The player's weapon data without items: the class's unarmed weapon in hand 1, nothing in hand 2 unless Hollow Palm Technique; `asThoughUsing` for Hollow Palm and Facebreaker; grenades and Trarthan Ingenuity | `CalcSetup.lua:2186-2216`, `:2579-2584`, `Modules/Data.lua:616-650` (`weaponTypeInfo`, `unarmedWeaponData`) |
@@ -22,6 +22,28 @@
 | `DisableSkill` / `EnableSkill` and what a disabled skill keeps | `:738-754` |
 
 No skill at the pin has `parts`, so multipart skills are left out until a data refresh adds one.
+
+PoB 0.28.1 (@ 60e8e7c4b) changes these; line numbers are `Modules/CalcActiveSkill.lua`:
+
+- `hit` comes from the skill types only when the stat set's base flags leave it unset (`:189-192`).
+  `createActiveSkill` no longer sets `attack` from the `Attack` type: only base flags, support
+  `addFlags` and stat maps do.
+- A `fakeHit` base flag sets `fakeHitAilment` to `Ignite` before the supports apply, so a
+  support's `fakeHit` flag alone sets no ailment (`:193-196`). A stat map's `fakeHitAilment`
+  sets `fakeHit` and replaces it (`:613-625`).
+- A stat missing from the skill's stat map is looked up in the global `data.skillStatMap`
+  (`Modules/Data.lua:978-992`).
+- A skill with `SkillType.RequiresShield` ignores its own weapon types; its supports' still count
+  (`:553`).
+- Concoctions (`:567-575`, `:595`): an attack with an unarmed main hand, the stat
+  `replace_main_hand_unarmed_attack_stats_with_nothing_type` at 1 and a positive
+  `main_hand_base_weapon_attack_duration_ms` sets `replaceUnarmed`. That duration becomes
+  `attackTime`, and the skill has no weapon flags for either hand and no off-hand attack.
+- `ThrowsTrap` and `TriggeredByTrap` skills get the Trap keyword (`:704-706`).
+- `MaxStagesPerAdditionalProjectile` adds `floor((ProjectileCount × More - 1) × value)` to the
+  skill's maximum stages (`:948-952`).
+- With Hollow Palm Technique, quarterstaff and `UseHollowPalmDamage` skills gain physical damage
+  (`:969-976`). The engine does not add it and reports `skills.hollow_palm_damage`.
 
 ## 2. Scope
 
@@ -49,6 +71,9 @@ main hand, and in the off hand only with Hollow Palm Technique. The skill cfg is
   disabled: Option<DisableReason> }`. `SkillFlags` is a set of PoB's flag names (the stat sets'
   `baseFlags` and the stat maps' `skillFlag`s are open sets of strings in the data), with typed
   accessors for the ones the engine reads.
+- `ActiveSkill` also holds `fake_hit_ailment`. The skill data gets `attackTime` (in
+  milliseconds: a concoction's, then the level's over it) and `additionalAttackTime` (in seconds,
+  from the level).
 - The query cfg carries `tc_moddb::SkillCfg` (name without a leading `Vaal `, id, types, gem,
   distance from `enemyDistance`) and the skill conditions; `MainHandAttack` and
   `OffHandAttack` go through `QueryCfg::set_skill_condition`.
