@@ -4,14 +4,14 @@
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § other misc DPS multipliers and
 // combine hit chance and attack speed (lines 3420-3586) @ 60e8e7c4
 
-use tc_core::calc::hands::{Combine, PerHand};
+use tc_core::calc::hands::{Combine, PerHand, Wielding};
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::speed::{HitLimit, hit_speed, hit_time, time_of};
 use tc_core::model::{ModKind, VarId};
 use tc_data::GameData;
 
-use super::{SkillInputs, actor_number, has_type, names, skill_type};
-use crate::stages::offence::mods::{Mods, lua_number};
+use super::{SkillInputs, has_type, names, skill_type};
+use crate::stages::offence::mods::{Mods, actor_number, lua_number};
 use crate::stages::setup::new_mod::NewMod;
 use crate::stages::setup::tables::Tables;
 use crate::{
@@ -30,6 +30,20 @@ pub enum RepeatMode {
     Final,
     /// `FINAL_DPS`: every hit uses the final repeat's damage.
     FinalDps,
+}
+
+impl RepeatMode {
+    /// The mode of the config input, as speed compares it: any value other than `NONE`,
+    /// `AVERAGE` and `FINAL`, or none, behaves as `FINAL_DPS`.
+    #[must_use]
+    pub fn from_input(input: Option<&str>) -> Self {
+        match input {
+            Some("NONE") => Self::None,
+            Some("AVERAGE") => Self::Average,
+            Some("FINAL") => Self::Final,
+            _ => Self::FinalDps,
+        }
+    }
 }
 
 const COMBINED: [(HandStat, OutStat, Combine); 7] = [
@@ -123,6 +137,27 @@ impl Stage for CombineSpeed<'_> {
     }
 }
 
+/// PoB's `combineStat` for each of `combined` in order: `actor`'s stat from its hand tables,
+/// unless both are missing with one hand attacking.
+pub(in crate::stages::offence) fn combine_stats(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    wielding: Wielding,
+    combined: &[(HandStat, OutStat, Combine)],
+) -> Result<(), CalcError> {
+    for &(hand_stat, stat, mode) in combined {
+        let stats = ctx.state().stats(actor)?;
+        let hands = PerHand {
+            main_hand: stats.hand(Hand::MainHand, hand_stat),
+            off_hand: stats.hand(Hand::OffHand, hand_stat),
+        };
+        if let Some(value) = mode.apply(hands, wielding) {
+            ctx.set_stat(actor, stat, value)?;
+        }
+    }
+    Ok(())
+}
+
 fn add_buff_on_self(ctx: &mut StageCtx<'_>, actor: ActorRef, value: f64) -> Result<(), CalcError> {
     let var = VarId::from_pob("BuffOnSelf");
     let current = {
@@ -149,17 +184,7 @@ impl CombineSpeed<'_> {
         skill: SkillInputs,
     ) -> Result<(), CalcError> {
         let actor = at.actor;
-        let wielding = skill.wielding();
-        for (hand_stat, stat, mode) in COMBINED {
-            let stats = ctx.state().stats(actor)?;
-            let hands = PerHand {
-                main_hand: stats.hand(Hand::MainHand, hand_stat),
-                off_hand: stats.hand(Hand::OffHand, hand_stat),
-            };
-            if let Some(value) = mode.apply(hands, wielding) {
-                ctx.set_stat(actor, stat, value)?;
-            }
-        }
+        combine_stats(ctx, actor, skill.wielding(), &COMBINED)?;
         let speed = ctx.state().stats(actor)?.get(OutStat::Speed);
         let time = time_of(speed.ok_or_else(|| self.missing("Speed"))?);
         ctx.set_stat(actor, OutStat::Time, time)?;

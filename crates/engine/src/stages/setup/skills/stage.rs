@@ -5,21 +5,21 @@
 // calcs.initEnv (lines 2094, 2250-2254, 2296-2305, 2318-2322, 2366-2370, 2606-2609, 2666-2669),
 // processGrantedEffect (lines 627-649), src/Classes/ItemsTab.lua GetWeaponSetCount
 // (lines 1607-1611) @ 868135ae
-// Behaviour reference: src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList
-// (lines 463-485), src/Modules/CalcSetup.lua calcs.initEnv (lines 2710-2722) @ 60e8e7c4
 
+use tc_build::{ConfigSet, ConfigValue};
 use tc_core::budget::Counter;
 use tc_core::model::{ModFlags, ModKind, ModName, Modifier, VarId};
-use tc_data::GameData;
+use tc_data::{Colour, ConfigDefaults, ConfigInput, GameData, Skill};
 use tc_moddb::{KindFilter, QueryCfg};
 
-use super::build::{Builder, Effect, taken_supports};
+use super::build::{Builder, Effect};
 use super::gem_property::{Ambiguous, BaseNames, GemProperty, Grade, Target, Unreadable};
-use super::gems::valid_level;
 use super::mod_list::{GemSource, Taken};
 use super::supports::{GroupGrades, support_level};
-use super::{ActiveEffect, GemInstance, Group, SkillSetup, Unsupported};
+use super::weapons::set_weapons;
+use super::{ActiveEffect, Group, SkillSetup, SupportEffect, Unsupported};
 use crate::stages::setup::Setup;
+use crate::stages::setup::gear::Gear;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{
     ActorRef, CalcError, DiagnosticKind, EffectState, InvocationId, OutFamily, Stage, StageCtx,
@@ -49,6 +49,29 @@ pub(in crate::stages::setup) struct SkillsStage<'d> {
     pub(in crate::stages::setup) setup: &'d Setup<'d>,
     /// The game data, whose gems the gem properties match by name.
     pub(in crate::stages::setup) data: &'d GameData,
+    /// The gear, whose hand slots' items give the weapons.
+    pub(in crate::stages::setup) gear: Gear<'d>,
+    /// The saved config, whose enemy distance the skill cfgs take.
+    pub(in crate::stages::setup) config: &'d ConfigSet,
+}
+
+/// The enemy's distance, PoB's `configInput.enemyDistance or configPlaceholder.enemyDistance`
+/// with each table the saved one over the default one.
+fn enemy_distance(saved: &ConfigSet, defaults: &ConfigDefaults) -> Option<f64> {
+    const NAME: &str = "enemyDistance";
+    let input = match saved.inputs.get(NAME) {
+        Some(ConfigValue::Number(distance)) => Some(*distance),
+        Some(_) => None,
+        None => match defaults.inputs.get(NAME) {
+            Some(ConfigInput::Number(distance)) => Some(*distance),
+            _ => None,
+        },
+    };
+    let placeholder = saved
+        .placeholders
+        .get(NAME)
+        .or(defaults.placeholders.get(NAME));
+    input.or(placeholder.copied())
 }
 
 impl Stage for SkillsStage<'_> {
@@ -82,12 +105,23 @@ impl Stage for SkillsStage<'_> {
             unsupported.add("skills.weapon_set_contexts");
         }
         let properties = self.properties(ctx, actor, &mut unsupported)?;
-        if item_supports(ctx, actor)? {
+        let third_set_items = skills.third_set_item_grants && has_third_set(ctx, actor)?;
+        if third_set_items || item_supports(ctx, actor)? {
             unsupported.add("skills.item_granted");
         }
         let class = self.setup.class().id;
-        let builder = Builder::new(ctx, actor, self.data, class, &mut unsupported)?;
-        record_effects(ctx, skills, &properties, &builder, &mut unsupported)?;
+        let held = self.gear.hands(ctx)?;
+        let hands = set_weapons(ctx, actor, self.data, class, held, &mut unsupported)?;
+        let distance = enemy_distance(self.config, self.data.config_defaults());
+        let builder = Builder::new(ctx, actor, self.data, hands, distance)?;
+        record_effects(
+            ctx,
+            self.data,
+            skills,
+            &properties,
+            &builder,
+            &mut unsupported,
+        )?;
         if skills.main_skill().is_none() {
             let skill = builder.default_skill(ctx, &mut unsupported)?;
             ctx.set_default_skill(skill)?;
@@ -167,6 +201,7 @@ fn global_mod(property: &GemProperty, modifier: &Modifier) -> Modifier {
 /// with gem properties applied and their levels validated.
 fn record_effects(
     ctx: &mut StageCtx<'_>,
+    data: &GameData,
     skills: &SkillSetup<'_>,
     properties: &Properties,
     builder: &Builder<'_>,
@@ -200,12 +235,12 @@ fn record_effects(
         });
     }
     let applied = applied_supports(ctx, skills, &graded, &base, unsupported)?;
-    let grades = effect_grades(ctx, skills, properties, unsupported)?;
-    for (index, (effect, (grade, gem_globals))) in effects.iter().zip(&grades).enumerate() {
-        let of_group = applied.iter().find(|(group, _)| *group == effect.group);
-        let list = of_group.map_or(&[][..], |(_, list)| list.as_slice());
-        let group_supports = list
-            .iter()
+    let prepared = prepare(data, skills, properties, (&applied, &graded), unsupported)?;
+    let inheriting = effects.iter().filter(|e| e.from_support_gem).count();
+    ctx.charge_iter(inheriting.saturating_mul(effects.len()))?;
+    let inherited = inherited_levels(skills, effects, &prepared);
+    for (index, (effect, prepared)) in effects.iter().zip(&prepared).enumerate() {
+        let group_supports = (prepared.list.iter())
             .filter_map(|&support| {
                 let grade = graded.get(support)?;
                 Some(SupportState {
@@ -215,27 +250,14 @@ fn record_effects(
                 })
             })
             .collect();
-        let support_skills: Vec<_> = list
-            .iter()
-            .filter_map(|&at| {
-                Some(Taken {
-                    skill: &supports.get(at)?.skill,
-                    grade: *graded.get(at)?,
-                })
-            })
-            .collect();
-        let granted = Granted {
-            skills,
-            grades: &grades,
-            list,
-            taken: &support_skills,
-        };
-        let inherited = granted.inherited_level(ctx, index, unsupported)?;
-        let grade = Grade {
-            level: inherited.unwrap_or(grade.level),
-            quality: grade.quality,
-        };
-        let built = effect_of(skills, effect, grade, gem_globals, inherited);
+        let mut grade = prepared.grade;
+        let inherited = inherited.get(index).copied().flatten();
+        if let Some(level) = inherited {
+            grade.level = level;
+        }
+        let mut built = effect_of(skills, effect, grade, &prepared.gem_globals);
+        built.inherited = inherited.is_some();
+        let support_skills: Vec<Taken<'_>> = prepared.taken.iter().map(|(_, t)| *t).collect();
         let skill = builder.build(ctx, built, &support_skills, unsupported)?;
         ctx.push_effect(EffectState {
             effect: index,
@@ -249,129 +271,134 @@ fn record_effects(
     Ok(())
 }
 
-/// Each active effect's grade after its gem properties, with its gem's global mods, in
-/// [`SkillSetup::effects`] order.
-fn effect_grades(
-    ctx: &mut StageCtx<'_>,
-    skills: &SkillSetup<'_>,
+/// Each active effect of `skills` with gem properties applied, with its group's applied supports
+/// from `applied` at their grades `graded`.
+fn prepare<'s>(
+    data: &GameData,
+    skills: &'s SkillSetup<'_>,
     properties: &Properties,
+    (applied, graded): (&'s [(usize, Vec<usize>)], &[Grade]),
     unsupported: &mut Unsupported,
-) -> Result<Vec<(Grade, Vec<Modifier>)>, CalcError> {
-    let effects = skills.effects();
-    ctx.reserve_bytes(
-        effects
-            .len()
-            .saturating_mul(size_of::<(Grade, Vec<Modifier>)>()),
-    )?;
-    Ok(effects
-        .iter()
-        .map(|effect| {
-            let saved = Grade {
-                level: effect.level,
-                quality: effect.quality,
-            };
-            properties.apply(skills, (effect.group, effect.gem), None, saved, unsupported)
-        })
-        .collect())
-}
-
-/// What one effect's inherited level is found from: every effect's grade, and its group's
-/// applied supports as indices (`list`) and as the skills can take them (`taken`).
-struct Granted<'s, 'd> {
-    skills: &'s SkillSetup<'d>,
-    grades: &'s [(Grade, Vec<Modifier>)],
-    list: &'s [usize],
-    taken: &'s [Taken<'s>],
-}
-
-impl<'d> Granted<'_, 'd> {
-    /// The level effect `index` inherits if a support gem grants it: that of its group's first
-    /// other skill, not so granted, that takes this support gem, less corruption, at least 1.
-    /// `None` if it is not so granted or no skill takes the gem.
-    fn inherited_level(
-        &self,
-        ctx: &mut StageCtx<'_>,
-        index: usize,
-        unsupported: &mut Unsupported,
-    ) -> Result<Option<f64>, CalcError> {
-        let effects = self.skills.effects();
-        let Some(effect) = effects.get(index) else {
-            return Ok(None);
+) -> Result<Vec<Prepared<'s>>, CalcError> {
+    let (supports, effects) = (skills.supports(), skills.effects());
+    let mut prepared = Vec::with_capacity(effects.len());
+    for effect in effects {
+        let saved = Grade {
+            level: effect.level,
+            quality: effect.quality,
         };
-        if !self.of_support_gem(effect) {
-            return Ok(None);
-        }
-        let supports = self.skills.supports();
-        let of_gem: Vec<usize> = (self.list.iter().enumerate())
-            .filter(|&(_, &at)| {
-                supports
-                    .get(at)
-                    .is_some_and(|s| s.group == effect.group && s.gem == effect.gem)
-            })
-            .map(|(position, _)| position)
-            .collect();
-        if of_gem.is_empty() {
-            return Ok(None);
-        }
-        ctx.charge_iter(
-            effects
-                .len()
-                .saturating_mul(self.taken.len().saturating_add(1)),
-        )?;
-        for (at, (host, (grade, _))) in effects.iter().zip(self.grades).enumerate() {
-            if at == index || host.group != effect.group || self.of_support_gem(host) {
+        let (grade, gem_globals) =
+            properties.apply(skills, (effect.group, effect.gem), None, saved, unsupported);
+        let of_group = applied.iter().find(|(group, _)| *group == effect.group);
+        let list = of_group.map_or(&[][..], |(_, list)| list.as_slice());
+        let mut taken = Vec::with_capacity(list.len());
+        for &at in list {
+            let (Some(support), Some(&grade)) = (supports.get(at), graded.get(at)) else {
                 continue;
-            }
-            let takes = taken_supports(&host.skill, host.stat_set, self.taken);
-            if !takes.iter().any(|position| of_gem.contains(position)) {
-                continue;
-            }
-            let gem = self.instance(host);
-            let level = valid_level(&host.skill, gem.and_then(|g| g.gem), grade.level)
-                .unwrap_or_else(|| {
-                    unsupported.add("skills.gem_level");
-                    grade.level
-                });
-            let corruption = gem.map_or(0.0, |g| g.corrupt_level);
-            return Ok(Some((level - corruption).max(1.0)));
+            };
+            let colour = gem_colour(data, skills, support)?;
+            taken.push((
+                at,
+                Taken {
+                    skill: &support.skill,
+                    grade,
+                    colour,
+                },
+            ));
         }
-        Ok(None)
+        prepared.push(Prepared {
+            grade,
+            gem_globals,
+            list,
+            taken,
+        });
     }
-
-    /// Whether a support gem grants `effect`'s skill.
-    fn of_support_gem(&self, effect: &ActiveEffect) -> bool {
-        self.instance(effect).is_some_and(|gem| {
-            gem.gem.is_some() && gem.skill.as_ref().is_some_and(|skill| skill.support)
-        })
-    }
-
-    /// The gem instance `effect` comes from, if any.
-    fn instance(&self, effect: &ActiveEffect) -> Option<&GemInstance<'d>> {
-        self.skills
-            .groups()
-            .get(effect.group)
-            .and_then(|group| group.gems.get(effect.gem))
-    }
+    Ok(prepared)
 }
 
-/// The effect to build for `effect` at `grade`, with its gem, gem instance and `inherited`
-/// level.
+/// An active effect with gem properties applied: its grade and global gem mods, its group's
+/// applied supports as indices into the support effects, and those it can take, each with its
+/// index.
+struct Prepared<'s> {
+    grade: Grade,
+    gem_globals: Vec<Modifier>,
+    list: &'s [usize],
+    taken: Vec<(usize, Taken<'s>)>,
+}
+
+/// The level each effect inherits, PoB's `supportGrantedInheritedLevel`: an effect whose gem's
+/// granted effect is a support takes the level of the first other effect of its group, not
+/// from such a gem, that takes a support of its gem, as `validateGemLevel` leaves it, less that
+/// effect's gem corruption, at least 1.
+fn inherited_levels(
+    skills: &SkillSetup<'_>,
+    effects: &[ActiveEffect],
+    prepared: &[Prepared<'_>],
+) -> Vec<Option<f64>> {
+    let supports = skills.supports();
+    let inherits = |at: usize, effect: &ActiveEffect| {
+        (effects.iter().zip(prepared).enumerate()).find_map(|(other, (peer, state))| {
+            if other == at || peer.group != effect.group || peer.from_support_gem {
+                return None;
+            }
+            let built = effect_of(skills, peer, state.grade, &state.gem_globals);
+            let candidates: Vec<&Skill> = state.taken.iter().map(|(_, t)| t.skill).collect();
+            let applies = (built.taken_supports(&candidates).into_iter())
+                .filter_map(|taken| state.taken.get(taken))
+                .filter_map(|&(support, _)| supports.get(support))
+                .any(|support| support.group == effect.group && support.gem == effect.gem);
+            let corruption = built.source.map_or(0.0, |gem| gem.corrupt_level);
+            applies.then(|| (built.valid_level() - corruption).max(1.0))
+        })
+    };
+    (effects.iter().enumerate())
+        .map(|(at, effect)| {
+            effect
+                .from_support_gem
+                .then(|| inherits(at, effect))
+                .flatten()
+        })
+        .collect()
+}
+
+/// The colour of the granted effect of `support`'s gem, `gemData.grantedEffect.color`; none
+/// without gem data.
+fn gem_colour(
+    data: &GameData,
+    skills: &SkillSetup<'_>,
+    support: &SupportEffect,
+) -> Result<Option<Colour>, CalcError> {
+    let gem = (skills.groups().get(support.group))
+        .and_then(|group| group.gems.get(support.gem))
+        .and_then(|instance| instance.gem);
+    let Some(gem) = gem else {
+        return Ok(None);
+    };
+    if *gem.granted_effect == *support.skill.id {
+        return Ok(support.skill.colour);
+    }
+    let granted = data
+        .skill(&gem.granted_effect)
+        .map_err(CalcError::SkillData)?;
+    Ok(granted.and_then(|skill| skill.colour))
+}
+
+/// The effect to build for `effect` at `grade`, with its gem and gem instance.
 fn effect_of<'s>(
     skills: &'s SkillSetup<'_>,
     effect: &'s ActiveEffect,
     grade: Grade,
     gem_globals: &'s [Modifier],
-    inherited: Option<f64>,
 ) -> Effect<'s> {
-    let instance = skills
-        .groups()
-        .get(effect.group)
-        .and_then(|group| group.gems.get(effect.gem));
+    let group = skills.groups().get(effect.group);
+    let instance = group.and_then(|group| group.gems.get(effect.gem));
+    let gem = instance.and_then(|gem| gem.gem);
     Effect {
         skill: &effect.skill,
         stat_set: effect.stat_set,
         grade,
-        gem: instance.and_then(|gem| gem.gem),
+        gem,
+        slot: gem.and(group.and_then(|group| group.slot.as_deref())),
         gem_globals,
         source: instance.map(|gem| GemSource {
             level: gem.level,
@@ -381,7 +408,7 @@ fn effect_of<'s>(
             from_tree: gem.from_tree,
             stage_count: gem.skill_stage_count,
         }),
-        inherited,
+        inherited: false,
     }
 }
 
