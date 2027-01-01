@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 
-import { SMOKE_FIXTURES, readGolden } from "../scripts/fixtures.ts";
+import { SMOKE_FIXTURES, decodeBuildCode, readGolden } from "../scripts/fixtures.ts";
 import { expectAxeClean } from "./axe.ts";
 import { expectedRows } from "./expected.ts";
 import { expectEngineReady, expectStats, importCode } from "./importBuild.ts";
@@ -10,6 +10,14 @@ if (FIXTURE === undefined) throw new Error("no smoke fixtures");
 
 function toasts(page: Page) {
   return page.getByRole("region", { name: "Notifications" }).getByRole("listitem");
+}
+
+async function exportedCode(page: Page): Promise<string> {
+  await page.getByRole("button", { name: "Export" }).click();
+  await expect(toasts(page)).toContainText("Build code copied");
+  const code: unknown = await page.evaluate("navigator.clipboard.readText()");
+  if (typeof code !== "string") throw new Error("the clipboard holds no text");
+  return code;
 }
 
 test.describe("build library", () => {
@@ -30,20 +38,34 @@ test.describe("build library", () => {
   }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const { rows } = expectedRows(FIXTURE);
+    const { xml } = readGolden(FIXTURE);
     await page.goto("./import");
     await expectEngineReady(page);
-    await page.getByLabel("Build code or XML").fill(readGolden(FIXTURE).xml);
+    await page.getByLabel("Build code or XML").fill(xml);
     await expect(page.getByText("XML detected")).toBeVisible();
     await page.getByRole("button", { name: "Import build" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Imported build" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Export" }).click();
-    await expect(toasts(page)).toContainText("Build code copied");
-    const code: unknown = await page.evaluate("navigator.clipboard.readText()");
+    const code = await exportedCode(page);
 
-    if (typeof code !== "string") throw new Error("the clipboard holds no text");
     expect(code).toMatch(/^eJ[A-Za-z0-9_-]+=*$/);
+    expect(decodeBuildCode(code)).toBe(xml);
     await importCode(page, code);
+    await expectStats(page, rows);
+  });
+
+  test("a Path of Building code reopened from the library exports unchanged", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const { code, rows } = expectedRows(FIXTURE);
+    expect(code).toMatch(/^eN[A-Za-z0-9_-]+=*$/);
+    await importCode(page, code);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: "Imported build" })).toBeVisible();
+
+    expect(await exportedCode(page)).toBe(code);
     await expectStats(page, rows);
   });
 

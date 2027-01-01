@@ -11,6 +11,7 @@ element = ["Fire", "Cold", "Lightning", "Chaos"]
 pool = ["Life", "Mana", "Spirit"]
 damage = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
 leech = ["Life", "Mana", "EnergyShield"]
+slot = ["Helmet", "Gloves", "Boots", "Body Armour", "Weapon 2"]
 cost = [
   "Mana", "Life", "ES", "Ward", "Soul", "Rage", "ManaPercent", "ESPercent", "LifePercent",
   "WardPercent", "ManaPerSecond", "LifePerSecond", "WardPerSecond", "ManaPercentPerSecond",
@@ -118,6 +119,46 @@ numbers = [
   "PhysicalResist",
 ]
 
+# Behaviour reference: CalcDefence.lua calcs.defence § Armour defence types for conditionals
+# (lines 803-856) @ 868135ae
+[[family]]
+name = "ArmourItems"
+scope = "actor"
+numbers = [
+  "WardOnAllArmourItems", "EnergyShieldOnAllArmourItems", "ArmourOnAllArmourItems",
+  "EvasionOnAllArmourItems",
+  "WardOn{slot}", "EnergyShieldOn{slot}", "ArmourOn{slot}", "EvasionOn{slot}",
+  "LowestOfArmourAndEvasionOn{slot}",
+]
+
+# Behaviour reference: CalcDefence.lua calcs.defence § Block (lines 1003-1103) @ 868135ae
+[[family]]
+name = "Block"
+scope = "actor"
+numbers = [
+  "BlockChanceMax", "BlockChanceOverCap", "SpellBlockChanceOverCap", "ShieldBlockChance",
+  "BlockChance", "ProjectileBlockChance", "SpellBlockChanceMax", "SpellBlockChance",
+  "SpellProjectileBlockChance",
+  "EffectiveBlockChance", "EffectiveProjectileBlockChance", "EffectiveSpellBlockChance",
+  "EffectiveSpellProjectileBlockChance", "EffectiveAverageBlockChance", "BlockEffect",
+  "DamageTakenOnBlock",
+]
+flags = ["ShowBlockEffect"]
+
+# Behaviour reference: CalcDefence.lua calcs.defence § Damage Reduction (lines 1875-1890),
+# § recovery on block and damage avoidances (lines 1915-1939) @ 868135ae
+[[family]]
+name = "Mitigation"
+scope = "actor"
+numbers = [
+  "DamageReductionMax", "{damage}DamageReductionMax", "Base{damage}DamageReduction",
+  "Base{damage}DamageReductionWhenHit",
+  "LifeOnBlock", "LifeOnSuppress", "ManaOnBlock", "WardOnBlock", "EnergyShieldOnBlock",
+  "EnergyShieldOnSpellBlock", "EnergyShieldOnSuppress",
+  "Avoid{damage}DamageChance", "AvoidProjectilesChance", "AvoidAllDamageFromHitsChance",
+]
+flags = ["specificTypeAvoidance"]
+
 # Behaviour reference: CalcDefence.lua calcs.defence, armour, evasion, energy shield and ward
 # @ 0ed218c5
 [[family]]
@@ -160,16 +201,17 @@ numbers = [
   "AncestralCallDamageEffect", "AncestralEmpowermentDamageEffect",
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
-  "{damage}EffMult", "DpsMultiplier", "AftershockChance", "AftershockEffect", "Repeats", "Speed", "CastRate", "Time",
+  "{damage}EffMult", "DpsMultiplier", "Repeats", "Speed", "CastRate", "Time",
   "Cooldown", "AccuracyHitChanceUncapped", "TriggerTime", "HitTime", "HitSpeed", "BrandTicks",
   "ChannelTime", "ChannelSpeed", "TotemActionSpeed", "FiringRate", "BoltCount",
   "EffectiveBoltCount", "ChanceToNotConsumeAmmo", "ChanceToReloadInstantly", "TotalFiringTime",
   "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
-  "CritBifurcates",
+  "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
+  "AftershockChance", "AftershockEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
   "ChaosPoisonChance", "PoisonDPSUnmitigated", "IgniteChance", "IgniteDPS", "IgniteChanceOnHit", "IgniteChanceOnCrit",
   "IgniteFireMin", "IgniteFireMax", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
@@ -212,16 +254,17 @@ numbers = [
   "AncestralCallDamageEffect", "AncestralEmpowermentDamageEffect",
   "AncestralEmpowermentCombinedDamageEffect", "FistOfWarDamageEffect", "ScaledDamageEffect",
   "AverageHit", "AverageDamage", "TotalMin", "TotalMax", "TotalDPS", "allMult",
-  "{damage}EffMult", "DpsMultiplier", "AftershockChance", "AftershockEffect", "Repeats", "Speed", "CastRate", "Time",
+  "{damage}EffMult", "DpsMultiplier", "Repeats", "Speed", "CastRate", "Time",
   "Cooldown", "AccuracyHitChanceUncapped", "TriggerTime", "HitTime", "HitSpeed", "BrandTicks",
   "ChannelTime", "ChannelSpeed", "TotemActionSpeed", "FiringRate", "BoltCount",
   "EffectiveBoltCount", "ChanceToNotConsumeAmmo", "ChanceToReloadInstantly", "TotalFiringTime",
   "ReloadRate", "ReloadTime", "EffectiveReloadTime",
   "CritChance", "CritEffect", "CritMultiplier", "BonusCritDotMultiplier",
   "PreEffectiveCritChance", "PreEffectiveCritMultiplier", "PreBifurcateCritChance",
-  "CritBifurcates",
+  "CritBifurcates", "PvpAverageDamage", "PvpTotalDPS",
   "DoubleDamageChance", "DoubleDamageChanceOnCrit", "DoubleDamageEffect",
   "TripleDamageChance", "TripleDamageChanceOnCrit", "TripleDamageEffect",
+  "AftershockChance", "AftershockEffect",
   "BleedChanceOnHit", "BleedChanceOnCrit", "PoisonChanceOnHit", "PoisonChanceOnCrit",
   "ChaosPoisonChance", "PoisonDPSUnmitigated", "IgniteChance", "IgniteDPS", "IgniteChanceOnHit", "IgniteChanceOnCrit",
   "IgniteFireMin", "IgniteFireMax", "ShockChanceOnHit", "ShockChanceOnCrit", "ShockLightningMin",
@@ -309,11 +352,12 @@ scope = "actor"
 numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § burst damage after the combine
-# (lines 5185-5190) @ 60e8e7c4b
+# (lines 5185-5193) @ 60e8e7c4b
 [[family]]
-name = "OffenceCombineDps"
+name = "OffenceDps"
 scope = "actor"
-numbers = ["AverageBurstHits"]
+numbers = ["AverageBurstHits", "AverageBurstDamage"]
+flags = ["ShowBurst"]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § poison, the Gas Cloud and Necrotic stack
 # rules (lines 5738-5746) @ 60e8e7c4b
