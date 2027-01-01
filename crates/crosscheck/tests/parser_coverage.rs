@@ -17,7 +17,7 @@ fn root() -> PathBuf {
 
 tc_crosscheck::at_pin!(render_committed_report_is_current);
 fn render_committed_report_is_current() {
-    let dir = root().join("data/pob-868135ae");
+    let dir = data::committed_dir(&root()).unwrap();
     let rules = data::load_rules(&dir, &data::load_dir(&dir).unwrap()).unwrap();
     let text = fs::read_to_string(root().join(SECTIONS)).unwrap();
     let coverage = rules.handler_coverage(&sections(&text).unwrap()).unwrap();
