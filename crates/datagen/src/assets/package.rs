@@ -568,12 +568,13 @@ mod tests {
         out.into_inner()
     }
 
-    /// A 4×4 RGBA8 array of `layers` single-mip layers, layer `n` filled with `n + 1`.
-    fn array(layers: u8) -> Vec<u8> {
+    /// A `width` × `height` RGBA8 array of `layers` single-mip layers, layer `n` filled with
+    /// `n + 1`.
+    fn array((width, height): (u32, u32), layers: u8) -> Vec<u8> {
         let mut dds = vec![0; 148];
         for (offset, value) in [
-            (12, 4),
-            (16, 4),
+            (12, height),
+            (16, width),
             (28, 1),
             (128, 28),
             (132, 3),
@@ -584,7 +585,10 @@ mod tests {
         dds[..4].copy_from_slice(b"DDS ");
         dds[84..88].copy_from_slice(b"DX10");
         for layer in 1..=layers {
-            dds.extend(std::iter::repeat_n(layer, 64));
+            dds.extend(std::iter::repeat_n(
+                layer,
+                usize::try_from(4 * width * height).unwrap(),
+            ));
         }
         compress_to_vec(dds.as_slice(), CompressionLevel::Fastest)
     }
@@ -602,13 +606,13 @@ mod tests {
             ),
             (
                 "src/TreeData/1_0/skills_4_4_RGBA.dds.zst".to_owned(),
-                array(2),
+                array((4, 4), 2),
             ),
             ("src/TreeData/1_0/orbit.png".to_owned(), png(6, 6)),
             (SKILL_ASSETS.to_owned(), SKILLS.as_bytes().to_vec()),
             (
                 "src/Data/Skills/gem-icons_4_4_RGBA.dds.zst".to_owned(),
-                array(2),
+                array((4, 4), 2),
             ),
             ("src/Assets/icon_amulet.png".to_owned(), png(3, 5)),
         ])
@@ -690,7 +694,7 @@ mod tests {
         let mut inputs = self::inputs();
         inputs.insert(
             "src/TreeData/1_0/skills_4_4_RGBA.dds.zst".to_owned(),
-            array(1),
+            array((4, 4), 1),
         );
         let err = build(&pin(), &sources(), &inputs).unwrap_err();
         assert!(matches!(
@@ -716,16 +720,41 @@ mod tests {
         assert!(matches!(zero, Error::Layer { layer: 0 }));
     }
 
-    #[test]
-    fn pack_array_splits_layers_into_pages_of_the_atlas_side() {
-        let places = (1..=5).map(|layer| (format!("n{layer}"), Place::Layer(layer)));
-        let source = ArraySource {
+    fn array_source(places: BTreeMap<String, Place>) -> ArraySource {
+        ArraySource {
             group: "tree",
             name: "x".to_owned(),
             path: "x.dds.zst".to_owned(),
-            places: places.collect(),
-        };
-        let dds = decompress(&array(5)).unwrap();
+            places,
+        }
+    }
+
+    #[test]
+    fn pack_array_places_tall_layers_by_their_width_and_height() {
+        let mut places: BTreeMap<String, Place> = (1..=9)
+            .map(|layer| (format!("n{layer}"), Place::Layer(layer)))
+            .collect();
+        places.insert("r6".to_owned(), Place::Rect([1, 2, 3, 6, 6]));
+        let dds = decompress(&array((4, 8), 9)).unwrap();
+        let texture = TextureArray::parse(&dds).unwrap();
+        let mut files = Files::default();
+        let atlases = pack_array(&array_source(places), &texture, 16, &mut files).unwrap();
+        let keys: Vec<&str> = atlases.iter().map(|(key, _)| key.as_str()).collect();
+        assert_eq!(keys, ["tree/x-1", "tree/x-2"]);
+        let first = &atlases[0].1;
+        assert_eq!((first.scales.width, first.scales.height), (16, 16));
+        let sprite = |x, y, w, h| Sprite { x, y, w, h };
+        assert_eq!(first.sprites["n4"], sprite(12, 0, 4, 8));
+        assert_eq!(first.sprites["n5"], sprite(0, 8, 4, 8));
+        assert_eq!(first.sprites["r6"], sprite(5, 10, 3, 6));
+        assert_eq!(atlases[1].1.sprites["n9"], sprite(0, 0, 4, 8));
+    }
+
+    #[test]
+    fn pack_array_splits_layers_into_pages_of_the_atlas_side() {
+        let places = (1..=5).map(|layer| (format!("n{layer}"), Place::Layer(layer)));
+        let source = array_source(places.collect());
+        let dds = decompress(&array((4, 4), 5)).unwrap();
         let texture = TextureArray::parse(&dds).unwrap();
         let mut files = Files::default();
         let atlases = pack_array(&source, &texture, 8, &mut files).unwrap();
