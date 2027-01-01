@@ -132,6 +132,7 @@ fn calculate_with_main_skill_flags_are_the_skill_calc_flags_before_offence_sets_
         Stub("defence.resists", None),
         Stub("defence.block", None),
         Stub("defence.base_defences", None),
+        Stub("defence.mitigation", None),
         Stub("defence.speed", None),
     ];
     let perform = PerformStages {
@@ -145,7 +146,8 @@ fn calculate_with_main_skill_flags_are_the_skill_calc_flags_before_offence_sets_
         resistances: &stubs[7],
         block: &stubs[8],
         base_defences: &stubs[9],
-        speed: &stubs[10],
+        mitigation: &stubs[10],
+        speed: &stubs[11],
     };
     let budget = &mut RequestBudget::default();
     let result = calculate_with(&fireball(), &DATA, DATA.oracle(), perform, budget).unwrap();
