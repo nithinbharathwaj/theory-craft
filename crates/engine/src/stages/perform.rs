@@ -80,10 +80,10 @@ pub struct PerformStages<'s> {
     pub charges: &'s dyn Stage,
     /// Misc buffs and debuffs (`perform.misc_buffs`).
     pub misc_buffs: &'s dyn Stage,
-    /// Life, mana and spirit (`defence.pools`).
-    pub pools: &'s dyn Stage,
     /// How much of each defence the armour items have (`defence.armour_items`).
     pub armour_items: &'s dyn Stage,
+    /// Life, mana and spirit (`defence.pools`).
+    pub pools: &'s dyn Stage,
     /// Resistances (`defence.resists`).
     pub resistances: &'s dyn Stage,
     /// Block chances (`defence.block`).
@@ -120,8 +120,8 @@ impl<'s> PerformStages<'s> {
             self.keystones_after_buffs,
             self.charges,
             self.misc_buffs,
-            self.pools,
             self.armour_items,
+            self.pools,
             self.resistances,
             self.block,
             self.base_defences,

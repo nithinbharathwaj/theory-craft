@@ -5779,6 +5779,8 @@ oracle	L4	evasion-huntress-l90	player	/Tribute	PASS
 oracle	L4	evasion-huntress-l90	player	/Ward	PASS
 oracle	L4	evasion-huntress-l90	player	setup-mods	PASS
 oracle	L4	gear-armour-body-warrior-l50	player	/Armour	PASS
+oracle	L4	gear-armour-body-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-armour-body-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	gear-armour-body-warrior-l50	player	/BlockChance	PASS
 oracle	L4	gear-armour-body-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-armour-body-warrior-l50	player	/EnergyShield	PASS
@@ -5787,12 +5789,18 @@ oracle	L4	gear-armour-body-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	gear-armour-body-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-armour-body-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-armour-body-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	gear-armour-body-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	gear-armour-body-warrior-l50	player	/Minion	PASS
+oracle	L4	gear-armour-body-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-armour-body-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-armour-body-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-armour-body-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-armour-body-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-armour-body-warrior-l50	player	/Ward	PASS
 oracle	L4	gear-armour-body-warrior-l50	player	setup-mods	PASS
 oracle	L4	gear-armour-local-warrior-l50	player	/Armour	PASS
+oracle	L4	gear-armour-local-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-armour-local-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	gear-armour-local-warrior-l50	player	/BlockChance	PASS
 oracle	L4	gear-armour-local-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-armour-local-warrior-l50	player	/EnergyShield	PASS
@@ -5801,37 +5809,53 @@ oracle	L4	gear-armour-local-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	gear-armour-local-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-armour-local-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-armour-local-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	gear-armour-local-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	gear-armour-local-warrior-l50	player	/Minion	PASS
+oracle	L4	gear-armour-local-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-armour-local-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-armour-local-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-armour-local-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-armour-local-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-armour-local-warrior-l50	player	/Ward	PASS
 oracle	L4	gear-armour-local-warrior-l50	player	setup-mods	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/Armour	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/BlockChance	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/EnergyShield	PASS
+oracle	L4	gear-es-helmet-sorceress-l50	player	/EnergyShieldOnAllArmourItems	PASS
+oracle	L4	gear-es-helmet-sorceress-l50	player	/EnergyShieldOnHelmet	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/Evasion	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/Gear:Armour	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/Gear:Ward	PASS
+oracle	L4	gear-es-helmet-sorceress-l50	player	/LowestOfArmourAndEvasionOnHelmet	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/Minion	PASS
+oracle	L4	gear-es-helmet-sorceress-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-es-helmet-sorceress-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-es-helmet-sorceress-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	/Ward	PASS
 oracle	L4	gear-es-helmet-sorceress-l50	player	setup-mods	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/Armour	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/BlockChance	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/EnergyShield	PASS
+oracle	L4	gear-es-local-sorceress-l50	player	/EnergyShieldOnAllArmourItems	PASS
+oracle	L4	gear-es-local-sorceress-l50	player	/EnergyShieldOnHelmet	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/Evasion	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/Gear:Armour	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/Gear:Ward	PASS
+oracle	L4	gear-es-local-sorceress-l50	player	/LowestOfArmourAndEvasionOnHelmet	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/Minion	PASS
+oracle	L4	gear-es-local-sorceress-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-es-local-sorceress-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-es-local-sorceress-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	/Ward	PASS
 oracle	L4	gear-es-local-sorceress-l50	player	setup-mods	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	/Armour	PASS
@@ -5839,13 +5863,19 @@ oracle	L4	gear-evasion-boots-ranger-l50	player	/BlockChance	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	/EnergyShield	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	/Evasion	PASS
+oracle	L4	gear-evasion-boots-ranger-l50	player	/EvasionOnAllArmourItems	PASS
+oracle	L4	gear-evasion-boots-ranger-l50	player	/EvasionOnBoots	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	/Gear:Armour	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	/Gear:Ward	PASS
+oracle	L4	gear-evasion-boots-ranger-l50	player	/LowestOfArmourAndEvasionOnBoots	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	/Minion	PASS
+oracle	L4	gear-evasion-boots-ranger-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-evasion-boots-ranger-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-evasion-boots-ranger-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	/Ward	PASS
 oracle	L4	gear-evasion-boots-ranger-l50	player	setup-mods	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/Armour	PASS
@@ -5853,16 +5883,24 @@ oracle	L4	gear-evasion-local-ranger-l50	player	/BlockChance	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/EnergyShield	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/Evasion	PASS
+oracle	L4	gear-evasion-local-ranger-l50	player	/EvasionOnAllArmourItems	PASS
+oracle	L4	gear-evasion-local-ranger-l50	player	/EvasionOnBoots	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/Gear:Armour	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/Gear:Ward	PASS
+oracle	L4	gear-evasion-local-ranger-l50	player	/LowestOfArmourAndEvasionOnBoots	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/Minion	PASS
+oracle	L4	gear-evasion-local-ranger-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-evasion-local-ranger-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-evasion-local-ranger-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/Ward	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	setup-mods	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Armour	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/BlockChance	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/EnergyShield	PASS
@@ -5872,14 +5910,20 @@ oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Gear:EnergyShield	
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Gear:Ward	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Life	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Minion	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Spirit	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Str	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Ward	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	setup-mods	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Armour	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/BlockChance	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/EnergyShield	PASS
@@ -5889,9 +5933,13 @@ oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Gear:EnergyShield
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Gear:Ward	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Life	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Minion	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Spirit	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Str	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Ward	PASS
@@ -5906,11 +5954,16 @@ oracle	L4	gear-jewellery-mods-mercenary-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-jewellery-mods-mercenary-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-jewellery-mods-mercenary-l50	player	/Gear:Ward	PASS
 oracle	L4	gear-jewellery-mods-mercenary-l50	player	/Minion	PASS
+oracle	L4	gear-jewellery-mods-mercenary-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-jewellery-mods-mercenary-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-jewellery-mods-mercenary-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-jewellery-mods-mercenary-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-jewellery-mods-mercenary-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-jewellery-mods-mercenary-l50	player	/Ward	PASS
 oracle	L4	gear-jewellery-mods-mercenary-l50	player	setup-mods	PASS
 oracle	L4	gear-requirements-witch-l50	player	/Armour	PASS
+oracle	L4	gear-requirements-witch-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-requirements-witch-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	gear-requirements-witch-l50	player	/BlockChance	PASS
 oracle	L4	gear-requirements-witch-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-requirements-witch-l50	player	/EnergyShield	PASS
@@ -5919,12 +5972,18 @@ oracle	L4	gear-requirements-witch-l50	player	/Gear:Armour	PASS
 oracle	L4	gear-requirements-witch-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-requirements-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-requirements-witch-l50	player	/Gear:Ward	PASS
+oracle	L4	gear-requirements-witch-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	gear-requirements-witch-l50	player	/Minion	PASS
+oracle	L4	gear-requirements-witch-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-requirements-witch-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-requirements-witch-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-requirements-witch-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-requirements-witch-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-requirements-witch-l50	player	/Ward	PASS
 oracle	L4	gear-requirements-witch-l50	player	setup-mods	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	/Armour	PASS
+oracle	L4	gear-shield-block-mods-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-shield-block-mods-warrior-l50	player	/ArmourOnWeapon 2	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	/BlockChance	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	/EnergyShield	PASS
@@ -5933,12 +5992,18 @@ oracle	L4	gear-shield-block-mods-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	gear-shield-block-mods-warrior-l50	player	/LowestOfArmourAndEvasionOnWeapon 2	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	/Minion	PASS
+oracle	L4	gear-shield-block-mods-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-shield-block-mods-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-shield-block-mods-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	/Ward	PASS
 oracle	L4	gear-shield-block-mods-warrior-l50	player	setup-mods	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/Armour	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/ArmourOnWeapon 2	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/BlockChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/EnergyShield	PASS
@@ -5947,12 +6012,18 @@ oracle	L4	gear-shield-block-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/LowestOfArmourAndEvasionOnWeapon 2	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/Minion	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-shield-block-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	/Ward	PASS
 oracle	L4	gear-shield-block-warrior-l50	player	setup-mods	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	/Armour	PASS
+oracle	L4	gear-spell-block-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-spell-block-warrior-l50	player	/ArmourOnWeapon 2	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	/BlockChance	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	/EnergyShield	PASS
@@ -5961,9 +6032,13 @@ oracle	L4	gear-spell-block-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	gear-spell-block-warrior-l50	player	/LowestOfArmourAndEvasionOnWeapon 2	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	/Minion	PASS
+oracle	L4	gear-spell-block-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-spell-block-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-spell-block-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	/Ward	PASS
 oracle	L4	gear-spell-block-warrior-l50	player	setup-mods	PASS
 oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/Armour	PASS
@@ -5976,11 +6051,16 @@ oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/Gear:Ward	PASS
 oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/Minion	PASS
+oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-spirit-sceptre-sorceress-l50	player	/Ward	PASS
 oracle	L4	gear-spirit-sceptre-sorceress-l50	player	setup-mods	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/Armour	PASS
+oracle	L4	gear-ward-body-witch-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-ward-body-witch-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/BlockChance	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/EnergyShield	PASS
@@ -5989,10 +6069,16 @@ oracle	L4	gear-ward-body-witch-l50	player	/Gear:Armour	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/Gear:Ward	PASS
+oracle	L4	gear-ward-body-witch-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/Minion	PASS
+oracle	L4	gear-ward-body-witch-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	gear-ward-body-witch-l50	player	/ShieldBlockChance	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/SpellBlockChance	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	gear-ward-body-witch-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/Ward	PASS
+oracle	L4	gear-ward-body-witch-l50	player	/WardOnAllArmourItems	PASS
+oracle	L4	gear-ward-body-witch-l50	player	/WardOnBody Armour	PASS
 oracle	L4	gear-ward-body-witch-l50	player	setup-mods	PASS
 oracle	L4	int-mana-sorceress-l50	player	/Armour	PASS
 oracle	L4	int-mana-sorceress-l50	player	/ArmourDefense	PASS
@@ -6431,6 +6517,8 @@ oracle	L4	life-more-warrior-l50	player	/Tribute	PASS
 oracle	L4	life-more-warrior-l50	player	/Ward	PASS
 oracle	L4	life-more-warrior-l50	player	setup-mods	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/Armour	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/BlockChance	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/EnergyShield	PASS
@@ -6439,12 +6527,18 @@ oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/Minion	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	/Ward	PASS
 oracle	L4	port-defence-geofris-sanctuary-warrior-l50	player	setup-mods	PASS
 oracle	L4	port-defence-resist-per-item-warrior-l50	player	/Armour	PASS
+oracle	L4	port-defence-resist-per-item-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	port-defence-resist-per-item-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	port-defence-resist-per-item-warrior-l50	player	/BlockChance	PASS
 oracle	L4	port-defence-resist-per-item-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	port-defence-resist-per-item-warrior-l50	player	/EnergyShield	PASS
@@ -6453,12 +6547,18 @@ oracle	L4	port-defence-resist-per-item-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	port-defence-resist-per-item-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	port-defence-resist-per-item-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-defence-resist-per-item-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	port-defence-resist-per-item-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	port-defence-resist-per-item-warrior-l50	player	/Minion	PASS
+oracle	L4	port-defence-resist-per-item-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-defence-resist-per-item-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-defence-resist-per-item-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-defence-resist-per-item-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-defence-resist-per-item-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-defence-resist-per-item-warrior-l50	player	/Ward	PASS
 oracle	L4	port-defence-resist-per-item-warrior-l50	player	setup-mods	PASS
 oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/Armour	PASS
+oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/ArmourOnGloves	PASS
 oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/BlockChance	PASS
 oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/BlockChanceMax	PASS
 oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/EnergyShield	PASS
@@ -6467,10 +6567,16 @@ oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/Gear:Armour	PASS
 oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/Gear:Ward	PASS
+oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/LowestOfArmourAndEvasionOnGloves	PASS
 oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/Minion	PASS
+oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/Ward	PASS
+oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/WardOnAllArmourItems	PASS
+oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	/WardOnGloves	PASS
 oracle	L4	port-defence-ward-rune-flask-sorceress-l50	player	setup-mods	PASS
 oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	/Armour	PASS
 oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	/BlockChance	PASS
@@ -6482,11 +6588,16 @@ oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	/Gear:EnergyShield	
 oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	/Gear:Ward	PASS
 oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	/Minion	PASS
+oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	/Ward	PASS
 oracle	L4	port-defence-ward-rune-mana-regen-witch-l50	player	setup-mods	PASS
 oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/Armour	PASS
+oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/BlockChance	PASS
 oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/EnergyShield	PASS
@@ -6495,9 +6606,13 @@ oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/Minion	PASS
+oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	/Ward	PASS
 oracle	L4	port-itemmods-global-limit-armour-warrior-l50	player	setup-mods	PASS
 oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	/Armour	PASS
@@ -6510,11 +6625,16 @@ oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	/Gear:EnergySh
 oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	/Gear:Ward	PASS
 oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	/Minion	PASS
+oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	/Ward	PASS
 oracle	L4	port-itemmods-global-limit-sceptre-sorceress-l50	player	setup-mods	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/Armour	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ArmourOnBody Armour	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/BlockChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/BlockChanceMax	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/EnergyShield	PASS
@@ -6523,37 +6643,57 @@ oracle	L4	port-itemmods-ironbound-ranger-l90	player	/Gear:Armour	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/Gear:EnergyShield	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/Gear:Evasion	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/Gear:Ward	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/Minion	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/SpellBlockChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemmods-ironbound-ranger-l90	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	/Ward	PASS
 oracle	L4	port-itemmods-ironbound-ranger-l90	player	setup-mods	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/Armour	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/ArmourOnGloves	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/BlockChance	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/EnergyShield	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/Evasion	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/EvasionOnAllArmourItems	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/EvasionOnGloves	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/LowestOfArmourAndEvasionOnGloves	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/Minion	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	/Ward	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-skill-warrior-l50	player	setup-mods	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/Armour	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/ArmourOnGloves	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/BlockChance	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/EnergyShield	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/Evasion	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/EvasionOnAllArmourItems	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/EvasionOnGloves	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/LowestOfArmourAndEvasionOnGloves	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/Minion	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	/Ward	PASS
 oracle	L4	port-itemmods-jarngreipr-melee-weapon-warrior-l50	player	setup-mods	PASS
 oracle	L4	port-itemmods-ring-rarity-bonus-witch-l50	player	/Armour	PASS
@@ -6566,8 +6706,11 @@ oracle	L4	port-itemmods-ring-rarity-bonus-witch-l50	player	/Gear:EnergyShield	PA
 oracle	L4	port-itemmods-ring-rarity-bonus-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemmods-ring-rarity-bonus-witch-l50	player	/Gear:Ward	PASS
 oracle	L4	port-itemmods-ring-rarity-bonus-witch-l50	player	/Minion	PASS
+oracle	L4	port-itemmods-ring-rarity-bonus-witch-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemmods-ring-rarity-bonus-witch-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemmods-ring-rarity-bonus-witch-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemmods-ring-rarity-bonus-witch-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemmods-ring-rarity-bonus-witch-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemmods-ring-rarity-bonus-witch-l50	player	/Ward	PASS
 oracle	L4	port-itemmods-ring-rarity-bonus-witch-l50	player	setup-mods	PASS
 oracle	L4	port-itemmods-ring-resist-bonus-witch-l50	player	/Armour	PASS
@@ -6580,22 +6723,33 @@ oracle	L4	port-itemmods-ring-resist-bonus-witch-l50	player	/Gear:EnergyShield	PA
 oracle	L4	port-itemmods-ring-resist-bonus-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemmods-ring-resist-bonus-witch-l50	player	/Gear:Ward	PASS
 oracle	L4	port-itemmods-ring-resist-bonus-witch-l50	player	/Minion	PASS
+oracle	L4	port-itemmods-ring-resist-bonus-witch-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemmods-ring-resist-bonus-witch-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemmods-ring-resist-bonus-witch-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemmods-ring-resist-bonus-witch-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemmods-ring-resist-bonus-witch-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemmods-ring-resist-bonus-witch-l50	player	/Ward	PASS
 oracle	L4	port-itemmods-ring-resist-bonus-witch-l50	player	setup-mods	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/Armour	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/ArmourOnBody Armour	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/BlockChance	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/BlockChanceMax	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/EnergyShield	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/EnergyShieldOnAllArmourItems	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/EnergyShieldOnBody Armour	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/Evasion	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/Gear:Armour	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/Gear:EnergyShield	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/Gear:Evasion	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/Gear:Ward	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/Minion	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/SpellBlockChance	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	/Ward	PASS
 oracle	L4	port-itemmods-sacrosanctum-warrior-l90	player	setup-mods	PASS
 oracle	L4	port-itemparse-attribute-converted-monk-l90	player	/Armour	PASS
@@ -6608,8 +6762,11 @@ oracle	L4	port-itemparse-attribute-converted-monk-l90	player	/Gear:EnergyShield	
 oracle	L4	port-itemparse-attribute-converted-monk-l90	player	/Gear:Evasion	PASS
 oracle	L4	port-itemparse-attribute-converted-monk-l90	player	/Gear:Ward	PASS
 oracle	L4	port-itemparse-attribute-converted-monk-l90	player	/Minion	PASS
+oracle	L4	port-itemparse-attribute-converted-monk-l90	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemparse-attribute-converted-monk-l90	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemparse-attribute-converted-monk-l90	player	/SpellBlockChance	PASS
 oracle	L4	port-itemparse-attribute-converted-monk-l90	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemparse-attribute-converted-monk-l90	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemparse-attribute-converted-monk-l90	player	/Ward	PASS
 oracle	L4	port-itemparse-attribute-converted-monk-l90	player	setup-mods	PASS
 oracle	L4	port-itemparse-augment-effect-sorceress-l50	player	/Armour	PASS
@@ -6622,11 +6779,16 @@ oracle	L4	port-itemparse-augment-effect-sorceress-l50	player	/Gear:EnergyShield	
 oracle	L4	port-itemparse-augment-effect-sorceress-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemparse-augment-effect-sorceress-l50	player	/Gear:Ward	PASS
 oracle	L4	port-itemparse-augment-effect-sorceress-l50	player	/Minion	PASS
+oracle	L4	port-itemparse-augment-effect-sorceress-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemparse-augment-effect-sorceress-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemparse-augment-effect-sorceress-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemparse-augment-effect-sorceress-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemparse-augment-effect-sorceress-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemparse-augment-effect-sorceress-l50	player	/Ward	PASS
 oracle	L4	port-itemparse-augment-effect-sorceress-l50	player	setup-mods	PASS
 oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/Armour	PASS
+oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/BlockChance	PASS
 oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/EnergyShield	PASS
@@ -6635,23 +6797,37 @@ oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/Minion	PASS
+oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	/Ward	PASS
 oracle	L4	port-itemparse-bonded-rune-warrior-l50	player	setup-mods	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/Armour	PASS
+oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/BlockChance	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/EnergyShield	PASS
+oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/EnergyShieldOnAllArmourItems	PASS
+oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/EnergyShieldOnBody Armour	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/Evasion	PASS
+oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/EvasionOnAllArmourItems	PASS
+oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/EvasionOnBody Armour	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/Minion	PASS
+oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	/Ward	PASS
 oracle	L4	port-itemparse-catalyst-quality-warrior-l50	player	setup-mods	PASS
 oracle	L4	port-itemparse-implicit-magnitude-sorceress-l90	player	/Armour	PASS
@@ -6664,50 +6840,75 @@ oracle	L4	port-itemparse-implicit-magnitude-sorceress-l90	player	/Gear:EnergyShi
 oracle	L4	port-itemparse-implicit-magnitude-sorceress-l90	player	/Gear:Evasion	PASS
 oracle	L4	port-itemparse-implicit-magnitude-sorceress-l90	player	/Gear:Ward	PASS
 oracle	L4	port-itemparse-implicit-magnitude-sorceress-l90	player	/Minion	PASS
+oracle	L4	port-itemparse-implicit-magnitude-sorceress-l90	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemparse-implicit-magnitude-sorceress-l90	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemparse-implicit-magnitude-sorceress-l90	player	/SpellBlockChance	PASS
 oracle	L4	port-itemparse-implicit-magnitude-sorceress-l90	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemparse-implicit-magnitude-sorceress-l90	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemparse-implicit-magnitude-sorceress-l90	player	/Ward	PASS
 oracle	L4	port-itemparse-implicit-magnitude-sorceress-l90	player	setup-mods	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/Armour	PASS
+oracle	L4	port-itemparse-magic-item-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	port-itemparse-magic-item-warrior-l50	player	/ArmourOnGloves	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/BlockChance	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/EnergyShield	PASS
+oracle	L4	port-itemparse-magic-item-warrior-l50	player	/EnergyShieldOnAllArmourItems	PASS
+oracle	L4	port-itemparse-magic-item-warrior-l50	player	/EnergyShieldOnGloves	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/Evasion	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	port-itemparse-magic-item-warrior-l50	player	/LowestOfArmourAndEvasionOnGloves	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/Minion	PASS
+oracle	L4	port-itemparse-magic-item-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemparse-magic-item-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemparse-magic-item-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	/Ward	PASS
 oracle	L4	port-itemparse-magic-item-warrior-l50	player	setup-mods	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/Armour	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/BlockChance	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/BlockChanceMax	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/EnergyShield	PASS
+oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/EnergyShieldOnAllArmourItems	PASS
+oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/EnergyShieldOnBody Armour	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/Evasion	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/Gear:Armour	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/Gear:Ward	PASS
+oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/Minion	PASS
+oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	/Ward	PASS
 oracle	L4	port-itemparse-quality-augmented-witch-l50	player	setup-mods	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/Armour	PASS
+oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/ArmourOnGloves	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/BlockChance	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/EnergyShield	PASS
+oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/EnergyShieldOnAllArmourItems	PASS
+oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/EnergyShieldOnGloves	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/Evasion	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/Gear:Armour	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/Gear:EnergyShield	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/Gear:Ward	PASS
+oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/LowestOfArmourAndEvasionOnGloves	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/Minion	PASS
+oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	/Ward	PASS
 oracle	L4	port-itemparse-quality-gloves-warrior-l50	player	setup-mods	PASS
 oracle	L4	port-itemparse-rune-effect-sorceress-l50	player	/Armour	PASS
@@ -6720,8 +6921,11 @@ oracle	L4	port-itemparse-rune-effect-sorceress-l50	player	/Gear:EnergyShield	PAS
 oracle	L4	port-itemparse-rune-effect-sorceress-l50	player	/Gear:Evasion	PASS
 oracle	L4	port-itemparse-rune-effect-sorceress-l50	player	/Gear:Ward	PASS
 oracle	L4	port-itemparse-rune-effect-sorceress-l50	player	/Minion	PASS
+oracle	L4	port-itemparse-rune-effect-sorceress-l50	player	/ProjectileBlockChance	PASS
+oracle	L4	port-itemparse-rune-effect-sorceress-l50	player	/ShieldBlockChance	PASS
 oracle	L4	port-itemparse-rune-effect-sorceress-l50	player	/SpellBlockChance	PASS
 oracle	L4	port-itemparse-rune-effect-sorceress-l50	player	/SpellBlockChanceMax	PASS
+oracle	L4	port-itemparse-rune-effect-sorceress-l50	player	/SpellProjectileBlockChance	PASS
 oracle	L4	port-itemparse-rune-effect-sorceress-l50	player	/Ward	PASS
 oracle	L4	port-itemparse-rune-effect-sorceress-l50	player	setup-mods	PASS
 oracle	L4	resist-chaos-monk-l90	player	/Armour	PASS
