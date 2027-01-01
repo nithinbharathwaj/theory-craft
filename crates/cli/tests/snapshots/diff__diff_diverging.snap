@@ -2,20 +2,13 @@
 source: crates/cli/tests/diff.rs
 expression: report
 ---
-fixture empty-warrior-l1: 102 records pass, 5 do not
+fixture empty-warrior-l1: 106 records pass, 2 do not
   FAIL player /Life
   FAIL player /Mana
-  FAIL player /Spirit
-  FAIL player /SpiritUnreserved
-  FAIL player setup-mods
 first divergence: none
 candidate stages at a coupled boundary: ours AfterDefence|player|MeleeUnarmedPlayer|-|main|1, PoB defence.exit|player|MeleeUnarmedPlayer|-|main|1
   stages: perform.keystones, perform.attributes, perform.keystones_after_buffs, perform.charges, perform.misc_buffs, defence.armour_items, defence.pools, defence.resists, defence.block, defence.base_defences, defence.hit_avoidance, defence.mitigation
   /Life FAIL: PoB 57, ours 58
     PoB writers: Modules/CalcDefence.lua:101, Modules/CalcDefence.lua:1394
-  /Spirit FAIL: PoB 0, ours 1
-    PoB writers: Modules/CalcPerform.lua:1671, Modules/CalcDefence.lua:101
-  /SpiritUnreserved FAIL: PoB 0, ours 1
-    PoB writers: Modules/CalcDefence.lua:369
 unmapped player /Mana: candidate stages defence.pools
   PoB writers: Modules/CalcDefence.lua:101, Modules/CalcDefence.lua:1394
