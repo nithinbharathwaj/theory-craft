@@ -4,28 +4,40 @@
 schema = "known-unported.v1"
 
 [[function]]
+key = "skill:ArcticCyclonePlayer/preDamageFunc"
+site = "Data/Skills/act_str.lua:21835"
+
+[[function]]
 key = "skill:BonestormPlayer/preDamageFunc"
-site = "Data/Skills/act_int.lua:1873"
+site = "Data/Skills/act_int.lua:1864"
 
 [[function]]
 key = "skill:ChaosFrogExplosionPlayer/preDamageFunc"
-site = "Data/Skills/sup_int.lua:3195"
+site = "Data/Skills/sup_int.lua:3160"
+
+[[function]]
+key = "skill:CyclonePlayer/preDamageFunc"
+site = "Data/Skills/act_str.lua:21835"
 
 [[function]]
 key = "skill:DetonatingArrowPlayer/preDamageFunc"
-site = "Data/Skills/act_dex.lua:1187"
+site = "Data/Skills/act_dex.lua:1186"
 
 [[function]]
 key = "skill:EnemyExplode/preDamageFunc"
-site = "Data/Skills/other.lua:21378"
+site = "Data/Skills/other.lua:21671"
+
+[[function]]
+key = "skill:EvisceratePlayer/preDamageFunc"
+site = "Data/Skills/act_str.lua:24752"
 
 [[function]]
 key = "skill:FlameblastPlayer/preDamageFunc"
-site = "Data/Skills/act_int.lua:9060"
+site = "Data/Skills/act_int.lua:9056"
 
 [[function]]
 key = "skill:FlickerStrikePlayer/preDamageFunc"
-site = "Data/Skills/act_int.lua:9215"
+site = "Data/Skills/act_int.lua:9212"
 
 [[function]]
 key = "skill:GatheringStormPlayer/preDamageFunc"
@@ -33,32 +45,40 @@ site = "Data/Skills/act_int.lua:11042"
 
 [[function]]
 key = "skill:IncineratePlayer/preDamageFunc"
-site = "Data/Skills/act_int.lua:14174"
+site = "Data/Skills/act_int.lua:14178"
+
+[[function]]
+key = "skill:InfernalStepPlayer/preDamageFunc"
+site = "Data/Skills/other.lua:28912"
 
 [[function]]
 key = "skill:MinionInstability/preDamageFunc"
-site = "Data/Skills/minion.lua:1106"
+site = "Data/Skills/minion.lua:1115"
 
 [[function]]
 key = "skill:PerfectStrikePlayer/preDamageFunc"
-site = "Data/Skills/act_str.lua:15114"
+site = "Data/Skills/act_str.lua:15177"
+
+[[function]]
+key = "skill:PerforatePlayer/preDamageFunc"
+site = "Data/Skills/act_str.lua:26419"
 
 [[function]]
 key = "skill:PlasmaBlastPlayer/preDamageFunc"
-site = "Data/Skills/act_str.lua:11671"
+site = "Data/Skills/act_str.lua:11716"
 
 [[function]]
 key = "skill:ShieldChargePlayer/preDamageFunc"
-site = "Data/Skills/act_str.lua:17124"
+site = "Data/Skills/act_str.lua:17193"
 
 [[function]]
 key = "skill:SnipePlayer/preDamageFunc"
-site = "Data/Skills/act_dex.lua:7281"
+site = "Data/Skills/act_dex.lua:7303"
 
 [[function]]
 key = "skill:SuperchargedSlamPlayer/preDamageFunc"
-site = "Data/Skills/act_str.lua:18941"
+site = "Data/Skills/act_str.lua:19019"
 
 [[function]]
 key = "skill:TemperWeaponPlayer/preDamageFunc"
-site = "Data/Skills/other.lua:18466"
+site = "Data/Skills/other.lua:18747"
