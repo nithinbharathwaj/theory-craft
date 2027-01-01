@@ -18,7 +18,17 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "custom-deflection-ranger-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "custom-mana-spirit-druid-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
+id = "custom-mitigation-warrior-l50"
 level = "L4"
 status = "active"
 
