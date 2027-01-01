@@ -114,7 +114,8 @@ motion.
   half the state's width in screen pixels divided by the camera scale (a uniform), so zooming changes
   one uniform and never re-tessellates. Colours and widths per state are uniforms from the tokens.
   Segment quads overlap at joins; with 2° steps the gaps on the outside of a bend are under a tenth of
-  a pixel, so there are no miter spikes and no join geometry. Path-preview dashes (M4-10) are drawn
+  a pixel, so there are no miter spikes and no join geometry. Ends are flat rather than the round caps
+  of tree-style.md §4: every edge ends at a node's centre, under its glyph, so a cap would never show. Path-preview dashes (M4-10) are drawn
   by the same shader from a per-vertex distance along the edge when that lands.
 - An allocation change writes the edge states and swaps the node textures; it never rebuilds sprites.
 - The ticker runs only while the camera moves or an animation plays. A snapshot or resize renders one
