@@ -60,14 +60,17 @@ fn committed_data_loads_with_the_counts_of_its_manifest() {
 fn committed_weapon_tables_hold_pobs_weapon_types_and_unarmed_weapons() {
     let data = load(&files());
     assert_eq!(data.weapon_types().len(), 20);
-    let staff = data.weapon_type("Staff").unwrap();
-    let staff = (
-        staff.one_hand,
-        staff.melee,
-        &*staff.flag,
-        staff.label.as_deref(),
-    );
-    assert_eq!(staff, (false, true, "Staff", Some("Quarterstaff")));
+    let staff = |name| {
+        let staff = data.weapon_type(name).unwrap();
+        (
+            staff.one_hand,
+            staff.melee,
+            &*staff.flag,
+            staff.label.as_deref(),
+        )
+    };
+    assert_eq!(staff("Staff"), (false, false, "Staff", None));
+    assert_eq!(staff("Quarterstaff"), (false, true, "Quarterstaff", None));
     assert_eq!(&*data.weapon_type("None").unwrap().flag, "Unarmed");
     assert!(data.weapon_type("Shield").is_none());
     let classes: Vec<_> = data.classes().iter().map(|class| class.id).collect();
@@ -145,7 +148,7 @@ fn committed_minions_hold_pobs_minions_and_spectres() {
     assert_eq!(
         mods,
         [
-            r#"{"flags":1,"keywordFlags":0,"name":"Speed","source":"Minion:Raging Spirit","type":"MORE","value":40}"#
+            r#"{"flags":0,"keywordFlags":0,"name":"SkillData","source":"Minion:Raging Spirit","type":"LIST","value":{"key":"attackSpeedFinal"}}"#
         ]
     );
     let cocoon = data
@@ -252,15 +255,15 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
         count(&data, |node| keystone(node) && node.keystone_mod.is_some()),
         38
     );
-    assert_eq!(count(&data, |node| node.ascendancy.is_some()), 506);
+    assert_eq!(count(&data, |node| node.ascendancy.is_some()), 508);
     let choices = |node: &Node| matches!(node.options, NodeOptions::Choices(_));
     assert_eq!(count(&data, |node| node.is_attribute), 305);
     assert_eq!(count(&data, |node| node.is_attribute && choices(node)), 305);
     let switchable = |node: &Node| matches!(node.options, NodeOptions::Switchable(_));
     assert_eq!(count(&data, switchable), 175);
     let variants = |node: &Node| matches!(node.options, NodeOptions::Variants(_));
-    assert_eq!(count(&data, variants), 15);
-    assert_eq!(count(&data, |node| node.options != NodeOptions::None), 495);
+    assert_eq!(count(&data, variants), 21);
+    assert_eq!(count(&data, |node| node.options != NodeOptions::None), 501);
     let requirement = |node: &Node| node.variant_requirement;
     assert_eq!(count(&data, |node| requirement(node).is_some()), 16);
     let without_effect: Vec<u32> = data
@@ -279,7 +282,9 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
     assert_eq!(
         free,
         [
-            8415, 8478, 9988, 13437, 18262, 18378, 28254, 32805, 46444, 49122
+            7753, 7855, 8415, 8478, 9654, 9988, 13437, 14354, 17386, 18262, 18378, 22820, 28254,
+            30762, 32805, 34570, 44745, 46213, 46444, 48343, 49122, 49123, 49308, 52660, 55625,
+            57906, 61559, 61963, 64768
         ]
     );
     let options: Vec<u32> = data
@@ -288,7 +293,7 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
         .filter(|node| node.multiple_choice_option)
         .map(|node| node.id.get())
         .collect();
-    assert_eq!(options, [37, 1718, 49874]);
+    assert_eq!(options, [37, 1718, 12795, 49874, 57253]);
     let constrained = |node: &Node| !node.unlock_constraint.is_empty();
     assert_eq!(count(&data, constrained), 213);
     let hollowkeeper = data
@@ -358,7 +363,7 @@ fn committed_config_defaults_hold_the_new_build_config() {
     let data = load(&files());
     let defaults = data.config_defaults();
     assert_eq!(defaults.enemy_level, 82);
-    assert_eq!((defaults.player.len(), defaults.enemy.len()), (53, 21));
+    assert_eq!((defaults.player.len(), defaults.enemy.len()), (47, 21));
     assert_eq!(defaults.placeholders.get("enemyLevel"), Some(&82.0));
     assert!(!defaults.inputs.is_empty());
 }
@@ -374,7 +379,7 @@ fn committed_ascendancies_options_and_armour_flags_have_their_ids() {
         .filter_map(|a| a.internal_id.as_deref())
         .collect();
     assert!(internal.contains(&"Witch1"), "{internal:?}");
-    assert_eq!(count(&data, |node| node.apply_to_armour), 0);
+    assert_eq!(count(&data, |node| node.apply_to_armour), 19);
     let switch = data.node(NodeId::new(64299)).unwrap();
     let druid = switch.switched_to("Druid", None).unwrap();
     assert_eq!(druid.id, Some(NodeId::new(56845)));
@@ -384,9 +389,9 @@ fn committed_ascendancies_options_and_armour_flags_have_their_ids() {
         .flat_map(|node| node.options.iter())
         .filter(|option| option.id.is_none())
         .count();
-    // The six Abyssal Lich options of node 59 and its kin change only the frame, and the 47
-    // options of the 15 variant nodes take their node's id: none has an id of its own.
-    assert_eq!(options_without_ids, 6 + 47);
+    // The Abyssal Lich options of node 59 and its kin change only the frame, and the options of
+    // the variant nodes take their node's id: none has an id of its own.
+    assert_eq!(options_without_ids, 66);
 }
 
 /// The determinism argument of design note 0003 §3.3 holds for node ids of 3 and up: smaller
@@ -408,7 +413,7 @@ fn committed_item_data_loads_with_the_counts_of_its_manifest() {
         counts.item_mods,
         counts.runes,
     );
-    assert_eq!(listed, (1910, 443, 118, 10515, 318));
+    assert_eq!(listed, (1937, 507, 118, 10632, 319));
     let loaded = (
         data.item_bases().len(),
         data.uniques().len(),
@@ -450,7 +455,7 @@ fn committed_skill_data_loads_with_the_counts_of_its_manifest() {
         counts.skill_stat_map,
         counts.functions,
     );
-    assert_eq!(listed, (1842, 1244, 1015, 15 + 553 + 1728));
+    assert_eq!(listed, (1845, 1246, 1065, 2298));
     let loaded = (
         data.skill_ids().count(),
         data.gems().len(),
@@ -461,7 +466,7 @@ fn committed_skill_data_loads_with_the_counts_of_its_manifest() {
 }
 
 #[test]
-fn committed_stat_map_has_two_invalid_mods_and_typed_templates() {
+fn committed_stat_map_has_its_invalid_mods_and_typed_templates() {
     let data = load(&files());
     let map = data.skill_stat_map();
     let invalid: Vec<(&str, &str)> = map
@@ -475,6 +480,8 @@ fn committed_stat_map_has_two_invalid_mods_and_typed_templates() {
     assert_eq!(
         invalid,
         [
+            ("base_skill_applies_parry", "/value"),
+            ("base_skill_applies_parry", "/value"),
             ("cannot_be_stunned_while_leeching", "/flags"),
             ("spell_damage_+%_per_10_int", "/#1"),
         ]
@@ -530,7 +537,7 @@ fn committed_skill_stat_maps_are_valid_and_global_effects_include_inherited_ones
         .filter(|skill| skill.has_global_effect)
         .map(|skill| &*skill.id)
         .collect();
-    assert_eq!(global.len(), 114 + 30);
+    assert_eq!(global.len(), 160);
     for id in [
         "PrimalStrikesPlayer",
         "StaffConsecratePlayer",
@@ -628,8 +635,8 @@ fn committed_parser_files_hold_the_entries_their_manifest_counts() {
         *found.entry(list).or_insert(0) += 1;
     }
     assert_eq!(found, parser.counts);
-    assert_eq!(parser.counts[&PatternList::Special], 2721);
-    assert_eq!(found.values().sum::<usize>(), 7874);
+    assert_eq!(parser.counts[&PatternList::Special], 2740);
+    assert_eq!(found.values().sum::<usize>(), 7439);
     let parser_functions = data
         .functions()
         .iter()
@@ -639,14 +646,14 @@ fn committed_parser_files_hold_the_entries_their_manifest_counts() {
             .clone()
             .all(|f| f.site.starts_with("Modules/ModParser.lua:"))
     );
-    // The 1,678 functions of the tables and the 30 jewel closures they wrap; the 20 helpers they
+    // The 1,678 functions of the tables and the 30 jewel closures they wrap; the 21 helpers they
     // share are keyed `local:`.
     assert_eq!(parser_functions.count(), 1708);
     let helpers = data
         .functions()
         .iter()
         .filter(|f| f.key.starts_with("local:"));
-    assert_eq!(helpers.count(), 20);
+    assert_eq!(helpers.count(), 21);
 }
 
 #[test]
@@ -655,7 +662,7 @@ fn committed_parser_tables_load_with_every_function_bound_to_its_record() {
     let data = load(&files);
     let tables =
         ParserTables::load(data.manifest(), |path| files.get(path).map(Vec::as_slice)).unwrap();
-    assert_eq!(tables.specials.len(), 2721);
+    assert_eq!(tables.specials.len(), 2740);
     assert_eq!(tables.forms.len(), 96);
     let tornado = "^tornado shot fires an additional secondary projectile$";
     let Some(Entry::Static(mods)) = tables.specials.get(tornado) else {
@@ -683,8 +690,8 @@ fn committed_parser_tables_load_with_every_function_bound_to_its_record() {
         assert_eq!(handler.source_digest.len(), 16, "{}", handler.key);
         bound += 1;
     }
-    assert_eq!(bound, 1385);
-    assert_eq!(tables.functions.len(), 1728);
+    assert_eq!(bound, 1384);
+    assert_eq!(tables.functions.len(), 1729);
     let reached = (tables.functions.values()).flat_map(|function| {
         function
             .upvalues
@@ -711,7 +718,7 @@ fn committed_parser_tables_load_with_every_function_bound_to_its_record() {
             tables.triggered_gem_id_lookup.len(),
             tables.conquerors.len()
         ),
-        (1228, 11, 8)
+        (1230, 34, 8)
     );
     assert_eq!(tables.gem_for_base_name.len(), 658);
     let ailments: Vec<&str> = tables
@@ -780,7 +787,7 @@ fn committed_config_options_are_pobs_sections_and_options_in_order() {
     let data = load(&files());
     let entries = data.config_options();
     assert_eq!(entries.len(), data.manifest().counts.config_options);
-    assert_eq!(entries.len(), 675);
+    assert_eq!(entries.len(), 672);
     let sections: Vec<(&str, u32)> = entries
         .iter()
         .filter_map(|entry| match entry {
@@ -795,13 +802,12 @@ fn committed_config_options_are_pobs_sections_and_options_in_order() {
         ("For Effective DPS", 1),
         ("Enemy Stats", 2),
         ("Custom Modifiers", 1),
-        ("Quest Rewards", 3),
     ];
     assert_eq!(sections, want);
     let labels = entries
         .iter()
         .filter(|e| matches!(e, ConfigEntry::Label(_)));
-    assert_eq!(labels.count(), 92);
+    assert_eq!(labels.count(), 93);
     let Some(ConfigEntry::Option(penalty)) = entries.get(1) else {
         panic!("{:?}", entries.get(1));
     };
@@ -872,10 +878,10 @@ fn committed_config_options_give_the_default_inputs_and_their_functions() {
         };
         assert_eq!(defaults.placeholders.get(name), Some(&want), "{name}");
     }
-    assert_eq!(applies.len(), 550);
+    assert_eq!(applies.len(), 546);
     let functions = data.functions().iter().map(|f| &*f.key);
     let keyed = functions.filter(|key| key.starts_with("configOption:"));
-    assert_eq!(keyed.count(), 553);
+    assert_eq!(keyed.count(), 549);
     let repeated: Vec<_> = (repeats.into_iter()).filter(|(_, n)| *n > 1).collect();
     assert_eq!(repeated, [("conditionEnemyExitedPresenceRecently", 2)]);
 }
