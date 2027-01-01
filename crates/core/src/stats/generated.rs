@@ -1182,6 +1182,10 @@ pub enum OutStat {
     TripleDamageChanceOnCrit,
     /// PoB's `TripleDamageEffect`, in family `Offence`.
     TripleDamageEffect,
+    /// PoB's `AftershockChance`, in family `Offence`.
+    AftershockChance,
+    /// PoB's `AftershockEffect`, in family `Offence`.
+    AftershockEffect,
     /// PoB's `BleedChanceOnHit`, in family `Offence`.
     BleedChanceOnHit,
     /// PoB's `BleedChanceOnCrit`, in family `Offence`.
@@ -1500,7 +1504,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 689] = [
+    pub const ALL: [Self; 691] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -2033,6 +2037,8 @@ impl OutStat {
         Self::TripleDamageChance,
         Self::TripleDamageChanceOnCrit,
         Self::TripleDamageEffect,
+        Self::AftershockChance,
+        Self::AftershockEffect,
         Self::BleedChanceOnHit,
         Self::BleedChanceOnCrit,
         Self::PoisonChanceOnHit,
@@ -2728,6 +2734,8 @@ impl OutStat {
             Self::TripleDamageChance => "TripleDamageChance",
             Self::TripleDamageChanceOnCrit => "TripleDamageChanceOnCrit",
             Self::TripleDamageEffect => "TripleDamageEffect",
+            Self::AftershockChance => "AftershockChance",
+            Self::AftershockEffect => "AftershockEffect",
             Self::BleedChanceOnHit => "BleedChanceOnHit",
             Self::BleedChanceOnCrit => "BleedChanceOnCrit",
             Self::PoisonChanceOnHit => "PoisonChanceOnHit",
@@ -3424,6 +3432,8 @@ impl OutStat {
             Self::TripleDamageChance => OutFamily::Offence,
             Self::TripleDamageChanceOnCrit => OutFamily::Offence,
             Self::TripleDamageEffect => OutFamily::Offence,
+            Self::AftershockChance => OutFamily::Offence,
+            Self::AftershockEffect => OutFamily::Offence,
             Self::BleedChanceOnHit => OutFamily::Offence,
             Self::BleedChanceOnCrit => OutFamily::Offence,
             Self::PoisonChanceOnHit => OutFamily::Offence,
@@ -4120,6 +4130,8 @@ impl OutStat {
             Self::TripleDamageChance => ValueKind::Number,
             Self::TripleDamageChanceOnCrit => ValueKind::Number,
             Self::TripleDamageEffect => ValueKind::Number,
+            Self::AftershockChance => ValueKind::Number,
+            Self::AftershockEffect => ValueKind::Number,
             Self::BleedChanceOnHit => ValueKind::Number,
             Self::BleedChanceOnCrit => ValueKind::Number,
             Self::PoisonChanceOnHit => ValueKind::Number,
@@ -4291,7 +4303,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-static OUT_STAT_BY_NAME: [(&str, OutStat); 689] = [
+static OUT_STAT_BY_NAME: [(&str, OutStat); 691] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -4304,6 +4316,8 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 689] = [
     ("AfflictionCharges", OutStat::AfflictionCharges),
     ("AfflictionChargesMax", OutStat::AfflictionChargesMax),
     ("AfflictionChargesMin", OutStat::AfflictionChargesMin),
+    ("AftershockChance", OutStat::AftershockChance),
+    ("AftershockEffect", OutStat::AftershockEffect),
     ("AilmentWarcryEffect", OutStat::AilmentWarcryEffect),
     ("AncestralCallCooldown", OutStat::AncestralCallCooldown),
     ("AncestralCallDamageEffect", OutStat::AncestralCallDamageEffect),
@@ -4984,7 +4998,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 689] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 689] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 691] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -5517,6 +5531,8 @@ pub(crate) static OUT_STAT_NAMES: [&str; 689] = [
     "TripleDamageChance",
     "TripleDamageChanceOnCrit",
     "TripleDamageEffect",
+    "AftershockChance",
+    "AftershockEffect",
     "BleedChanceOnHit",
     "BleedChanceOnCrit",
     "PoisonChanceOnHit",
@@ -6123,6 +6139,10 @@ pub enum HandStat {
     TripleDamageChanceOnCrit,
     /// PoB's `TripleDamageEffect`, in family `HandOffence`.
     TripleDamageEffect,
+    /// PoB's `AftershockChance`, in family `HandOffence`.
+    AftershockChance,
+    /// PoB's `AftershockEffect`, in family `HandOffence`.
+    AftershockEffect,
     /// PoB's `BleedChanceOnHit`, in family `HandOffence`.
     BleedChanceOnHit,
     /// PoB's `BleedChanceOnCrit`, in family `HandOffence`.
@@ -6205,7 +6225,7 @@ pub enum HandStat {
 
 impl HandStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 261] = [
+    pub const ALL: [Self; 263] = [
         Self::PhysicalCritAverage,
         Self::LightningCritAverage,
         Self::ColdCritAverage,
@@ -6428,6 +6448,8 @@ impl HandStat {
         Self::TripleDamageChance,
         Self::TripleDamageChanceOnCrit,
         Self::TripleDamageEffect,
+        Self::AftershockChance,
+        Self::AftershockEffect,
         Self::BleedChanceOnHit,
         Self::BleedChanceOnCrit,
         Self::PoisonChanceOnHit,
@@ -6695,6 +6717,8 @@ impl HandStat {
             Self::TripleDamageChance => "TripleDamageChance",
             Self::TripleDamageChanceOnCrit => "TripleDamageChanceOnCrit",
             Self::TripleDamageEffect => "TripleDamageEffect",
+            Self::AftershockChance => "AftershockChance",
+            Self::AftershockEffect => "AftershockEffect",
             Self::BleedChanceOnHit => "BleedChanceOnHit",
             Self::BleedChanceOnCrit => "BleedChanceOnCrit",
             Self::PoisonChanceOnHit => "PoisonChanceOnHit",
@@ -6963,6 +6987,8 @@ impl HandStat {
             Self::TripleDamageChance => OutFamily::HandOffence,
             Self::TripleDamageChanceOnCrit => OutFamily::HandOffence,
             Self::TripleDamageEffect => OutFamily::HandOffence,
+            Self::AftershockChance => OutFamily::HandOffence,
+            Self::AftershockEffect => OutFamily::HandOffence,
             Self::BleedChanceOnHit => OutFamily::HandOffence,
             Self::BleedChanceOnCrit => OutFamily::HandOffence,
             Self::PoisonChanceOnHit => OutFamily::HandOffence,
@@ -7231,6 +7257,8 @@ impl HandStat {
             Self::TripleDamageChance => ValueKind::Number,
             Self::TripleDamageChanceOnCrit => ValueKind::Number,
             Self::TripleDamageEffect => ValueKind::Number,
+            Self::AftershockChance => ValueKind::Number,
+            Self::AftershockEffect => ValueKind::Number,
             Self::BleedChanceOnHit => ValueKind::Number,
             Self::BleedChanceOnCrit => ValueKind::Number,
             Self::PoisonChanceOnHit => ValueKind::Number,
@@ -7284,10 +7312,12 @@ impl HandStat {
 }
 
 /// Every `HandStat` by its PoB output key, in byte order.
-static HAND_STAT_BY_NAME: [(&str, HandStat); 261] = [
+static HAND_STAT_BY_NAME: [(&str, HandStat); 263] = [
     ("Accuracy", HandStat::Accuracy),
     ("AccuracyHitChance", HandStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", HandStat::AccuracyHitChanceUncapped),
+    ("AftershockChance", HandStat::AftershockChance),
+    ("AftershockEffect", HandStat::AftershockEffect),
     ("AncestralCallDamageEffect", HandStat::AncestralCallDamageEffect),
     ("AncestralEmpowermentCombinedDamageEffect", HandStat::AncestralEmpowermentCombinedDamageEffect),
     ("AncestralEmpowermentDamageEffect", HandStat::AncestralEmpowermentDamageEffect),

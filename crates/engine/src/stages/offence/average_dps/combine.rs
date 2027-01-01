@@ -17,7 +17,7 @@ use crate::{
 
 const ID: StageId = StageId::new("offence.combine_dps");
 
-const COMBINED: [(HandStat, OutStat, Combine); 24] = [
+const COMBINED: [(HandStat, OutStat, Combine); 26] = [
     (
         HandStat::PreEffectiveCritChance,
         OutStat::PreEffectiveCritChance,
@@ -53,6 +53,16 @@ const COMBINED: [(HandStat, OutStat, Combine); 24] = [
         HandStat::DpsMultiplier,
         OutStat::DpsMultiplier,
         Combine::Dps,
+    ),
+    (
+        HandStat::AftershockChance,
+        OutStat::AftershockChance,
+        Combine::Average,
+    ),
+    (
+        HandStat::AftershockEffect,
+        OutStat::AftershockEffect,
+        Combine::Average,
     ),
     (HandStat::TotalDPS, OutStat::TotalDPS, Combine::Dps),
     (HandStat::PvpTotalDPS, OutStat::PvpTotalDPS, Combine::Dps),
