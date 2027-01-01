@@ -20,8 +20,8 @@ use tc_data::{
     Ascendancy, Class, EffectId, GameData, Node, NodeId, NodeKind, NodeOption, NodeOptions,
 };
 
-use super::character::has_items;
-use super::gear::melee_classes;
+use super::config::ConfigTab;
+use super::gear::read_weapons;
 use super::prune::{Allocated, BYTES_PER_NODE, prune};
 use super::skills::{Equipped, SetupOverride, SkillSetup, resolve_skills};
 use super::tables::{TREE_CLASSES, Tables};
@@ -45,6 +45,7 @@ pub struct Setup<'d> {
     unsupported: Box<[&'static str]>,
     variants: BTreeMap<NodeId, EffectId>,
     skills: SkillSetup<'d>,
+    config: ConfigTab<'d>,
 }
 
 /// PoB's `allocatedNotableCount` and `allocatedSmithBodyArmourNodeCount`, as the spec holds them
@@ -208,6 +209,10 @@ impl<'d> Setup<'d> {
     pub fn skills(&self) -> &SkillSetup<'d> {
         &self.skills
     }
+
+    pub(crate) fn config(&self) -> &ConfigTab<'d> {
+        &self.config
+    }
 }
 
 /// Resolves `build`'s passive spec against `data` as PoB loads it, charging `budget` for each
@@ -296,6 +301,7 @@ pub fn resolve<'d>(
         unsupported: load.unsupported.into(),
         variants: variants.into_chosen(),
         skills,
+        config: ConfigTab::new(build, data, budget)?,
     })
 }
 
@@ -337,6 +343,7 @@ pub fn resolve_with<'d>(
         unsupported: base.unsupported.clone(),
         variants: base.variants.clone(),
         skills,
+        config: base.config.clone(),
     })
 }
 
@@ -351,7 +358,7 @@ fn skills<'d>(
     budget: &mut RequestBudget,
 ) -> Result<SkillSetup<'d>, CalcError> {
     let items = build.items.as_ref();
-    let weapons = melee_classes(items, data, source, budget)?;
+    let weapons = read_weapons(items, data, source, budget)?;
     resolve_skills(
         build,
         data,
@@ -359,7 +366,6 @@ fn skills<'d>(
         &Equipped {
             active: weapon_set(items),
             weapons: &weapons,
-            has_items: items.is_some_and(has_items),
         },
         setup_override,
         budget,

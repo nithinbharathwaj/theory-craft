@@ -19,11 +19,63 @@
 -- jewelFuncList @ 868135ae
 
 return {
+	{ list = "specialModList", pattern = "^all damage inflicts poison against enemies affected by at least (%d+) grasping vines$", lines = {
+		"All Damage inflicts Poison against Enemies affected by at least 3 Grasping Vines",
+	} },
+	{ list = "specialModList", pattern = "^armour also applies to (%a+) damage$", lines = {
+		"Armour also applies to Chaos Damage",
+	} },
+	{ list = "specialModList", pattern = "^armour also applies to (%a+) damage taken from hits$", lines = {
+		"Armour also applies to Lightning Damage taken from Hits",
+	} },
+	{ list = "specialModList", pattern = "^auras from your skills have (%d+)%% increased effect on you$", lines = {
+		"Auras from your Skills have 15% increased Effect on you",
+	} },
+	{ list = "specialModList", pattern = "^auras from your skills have (%d+)%% more effect on you$", lines = {
+		"Auras from your Skills have 25% more Effect on you",
+	} },
+	{ list = "specialModList", pattern = "^cursed enemies you or your minions kill have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$", lines = {
+		"Cursed Enemies you or your Minions Kill have a 10% chance to Explode, dealing a quarter of their maximum Life as Chaos Damage",
+	} },
+	{ list = "specialModList", pattern = "^%+(%d+)%% chance to block spell damage for each (%d+)%% overcapped chance to block attack damage$", lines = {
+		"+1% Chance to Block Spell Damage for each 4% overcapped Chance to Block Attack Damage",
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% chance to defend with double armour$", lines = {
+		"25% chance to Defend with Double Armour",
+		"150% chance to Defend with Double Armour",
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% chance to defend with double your armour for each time you've been hit by an enemy recently, up to (%d+)%%$", lines = {
+		"10% chance to Defend with Double your Armour for each time you've been Hit by an Enemy Recently, up to 50%",
+	} },
 	{ list = "specialModList", pattern = "^%+(%d+) energy shield gained on killing a shocked enemy$", lines = {
 		"+225 Energy Shield gained on killing a Shocked enemy", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^(%d+)%% increased effect of blind from melee weapons$", lines = {
+		"30% increased Effect of Blind from Melee Weapons",
+	} },
 	{ list = "specialModList", pattern = "^%+(%d+) mana gained on killing a frozen enemy$", lines = {
 		"+23 Mana gained on Killing a Frozen Enemy", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% more attack damage if accuracy rating is higher than maximum life$", lines = {
+		"20% more Attack Damage if Accuracy Rating is higher than Maximum Life",
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% more skill speed while off hand is empty and you have a one%-handed martial weapon equipped in your main hand$", lines = {
+		"10% more Skill Speed while Off Hand is empty and you have a One-Handed Martial Weapon equipped in your Main Hand",
+	} },
+	{ list = "specialModList", pattern = "^%+?(%d+)%% of armour also applies to (%a+) damage taken from hits$", lines = {
+		"+15% of Armour also applies to Cold Damage taken from Hits",
+	} },
+	{ list = "specialModList", pattern = "^%+?(%d+)%% of armour also applies to (%a+) damage while on full energy shield$", lines = {
+		"20% of Armour also applies to Fire Damage while on Full Energy Shield",
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% of armour applies to fire, cold and lightning damage taken from hits$", lines = {
+		"35% of Armour applies to Fire, Cold and Lightning Damage taken from Hits",
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% of physical, cold and lightning damage converted to fire damage$", lines = {
+		"40% of Physical, Cold and Lightning Damage Converted to Fire Damage",
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% of strength requirements from boots, gloves and helmets also added to armour$", lines = {
+		"120% of Strength Requirements from Boots, Gloves and Helmets also added to Armour",
 	} },
 	{ list = "specialModList", pattern = "^%+(%d+) weapon range per 10%% quality$", lines = {
 		"+1 Weapon Range per 10% Quality", -- Data/ModCache.lua
@@ -115,6 +167,78 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^(%d+)%% reduced movement speed penalty while actively blocking$", lines = {
 		"10% reduced Movement Speed Penalty while Actively Blocking", -- TreeData/0_5/tree.lua
+	} },
+	{ list = "specialModList", pattern = "^enemies killed near corpses affected by your curses explode, dealing (%d+)%% of their life as (.+) damage$", lines = {
+		"Enemies Killed near Corpses affected by your Curses Explode, dealing 3% of their Life as Physical Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies killed with wand hits have a (%d+)%% chance to explode, dealing a (.+) of their life as (.+) damage$", lines = {
+		"Enemies Killed with Wand Hits have a 5% chance to Explode, dealing a tenth of their Life as Lightning Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies on fungal ground you kill explode, dealing (%d+)%% of their life as (.+) damage$", lines = {
+		"Enemies on Fungal Ground you Kill Explode, dealing 10% of their Life as Chaos Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies taunted by your warcries explode on death, dealing (%d+)%% of their maximum life as (.+) damage$", lines = {
+		"Enemies Taunted by your Warcries Explode on death, dealing 8% of their maximum Life as Fire Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies you hit with elemental damage temporarily get (%+%d+)%% resistance to those elements and (%-%d+)%% resistance to other elements$", lines = {
+		"Enemies you hit with Elemental Damage temporarily get +25% Resistance to those Elements and -50% Resistance to other Elements",
+	} },
+	{ list = "specialModList", pattern = "^enemies you kill during effect have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as damage of a random element$", lines = {
+		"Enemies you Kill during Effect have a 20% chance to Explode, dealing a tenth of their maximum Life as Damage of a Random Element",
+	} },
+	{ list = "specialModList", pattern = "^enemies you kill explode, dealing (%d+)%% of their life as (.+) damage$", lines = {
+		"Enemies you Kill Explode, dealing 5% of their Life as Physical Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies you kill have ?a? ?(%d+)%% chance to explode, dealing (%d+)%% of their maximum life as (.+) damage$", lines = {
+		"Enemies you Kill have 15% chance to Explode, dealing 100% of their maximum Life as Cold Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies you kill while affected by glorious madness have a (%d+)%% chance to explode, dealing a (.+) of their life as (.+) damage$", lines = {
+		"Enemies you Kill while affected by Glorious Madness have a 9% chance to Explode, dealing a quarter of their Life as Chaos Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies you kill while using pride have (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$", lines = {
+		"Enemies you Kill while using Pride have 25% chance to Explode, dealing a quarter of their maximum Life as Physical Damage",
+	} },
+	{ list = "specialModList", pattern = "^enemies you or your totems kill have (%d+)%% chance to explode, dealing (%d+)%% of their maximum life as (.+) damage$", lines = {
+		"Enemies you or your Totems Kill have 12% chance to Explode, dealing 250% of their maximum Life as Fire Damage",
+	} },
+	{ list = "specialModList", pattern = "^gain (%d+) grasping vines each second while stationary$", lines = {
+		"Gain 2 Grasping Vines each second while Stationary",
+	} },
+	{ list = "specialModList", pattern = "^hits that deal elemental damage remove exposure to those elements and inflict exposure to other elements exposure inflicted this way applies (%-%d+)%% to resistances$", lines = {
+		"Hits that deal Elemental Damage remove Exposure to those Elements and inflict Exposure to other Elements Exposure inflicted this way applies -25% to Resistances",
+	} },
+	{ list = "specialModList", pattern = "^maximum chance to dodge spell hits is (%d+)%%$", lines = {
+		"Maximum Chance to Dodge Spell Hits is 50%",
+	} },
+	{ list = "specialModList", pattern = "^maximum damage reduction for any damage type is (%d+)%%$", lines = {
+		"Maximum Damage Reduction for any Damage Type is 50%",
+	} },
+	{ list = "specialModList", pattern = "^maximum energy shield is (%d+)$", lines = {
+		"Maximum Energy Shield is 1",
+	} },
+	{ list = "specialModList", pattern = "^modifiers to critical damage bonus also apply to damage over time multiplier for ailments from critical hits at (%d+)%% of their value$", lines = {
+		"Modifiers to Critical Damage Bonus also apply to Damage over Time Multiplier for Ailments from Critical Hits at 50% of their value",
+	} },
+	{ list = "specialModList", pattern = "^nearby corpses explode when you warcry, dealing (%d+)%% of their life as (.+) damage$", lines = {
+		"Nearby Corpses Explode when you Warcry, dealing 5% of their Life as Physical Damage",
+	} },
+	{ list = "specialModList", pattern = "^non%-aura vaal skills require (%d+)%% reduced souls per use$", lines = {
+		"Non-Aura Vaal Skills require 30% reduced Souls per Use",
+	} },
+	{ list = "specialModList", pattern = "^non%-aura vaal skills require (%d+)%% reduced souls per use during effect$", lines = {
+		"Non-Aura Vaal Skills require 20% reduced Souls per Use during Effect",
+	} },
+	{ list = "specialModList", pattern = "^totems explode on death, dealing (%d+)%% of their life as (.+) damage$", lines = {
+		"Totems Explode on Death, dealing 15% of their Life as Fire Damage",
+	} },
+	{ list = "specialModList", pattern = "^vaal skills used during effect have (%d+)%% reduced soul gain prevention duration$", lines = {
+		"Vaal Skills used during Effect have 40% reduced Soul Gain Prevention Duration",
+	} },
+	{ list = "specialModList", pattern = "^vaal volcanic fissure and vaal molten strike have (%d+)%% reduced soul gain prevention duration$", lines = {
+		"Vaal Volcanic Fissure and Vaal Molten Strike have 80% reduced Soul Gain Prevention Duration",
+	} },
+	{ list = "specialModList", pattern = "^(%w+) recovery from non%-instant leech is not applied$", lines = {
+		"Life Recovery from Non-Instant Leech is not applied",
 	} },
 	{ list = "specialModList", pattern = "^(%w+) recovery from regeneration is not applied$", lines = {
 		"Life Recovery from Regeneration is not applied", -- Data/ModCache.lua
@@ -478,6 +602,9 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^you are cursed with (%D+)$", lines = {
 		"You are Cursed with Despair", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^you can inflict bleeding on an enemy up to (%d+) times?$", lines = {
+		"You can inflict Bleeding on an Enemy up to 8 times",
 	} },
 	{ list = "specialModList", pattern = "^you can only socket (%a+) jewels in this item$", lines = {
 		"You can only Socket Ruby Jewels in this item", -- Data/ModCache.lua
