@@ -141,6 +141,12 @@ impl CostStats {
                 S::ManaPercentPerSecondHasCost,
                 S::ManaPercentPerSecondCost,
             ),
+            Resource::EsPercent => Self::new(
+                S::ESPercentHasCost,
+                S::ESPercentCost,
+                S::ESPercentPerSecondHasCost,
+                S::ESPercentPerSecondCost,
+            ),
             Resource::LifePercent => Self::new(
                 S::LifePercentHasCost,
                 S::LifePercentCost,
