@@ -12,11 +12,11 @@ use tc_core::RequestBudget;
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
 use tc_core::model::{Modifier, VarId};
-use tc_engine::perform::{DEFAULT_MAIN_SKILL, Pools};
+use tc_engine::perform::{ArmourItems, DEFAULT_MAIN_SKILL, Pools};
 use tc_engine::setup::new_state;
 use tc_engine::{
-    ActorRef, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind, SkillId, Stage, StageCtx,
-    State,
+    ActorRef, ArmourPiece, ArmourSlot, CalcError, DiagnosticKind, InvocationId, OutStat, PassKind,
+    SkillId, Stage, StageCtx, State,
 };
 
 use common::DATA;
@@ -606,6 +606,37 @@ fn pool_total_or_conversion_to_a_pool_is_reported_as_readded_by_defence() {
 }
 
 #[test]
+fn pool_mod_reading_an_armour_slot_output_gets_its_value_without_feedback() {
+    let per_body_es = r##""#1":{"type":"PerStat","stat":"EnergyShieldOnBody Armour","div":10},"##;
+    let body = ArmourPiece {
+        energy_shield: 50.0,
+        ..ArmourPiece::default()
+    };
+    let pools = Pools::new(&DATA);
+    let (state, result) = common::stage::run_armoured_in(
+        &[&ArmourItems, &pools],
+        vec![
+            base("Life", 100.0),
+            modifier("Life", "BASE", "2", per_body_es),
+            modifier("Spirit", "BASE", "3", per_body_es),
+        ],
+        &[(ArmourSlot::BodyArmour, body)],
+        &mut RequestBudget::default(),
+    );
+    result.unwrap();
+    assert_eq!(
+        stats(&state, [OutStat::Life, OutStat::Spirit]),
+        [Some(110.0), Some(15.0)],
+        "50 energy shield on the body armour gives 5 × 2 life and 5 × 3 spirit"
+    );
+    assert!(
+        !unsupported(&state).contains(&"defence.pool_feedback"),
+        "{:?}",
+        unsupported(&state)
+    );
+}
+
+#[test]
 fn enemy_modifiers_of_the_enemy_reach_the_player_after_its_pools() {
     let life = r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE","value":100}"#;
     let json = format!(
@@ -613,7 +644,7 @@ fn enemy_modifiers_of_the_enemy_reach_the_player_after_its_pools() {
     );
     let enemy_modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
     let setup = &mut RequestBudget::default();
-    let mut state = new_state(&DATA, setup).unwrap();
+    let mut state = new_state(&DATA, EnvSetup::MAIN, setup).unwrap();
     let stage = Pools::new(&DATA);
     let invocation = invocation(&stage);
     let mut ctx = StageCtx::new(&mut state, setup, &stage, &invocation);
