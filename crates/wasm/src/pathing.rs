@@ -1,11 +1,15 @@
 //! Tree pathing for the tree screen (design note 0019 §6): the ops of an edit, in `l6-ops.v1`
 //! form, and the path a hovered node would allocate.
 
+use std::collections::BTreeSet;
+
 use tc_build::pathing::{Paths, dealloc, set_variant};
-use tc_build::{EffectId, NodeId, Op, Tree};
+use tc_build::{BuildError, EffectId, NodeId, Op, OpFault, Tree};
 use tc_core::RequestBudget;
 
 use crate::{BuildInput, Error, read_build};
+
+const JEWEL_SOCKETS: &BTreeSet<NodeId> = &BTreeSet::new();
 
 /// A tree edit the tree screen asks for; node and effect ids are the passive tree's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,13 +41,24 @@ pub fn edit_json(
 ) -> Result<String, Error> {
     let build = read_build(input, budget)?;
     let ops = match edit {
-        TreeEdit::Alloc(node) => Paths::new(&build, tree, budget)?.alloc(NodeId(node)),
-        TreeEdit::Dealloc(node) => dealloc(&build, tree, NodeId(node), budget),
-        TreeEdit::SetVariant { node, effect } => {
-            set_variant(&build, tree, NodeId(node), EffectId(effect), budget)
+        TreeEdit::Alloc(node) => {
+            Paths::new(&build, tree, JEWEL_SOCKETS, budget)?.alloc(NodeId(node))
         }
+        TreeEdit::Dealloc(node) => dealloc(&build, tree, NodeId(node), JEWEL_SOCKETS, budget),
+        TreeEdit::SetVariant { node, effect } => set_variant(
+            &build,
+            tree,
+            NodeId(node),
+            EffectId(effect),
+            JEWEL_SOCKETS,
+            budget,
+        ),
     }?;
-    let ops: Vec<String> = ops.iter().map(op_json).collect();
+    let ops = ops
+        .iter()
+        .map(op_json)
+        .collect::<Option<Vec<String>>>()
+        .ok_or(BuildError::InvalidOp(OpFault::Unmodelled))?;
     Ok(format!("{{\"ops\":[{}]}}", ops.join(",")))
 }
 
@@ -61,7 +76,7 @@ pub fn path_json(
     budget: &mut RequestBudget,
 ) -> Result<String, Error> {
     let build = read_build(input, budget)?;
-    let path = Paths::new(&build, tree, budget)?.path(NodeId(node));
+    let path = Paths::new(&build, tree, JEWEL_SOCKETS, budget)?.path(NodeId(node));
     let path = path.map_or_else(
         || "null".to_owned(),
         |path| {
@@ -72,16 +87,15 @@ pub fn path_json(
     Ok(format!("{{\"path\":{path}}}"))
 }
 
-fn op_json(op: &Op) -> String {
+fn op_json(op: &Op) -> Option<String> {
     match op {
-        Op::Alloc(node) => format!("{{\"op\":\"alloc\",\"node_id\":{}}}", node.0),
-        Op::Dealloc(node) => format!("{{\"op\":\"dealloc\",\"node_id\":{}}}", node.0),
-        Op::SetVariant { node, effect } => format!(
+        Op::Alloc(node) => Some(format!("{{\"op\":\"alloc\",\"node_id\":{}}}", node.0)),
+        Op::Dealloc(node) => Some(format!("{{\"op\":\"dealloc\",\"node_id\":{}}}", node.0)),
+        Op::SetVariant { node, effect } => Some(format!(
             "{{\"op\":\"set_variant\",\"node_id\":{},\"effect_id\":{}}}",
             node.0, effect.0
-        ),
-        // `Op` is non-exhaustive; pathing emits only the three ops above.
-        _ => "{\"op\":\"other\"}".to_owned(),
+        )),
+        _ => None,
     }
 }
 
@@ -92,11 +106,11 @@ mod tests {
     #[test]
     fn op_json_writes_the_l6_ops_form() {
         assert_eq!(
-            op_json(&Op::Alloc(NodeId(4))),
+            op_json(&Op::Alloc(NodeId(4))).unwrap(),
             r#"{"op":"alloc","node_id":4}"#
         );
         assert_eq!(
-            op_json(&Op::Dealloc(NodeId(5))),
+            op_json(&Op::Dealloc(NodeId(5))).unwrap(),
             r#"{"op":"dealloc","node_id":5}"#
         );
         let switch = Op::SetVariant {
@@ -104,8 +118,13 @@ mod tests {
             effect: EffectId(20051),
         };
         assert_eq!(
-            op_json(&switch),
+            op_json(&switch).unwrap(),
             r#"{"op":"set_variant","node_id":635,"effect_id":20051}"#
         );
+    }
+
+    #[test]
+    fn op_json_writes_no_op_but_a_tree_edit() {
+        assert_eq!(op_json(&Op::AddMod("+1 to Strength".to_owned())), None);
     }
 }
