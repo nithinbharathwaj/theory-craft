@@ -53,7 +53,6 @@ schema = "pin-divergences.v1"
 pob_commit = "60e8e7c4b761f12421c6b883e17cf6fa7a94ab65"
 
 tests = [
-  { id = "crates/cli/tests/diff.rs::tc_diff_matching_fixture_reports_no_divergence_and_succeeds", catch_up = ["C11"], fails_with = "assertion `left == right` failed: \n  left: (Some(3), \"fixture empty-warrior-l1: 104 records pass, 3 do not\\n  FAIL player /Spirit\\n  FAIL player /SpiritUnreserved\\n  FAIL player setup-mods\\nfirst divergence: none\\ncandidate stages at a coupled boundary: ours AfterDefence|player|MeleeUnarmedPlayer|-|main|1, PoB defence.exit|player|MeleeUnarmedPlayer|-|main|1\\n  stages: perform.keystones, perform.attributes, perform.keystones_after_buffs, perform.charges, perform.misc_buffs, defence.armour_items, defence.pools, defence.resists, defence.block, defence.base_defences, defence.hit_avoidance, defence.mitigation\\n  /Spirit FAIL: PoB 0, ours 1\\n    PoB writers: Modules/CalcPerform.lua:1671, Modules/CalcDefence.lua:101\\n  /SpiritUnreserved FAIL: PoB 0, ours 1\\n    PoB writers: Modules/CalcDefence.lua:369\\ncandidate stages at a coupled boundary: ours AfterDefenceEstimations|player|MeleeUnarmedPlayer|-|main|1, PoB buildDefenceEstimations.exit|player|MeleeUnarmedPlayer|-|main|1\\n  stages: defence.damage_taken, defence.taken_from_hit\\n  /Spirit FAIL: PoB 0, ours 1\\n    PoB writers: Modules/CalcPerform.lua:1671, Modules/CalcDefence.lua:101\\n  /SpiritUnreserved FAIL: PoB 0, ours 1\\n    PoB writers: Modules/CalcDefence.lua:369\\n\")\n right: (Some(0), \"fixture empty-warrior-l1: 109 records pass, 0 do not\\nfirst divergence: none\\n\")", reason = "empty-warrior-l1 diverges on /Spirit and /SpiritUnreserved (CalcDefence.lua:100-101, 369) and its setup mods (C1)" },
   { id = "crates/crosscheck/tests/l1_parser.rs::score_passes_each_grouped_line_overall_and_in_its_form", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: (Tally { pass: 2, divergence: 0, unanswered: 1, errored: 0, wrong: 0 }, Some(Tally { pass: 1, divergence: 0, unanswered: 1, errored: 0, wrong: 0 }))\n right: (Tally { pass: 3, divergence: 0, unanswered: 0, errored: 0, wrong: 0 }, Some(Tally { pass: 2, divergence: 0, unanswered: 0, errored: 0, wrong: 0 }))", reason = '"Grants Skill: Level 20 Malice" goes through grantedExtraSkill (ModParser.lua:2281, 3795), which the parser does not answer yet' },
   { id = "crates/crosscheck/tests/parser_coverage.rs::render_committed_report_is_current", catch_up = ["C19"], fails_with = 'called `Result::unwrap()` on an `Err` value: Invalid { field: "stale handler", value: "parser:jewelFuncList/(?d+)?? increased effect of non?-keystone passive skills in radius/func" }', reason = "the non-keystone radius jewel handler is bound to the old jewelFuncList entry (ModParser.lua:7450-7632 moved and changed)" },
   { id = "crates/engine/tests/resolve.rs::resolve_with_an_alternate_class_start_variant_reports_it_unsupported", catch_up = ["C2"], fails_with = "assertion `left == right` failed\n  left: []\n right: [\"tree.alternate_class_start\"]", reason = "the class start of PoB 0.28.1 (PassiveSpec.lua:784-799)" },
@@ -68,7 +67,6 @@ tests = [
   { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_threshold_entry_by_key_is_its_uncalled_closure", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Entry, entry: \"with 40 total intelligence and dexterity in radius, prismatic skills deal 50% less fire damage\", site: \"Modules/ModParser.lua:7540\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Entry, entry: \"with 40 total intelligence and dexterity in radius, prismatic skills deal 50% less fire damage\", site: \"Modules/ModParser.lua:7358\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
   { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_threshold_closure_by_call_holds_the_captures_pob_passed", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: None\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Called { captures: [Some(\"5\"), None, None, None, None] }, entry: \"with at least 40 intelligence in radius, fireball has %+(%d+)%% chance to inflict scorch\", site: \"Modules/ModParser.lua:7358\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
   { id = "xtask/src/mechanics/check.rs::committed_mapping_unmapped_entries_only_go_down", catch_up = ["mechanics"], fails_with = "2925 unmapped entries, above the ceiling of 2883; map the new entries (`cargo xtask mechanics check` lists them)", reason = "PoB 0.28.1 adds 42 unmapped mechanics; each catch-up maps its own, the ceiling stays" },
-  { id = "xtask/src/stages.rs::committed_stages_file_is_at_the_pin", catch_up = ["C7"], fails_with = "assertion `left == right` failed\n  left: Some(\"868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9\")\n right: Some(\"60e8e7c4b761f12421c6b883e17cf6fa7a94ab65\")", reason = "stages scan stops at the raw output access of the fakeHitAilment loop (CalcActiveSkill.lua:614), so stages.static.toml stays at 868135ae" },
 ]
 
 # Fixtures whose crit captures cannot match yet, and the captures that match or are blocked.
@@ -141,36 +139,18 @@ counts = { answered = 3474, cache_rounded = 0 }
 [[check]]
 name = "l4.oracle"
 owner = "crates/cli/tests/l4_oracle.rs"
-diverging = [
-  { id = "setup-mods: FAIL", count = 119, catch_up = ["C11", "C2"], reason = "AilmentThreshold reads LifeBeforeChaosInoculation (CalcSetup.lua:70), quest rewards as tree nodes (CalcSetup.lua:394/401)" },
-  { id = "/Spirit: FAIL", count = 77, catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)" },
-  { id = "/SpiritUnreserved: FAIL", count = 75, catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)" },
-]
+diverging = []
 
 # Each failing M1 slice key, as `<fixture> <slice> <key>: <verdict>`.
 [[check]]
 name = "wasm.m1_slices"
 owner = "crates/wasm/tests/m1_slices.rs"
-diverging = [
-  { id = 'M1-19 TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-19 TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-23 TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-23"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-23 TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-23"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-23-smoke TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-23-smoke"], except = ["tree-charms-shaman-l90"] } },
-  { id = 'M1-23-smoke TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-23-smoke"], except = ["tree-charms-shaman-l90"] } },
-]
 
 # The committed API samples that are no longer the payload the API writes, and each output stat
 # of a result sample that is not its golden's, as `<sample> output/<stat> golden=<PoB's> ours=<ours>`.
 [[check]]
 name = "wasm.samples"
 owner = "crates/wasm/tests/samples.rs"
-diverging = [
-  { id = "output/Spirit golden=0 ours=1", catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = ["result-clean.json", "result-mod-line.json", "result-pruned-nodes.json"] },
-  { id = "output/SpiritUnreserved golden=0 ours=1", catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = ["result-clean.json", "result-mod-line.json", "result-pruned-nodes.json"] },
-  { id = "output/SpiritReservedPercent golden=absent ours=0", catch_up = ["C11"], reason = "PoB writes the reserved percent only of a pool above 0 (CalcDefence.lua:372-374)", items = ["result-clean.json", "result-mod-line.json", "result-pruned-nodes.json"] },
-  { id = "output/SpiritUnreservedPercent golden=absent ours=100", catch_up = ["C11"], reason = "PoB writes the unreserved percent only of a pool above 0 (CalcDefence.lua:372-374)", items = ["result-clean.json", "result-mod-line.json", "result-pruned-nodes.json"] },
-]
 
 # The result fields, as `<field> golden=<oracle's> ours=<parser's>` with `output/<stat>` for an
 # output stat, our parser's answers change from the oracle's.
@@ -189,21 +169,12 @@ diverging = [
 [[check]]
 name = "setup.mods"
 owner = "crates/crosscheck/tests/setup_mods.rs"
-diverging = [
-  { id = "enemy 0 AilmentThreshold", catch_up = ["C11"], reason = "AilmentThreshold is a percent of LifeBeforeChaosInoculation (CalcSetup.lua:70)", items = { slices = ["M1-17", "M1-31", "M2-30"] } },
-  { id = "player 0 AilmentThreshold", catch_up = ["C11"], reason = "AilmentThreshold is a percent of LifeBeforeChaosInoculation (CalcSetup.lua:70)", items = { slices = ["M1-17", "M1-31", "M2-30"] } },
-  { id = "enemy 0 AilmentThreshold", catch_up = ["C11"], reason = "AilmentThreshold is a percent of LifeBeforeChaosInoculation (CalcSetup.lua:70)", items = ["tree-charms-shaman-l90"] },
-  { id = "player 0 AilmentThreshold", catch_up = ["C11"], reason = "AilmentThreshold is a percent of LifeBeforeChaosInoculation (CalcSetup.lua:70)", items = ["tree-charms-shaman-l90"] },
-]
+diverging = []
 
 # Each failing M1-19 key or diagnostic, as `<fixture> <slice> <key>: <verdict>`.
 [[check]]
 name = "m1.pools"
 owner = "crates/crosscheck/tests/m1_slices.rs"
-diverging = [
-  { id = 'M1-19 TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-19 TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-]
 
 # Each M1 perform key or diagnostic that differs from PoB's defence.exit, as
 # `<fixture> <slice> <key>: <verdict>`.
@@ -211,8 +182,6 @@ diverging = [
 name = "m1.defence_exit"
 owner = "crates/crosscheck/tests/m1_slices.rs"
 diverging = [
-  { id = 'M1-19 TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-19 TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
 ]
 
 # Each off-hand case whose item is equipped otherwise than PoB equips it, as
@@ -344,12 +313,7 @@ diverging = [
 [[check]]
 name = "offence.costs"
 owner = "crates/engine/tests/offence_costs.rs"
-diverging = [
-  { id = 'offence.costs|minion|MinionMeleeStep|-|fulldps|1 (pass-minion-fulldps-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentCost"): Present, TypedPath("/ESPercentHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
-  { id = 'offence.costs|minion|MinionMeleeStep|-|main|1 (pass-minion-enemy-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentCost"): Present, TypedPath("/ESPercentHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
-  { id = 'offence.costs|minion|MinionMeleeStep|-|skill|1 (pass-minion-fulldps-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentCost"): Present, TypedPath("/ESPercentHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
-]
-counts = { passed = 75 }
+counts = { passed = 78 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.
@@ -401,6 +365,8 @@ owner = "crates/engine/tests/projection.rs"
 [[check]]
 name = "projection.prefixes"
 owner = "xtask/tests/projection.rs"
+diverging = [
+]
 
 # The paths of each declared table the projection gets wrong, as `<fixture>: /<table>: ` and the
 # digest of their `<fixture>: <path>: ours <v>, PoB <v>` lines, and each declared table it leaves
@@ -427,12 +393,6 @@ diverging = [
 [[check]]
 name = "cli.calc"
 owner = "crates/cli/tests/calc.rs"
-diverging = [
-  { id = "/Spirit golden=0 ours=1", catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)" },
-  { id = "/SpiritReservedPercent golden=null ours=0", catch_up = ["C11"], reason = "PoB writes the Spirit percentages only when Spirit is above 0 (CalcDefence.lua:372-374)" },
-  { id = "/SpiritUnreserved golden=0 ours=1", catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)" },
-  { id = "/SpiritUnreservedPercent golden=null ours=100", catch_up = ["C11"], reason = "PoB writes the Spirit percentages only when Spirit is above 0 (CalcDefence.lua:372-374)" },
-]
 
 # Each committed file measured at a PoB commit other than the lock's, as `<path> <pob_commit>` with
 # the path from tests/crosscheck/.
@@ -441,7 +401,6 @@ name = "pin.stamps"
 owner = "crates/crosscheck/tests/pin_divergences.rs"
 diverging = [
   { id = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", catch_up = ["pb-gen-l3-split"], reason = "gen_l3 cannot write the corpus at 0.28.1 (items.jsonl exceeds the 64 MiB frame cap), so the L3 baseline stays measured at 868135ae", items = ["acceptance/l3-items.toml"] },
-  { id = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", catch_up = ["C11"], reason = "numerics-scan inventories `%+g` (CalcDefence.lua:2033), which has no conversion yet", items = ["meta/numerics_inventory.toml"] },
   { id = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", catch_up = ["C19"], reason = "the parser handlers are bound to the 868135ae functions of ModParser.lua", items = [
     "meta/parser_handlers/ailments.toml", "meta/parser_handlers/ascendancy_a.toml",
     "meta/parser_handlers/ascendancy_b.toml", "meta/parser_handlers/ascendancy_c.toml",
@@ -452,5 +411,4 @@ diverging = [
     "meta/parser_handlers/projectiles_defences.toml", "meta/parser_handlers/radius_jewels.toml",
     "meta/parser_handlers/remaining.toml", "meta/parser_handlers/traps_minions.toml",
   ] },
-  { id = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", catch_up = ["C7"], reason = "stages scan stops at the raw output access of the fakeHitAilment loop (CalcActiveSkill.lua:614)", items = ["meta/stages.static.toml"] },
 ]
