@@ -1,5 +1,7 @@
 # Gear-dependent defence stages (PLAN M2-31): the primary defences from gear, which PoB rounds
 # (exact), and block and spell block chance with their maxima, for every gear fixture (M2-32).
+# The armour-item outputs PoB writes only for the pieces a fixture has are in the
+# M2-31-<defence>-on-<slot> slices.
 # Parser mode is not scored at L4 before M3-16.
 # The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden.
 schema = "slice.v1"
@@ -28,7 +30,8 @@ fixtures = [
 actors = ["player"]
 keys = [
   "/BlockChance", "/SpellBlockChance", "/BlockChanceMax", "/SpellBlockChanceMax",
-  "/Gear:Armour", "/Gear:Evasion", "/Gear:EnergyShield", "/Gear:Ward",
+  "/Gear:Armour", "/Gear:Evasion", "/Gear:EnergyShield", "/Gear:Ward", "/ShieldBlockChance",
+  "/ProjectileBlockChance", "/SpellProjectileBlockChance",
 ]
 exact_keys = [
   "/Armour", "/Evasion", "/EnergyShield", "/Ward",
