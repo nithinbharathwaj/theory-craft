@@ -212,6 +212,13 @@ name = "offence.average_dps"
 owner = "crates/engine/tests/offence_average_dps.rs"
 counts = { "M3-15-main-hand" = 22, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
 
+# Each traced skill with items whose hand or mod flags differ from PoB's, as `<fixture> <skill>:
+# <differences>`, and how many skills it checks.
+[[check]]
+name = "weapons.flags"
+owner = "crates/engine/tests/weapons.rs"
+counts = { checked = 29 }
+
 # Each path a golden writes under a declared table that is not declared.
 [[check]]
 name = "projection.declared"
