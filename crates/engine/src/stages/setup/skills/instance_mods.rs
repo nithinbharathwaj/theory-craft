@@ -7,11 +7,12 @@
 // PoB visits the stats in `pairs` order, which LuaJIT's string hash seed varies per process;
 // the engine visits them ascending by stat.
 
+use std::collections::btree_map::Entry as Slot;
 use std::collections::{BTreeMap, BTreeSet};
 
 use tc_core::model::{
-    ActorConditionTag, ActorLink, HiddenTags, ModTemplate, ModValue, Modifier, Source, TableKey,
-    Tag, TagKind, TemplateValue, VarId,
+    ActorConditionTag, ActorLink, HiddenTags, ModName, ModTemplate, ModValue, Modifier, Source,
+    TableKey, Tag, TagKind, TemplateValue, VarId,
 };
 use tc_data::{Instance, MapPart, Scale, Skill, StatMap, StatMapping, StatSet};
 
@@ -21,6 +22,8 @@ use crate::CalcError;
 
 /// PoB's `SkillType.Buff`.
 const BUFF: f64 = 5.0;
+
+const STAT_SET_WRITE_ORDER: &str = "skills.stat_set_write_order";
 
 /// Where a skill instance's mods go: the skill mod list, which also answers the charge
 /// multipliers a `scalar` scales by.
@@ -126,6 +129,7 @@ struct Merger<'a, 'e> {
 /// A stat's entry: the stat set's own, or a copy of the skill stat map's, which takes the tag a
 /// `notMinionStat` adds to each of its parts.
 struct Entry<'s> {
+    stat: &'s str,
     mapping: &'s StatMapping,
     added_tag: Option<Tag>,
 }
@@ -153,6 +157,7 @@ impl<'a> Merger<'a, '_> {
             }
         }
         sink.charge(stats.len())?;
+        let mut writes = DataWrites::new();
         for (stat, value) in stats {
             let Some(entry) = self.entry(set, stat) else {
                 continue;
@@ -165,32 +170,41 @@ impl<'a> Merger<'a, '_> {
                 }
                 let wanted = !only_globals || global;
                 if wanted && !(only_globals && selected.contains(stat)) {
-                    self.apply(part, &entry, value, sink, unsupported)?;
+                    self.apply(part, &entry, value, sink, &mut writes, unsupported)?;
                 }
             }
+        }
+        if writes.order_dependent {
+            unsupported.add(STAT_SET_WRITE_ORDER);
         }
         Ok(())
     }
 
-    fn entry(&self, set: &'a StatSet, stat: &str) -> Option<Entry<'a>> {
+    fn entry(&self, set: &'a StatSet, stat: &'a str) -> Option<Entry<'a>> {
         if let Some(mapping) = set.stat_map.get(stat) {
             return Some(Entry {
+                stat,
                 mapping,
                 added_tag: None,
             });
         }
         let mapping = self.of.global.get(stat)?;
         let added_tag = self.not_minion.contains(stat).then(parent_absent_tag);
-        Some(Entry { mapping, added_tag })
+        Some(Entry {
+            stat,
+            mapping,
+            added_tag,
+        })
     }
 
     /// Adds the mods of `part` for a stat of `value`.
     fn apply(
         &self,
         part: &MapPart,
-        entry: &Entry<'_>,
+        entry: &Entry<'a>,
         value: f64,
         sink: &mut dyn ModSink,
+        writes: &mut DataWrites<'a>,
         unsupported: &mut Unsupported,
     ) -> Result<(), CalcError> {
         let (templates, scale) = match part {
@@ -208,11 +222,54 @@ impl<'a> Merger<'a, '_> {
             };
             let scaled = scaled(scale, value, scalar);
             match instantiate(template, scaled, self.source, entry.added_tag.as_ref()) {
-                Some(modifier) => sink.add(modifier)?,
+                Some(modifier) => {
+                    writes.note(entry.stat, &modifier);
+                    sink.add(modifier)?;
+                }
                 None => unsupported.add("skills.stat_map"),
             }
         }
         Ok(())
+    }
+}
+
+struct DataWrites<'s> {
+    name: ModName,
+    by_key: BTreeMap<Box<str>, (&'s str, ModValue)>,
+    order_dependent: bool,
+}
+
+impl<'s> DataWrites<'s> {
+    fn new() -> Self {
+        Self {
+            name: ModName::from_pob("SkillData"),
+            by_key: BTreeMap::new(),
+            order_dependent: false,
+        }
+    }
+
+    fn note(&mut self, stat: &'s str, modifier: &Modifier) {
+        if modifier.name != self.name {
+            return;
+        }
+        let ModValue::Table(table) = &modifier.value else {
+            return;
+        };
+        let Some(ModValue::Str(key)) = table.get(&TableKey::Str("key".into())) else {
+            return;
+        };
+        let Some(value) = table.get(&TableKey::Str("value".into())) else {
+            return;
+        };
+        match self.by_key.entry(key.clone()) {
+            Slot::Vacant(slot) => {
+                slot.insert((stat, value.clone()));
+            }
+            Slot::Occupied(slot) => {
+                let (first, written) = slot.get();
+                self.order_dependent |= *first != stat && written != value;
+            }
+        }
     }
 }
 
@@ -516,6 +573,27 @@ mod tests {
         let all = merged(Sets::All);
         assert!(all.contains(&local) && all.len() > first);
         assert_eq!(merged(Sets::Chosen(9)), all);
+    }
+
+    #[test]
+    fn merge_notes_two_stats_of_a_set_writing_different_skill_data_to_one_key() {
+        let earthquake = DATA.skill("EarthquakePlayer").unwrap().unwrap();
+        let noted = |extra: &[(Box<str>, f64)]| {
+            let mut unsupported = Unsupported::default();
+            let of = instance(&earthquake, 1.0);
+            merge(
+                of,
+                Sets::Chosen(1),
+                extra,
+                &mut Kept::default(),
+                &mut unsupported,
+            )
+            .unwrap();
+            unsupported.0
+        };
+        assert_eq!(noted(&[]), [STAT_SET_WRITE_ORDER]);
+        let equal = [("active_skill_base_area_of_effect_radius".into(), -6.0)];
+        assert_eq!(noted(&equal), [] as [&str; 0]);
     }
 
     #[test]
