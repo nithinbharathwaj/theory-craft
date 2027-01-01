@@ -50,6 +50,8 @@ struct InjectedPoints {
     _exit: Vec<String>,
     #[serde(rename = "pass")]
     _pass: String,
+    #[serde(rename = "hand", default)]
+    _hand: Option<String>,
 }
 
 #[derive(Deserialize)]
