@@ -26,7 +26,9 @@ static PARSER: LazyLock<Parser> = LazyLock::new(parser);
     reason = "without the committed rules nothing is fuzzed"
 )]
 fn parser() -> Parser {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/pob-60e8e7c4");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let lock = fs::read_to_string(repo.join(tc_data::POB_LOCK)).expect("the pin is committed");
+    let dir = repo.join(tc_data::locked_data_path(&lock).expect("the pin names a commit"));
     let mut files = BTreeMap::new();
     read_files(&dir, &dir, &mut files);
     let file = |path: &str| files.get(path).map(Vec::as_slice);

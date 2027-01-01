@@ -1,0 +1,22 @@
+# Evasion and deflection: flat and gained Deflection Rating, increased Deflection Rating (which
+# scales only the gained part) and a larger share of damage prevented by deflection.
+# Control: empty-ranger-l50.
+schema = "fixture-l4.v1"
+id = "custom-deflection-ranger-l50"
+description = "Level 50 Ranger with Evasion Rating and Deflection Rating mods"
+mechanics = ["config.custom_mods", "evasion.flat", "defence.evade_chance", "defence.deflection"]
+attribution = ""
+items = []
+skills = []
+character = { class = "Ranger", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+
+[config]
+custom_mods = """
++600 to Evasion Rating
+Gain Deflection Rating equal to 30% of Evasion Rating
++150 to Deflection Rating
+20% increased Deflection Rating
+Prevent +5% of Damage from Deflected Hits
+"""
+input = {}

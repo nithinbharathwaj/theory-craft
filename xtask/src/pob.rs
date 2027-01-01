@@ -185,25 +185,29 @@ fn git(dir: &Path, args: &[&str]) -> Result<String> {
 mod tests {
     use super::*;
 
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+    }
+
     fn committed() -> String {
-        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(LOCK)).unwrap()
+        fs::read_to_string(root().join(LOCK)).unwrap()
     }
 
     #[test]
-    fn committed_lock_is_valid() {
+    fn committed_lock_is_valid_and_names_the_committed_data() {
         let lock = PobLock::parse(&committed()).unwrap();
-        assert_eq!(lock.commit, "60e8e7c4b761f12421c6b883e17cf6fa7a94ab65");
-        assert_eq!(
-            lock.image_digest(),
-            "sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf"
-        );
+        let dir = tc_crosscheck::data::committed_dir(&root()).unwrap();
+        let name = dir.file_name().and_then(|name| name.to_str());
+        assert_eq!(name, tc_data::data_dir_name(&lock.commit).as_deref());
+        assert!(dir.join("manifest.json").is_file());
     }
 
     #[test]
     fn rejects_unpinned_image_and_short_commit() {
         let tag = committed().replace("@sha256:", ":latest@sha:");
         assert!(PobLock::parse(&tag).is_err());
-        let short = committed().replace("60e8e7c4b761f12421c6b883e17cf6fa7a94ab65", "0ed218c5");
+        let commit = PobLock::parse(&committed()).unwrap().commit;
+        let short = committed().replace(&commit, "0ed218c5");
         assert!(PobLock::parse(&short).is_err());
     }
 }

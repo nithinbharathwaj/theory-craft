@@ -285,7 +285,7 @@ mod tests {
         assert!(other.is_empty());
     }
 
-    #[test]
+    tc_crosscheck::at_pin!(committed_stages_file_is_at_the_pin);
     fn committed_stages_file_is_at_the_pin() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let text = fs::read_to_string(root.join(STAGES)).unwrap();

@@ -3,6 +3,9 @@
 
 // Behaviour reference: src/Modules/Data.lua data.weaponTypeInfo and data.unarmedWeaponData
 // (lines 616-650), data.characterMeleeSkills (lines 1025, 1130-1140) @ 868135ae.
+// Behaviour reference: src/Modules/Data.lua data.weaponTypeInfo (lines 635-636),
+// src/Modules/CalcSetup.lua (line 2307) @ 60e8e7c4: quarterstaves are `Quarterstaff`, not
+// `Staff`.
 
 use tc_core::canon::CanonKey;
 
@@ -87,7 +90,19 @@ impl DefaultAttacks {
     }
 }
 
+/// The name PoB shows for quarterstaves.
+const QUARTERSTAFF: &str = "Quarterstaff";
+
 impl WeaponType {
+    /// The name of the type of `types` that quarterstaves have: the one PoB shows as
+    /// `Quarterstaff`, else `Quarterstaff`.
+    pub(crate) fn quarterstaff(types: &[Self]) -> &str {
+        types
+            .iter()
+            .find(|t| t.label.as_deref().unwrap_or(&t.name) == QUARTERSTAFF)
+            .map_or(QUARTERSTAFF, |t| &t.name)
+    }
+
     /// Reads `data.weaponTypeInfo` from the constants record, ascending by name.
     pub(crate) fn read_all(constants: &At<'_>) -> Result<Box<[Self]>, Problem> {
         constants
@@ -183,6 +198,23 @@ mod tests {
             label: Some("Quarterstaff".into()),
         };
         assert_eq!(&*types, [bow, staff]);
+    }
+
+    #[test]
+    fn quarterstaff_is_the_type_shown_as_quarterstaff_by_label_or_name() {
+        let read = |text: &str| {
+            let constants = decode(&format!(r#"{{"weaponTypeInfo":{{{text}}}}}"#));
+            WeaponType::read_all(&At::root(&constants)).unwrap()
+        };
+        let old = read(
+            r#""Staff":{"flag":"Staff","label":"Quarterstaff","melee":true,"oneHand":false},"Warstaff":{"flag":"Warstaff","melee":true,"oneHand":false}"#,
+        );
+        let new = read(
+            r#""Quarterstaff":{"flag":"Quarterstaff","melee":true,"oneHand":false},"Staff":{"flag":"Staff","melee":false,"oneHand":false}"#,
+        );
+        let none = read(r#""Bow":{"flag":"Bow","melee":false,"oneHand":false}"#);
+        let got = [&old, &new, &none].map(|types| WeaponType::quarterstaff(types));
+        assert_eq!(got, ["Staff", "Quarterstaff", "Quarterstaff"]);
     }
 
     #[test]
