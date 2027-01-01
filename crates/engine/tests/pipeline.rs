@@ -281,7 +281,9 @@ fn total_dps(id: &str) -> (Option<f64>, Option<f64>) {
     )
 }
 
-#[test]
+tc_crosscheck::at_pin!(
+    calculate_matches_pob_total_dps_on_builds_whose_loadout_and_main_skill_set_conditions
+);
 fn calculate_matches_pob_total_dps_on_builds_whose_loadout_and_main_skill_set_conditions() {
     let (ours, pob) = total_dps("pass-dual-wield-maces-warrior-l50");
     assert_eq!(ours, pob);
