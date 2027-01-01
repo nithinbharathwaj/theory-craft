@@ -1,11 +1,11 @@
 // Behaviour reference: Modules/Calcs.lua harvestFields (line 152); Modules/CalcOffence.lua
 // calcs.offence § can deal damage over time (line 2577), § damaging ailments (lines 5546-5554),
-// § flat ailment chance (lines 5884-5901), § scaling ailment chance (lines 5967-5999), § decay
+// § flat ailment chance on hit and on crit (lines 5884-5901), § scaling ailment chance (lines 5967-5999), § decay
 // (line 6335), § burning ground (lines 6380-6381), § skill damage over time (lines 6454-6466)
 // @ 868135ae
 
 use tc_core::calc::damage::{DamageType, DamageTypeMap};
-use tc_core::model::{ModKind, ModName};
+use tc_core::model::{ModKind, ModName, VarId};
 use tc_data::GameData;
 
 use crate::offence::hit_damage::stats::type_stats;
@@ -31,6 +31,30 @@ struct DamagingAilment<'d> {
 struct FlatChance {
     base: [ModName; 2],
     overridden: [ModName; 1],
+    critical_strike: VarId,
+}
+
+impl FlatChance {
+    fn any(&self, ctx: &mut StageCtx<'_>, at: &OffenceAt, skill: Mods) -> Result<bool, CalcError> {
+        let calc = ctx.skill_calc(&at.skill)?;
+        let pass = match at.hand {
+            Some(hand) => calc
+                .hand_cfg(hand)
+                .ok_or(CalcError::NoPassSource { hand })?,
+            None => calc.cfg(),
+        };
+        let mut cfg = pass.clone();
+        for crit in [false, true] {
+            cfg.set_skill_condition(self.critical_strike, crit);
+            let given = CfgSel::Given(&cfg);
+            if skill.sum(ctx, ModKind::Base, given, &self.base)? > 0.0
+                || (skill.override_value(ctx, given, &self.overridden)?).is_some()
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
 }
 
 type DotKeys = [Box<str>; 2];
@@ -61,6 +85,7 @@ impl<'d> DotSources<'d> {
                             ModName::from_pob("AilmentChance"),
                         ],
                         overridden: [ModName::from_pob(&format!("{name}Chance"))],
+                        critical_strike: VarId::from_pob("CriticalStrike"),
                     }),
                 }
             })
@@ -131,8 +156,7 @@ fn inflicts(
     let Some(chance) = &ailment.chance else {
         return Ok(true);
     };
-    Ok(skill.sum(ctx, ModKind::Base, at.cfg(), &chance.base)? > 0.0
-        || (skill.override_value(ctx, at.cfg(), &chance.overridden)?).is_some())
+    chance.any(ctx, at, skill)
 }
 
 impl Stage for DotSources<'_> {

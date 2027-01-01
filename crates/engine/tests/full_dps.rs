@@ -11,9 +11,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use tc_build::{Build, Limits};
-use tc_core::RequestBudget;
 use tc_core::calc::full_dps::Harvest;
-use tc_core::canon::{CanonValue, TypedPath};
+use tc_core::canon::{self, CanonValue, TypedPath};
+use tc_core::model::Modifier;
+use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_crosscheck::attribution::{Instance, parse_instances, parse_trace_captures};
 use tc_engine::{Calculation, DiagnosticKind, PassKind, calculate, instances_json};
 
@@ -231,6 +232,53 @@ fn calculate_full_dps_rounds_harvest_every_field_pob_merges_but_the_listed_unsup
         .map(|&(id, actor, skill, field, _)| (id, actor.to_owned(), skill.to_owned(), field))
         .collect();
     assert_eq!(missing, listed);
+}
+
+/// The oracle, and for the line `crit bleed` a Bleed chance that holds only on a critical hit,
+/// which no line of the oracle gives.
+struct CritBleed;
+
+impl ModSource for CritBleed {
+    fn parse(
+        &self,
+        line: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        if line != "crit bleed" {
+            return DATA.oracle().parse(line, budget);
+        }
+        let json = r##"{"#1":{"type":"Condition","var":"CriticalStrike"},"flags":0,"keywordFlags":0,"name":"BleedChance","type":"BASE","value":25}"##;
+        let modifier = Modifier::try_from(&canon::decode(json.as_bytes()).unwrap()).unwrap();
+        Ok(Some(ParseResult {
+            mods: Some(vec![modifier]),
+            extra: None,
+        }))
+    }
+}
+
+/// A Bleed chance on critical hits only gives Boneshatter's round a Bleed, as PoB reads the
+/// chance on crit with the crit condition forced: the round reports `fulldps.ailments`.
+#[test]
+fn calculate_full_dps_reports_ailments_for_a_bleed_chance_on_critical_hits_only() {
+    let id = "pass-dual-wield-maces-warrior-l50";
+    let xml = fs::read_to_string(golden(id).join("build.xml")).unwrap();
+    let block = r#"<CustomModifierBlock enabled="true" title="Default">"#;
+    assert!(xml.contains(block));
+    let xml = xml.replacen(block, &format!("{block}crit bleed"), 1);
+    let budget = &mut RequestBudget::default();
+    let build = Build::from_xml(xml.as_bytes(), &Limits::default(), budget).unwrap();
+    let calculation = calculate(&build, &DATA, &CritBleed, budget).unwrap();
+    let ailments = DiagnosticKind::Unsupported {
+        mechanic: "fulldps.ailments",
+    };
+    let reported: Vec<String> = (calculation.diagnostics().iter())
+        .filter(|diagnostic| diagnostic.kind == ailments)
+        .map(|diagnostic| diagnostic.invocation.to_string())
+        .collect();
+    assert_eq!(
+        reported,
+        ["fulldps.dot_sources|player|BoneshatterPlayer|-|fulldps|1"]
+    );
 }
 
 /// The Full DPS pass reports its own mechanics in the main env, and none whose kind the main
