@@ -14,6 +14,29 @@ pub(super) static RULES: &[Rule] = &[
         &[player_base("Multiplier:CurrentManaPercentage").value(clamped(100.0, 0.0))],
     ),
     always(
+        "multiplierCurrentLifePercentage",
+        &[player_base("Multiplier:CurrentLifePercentage").value(clamped(100.0, 0.0))],
+    ),
+    always(
+        "multiplierSacrificialFlame",
+        &[player_base("Multiplier:SacrificialFlame").tags(&[COMBAT])],
+    ),
+    always(
+        "multiplierLeviathanScale",
+        &[player_base("Multiplier:LeviathanScale")],
+    ),
+    always(
+        "multiplierDarkWhisper",
+        &[spec(
+            Player,
+            "CurseEffect",
+            ModKind::Inc,
+            scaled(Some(10.0), 0.0, 4.0),
+        )
+        .source("Dark Whispers")
+        .tags(&[T::Cond("CanGainDarkWhispers")])],
+    ),
+    always(
         "multiplierCurrentEnergyShield",
         &[
             player_flag("Condition:UseCurrentEnergyShield"),
