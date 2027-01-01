@@ -952,12 +952,12 @@ fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit() 
     assert_eq!(invalid_field(hand_text), "hand stat");
 }
 
-tc_crosscheck::at_pin!(the_off_hand_buffs_capture_decodes_as_captured);
+#[test]
 fn the_off_hand_buffs_capture_decodes_as_captured() {
     captured("offence.hand_buffs", "OffHand", |_| {}).unwrap();
 }
 
-tc_crosscheck::at_pin!(the_average_dps_capture_decodes_as_captured);
+#[test]
 fn the_average_dps_capture_decodes_as_captured() {
     captured("offence.average_dps", "MainHand", |_| {}).unwrap();
 }
