@@ -1,0 +1,18 @@
+# As gear-item-condition-normal-smith-warrior-l50, with a magic Rusted Cuirass: Kitavan
+# Engraving's mod needs a normal item in the Body Armour slot, so it adds nothing.
+# Control: gear-item-condition-normal-smith-warrior-l50.
+schema = "fixture-l4.v1"
+id = "gear-item-condition-magic-smith-warrior-l50"
+description = "Level 50 Smith of Kitava with Kitavan Engraving and a magic body armour"
+mechanics = ["gear.item_conditions"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "Smith of Kitava", level = 50 }
+tree = { nodes = [9988, 60913] }
+skills = []
+config = { custom_mods = "", input = {} }
+
+[[items]]
+raw = """
+Rarity: MAGIC
+Rusted Cuirass
+"""

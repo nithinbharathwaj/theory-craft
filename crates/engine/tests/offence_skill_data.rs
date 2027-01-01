@@ -215,6 +215,7 @@ fn pairs(bytes: &[u8], doc: &Value) -> Vec<(InstanceKey, InstanceKey)> {
             entry: "offence.entry".parse().unwrap(),
             exit: vec!["offence.costs".parse().unwrap()],
             pass: pass.parse().unwrap(),
+            hand: None,
         };
         all.extend(instance_pairs(bytes, &points, &actor.parse::<Name>().unwrap()).unwrap());
     }
