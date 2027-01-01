@@ -14,6 +14,12 @@ const node = (id: number, x: number, y: number, kind: TreeNode["kind"] = "small"
   position: { x, y },
   kind,
   hasEffectArt: false,
+  group: 1,
+  name: "Node",
+  ascendancy: null,
+  art: { icon: null, overlay: null, effect: null },
+  unlockConstraint: [],
+  classes: [],
 });
 
 describe("tessellateArc", () => {
@@ -46,6 +52,15 @@ describe("nodeBox", () => {
       minY: 145,
       maxX: 155,
       maxY: 255,
+    });
+  });
+
+  it("spans a quest reward's frame, which PoB draws wider than its icon", () => {
+    expect(nodeBox(node(1, 0, 0, "questReward"))).toEqual({
+      minX: -40,
+      minY: -40,
+      maxX: 40,
+      maxY: 40,
     });
   });
 

@@ -1,3 +1,4 @@
+import type { TreeModel } from "../features/tree/render/model.ts";
 import type {
   Breakdown,
   BuildText,
@@ -14,6 +15,7 @@ export interface Engine {
   classes(): Promise<readonly ClassInfo[]>;
   configOptions(): Promise<readonly ConfigSection[]>;
   calculate(build: BuildText): Promise<CalcResult>;
+  tree(): Promise<TreeModel>;
   explain(build: BuildText, stat: NumericOutputKey): Promise<Breakdown>;
   readItems(texts: readonly string[]): Promise<readonly ItemRead[]>;
 }

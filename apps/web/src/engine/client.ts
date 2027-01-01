@@ -1,6 +1,8 @@
 import type { Remote } from "comlink";
 import type { z } from "zod";
 
+import type { TreeModel } from "../features/tree/render/model.ts";
+
 import type { EngineClient } from "./Engine.ts";
 import { EngineError } from "./EngineError.ts";
 import {
@@ -21,6 +23,7 @@ import {
   ItemReadListSchema,
   type NumericOutputKey,
 } from "./contract.ts";
+import { TreeSchema } from "./tree.ts";
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
 export const DEFAULT_LOAD_TIMEOUT_MS = 60_000;
@@ -157,6 +160,11 @@ export function createEngineClient({
       const gen = generation();
       await loaded(gen);
       return call(gen, (api) => api.calculate(build), CalcResultSchema);
+    },
+    async tree(): Promise<TreeModel> {
+      const gen = generation();
+      await loaded(gen);
+      return call(gen, (api) => api.tree(), TreeSchema);
     },
     async explain(build: BuildText, stat: NumericOutputKey): Promise<Breakdown> {
       const gen = generation();

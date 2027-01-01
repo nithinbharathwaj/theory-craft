@@ -51,6 +51,12 @@ describe("effectArtAlpha", () => {
     position: { x: 0, y: 0 },
     kind: "notable",
     hasEffectArt: true,
+    group: 1,
+    name: "Node",
+    ascendancy: null,
+    art: { icon: null, overlay: null, effect: null },
+    unlockConstraint: [],
+    classes: [],
   });
 
   it("is full for an allocated node and faint otherwise", () => {

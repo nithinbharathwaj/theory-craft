@@ -27,6 +27,7 @@ export interface WasmCalculator {
   readonly treeVersion: string;
   calculateXml(xml: string): unknown;
   calculateCode(code: string): unknown;
+  tree(): unknown;
   explainXml(xml: string, stat: string): unknown;
   explainCode(code: string, stat: string): unknown;
   readItems(texts: string[]): unknown;
@@ -303,6 +304,15 @@ export function createWasmEngine(deps: WasmEngineDeps): EngineImpl {
       } catch (err: unknown) {
         if (err instanceof z.ZodError) return violation("calculation output", err);
         throw err;
+      }
+    },
+    async tree(): Promise<Reply<unknown>> {
+      const reply = await loaded();
+      if (!reply.ok) return reply;
+      try {
+        return { ok: true, value: reply.value.engine.tree() };
+      } catch (thrown: unknown) {
+        return fromThrown(thrown, "tree error");
       }
     },
     async explain(build: BuildText, stat: NumericOutputKey): Promise<Reply<Breakdown>> {

@@ -606,6 +606,7 @@ export interface EngineImpl {
   classes(): Promise<Reply<readonly ClassInfo[]>>;
   configOptions(): Promise<Reply<readonly ConfigSection[]>>;
   calculate(build: BuildText): Promise<Reply<CalcResult>>;
+  tree(): Promise<Reply<unknown>>;
   explain(build: BuildText, stat: NumericOutputKey): Promise<Reply<Breakdown>>;
   readItems(texts: readonly string[]): Promise<Reply<readonly ItemRead[]>>;
 }

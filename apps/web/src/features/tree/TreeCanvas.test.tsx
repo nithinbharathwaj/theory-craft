@@ -12,7 +12,20 @@ import {
 import { createTreeViewStore } from "./treeViewStore.ts";
 
 const model = buildTreeModel(
-  [{ id: 1, position: { x: 0, y: 0 }, kind: "small", hasEffectArt: false }],
+  [
+    {
+      id: 1,
+      position: { x: 0, y: 0 },
+      kind: "small",
+      hasEffectArt: false,
+      group: 1,
+      name: "Node",
+      ascendancy: null,
+      art: { icon: null, overlay: null, effect: null },
+      unlockConstraint: [],
+      classes: [],
+    },
+  ],
   [],
 );
 

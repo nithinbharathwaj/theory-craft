@@ -24,6 +24,8 @@
     "src/engine/EngineError.ts",
     "src/engine/Engine.ts",
     "src/engine/client.ts",
+    "src/engine/tree.ts",
+    "src/features/tree/render/model.ts",
     "src/features/import/importErrors.ts",
     "src/features/new-build/buildXml.ts",
     "src/features/new-build/flowState.ts",

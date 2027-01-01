@@ -1,4 +1,5 @@
 import type { EngineClient } from "../engine/Engine.ts";
+import { buildTreeModel } from "../features/tree/render/model.ts";
 import type {
   CalcResult,
   ClassInfo,
@@ -26,6 +27,24 @@ export const WITCH: ClassInfo = {
     { index: 4, internalId: "Witch3b", name: "Abyssal Lich", startNode: 23710, replaces: "Lich" },
   ],
 };
+
+export const TREE = buildTreeModel(
+  [
+    {
+      id: 54447,
+      position: { x: 0, y: 0 },
+      kind: "classStart",
+      hasEffectArt: false,
+      group: 1,
+      name: "WITCH",
+      ascendancy: null,
+      art: { icon: null, overlay: null, effect: null },
+      unlockConstraint: [],
+      classes: ["Witch", "Sorceress"],
+    },
+  ],
+  [],
+);
 
 const NO_GATES = { gates: [], legacy: false, hideIfInvalid: false } as const;
 
@@ -105,7 +124,10 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = [
 
 export function fakeEngine(
   overrides: Partial<
-    Pick<EngineClient, "load" | "classes" | "configOptions" | "calculate" | "explain" | "readItems">
+    Pick<
+      EngineClient,
+      "load" | "classes" | "configOptions" | "calculate" | "explain" | "readItems" | "tree"
+    >
   > = {},
 ): EngineClient {
   return {
@@ -114,6 +136,7 @@ export function fakeEngine(
     classes: () => Promise.resolve([WITCH]),
     configOptions: () => Promise.resolve(CONFIG_SECTIONS),
     calculate: () => Promise.resolve(CALC_RESULT),
+    tree: () => Promise.resolve(TREE),
     explain: () => Promise.resolve(null),
     readItems: (texts) =>
       Promise.resolve(texts.map((): ItemRead => ({ kind: "Unreadable", reason: "NoBase" }))),
