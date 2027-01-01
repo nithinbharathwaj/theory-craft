@@ -55,6 +55,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "perform.shrines": "Shrine effects aren't calculated yet.",
     "skill.embedded_function":
       "Some skill effects that PoB computes with its own code aren't calculated yet.",
+    "skills.buffs": "Buffs, auras and other global effects that skills grant aren't applied yet.",
     "skills.empower": "Effects added to empowered skills aren't calculated yet.",
     "skills.energy_blade": "Energy Blade isn't calculated yet.",
     "skills.explode": "Skills that make enemies explode aren't calculated yet.",
