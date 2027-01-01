@@ -70,7 +70,7 @@ fn listed<T: Copy>(table: &[(&str, &'static [T])], id: &str) -> &'static [T] {
 /// The mechanics a fixture may report that change no setup mod: the skills stage sets only
 /// conditions and multipliers, which `mods.json` does not hold, and flasks and charms add no
 /// mods in setup, only multipliers and the effects `perform` applies.
-const NOT_IN_SETUP_MODS: [&str; 2] = ["skills.item_granted", "items.flasks"];
+const NOT_IN_SETUP_MODS: [&str; 3] = ["skills.item_granted", "items.flasks", "skills.buffs"];
 
 /// The engine's and the golden's differences for fixture `id`, per actor.
 fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
