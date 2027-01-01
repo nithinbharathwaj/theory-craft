@@ -1,5 +1,7 @@
 //! The ModDb queries the perform stages make on one actor's main ModDb, with PoB's `nil` cfg.
 
+use std::slice;
+
 use tc_core::budget::Counter;
 use tc_core::calc::scaler::Scaler;
 use tc_core::model::{ActorLink, ModKind, ModName, ModValue, Numeral, Source, VarId};
@@ -26,15 +28,24 @@ impl Db {
         })
     }
 
-    pub(super) fn enemy(self, ctx: &StageCtx<'_>) -> Result<Option<Self>, CalcError> {
-        let Some(actor) = ctx.state().resolve(self.actor, ActorLink::Enemy) else {
+    /// The ModDb of the actor `link` reaches from this one, if any.
+    pub(super) fn linked(
+        self,
+        ctx: &StageCtx<'_>,
+        link: ActorLink,
+    ) -> Result<Option<Self>, CalcError> {
+        let Some(actor) = ctx.state().resolve(self.actor, link) else {
             return Ok(None);
         };
-        Ok(Some(Self {
+        self.with_actor(ctx, actor).map(Some)
+    }
+
+    pub(super) fn with_actor(self, ctx: &StageCtx<'_>, actor: ActorRef) -> Result<Self, CalcError> {
+        Ok(Self {
             actor,
             store: ctx.state().mod_db(actor)?,
             stage: self.stage,
-        }))
+        })
     }
 
     /// `modDB:Sum(kind, nil, name)`.
@@ -75,8 +86,18 @@ impl Db {
         ctx: &mut StageCtx<'_>,
         names: &[ModName],
     ) -> Result<Scaler, CalcError> {
-        let increased = self.sum_names(ctx, ModKind::Inc, names)?;
-        let more = self.more_names(ctx, names)?;
+        self.scaler_cfg(ctx, &QueryCfg::default(), names)
+    }
+
+    /// `calcLib.mods(modDB, cfg, names…)`.
+    pub(super) fn scaler_cfg(
+        self,
+        ctx: &mut StageCtx<'_>,
+        cfg: &QueryCfg,
+        names: &[ModName],
+    ) -> Result<Scaler, CalcError> {
+        let increased = self.sum_cfg(ctx, ModKind::Inc, cfg, names)?;
+        let more = ctx.query(|world, budget| world.more(self.store, cfg, names, budget))?;
         Ok(Scaler::new(increased, more))
     }
 
@@ -93,6 +114,16 @@ impl Db {
     /// `modDB:Max(nil, name)`: the largest value above 0, if any.
     pub(super) fn max(self, ctx: &mut StageCtx<'_>, name: &str) -> Result<Option<f64>, CalcError> {
         self.max_cfg(ctx, &QueryCfg::default(), name)
+    }
+
+    /// `modDB:Max(nil, name)` for a name built at run time.
+    pub(super) fn max_name(
+        self,
+        ctx: &mut StageCtx<'_>,
+        name: &ModName,
+    ) -> Result<Option<f64>, CalcError> {
+        let cfg = QueryCfg::default();
+        ctx.query(|world, budget| world.max(self.store, &cfg, slice::from_ref(name), budget))
     }
 
     pub(super) fn max_cfg(
