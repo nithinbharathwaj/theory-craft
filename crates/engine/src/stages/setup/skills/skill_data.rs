@@ -31,7 +31,8 @@ pub(super) fn set_support_level(data: &mut SkillData, level: &SkillLevel) {
 
 /// Sets what the skill's own level gives, with the fields of its stat set's level in place of
 /// the skill level's: `CritChance`, cleared without one, then `attackTime`,
-/// `attackSpeedMultiplier`, `cooldown` and `storedUses` where the level has them.
+/// `attackSpeedMultiplier`, `additionalAttackTime`, `cooldown` and `storedUses` where the level
+/// has them.
 pub(super) fn set_level(data: &mut SkillData, level: &SkillLevel, stat_set: Option<&StatSetLevel>) {
     match stat_set.and_then(|s| s.crit_chance).or(level.crit_chance) {
         Some(chance) => set_number(data, "CritChance", chance),

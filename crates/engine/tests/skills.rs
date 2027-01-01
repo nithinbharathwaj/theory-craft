@@ -1421,14 +1421,20 @@ fn skill_calc_takes_its_levels_attack_times_unless_disabled() {
     let times = |gem, lines| {
         let calc = one_skill_calc(gem, lines, "");
         let data = &calc.data;
-        let times = (data.number("attackTime"), data.number("additionalAttackTime"));
+        let times = (
+            data.number("attackTime"),
+            data.number("additionalAttackTime"),
+        );
         (calc.flags.contains("disable"), times)
     };
     let hand = "HandOfChayulaPlayer";
     assert_eq!(times(hand, "hollow palm"), (false, (None, Some(0.5))));
     assert_eq!(times(hand, ""), (true, (None, None)));
     let redirection = "RedirectionPlayer";
-    assert_eq!(times(redirection, "hollow palm"), (false, (Some(750.0), None)));
+    assert_eq!(
+        times(redirection, "hollow palm"),
+        (false, (Some(750.0), None))
+    );
     assert_eq!(times(redirection, ""), (true, (None, None)));
 }
 
