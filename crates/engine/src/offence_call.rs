@@ -7,6 +7,7 @@
 // (lines 2841-2843, 2904-2909) @ 868135ae
 
 use tc_core::calc::conversion::ConversionMatrix;
+use tc_core::calc::dps::HitAverages;
 
 use crate::SkillRef;
 use crate::offence::PassList;
@@ -29,6 +30,7 @@ pub struct OffenceCall {
     sources: [Option<WeaponSource>; 2],
     conversion: Option<ConversionMatrix>,
     main_hand_accuracy: Option<StoredAccuracy>,
+    hit_averages: Option<HitAverages>,
 }
 
 impl OffenceCall {
@@ -40,6 +42,7 @@ impl OffenceCall {
             sources: [None, None],
             conversion: None,
             main_hand_accuracy: None,
+            hit_averages: None,
         }
     }
 
@@ -73,6 +76,12 @@ impl OffenceCall {
         self.main_hand_accuracy
     }
 
+    /// The current pass's hit averages, once hit damage stored them.
+    #[must_use]
+    pub fn hit_averages(&self) -> Option<HitAverages> {
+        self.hit_averages
+    }
+
     /// Replaces the conversion table.
     pub(crate) fn set_conversion(&mut self, conversion: ConversionMatrix) {
         self.conversion = Some(conversion);
@@ -89,11 +98,17 @@ impl OffenceCall {
         self.passes = passes;
         self.sources = sources;
         self.main_hand_accuracy = None;
+        self.hit_averages = None;
     }
 
     /// Stores the main hand's accuracy.
     pub(crate) fn set_main_hand_accuracy(&mut self, accuracy: StoredAccuracy) {
         self.main_hand_accuracy = Some(accuracy);
+    }
+
+    /// Stores the current pass's hit averages.
+    pub(crate) fn set_hit_averages(&mut self, averages: HitAverages) {
+        self.hit_averages = Some(averages);
     }
 }
 
@@ -113,6 +128,12 @@ mod tests {
             vs_enemy: 90.0,
         };
         call.set_main_hand_accuracy(stored);
+        let averages = HitAverages {
+            hit: 1.0,
+            crit: 2.0,
+        };
+        call.set_hit_averages(averages);
+        assert_eq!(call.hit_averages(), Some(averages));
         call.set_conversion(ConversionMatrix::new(&ConversionSums::default()));
         assert_eq!(call.main_hand_accuracy(), Some(stored));
         let passes = PassList::Attack(AttackHands::MainHand);
@@ -126,6 +147,7 @@ mod tests {
         assert_eq!(call.passes(), passes);
         assert_eq!(call.sources(), &[Some(WeaponSource::default()), None]);
         assert_eq!(call.main_hand_accuracy(), None);
+        assert_eq!(call.hit_averages(), None);
         assert!(call.conversion().is_some());
     }
 }
