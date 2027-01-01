@@ -83,7 +83,9 @@ task = "M1-17"
 cases = [
   { fixture = "custom-attributes-huntress-l1", control = "empty-huntress-l1" },
   { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
+  { fixture = "custom-deflection-ranger-l50", control = "empty-ranger-l50" },
   { fixture = "custom-mana-spirit-druid-l50", control = "empty-druid-l50" },
+  { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
 ]
 
 [[mechanic]]
@@ -312,6 +314,7 @@ description = "Flat Evasion Rating"
 task = "M1-20"
 cases = [
   { fixture = "custom-defences-monk-l50", control = "empty-monk-l50" },
+  { fixture = "custom-deflection-ranger-l50", control = "empty-ranger-l50" },
   { fixture = "evasion-huntress-l90", control = "empty-huntress-l90" },
   { fixture = "tree-armour-evasion-mercenary-l50", control = "empty-mercenary-l50" },
   { fixture = "tree-evasion-ranger-l50", control = "empty-ranger-l50" },
@@ -550,6 +553,8 @@ id = "gear.item_conditions"
 description = "Mods conditional on the equipped items, such as a bonus per equipped item with a given modifier"
 task = "M2-30"
 cases = [
+  { fixture = "gear-item-condition-magic-smith-warrior-l50", control = "gear-item-condition-normal-smith-warrior-l50" },
+  { fixture = "gear-item-condition-normal-smith-warrior-l50", control = "gear-item-condition-magic-smith-warrior-l50" },
   { fixture = "port-defence-resist-per-item-warrior-l50", control = "empty-warrior-l50" },
 ]
 
@@ -740,6 +745,62 @@ cases = [
 ]
 
 [[mechanic]]
+id = "defence.damage_reduction"
+description = "Damage reduction per damage type, from hits, and a lower maximum for one type"
+task = "M5-06"
+cases = [
+  { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
+]
+
+[[mechanic]]
+id = "defence.block_effect"
+description = "The share of a blocked hit's damage taken"
+task = "M5-06"
+cases = [
+  { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
+]
+
+[[mechanic]]
+id = "defence.block_luck"
+description = "Lucky block chances"
+task = "M5-06"
+cases = [
+  { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
+]
+
+[[mechanic]]
+id = "defence.block_recovery"
+description = "Life and Mana recovered on block"
+task = "M5-06"
+cases = [
+  { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
+]
+
+[[mechanic]]
+id = "defence.damage_avoidance"
+description = "A chance to avoid one damage type's damage from hits"
+task = "M5-06"
+cases = [
+  { fixture = "custom-mitigation-warrior-l50", control = "gear-shield-block-warrior-l50" },
+]
+
+[[mechanic]]
+id = "defence.evade_chance"
+description = "The enemy's chance to be evaded, from Evasion Rating and the enemy's accuracy"
+task = "M5-06"
+cases = [
+  { fixture = "custom-deflection-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
+id = "defence.deflection"
+description = "Deflection Rating, flat and gained from Evasion Rating, the chance to deflect and the damage it prevents"
+task = "M5-06"
+cases = [
+  { fixture = "custom-deflection-ranger-l50", control = "empty-ranger-l50" },
+]
+
+[[mechanic]]
 id = "ailments.ignite"
 description = "Ignite: its chance, magnitude and damage, from hits and from skills that deal no hit"
 task = "M5-10"
@@ -802,3 +863,140 @@ mechanic = "resist.penalty"
 entries = ["skill_type:AND", "skill_type:OR", "skill_type:NOT"]
 status = "non_mechanic"
 reason = "Operators of the postfix skill type expressions that calcLib.doesTypeExpressionMatch evaluates (CalcTools.lua:81), not skill types"
+
+[[mapping]]
+entries = ["mod_name:ArmourAndEnergyShield"]
+status = "supported"
+mechanic = "gear.local_defence"
+
+[[mapping]]
+entries = [
+  "mod_name:AttributeRequirementsConverted",
+  "mod_name:AttributeRequirementsConvertedToDexterity",
+  "mod_name:AttributeRequirementsConvertedToIntelligence",
+  "mod_name:AttributeRequirementsConvertedToStrength",
+]
+status = "supported"
+mechanic = "gear.requirements"
+
+[[mapping]]
+entries = ["mod_name:SocketedAugmentItemEffect", "mod_name:SocketedRuneEffect"]
+status = "supported"
+mechanic = "gear.runes"
+
+[[mapping]]
+entries = ["mod_name:EnergyShieldCannotBeConverted"]
+status = "supported"
+mechanic = "defence.conversion"
+
+[[mapping]]
+entries = ["mod_name:ColdDamageConvertToFire", "mod_name:LightningDamageConvertToFire"]
+status = "supported"
+mechanic = "offence.conversion"
+
+[[mapping]]
+entries = ["mod_name:CritMultiplierAppliesToDegen", "mod_name:WeaponData"]
+status = "supported"
+mechanic = "offence.crit"
+
+[[mapping]]
+entries = ["mod_name:SoulCost"]
+status = "supported"
+mechanic = "offence.costs"
+
+[[mapping]]
+entries = ["mod_name:SoulGainPreventionDuration"]
+status = "supported"
+mechanic = "offence.skill_data"
+
+[[mapping]]
+entries = ["mod_name:SpellBlockChance", "mod_name:SpellBlockChanceMax"]
+status = "deferred"
+issue = "M2-31"
+reason = "Spell block chance and its maximum (CalcDefence.lua calcs.defence § block), which the gear-dependent block stage computes"
+
+[[mapping]]
+entries = ["mod_name:StrengthSatisfiesMeleeWeaponsAndSkills"]
+status = "deferred"
+issue = "M2-30"
+reason = "Strength meeting the attribute requirements of melee weapons and skills (CalcPerform.lua:2120), which the requirement calculation does not apply yet"
+
+[[mapping]]
+entries = [
+  "mod_name:ImprovedMinionDamageAppliesToPlayer",
+  "mod_name:ImprovedSpellDamageAppliesToAttacks",
+  "mod_name:MinionDamageAppliesToPlayer",
+  "mod_name:SpellDamageAppliesToAttacks",
+]
+status = "deferred"
+issue = "M3-09"
+reason = "Mod conversions at the start of calcs.offence (CalcOffence.lua:1010-1095) that the offence prelude reports as unsupported"
+
+[[mapping]]
+entries = ["mod_name:SkillAuraEffectOnSelf"]
+status = "deferred"
+issue = "M5-02"
+reason = "Aura effect on the player, read by the buff and aura processing of calcs.perform (CalcPerform.lua:2524) as well as the offence AuraEffectMod"
+
+[[mapping]]
+entries = ["mod_name:ElementalEquilibrium"]
+status = "deferred"
+issue = "M5-03"
+reason = "Elemental Equilibrium's enemy resistance changes in the exposure processing of calcs.perform (CalcPerform.lua:3708) and the hit check of calcs.offence (CalcOffence.lua:4594)"
+
+[[mapping]]
+entries = ["mod_name:LootRarity"]
+status = "deferred"
+issue = "M5-04"
+reason = "Item rarity, read by the loot section of calcs.perform (CalcPerform.lua:1638), which perform.misc_buffs reports as unmodelled"
+
+[[mapping]]
+entries = ["mod_name:DamageReductionMax", "mod_name:SpellDodgeChanceMax"]
+status = "deferred"
+issue = "M5-06"
+reason = "The damage reduction cap and the spell dodge cap of the mitigation sections of calcs.defence (CalcDefence.lua:1617, :1879)"
+
+[[mapping]]
+entries = ["mod_name:ManaRegenerationRecoversWard", "mod_name:WardRegen"]
+status = "deferred"
+issue = "M5-07"
+reason = "Regeneration and recharge of calcs.defence § Regeneration and § Energy Shield Recharge (CalcDefence.lua:1669-1874), which no stage models yet"
+
+[[mapping]]
+entries = ["mod_name:UnaffectedByNonInstantLifeLeech"]
+status = "deferred"
+issue = "M5-09"
+reason = "Life leech the player is unaffected by, read by the leech section of calcs.offence (CalcOffence.lua:5256)"
+
+[[mapping]]
+entries = ["mod_name:ColdCanPoison", "mod_name:FireCanPoison", "mod_name:LightningCanPoison"]
+status = "deferred"
+issue = "M5-12"
+reason = "Elemental damage that can poison, read as <type>CanPoison by the ailment section of calcs.offence (CalcOffence.lua:5361)"
+
+[[mapping]]
+entries = ["mod_name:Keystone"]
+status = "deferred"
+issue = "M5-21"
+reason = "Keystones granted by items and nodes, which calcs.perform merges in (CalcPerform.lua:348); perform.keystones applies them, with no fixture case yet"
+
+[[mapping]]
+entries = ["mod_name:Multiplier:GraspingVinesCount"]
+status = "deferred"
+issue = "M5-27"
+reason = "A multiplier that the generic Multiplier tag of per-Grasping-Vine mods reads (ModParser.lua:1580); no fixture case yet"
+
+[[mapping]]
+entries = ["mod_name:BleedStacksMax"]
+status = "deferred"
+issue = "M4-06"
+reason = "Read only by the Calcs panel breakdown (CalcSections.lua:1053); calcs.offence counts bleed stacks from BleedStacks"
+
+[[mapping]]
+entries = [
+  "mod_name:Condition:HaveCrimsonDance",
+  "mod_name:Condition:HaveZealot'sOath",
+  "mod_name:ElementalEquilibriumLegacy",
+]
+status = "non_mechanic"
+reason = "PoB's parser produces these names, but no code at the pin reads them, so they change no output"

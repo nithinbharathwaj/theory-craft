@@ -17,7 +17,10 @@ use crate::ids::{by_hand, by_hand_mut};
 use crate::offence_call::OffenceCall;
 use crate::skill_calc::SkillCalc;
 use crate::weapon::WeaponSource;
-use crate::{ActiveSkill, ActorRef, CalcError, Diagnostic, Hand, SkillId, SkillRef, StatStore};
+use crate::{
+    ActiveSkill, ActorRef, Armour, ArmourPiece, ArmourSlot, CalcError, Diagnostic, Hand, SkillId,
+    SkillRef, StatStore,
+};
 
 /// One actor: its handle in the world, its main ModDb and its results.
 #[derive(Debug)]
@@ -26,6 +29,7 @@ struct Actor {
     id: ActorId,
     mod_db: StoreId,
     stats: StatStore,
+    armour: Armour,
     weapons: [Option<WeaponSource>; 2],
     weapon_ranges: [Option<f64>; 2],
     offence: Option<Box<OffenceCall>>,
@@ -108,6 +112,7 @@ pub struct State {
     alt_quality: AltQuality,
     keystones: BudgetedVec<Box<str>>,
     diagnostics: BudgetedVec<Diagnostic>,
+    captured: bool,
 }
 
 impl State {
@@ -124,7 +129,19 @@ impl State {
             alt_quality: AltQuality::Without,
             keystones: BudgetedVec::new(),
             diagnostics: BudgetedVec::new(),
+            captured: false,
         }
+    }
+
+    /// Marks the state as captured from PoB, with every result `calcs.perform` set.
+    pub(crate) fn mark_captured(&mut self) {
+        self.captured = true;
+    }
+
+    /// Whether the state was captured from PoB, so no step it holds the results of is
+    /// unmodelled.
+    pub(crate) fn is_captured(&self) -> bool {
+        self.captured
     }
 
     /// Adds `actor` with an empty ModDb, no links and no results. The player also gets an empty
@@ -178,6 +195,7 @@ impl State {
             id,
             mod_db,
             stats,
+            armour: Armour::default(),
             weapons: [None, None],
             weapon_ranges: [None, None],
             offence: None,
@@ -374,6 +392,29 @@ impl State {
         Ok(&self.entry(actor)?.stats)
     }
 
+    /// The armour pieces `actor` has equipped.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`] when `actor` is not in the state.
+    pub fn armour(&self, actor: ActorRef) -> Result<&Armour, CalcError> {
+        Ok(&self.entry(actor)?.armour)
+    }
+
+    pub(crate) fn equip_armour(
+        &mut self,
+        actor: ActorRef,
+        slot: ArmourSlot,
+        piece: ArmourPiece,
+    ) -> Result<(), CalcError> {
+        let entry = self.actors.iter_mut().find(|entry| entry.actor == actor);
+        entry
+            .ok_or(CalcError::UnknownActor { actor })?
+            .armour
+            .equip(slot, piece);
+        Ok(())
+    }
+
     /// `actor`'s ModDb as a `mods.json` actor entry (crosscheck.md §5.2): one layer, each
     /// name's mods in insertion order. Outside every request, so it charges no budget.
     ///
@@ -448,6 +489,11 @@ impl State {
     #[cfg(feature = "testkit")]
     pub(crate) fn actors(&self) -> impl Iterator<Item = ActorRef> {
         self.actors.iter().map(|entry| entry.actor)
+    }
+
+    pub(crate) fn set_items(&mut self, actor: ActorRef, items: ItemList) -> Result<(), CalcError> {
+        let id = self.actor_id(actor)?;
+        request(self.world.set_items(id, items))
     }
 
     pub(crate) fn world_mut(&mut self) -> &mut World {

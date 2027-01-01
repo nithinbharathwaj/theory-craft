@@ -10,19 +10,23 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use tc_build::{Element, Node as XmlNode};
+use tc_core::calc::pob_math::helpers::round;
 use tc_core::calc::pob_math::lua::tostring;
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, Source, TableKey, TagKind, VarId};
 use tc_core::{ModSource, RequestBudget};
 use tc_data::{GameData, ItemBase};
-use tc_item::{Item, ItemData, ItemError, Limits, Rarity, Section, SlotMods, has_range};
+use tc_item::{
+    ArmourData, Item, ItemData, ItemError, Limits, Rarity, Section, SlotMods, has_range,
+};
 use tc_moddb::QueryCfg;
 
 use super::Setup;
+use super::item_list::{is_listed, report_searches, set_item_list};
 use super::new_mod::NewMod;
 use super::tree::{active_item_set, attr, key, lua_number};
 use crate::{
-    ActorRef, CalcError, DiagnosticKind, InvocationId, LineOrigin, LineProblem, OutFamily, Stage,
-    StageCtx, StageId,
+    ActorRef, ArmourPiece, ArmourSlot, CalcError, DiagnosticKind, InvocationId, LineOrigin,
+    LineProblem, OutFamily, Stage, StageCtx, StageId,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,6 +112,7 @@ pub(super) struct Gear<'d> {
     setup: &'d Setup<'d>,
     source: &'d dyn ModSource,
     phase: Phase,
+    level: f64,
 }
 
 impl fmt::Debug for Gear<'_> {
@@ -125,6 +130,7 @@ impl<'d> Gear<'d> {
         setup: &'d Setup<'d>,
         source: &'d dyn ModSource,
         phase: Phase,
+        level: u8,
     ) -> Self {
         let has_items = items.is_some_and(|items| children(items, "Item").next().is_some());
         Self {
@@ -133,6 +139,7 @@ impl<'d> Gear<'d> {
             setup,
             source,
             phase,
+            level: f64::from(level),
         }
     }
 }
@@ -157,12 +164,18 @@ impl Stage for Gear<'_> {
         match self.phase {
             Phase::Items => {
                 let equipped = self.equip(ctx, items, data, Report::Diagnose)?;
+                equip_armour(ctx, actor, self.level, &equipped)?;
+                let listed = (equipped.iter()).map(|e| (e.slot.base_name, &e.item, e.base));
+                set_item_list(ctx, actor, listed)?;
                 self.add_items(ctx, actor, data, &equipped)
             }
             Phase::Bonuses => {
                 let equipped = self.equip(ctx, items, data, Report::Quiet)?;
                 if !equipped.is_empty() {
                     report_tree_effects(ctx, actor)?;
+                }
+                if equipped.iter().any(|equipped| is_listed(equipped.base)) {
+                    report_searches(ctx, actor)?;
                 }
                 add_bonuses(ctx, actor, &equipped)
             }
@@ -185,7 +198,35 @@ struct Equipped<'d> {
     mods: Option<SlotMods>,
 }
 
+/// An item in a hand slot of the active weapon set, PoB's `itemList["Weapon 1"]` or
+/// `itemList["Weapon 2"]`.
+#[derive(Debug)]
+pub(super) struct Held<'d> {
+    pub(super) item: Item,
+    pub(super) base: &'d ItemBase,
+}
+
 impl<'d> Gear<'d> {
+    /// The items in the main hand and the off hand slots, whatever the gear's phase.
+    pub(super) fn hands(&self, ctx: &mut StageCtx<'_>) -> Result<[Option<Held<'d>>; 2], CalcError> {
+        let (Some(items), Some(data)) = (self.items, &self.data) else {
+            return Ok([None, None]);
+        };
+        let mut hands = [None, None];
+        for equipped in self.equip(ctx, items, data, Report::Quiet)? {
+            let hand = match equipped.slot.base_name {
+                "Weapon 1" => &mut hands[0],
+                "Weapon 2" => &mut hands[1],
+                _ => continue,
+            };
+            *hand = Some(Held {
+                item: equipped.item,
+                base: equipped.base,
+            });
+        }
+        Ok(hands)
+    }
+
     fn equip(
         &self,
         ctx: &mut StageCtx<'_>,
@@ -339,6 +380,36 @@ impl<'d> Gear<'d> {
     }
 }
 
+/// Gives `actor` the armour data of each item in a slot the defence stages read, at the
+/// character's `level` (`item:GetArmourDataValue(name, level)`).
+fn equip_armour(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    level: f64,
+    equipped: &[Equipped<'_>],
+) -> Result<(), CalcError> {
+    for equipped in equipped.iter().filter(|equipped| equipped.mods.is_some()) {
+        let slot = ArmourSlot::from_name(equipped.slot.base_name);
+        if let (Some(slot), Some(data)) = (slot, &equipped.item.armour) {
+            ctx.equip_armour(actor, slot, armour_piece(data, level))?;
+        }
+    }
+    Ok(())
+}
+
+fn armour_piece(data: &ArmourData, level: f64) -> ArmourPiece {
+    let value = |base: Option<f64>, per_level: Option<f64>| {
+        base.unwrap_or(0.0) + round(per_level.unwrap_or(0.0) * level)
+    };
+    ArmourPiece {
+        armour: value(data.armour, None),
+        evasion: value(data.evasion, data.evasion_per_level),
+        energy_shield: value(data.energy_shield, data.energy_shield_per_level),
+        ward: value(data.ward, data.ward_per_level),
+        block_chance: data.block_chance,
+    }
+}
+
 fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static str> {
     let (item, base) = (&equipped.item, equipped.base);
     let mods = equipped.mods.as_ref().map_or(&[][..], |mods| &mods.mods);
@@ -361,6 +432,7 @@ fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static st
                 .any(|m| m.name == ModName::from_pob("CanExplode")),
         ),
         ("items.ties", !item.diagnostics.is_empty()),
+        ("skills.item_granted", item.grants_skill()),
     ]
     .into_iter()
     .filter_map(|(mechanic, used)| used.then_some(mechanic))
@@ -541,25 +613,47 @@ pub(super) fn slot_weapon_set(name: &str) -> Option<f64> {
         .and_then(|slot| slot.weapon_set)
 }
 
-/// `getCharacterMeleeSkillClass` of the item selected in each slot of
-/// [`DEFAULT_ATTACK_SLOTS`], in the active item set: `Buckler` for a buckler, a weapon's
-/// `subType` or `type`, else `Unarmed`. An item that does not parse counts as none; the items
-/// stage reports it.
-pub(super) fn melee_classes<'d>(
+pub(super) fn base_weapon_slot_name(name: &str) -> String {
+    name.replace(" Swap", "").replace(" Set 3", "")
+}
+
+/// What the weapon slots of each weapon set hold, as skill setup reads them.
+#[derive(Debug)]
+pub(super) struct Weapons<'d> {
+    /// `getCharacterMeleeSkillClass` of the item selected in each slot of
+    /// [`DEFAULT_ATTACK_SLOTS`]: `Buckler` for a buckler, a weapon's `subType` or `type`, else
+    /// `Unarmed`.
+    pub(super) classes: [[&'d str; 2]; 3],
+    /// Whether an item in the set's slots grants a skill (`ExtraSkill`, `ExtraSkillVariant`).
+    pub(super) grant_skills: [bool; 3],
+}
+
+/// Reads the items selected in each weapon set's slots, in the active item set. An item that
+/// does not parse counts as none, and a wand beside a bow grants no skill; the items stage
+/// reports what it ignores.
+pub(super) fn read_weapons<'d>(
     items: Option<&Element>,
     data: &'d GameData,
     source: &dyn ModSource,
     budget: &mut RequestBudget,
-) -> Result<[[&'d str; 2]; 3], CalcError> {
-    let mut classes = [["Unarmed"; 2]; 3];
+) -> Result<Weapons<'d>, CalcError> {
+    let mut weapons = Weapons {
+        classes: [["Unarmed"; 2]; 3],
+        grant_skills: [false; 3],
+    };
     let Some(items) = items else {
-        return Ok(classes);
+        return Ok(weapons);
     };
     let saved = saved_items(items);
     let selected = selections(items);
     budget.charge_iter(tc_core::budget::Counter::Iterations, selected.len())?;
     let mut item_data = None;
-    for (slots, classes) in DEFAULT_ATTACK_SLOTS.iter().zip(&mut classes) {
+    let sets = DEFAULT_ATTACK_SLOTS
+        .iter()
+        .zip(&mut weapons.classes)
+        .zip(&mut weapons.grant_skills);
+    for ((slots, classes), grants) in sets {
+        let mut main_hand: Option<&ItemBase> = None;
         for (slot, class) in slots.iter().zip(classes) {
             let Some(element) = selected.get(slot).and_then(|&id| saved.get(&key(id))) else {
                 continue;
@@ -572,9 +666,13 @@ pub(super) fn melee_classes<'d>(
                 continue;
             };
             *class = melee_class(base);
+            let bow_wand =
+                &*base.kind == "Wand" && main_hand.is_some_and(|main| &*main.kind == "Bow");
+            main_hand = main_hand.or(Some(base));
+            *grants |= !bow_wand && item.grants_skill();
         }
     }
-    Ok(classes)
+    Ok(weapons)
 }
 
 /// `getCharacterMeleeSkillClass` of an item on `base`: its shield or quarterstaff class, else
