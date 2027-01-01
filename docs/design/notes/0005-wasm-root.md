@@ -48,6 +48,10 @@ class Engine {
   readonly treeVersion: string;
   calculateXml(xml: string): { output: object; diagnostics: object[] };
   calculateCode(code: string): { output: object; diagnostics: object[] };
+  allocPath(xml: string, node: number): { ops: object[] };
+  deallocPath(xml: string, node: number): { ops: object[] };
+  setVariant(xml: string, node: number, effect: number): { ops: object[] };
+  path(xml: string, node: number): { path: number[] | null };
   readItems(texts: string[]): object[];
 }
 ```

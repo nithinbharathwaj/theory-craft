@@ -155,8 +155,9 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// The ops that allocate `node` on build XML along its path, nearest the tree first:
-    /// `{ops: [{op: "alloc", node_id}]}` (`l6-ops.v1`). Apply them in order; `xml` is unchanged.
+    /// The ops that allocate `node` on build XML along its path, nearest the tree first, after
+    /// any ops for the changes PoB makes when loading the XML: `{ops}` (`l6-ops.v1`). Apply them
+    /// in order; `xml` is unchanged.
     ///
     /// # Errors
     ///
