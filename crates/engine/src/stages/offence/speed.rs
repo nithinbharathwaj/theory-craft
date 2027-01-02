@@ -3,7 +3,7 @@
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § calculate how often you hit
 // (lines 2844-3312); Modules/Data.lua data.misc AccuracyFalloffStart, MaxAccuracyRangePenalty
-// (lines 266-268) @ 868135ae
+// (lines 266-268) @ 868135ae; the trauma duration (line 3136) @ 60e8e7c4b
 
 mod combine;
 
@@ -585,7 +585,7 @@ impl Pass {
         let (cfg, skill_cfg) = (self.at.cfg(), CfgSel::Skill(&self.at.skill));
         let mods = self.mods;
         let duration = mods.sum(ctx, ModKind::Base, cfg, &names(["TraumaDuration"]))?;
-        let duration_names = names(["Duration", "DamagingAilmentDuration"]);
+        let duration_names = names(["Duration"]);
         let duration = duration * mods.modifier(ctx, skill_cfg, &duration_names)?;
         let extra_per_hit = mods.sum(ctx, ModKind::Base, cfg, &names(["ExtraTrauma"]))?;
         let per_stack = names(["SpeedPerTrauma"]);

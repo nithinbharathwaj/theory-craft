@@ -2,7 +2,7 @@
 //! range.
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § Calculate skill type stats
-// (lines 1572-1685) @ 868135ae
+// (lines 1597-1711) @ 60e8e7c4b
 
 use tc_core::calc::pob_math::lua;
 use tc_core::model::ModKind;
@@ -44,7 +44,7 @@ pub(super) fn projectiles(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), C
     }
     let (base, more) = run.projectiles(ctx)?;
     let count = if run.flag(ctx, "NoAdditionalProjectiles")? {
-        1.0
+        1.0 + fixed_extra(run, ctx)?
     } else {
         base * more
     };
@@ -60,6 +60,14 @@ pub(super) fn projectiles(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), C
     run.set(ctx, OutStat::ProjectileSpeedMod, speed)?;
     let two = lua::min(run.sum(ctx, &["TwoAdditionalProjectilesChance"])?, 100.0);
     run.set(ctx, OutStat::TwoAdditionalProjectiles, two)
+}
+
+/// The projectiles a skill with a fixed projectile count fires besides its default one.
+fn fixed_extra(run: &Run<'_>, ctx: &StageCtx<'_>) -> Result<f64, CalcError> {
+    if !run.truthy(ctx, "fixedProjectileCount")? {
+        return Ok(0.0);
+    }
+    Ok(run.data(ctx, "extraBaseProjectiles")?.unwrap_or(0.0))
 }
 
 fn splits(
