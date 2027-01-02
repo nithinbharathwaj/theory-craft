@@ -345,7 +345,7 @@ pub fn special_group(site: &str, sections: &[(u64, u64)]) -> &'static str {
 }
 
 /// The fingerprint of the globals every binding is written against (design note 0007 §7.3).
-const GLOBALS: &str = "a69fadc20efea797";
+const GLOBALS: &str = "4989ae8da304488d";
 
 /// Every group's bindings, in group order.
 const GROUPS: &[&[Binding]] = &[
