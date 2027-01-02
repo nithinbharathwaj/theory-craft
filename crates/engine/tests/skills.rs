@@ -482,7 +482,7 @@ type AttackCase = (
     &'static [(&'static str, &'static str)],
 );
 
-const ATTACK_CASES: [AttackCase; 13] = [
+const ATTACK_CASES: [AttackCase; 14] = [
     (
         "Hardwood Spear",
         None,
@@ -562,6 +562,12 @@ const ATTACK_CASES: [AttackCase; 13] = [
             ("Melee1HMacePlayer", "Weapon 1"),
             ("ParryDaggerPlayer", "Weapon 2"),
         ],
+    ),
+    (
+        "Wooden Club",
+        Some("Shortsword"),
+        None,
+        &[("Melee1HMacePlayer", "Weapon 1")],
     ),
     (
         "Shortsword",
@@ -677,6 +683,100 @@ fn skill_setup_default_attack_takes_over_a_players_group_of_a_gem_skill() {
         [
             default_attack("Weapon 2", SET_1),
             default_attack("Weapon 1", SET_1)
+        ]
+    );
+}
+
+/// [`DUAL_MACES`] with a Leather Buckler, item 2, in the off hand and the skill groups
+/// `skills`.
+fn mace_and_buckler(skills: &str) -> Build {
+    maces(skills, |xml| {
+        wielding(&xml, "Wooden Club", Some("Leather Buckler"))
+    })
+}
+
+#[test]
+fn skill_setup_default_attack_takes_over_the_item_group_older_builds_saved() {
+    for skill in ["ParryPlayer", "ParrySwordTwoHandPlayer"] {
+        let saved = format!(
+            r#"<Skill source="Item:2:Leather Buckler" slot="Weapon 2"><Gem skillId="{skill}" level="1"/><Gem skillId="ArcPlayer" level="1"/></Skill>"#
+        );
+        let setup = setup(&mace_and_buckler(&saved));
+        assert_eq!(
+            group_skills(&setup),
+            [vec!["ParryPlayer", "ArcPlayer"], vec!["Melee1HMacePlayer"]],
+            "{skill}"
+        );
+        assert_eq!(
+            group_origins(&setup),
+            [
+                default_attack("Weapon 2", SET_1),
+                default_attack("Weapon 1", SET_1)
+            ]
+        );
+        assert!(setup.skills().unsupported().is_empty(), "{skill}");
+    }
+    let other = r#"<Skill source="Item:2:Leather Buckler" slot="Weapon 1"><Gem skillId="ParryPlayer" level="1"/></Skill>"#;
+    let moved = setup(&mace_and_buckler(other));
+    assert_eq!(
+        group_skills(&moved),
+        [["Melee1HMacePlayer"], ["ParryPlayer"]]
+    );
+    assert_eq!(moved.skills().unsupported(), ["skills.item_granted"]);
+    let both = r#"<Skill source="Default Attack" slot="Weapon 2"><Gem skillId="ParryPlayer" level="1"/></Skill>
+        <Skill source="Item:2:Leather Buckler" slot="Weapon 2"><Gem skillId="ParryPlayer" level="1"/></Skill>"#;
+    let merged = setup(&mace_and_buckler(both));
+    assert_eq!(
+        group_skills(&merged),
+        [["ParryPlayer"], ["Melee1HMacePlayer"]]
+    );
+    assert_eq!(
+        merged.skills().unsupported(),
+        ["skills.legacy_default_attack"]
+    );
+}
+
+#[test]
+fn skill_setup_default_attack_restores_the_group_removed_under_its_items_grant() {
+    for skill in ["ParryPlayer", "ParrySwordTwoHandPlayer"] {
+        let removed = format!(
+            r#"<Skill removed="true" removedSource="Item:2:Leather Buckler" removedSlot="Weapon 2"
+            removedSkillId="{skill}"><Gem skillId="ArcPlayer" level="1"/></Skill>"#
+        );
+        let setup = setup(&mace_and_buckler(&removed));
+        assert_eq!(
+            group_skills(&setup),
+            [vec!["Melee1HMacePlayer"], vec!["ParryPlayer", "ArcPlayer"]],
+            "{skill}"
+        );
+    }
+}
+
+#[test]
+fn skill_setup_default_attack_an_item_shows_takes_the_supports_of_its_slot() {
+    let own = r#"<Skill slot="Weapon 2"><Gem skillId="ArcPlayer" level="1"/><Gem skillId="SupportAddedChaosDamagePlayer" level="1"/></Skill>
+        <Skill slot="Weapon 1"><Gem skillId="SupportAcrimonyPlayer" level="1"/></Skill>"#;
+    let setup = setup(&mace_and_buckler(own));
+    assert_eq!(
+        group_skills(&setup),
+        [
+            vec!["ArcPlayer", "SupportAddedChaosDamagePlayer"],
+            vec!["SupportAcrimonyPlayer"],
+            vec!["Melee1HMacePlayer"],
+            vec!["ParryPlayer", "SupportAddedChaosDamagePlayer"],
+        ]
+    );
+    let slots: Vec<_> = group_origins(&setup)
+        .into_iter()
+        .map(|(_, slot, _)| slot)
+        .collect();
+    assert_eq!(
+        slots,
+        [
+            None,
+            Some("Weapon 1".into()),
+            Some("Weapon 1".into()),
+            Some("Weapon 2".into())
         ]
     );
 }
