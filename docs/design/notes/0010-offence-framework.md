@@ -46,6 +46,13 @@ source, a copy of `actor.weaponData1` / `weaponData2` with the overrides at `:26
 one-hand attack writes an empty `/OffHand` (every bow and staff port of M3-17), and a spell writes
 no hand table.
 
+At 60e8e7c4b the main hand of a `replaceUnarmed` skill takes `1000 / skillData.attackTime` as its
+`AttackRate` and no other weapon value. Loop A adds `skillData.additionalAttackTime` (seconds) to
+the weapon's time, caps a pass with `PlagueBearerStored` at one use per charge time, and, for a
+skill limited by detonation, raises the hit time to at least
+`DetonationTime / ActiveEarthquakeLimit`. Without that limit's value the engine reports
+`offence.detonation_limit`.
+
 **Conversion** (`:2583–2665`, `processDamageConversion` `:74–107`). For each source type in
 `dmgTypeList` order (Physical, Lightning, Cold, Fire, Chaos): skill conversions
 (`SkillDamageConvertTo*`), each clamped at 0 and scaled down to 100% in total, leave
