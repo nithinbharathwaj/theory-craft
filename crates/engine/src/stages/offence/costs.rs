@@ -1,7 +1,8 @@
 //! Costs and the `DealNo*` flags, `offence.costs` (M3-10; CalcOffence.lua lines 2344-2582).
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § calculate costs, Eldritch
-// Battery, Sacrificial Zeal, preDamageFunc and corpse explosions (lines 2344-2575) @ 868135ae
+// Battery, Sacrificial Zeal, preDamageFunc and corpse explosions (lines 2344-2575) @ 868135ae;
+// the skill without a base cost (lines 2428-2430) and Mysticism (lines 2485-2502) @ 60e8e7c4b
 
 use tc_core::calc::cost::{CostPool, CostSums, ReservedMana, Resource, ResourceSums, costs};
 use tc_core::calc::pob_math::lua::{floor, min};
@@ -54,6 +55,21 @@ impl<'d> Costs<'d> {
         granted_effect(self.data, ctx, at)?.ok_or(CalcError::NoSkillLevel)
     }
 
+    /// Whether the skill has the `SkillType` `key`.
+    fn has_type(
+        &self,
+        ctx: &StageCtx<'_>,
+        at: &OffenceAt,
+        key: &'static str,
+    ) -> Result<bool, CalcError> {
+        let kind = Tables::new(self.data).constant("SkillType", key)?;
+        let kind = SkillTypeId::from_pob(kind).ok_or(CalcError::MissingData {
+            table: "SkillType",
+            key,
+        })?;
+        Ok(ctx.skill_calc(&at.skill)?.cfg().skill.types.contains(&kind))
+    }
+
     /// The mana reservation that becomes part of the mana cost, for a skill of type
     /// `ReservationBecomesCost`.
     fn reserved_mana(
@@ -61,15 +77,10 @@ impl<'d> Costs<'d> {
         ctx: &StageCtx<'_>,
         at: &OffenceAt,
     ) -> Result<Option<ReservedMana>, CalcError> {
-        let kind = Tables::new(self.data).constant("SkillType", "ReservationBecomesCost")?;
-        let kind = SkillTypeId::from_pob(kind).ok_or(CalcError::MissingData {
-            table: "SkillType",
-            key: "ReservationBecomesCost",
-        })?;
-        let calc = ctx.skill_calc(&at.skill)?;
-        if !calc.cfg().skill.types.contains(&kind) {
+        if !self.has_type(ctx, at, "ReservationBecomesCost")? {
             return Ok(None);
         }
+        let calc = ctx.skill_calc(&at.skill)?;
         let number = |key| data_number(&calc.data, key, self.id());
         let mana = ctx.state().stats(at.actor)?.get(OutStat::Mana);
         Ok(Some(ReservedMana {
@@ -93,9 +104,10 @@ impl Stage for Costs<'_> {
         let at = OffenceAt::of(invocation)?;
         let mods = Mods::skill(ctx, &at.skill)?;
         let skill = self.granted_effect(ctx, &at)?;
-        if !mods.flag(ctx, at.cfg(), &[name("HasNoCost")])? {
-            let level = Level::of(ctx.skill_calc(&at.skill)?.level, &skill);
-            let sums = sums(ctx, mods, &at, level, self.id())?;
+        let level = Level::of(ctx.skill_calc(&at.skill)?.level, &skill);
+        if !mods.flag(ctx, at.cfg(), &[name("HasNoCost")])? && level.has_cost()? {
+            let spell = self.has_type(ctx, &at, "Spell")?;
+            let sums = sums(ctx, mods, &at, level, spell, self.id())?;
             let reserved = self.reserved_mana(ctx, &at)?;
             write_costs(ctx, at.actor, &sums, reserved)?;
         }
@@ -156,6 +168,22 @@ impl<'s> Level<'s> {
         }
     }
 
+    /// Whether `grantedEffectLevel.cost` names any resource, even at a cost of 0.
+    fn has_cost(self) -> Result<bool, CalcError> {
+        match self {
+            Self::Known(level) => Ok(!level.cost.is_empty()),
+            Self::Unknown(skill) => {
+                let mut costed = skill.levels.iter().map(|(_, level)| !level.cost.is_empty());
+                let first = costed.next().ok_or(CalcError::NoSkillLevel)?;
+                costed
+                    .all(|has| has == first)
+                    .then_some(first)
+                    .ok_or(CalcError::NoSkillLevel)
+            }
+            Self::Missing => Err(CalcError::NoSkillLevel),
+        }
+    }
+
     /// `grantedEffectLevel.cost[resource]`.
     fn cost(self, resource: Resource) -> Result<Option<f64>, CalcError> {
         let of = |level: &SkillLevel| {
@@ -200,6 +228,7 @@ fn sums(
     mods: Mods,
     at: &OffenceAt,
     level: Level<'_>,
+    spell: bool,
     stage: StageId,
 ) -> Result<CostSums, CalcError> {
     let cfg = at.cfg();
@@ -219,7 +248,8 @@ fn sums(
         rage_instead_of_souls: mods.flag(ctx, cfg, &[name("CostRageInsteadOfSouls")])?,
         ..CostSums::default()
     };
-    let life_pays = sums.life_instead_of_mana || sums.hybrid_life > 0.0;
+    sums.es_instead_of_mana = mods.flag(ctx, cfg, &[name("SpellCostESInsteadOfMana")])? && spell;
+    let moves_mana = sums.life_instead_of_mana || sums.es_instead_of_mana || sums.hybrid_life > 0.0;
     for resource in Resource::ALL {
         let r = resource.pob_name();
         let pool = pool_name(resource.pool());
@@ -238,7 +268,7 @@ fn sums(
             })?),
             None => level.cost(resource)?,
         };
-        let own_total = if life_pays && resource.pool() == CostPool::Mana {
+        let own_total = if moves_mana && resource.pool() == CostPool::Mana {
             upfront(ctx, &[name(&format!("{r}Cost"))])?
         } else {
             0.0
