@@ -1,8 +1,8 @@
 //! The "Masteries" to "Leech Related" sections of `specialModList`
 //! (design note 0007 §7.4, M2-12).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 2708, 2716, 2721, 2724, 2727,
-// 2730, 2755, 2757, 2758, 2776, 2779, 2785, 2788, 2794, 2806, 2818) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 2794, 2802, 2807, 2810, 2813,
+// 2816, 2841, 2843, 2844, 2869, 2872, 2878, 2881, 2893, 2905, 2917) @ 60e8e7c4
 
 use tc_core::ParseResult;
 use tc_core::model::ModFlags;
@@ -103,7 +103,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%a+%s?%a*) leech recovers based on y?o?u?r? ?(%a+) damage as well as physical damage$",
-        "80814acdbee39f81",
+        "fdd4c0226c81bb8b",
         &ByResource([
             &Mods([stat_upper("LifeLeechBasedOn", Cap(2), "Damage").flag()]),
             &Mods([stat_upper("ManaLeechBasedOn", Cap(2), "Damage").flag()]),
@@ -112,7 +112,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%a+%s?%a*) leech recovers based on y?o?u?r? ?(%a+) damage instead of physical damage$",
-        "cd16981d8cf2970b",
+        "e36b3a73c49a05c2",
         &ByResource([
             &Mods([
                 stat_upper("LifeLeechBasedOn", Cap(2), "Damage").flag(),
@@ -130,7 +130,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^leech recovers based on y?o?u?r? ?(%a+) damage as well as physical damage$",
-        "bb566d4782cfc432",
+        "8f7d8b51b286b41b",
         &Mods([
             stat_upper("LifeLeechBasedOn", Cap(1), "Damage").flag(),
             stat_upper("ManaLeechBasedOn", Cap(1), "Damage").flag(),
