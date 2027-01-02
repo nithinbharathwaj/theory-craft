@@ -183,8 +183,7 @@ const totalDot: Check = (value, output) =>
     value !== output.CausticGroundDPS &&
     value !== (output.TotalIgniteDPS ?? output.IgniteDPS) &&
     value !== output.BurningGroundDPS &&
-    value !== output.BleedDPS &&
-    value !== output.CorruptingBloodDPS);
+    value !== output.BleedDPS);
 
 const combinedDps: Check = (value, output) =>
   value !== (output.TotalDPS ?? 0) + (output.TotalDot ?? 0) &&
@@ -261,9 +260,6 @@ const OFFENCE: readonly StatRowDef[] = [
     cond: beyondHits("PoisonDPS", "IgniteDPS", "ImpaleDPS", "BleedDPS"),
   }),
   row("BleedDPS", "Bleed DPS", ".1f", { warn: dotCapped("Bleed DPS exceeds in game limit") }),
-  row("CorruptingBloodDPS", "Corrupting Blood DPS", ".1f", {
-    warn: dotCapped("Corrupting Blood DPS exceeds in game limit"),
-  }),
   row("BleedDamage", "Total Damage per Bleed", ".1f", { flag: "showAverage" }),
   row("WithBleedDPS", "Total DPS inc. Bleed", ".1f", {
     flag: "notAverage",
@@ -344,6 +340,7 @@ const OFFENCE: readonly StatRowDef[] = [
     "life",
   ),
   cost("ESCost", "Energy Shield Cost", "d", "ESHasCost", "es"),
+  cost("ESPercentCost", "Energy Shield Cost", "d%%", "ESPercentHasCost", "es"),
   cost("ESPerSecondCost", "ES Cost per second", ".2f", "ESPerSecondHasCost", "es"),
   cost("ESPercentPerSecondCost", "ES Cost per second", ".2f%%", "ESPercentPerSecondHasCost", "es"),
   cost("WardCost", "Runic Ward Cost", "d", "WardHasCost"),
