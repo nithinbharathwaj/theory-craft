@@ -477,18 +477,21 @@ fn committed_stat_map_has_its_invalid_mods_and_typed_templates() {
         .flat_map(|(stat, mapping)| mapping.parts.iter().map(move |part| (stat, part)))
         .filter_map(|(stat, part)| match part {
             MapPart::Invalid { path, .. } => Some((stat, path.as_str())),
-            MapPart::Mod(_) | MapPart::Group { .. } => None,
+            MapPart::Mod(_) | MapPart::Group { .. } | MapPart::FlagGroup { .. } => None,
         })
         .collect();
     assert_eq!(
         invalid,
         [
-            ("base_skill_applies_parry", "/value"),
-            ("base_skill_applies_parry", "/value"),
             ("cannot_be_stunned_while_leeching", "/flags"),
             ("spell_damage_+%_per_10_int", "/#1"),
         ]
     );
+    let parry = &map.get("base_skill_applies_parry").unwrap().parts;
+    let flag_groups = parry
+        .iter()
+        .filter(|part| matches!(part, MapPart::FlagGroup { mods } if mods.len() == 1));
+    assert_eq!((parry.len(), flag_groups.count()), (4, 2));
     let arrows = map.get("base_number_of_arrows").unwrap();
     assert_eq!(arrows.scale.base, Some(-1.0));
     let MapPart::Group { mods, scale } =
@@ -529,7 +532,9 @@ fn committed_skill_stat_maps_are_valid_and_global_effects_include_inherited_ones
                             MapPart::Invalid { path, .. } => {
                                 Some(format!("{} {set} {stat} {}", skill.id, path.as_str()))
                             }
-                            MapPart::Mod(_) | MapPart::Group { .. } => None,
+                            MapPart::Mod(_) | MapPart::Group { .. } | MapPart::FlagGroup { .. } => {
+                                None
+                            }
                         })
                 })
         })
