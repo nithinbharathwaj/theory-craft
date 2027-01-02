@@ -23,7 +23,7 @@ use tc_engine::{
     PassEnv, PassKind, Schedule, ScheduleProblem, Scope, State,
 };
 
-use common::{DATA, WITCH, Xml, data_with};
+use common::{DATA, WITCH, Xml, data_with, data_with_each};
 
 /// Runs setup on `build` within `limits`, and gives the envs.
 fn run(build: &Build, limits: BudgetLimits) -> Result<Envs, CalcError> {
@@ -146,6 +146,22 @@ fn setup_counts_allocated_notables_and_those_that_apply_to_armour() {
         armour,
         Some(notable_count("Multiplier:AllocatedConnectedNotable", 2))
     );
+}
+
+#[test]
+fn setup_counts_no_connected_notable_when_no_node_applies_to_armour() {
+    let data = data_with_each(FileName::Nodes, |node| {
+        let CanonValue::Object(fields) = node else {
+            panic!("{node:?}");
+        };
+        let Some(CanonValue::Object(tree)) = fields.get_mut(&CanonKey::Str("tree".into())) else {
+            panic!("{fields:?}");
+        };
+        tree.remove(&CanonKey::Str("applyToArmour".into()));
+    });
+    let [all, armour] = smith_notable_counts(&data);
+    assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
+    assert_eq!(armour, None);
 }
 
 #[test]
