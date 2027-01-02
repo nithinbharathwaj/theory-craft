@@ -252,8 +252,9 @@ pub struct Gem {
     pub variant_id: Box<str>,
     /// The name of the gem's base type, if PoB gives one.
     pub base_type_name: Option<Box<str>>,
-    /// PoB's `secondaryEffectName`: the name of the skill the gem grants on an item, where it
-    /// differs from the gem's.
+    /// PoB's `secondaryEffectName`, set when the game gives the gem effect a secondary support
+    /// name. A granted support's item skill is looked up by it instead of by the gem's name,
+    /// which it may equal.
     pub secondary_effect_name: Option<Box<str>>,
     /// PoB's `gemType`, such as `Support`.
     pub gem_type: Box<str>,
