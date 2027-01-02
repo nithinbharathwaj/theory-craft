@@ -319,12 +319,23 @@ diverging = [
   { id = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", catch_up = ["pb-gen-l3-split"], reason = "gen_l3 cannot write the corpus at 0.28.1 (items.jsonl exceeds the 64 MiB frame cap), so the L3 baseline stays measured at 868135ae", items = ["acceptance/l3-items.toml"] },
 ]
 
-# Each L4 fixture whose `SkillDPS`, `FullDPS` or `FullDotDPS` differs from its golden.
+# Each path of an L4 fixture under `SkillDPS`, `FullDPS` or `FullDotDPS` whose value is not its
+# golden's, or that one side lacks, as `<fixture> <path>`.
 [[check]]
 name = "build_output.full_dps"
 owner = "crates/engine/tests/build_output.rs"
 diverging = [
-  { id = "pass-minion-fulldps-witch-l50", reason = "the Raise Zombie round runs on its minion, whose offence is not calculated (fulldps.minion)" },
-  { id = "port-offence-armour-break-fulldps-witch-l50", reason = "Bonestorm's preDamageFunc, an embedded skill function, does not run (skill.embedded_function), so its TotalDPS, the main pass's included, differs" },
-  { id = "proj-two-skill-sorceress-l50", reason = "the Fireball round's IgniteDPS is not written, as offence does not calculate ailments yet (fulldps.ailments), so its Best Ignite DPS entry is missing" },
+  { id = "pass-minion-fulldps-witch-l50 /FullDPS", reason = "the Raise Zombie round runs on its minion, whose offence is not calculated (fulldps.minion)" },
+  { id = "pass-minion-fulldps-witch-l50 /SkillDPS/#2/count", reason = "the Raise Zombie round runs on its minion, whose offence is not calculated (fulldps.minion)" },
+  { id = "pass-minion-fulldps-witch-l50 /SkillDPS/#2/dps", reason = "the Raise Zombie round runs on its minion, whose offence is not calculated (fulldps.minion)" },
+  { id = "pass-minion-fulldps-witch-l50 /SkillDPS/#2/name", reason = "the Raise Zombie round runs on its minion, whose offence is not calculated (fulldps.minion)" },
+  { id = "pass-minion-fulldps-witch-l50 /SkillDPS/#2/skillPart", reason = "the Raise Zombie round runs on its minion, whose offence is not calculated (fulldps.minion)" },
+  { id = "port-offence-armour-break-fulldps-witch-l50 /FullDPS", reason = "Bonestorm's preDamageFunc, an embedded skill function, does not run (skill.embedded_function), so its TotalDPS, the main pass's included, differs" },
+  { id = "port-offence-armour-break-fulldps-witch-l50 /SkillDPS/#1/dps", reason = "Bonestorm's preDamageFunc, an embedded skill function, does not run (skill.embedded_function), so its TotalDPS, the main pass's included, differs" },
+  { id = "proj-two-skill-sorceress-l50 /FullDPS", reason = "the Fireball round's IgniteDPS is not written, as offence does not calculate ailments yet (fulldps.ailments), so its Best Ignite DPS entry is missing" },
+  { id = "proj-two-skill-sorceress-l50 /FullDotDPS", reason = "the Fireball round's IgniteDPS is not written, as offence does not calculate ailments yet (fulldps.ailments), so its Best Ignite DPS entry is missing" },
+  { id = "proj-two-skill-sorceress-l50 /SkillDPS/#3/count", reason = "the Fireball round's IgniteDPS is not written, as offence does not calculate ailments yet (fulldps.ailments), so its Best Ignite DPS entry is missing" },
+  { id = "proj-two-skill-sorceress-l50 /SkillDPS/#3/dps", reason = "the Fireball round's IgniteDPS is not written, as offence does not calculate ailments yet (fulldps.ailments), so its Best Ignite DPS entry is missing" },
+  { id = "proj-two-skill-sorceress-l50 /SkillDPS/#3/name", reason = "the Fireball round's IgniteDPS is not written, as offence does not calculate ailments yet (fulldps.ailments), so its Best Ignite DPS entry is missing" },
+  { id = "proj-two-skill-sorceress-l50 /SkillDPS/#3/source", reason = "the Fireball round's IgniteDPS is not written, as offence does not calculate ailments yet (fulldps.ailments), so its Best Ignite DPS entry is missing" },
 ]

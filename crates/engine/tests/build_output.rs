@@ -6,7 +6,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
@@ -95,20 +95,65 @@ fn differing<'f>(
 
 const FULL_DPS: [&str; 3] = ["/SkillDPS", "/FullDPS", "/FullDotDPS"];
 
+/// Each path under `keys` whose value in `ours` is not PoB's, or that one side lacks, as
+/// `<id> <path>`, with both values.
+fn differing_paths(id: &str, ours: &Output, pob: &Output, keys: &[&str]) -> Vec<(String, String)> {
+    let ours: BTreeMap<_, _> = under(ours, keys).into_iter().collect();
+    let pob: BTreeMap<_, _> = under(pob, keys).into_iter().collect();
+    let paths: BTreeSet<&String> = ours.keys().chain(pob.keys()).collect();
+    (paths.into_iter())
+        .map(|path| (path, ours.get(path), pob.get(path)))
+        .filter(|(_, ours, pob)| ours != pob)
+        .map(|(path, ours, pob)| {
+            (
+                format!("{id} {path}"),
+                format!("ours {ours:?}, PoB {pob:?}"),
+            )
+        })
+        .collect()
+}
+
 /// Every fixture gets PoB's `SkillDPS`, `FullDPS` and `FullDotDPS`, the seven with a Full DPS
-/// entry included, but those the `build_output.full_dps` check of `pin_divergences.toml` lists.
+/// entry included, but the paths the `build_output.full_dps` check of `pin_divergences.toml` lists.
 #[test]
 fn calculate_full_dps_keys_match_every_golden_but_the_pinned_divergences() {
     let with_entries = (FIXTURES.iter())
         .filter(|fixture| !under(&fixture.pob, &["/SkillDPS/#1"]).is_empty())
         .count();
     assert_eq!(with_entries, 7);
-    let failures = differing(FIXTURES.iter(), &FULL_DPS);
+    let failures: Vec<(String, String)> = (FIXTURES.iter())
+        .flat_map(|fixture| differing_paths(&fixture.id, &fixture.ours, &fixture.pob, &FULL_DPS))
+        .collect();
     let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
     let check = known.check("build_output.full_dps").unwrap();
     if let Err(drift) = check.verify(failures.iter().map(|(id, _)| id)) {
         panic!("{drift}\n{failures:#?}");
     }
+}
+
+#[test]
+fn full_dps_check_of_a_pinned_fixture_fails_on_its_other_differing_path() {
+    let output = |json: &str| flat(&canon::decode(json.as_bytes()).unwrap());
+    let ours = output(r#"{"FullDPS":1,"SkillDPS":[{"dps":1},{"dps":0}]}"#);
+    let pob = output(r#"{"FullDPS":2,"SkillDPS":[{"dps":1},{"dps":1}]}"#);
+    let known = tc_crosscheck::pin_divergences::PinDivergences::from_toml(
+        r#"
+schema = "pin-divergences.v1"
+pob_commit = "0"
+[[check]]
+name = "build_output.full_dps"
+owner = "crates/engine/tests/build_output.rs"
+diverging = [{ id = "f /FullDPS", reason = "r" }]
+"#,
+        |path| panic!("read {path}"),
+    )
+    .unwrap();
+    let failures = differing_paths("f", &ours, &pob, &FULL_DPS);
+    let drift = (known.check("build_output.full_dps").unwrap())
+        .verify(failures.iter().map(|(id, _)| id))
+        .unwrap_err();
+    assert_eq!(drift.unlisted, ["f /SkillDPS/#2/dps"]);
+    assert_eq!(drift.stale, Vec::<String>::new());
 }
 
 /// The spec and point totals of every fixture are PoB's, but where the player's ModDb lacks a
