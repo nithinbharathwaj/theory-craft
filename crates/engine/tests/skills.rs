@@ -1439,18 +1439,27 @@ fn skill_setup_reports_a_socketed_rune_granting_a_skill_in_another_weapon_set() 
             "Rarity: RARE\nA\nWooden Club\nSockets: S\nRune: Lesser Desert Rune\nImplicits: 1\n{rune_line}"
         )
     };
-    let unsupported = |text: &str| {
-        let build = maces("", |xml| item_in(&xml, text, "Weapon 1 Swap"));
+    let unsupported_with = |groups: &str, text: &str| {
+        let build = maces(groups, |xml| item_in(&xml, text, "Weapon 1 Swap"));
         let setup = resolve(&build, &DATA, &Lines, &mut RequestBudget::default()).unwrap();
         setup.skills().unsupported().to_vec()
     };
+    let unsupported = |text: &str| unsupported_with("", text);
     let rune = club("{enchant}{rune}Adds 4 to 6 Fire Damage");
     assert_eq!(
         unsupported(&rune),
         ["skills.weapon_set_contexts", "skills.item_granted"]
     );
     let empty = "Rarity: RARE\nA\nWooden Club\nImplicits: 0";
-    assert_eq!(unsupported(empty), ["skills.weapon_set_contexts"]);
+    assert_eq!(unsupported(empty), Vec::<&str>::new());
+    let contexts: &[&str] = &["skills.weapon_set_contexts"];
+    let default = r#"<Skill enabled="true"><Gem skillId="FireballPlayer" level="1"/></Skill>
+        <Skill enabled="true" source="Default Attack" slot="Weapon 1 Swap" set1="false" set3="false"{}><Gem skillId="Melee1HMacePlayer" level="1"/>{}</Skill>"#;
+    let support = r#"<Gem gemId="Metadata/Items/Gem/SupportGemAbidingHex" level="1"/>"#;
+    for (attrs, gems) in [(r#" includeInFullDPS="true""#, ""), ("", support)] {
+        let group = default.replacen("{}", attrs, 1).replacen("{}", gems, 1);
+        assert_eq!(unsupported_with(&group, empty), contexts, "{group}");
+    }
 }
 
 #[test]

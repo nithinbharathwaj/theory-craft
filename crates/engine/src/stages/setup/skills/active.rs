@@ -2,8 +2,9 @@
 //! mote counts.
 
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1905-1906, 2307-2390,
-// 2436-2485, 2491-2516, 2546-2562, 2564-2576, 2597-2608, 2666-2669) @ 868135ae. No skill in the
-// data has `hideFromSideBar`, so that test is left out.
+// 2436-2485, 2491-2516, 2546-2562, 2564-2576, 2597-2608, 2666-2669) @ 868135ae, and its weapon
+// set contexts (lines 2727-2735) @ 60e8e7c4b. No skill in the data has `hideFromSideBar`, so
+// that test is left out.
 
 use std::sync::Arc;
 use tc_core::RequestBudget;
@@ -11,6 +12,7 @@ use tc_core::budget::Counter;
 
 use tc_data::Skill;
 
+use super::granted::DEFAULT_ATTACK_SOURCE;
 use super::supports::{Candidate, best_supports, filter_contexts, support_level};
 use super::{GemInstance, Group, SkillRecords, Unsupported, lua_eq, position};
 use crate::CalcError;
@@ -275,10 +277,15 @@ fn diagnose(group: &Group<'_>, sets: Sets, unsupported: &mut Unsupported) {
     }
 }
 
-/// The weapon set an enabled group is used in, if it is not the env's.
+/// The weapon set an enabled group is used in, if it is not the env's and PoB builds that set a
+/// context for the group: a bare default attack, alone in its group and out of full DPS, has
+/// none.
 fn other_set(group: &Group<'_>, sets: Sets) -> Option<f64> {
     let used = group.weapon_set(sets.active);
-    (group.enabled && !lua_eq(used, sets.env)).then_some(used)
+    let bare_default_attack = group.source.as_deref() == Some(DEFAULT_ATTACK_SOURCE)
+        && group.gems.len() <= 1
+        && !group.include_in_full_dps;
+    (group.enabled && !lua_eq(used, sets.env) && !bare_default_attack).then_some(used)
 }
 
 /// Whether the group is used in the third weapon set, not the env's, while the active item set

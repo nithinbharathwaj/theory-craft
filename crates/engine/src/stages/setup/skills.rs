@@ -333,6 +333,8 @@ pub fn resolve_skills<'d>(
     let mut third_set_item_grants = false;
     for (set, _) in other_sets {
         if set <= count {
+            // The group of the item's skill is no bare default attack: PoB builds its set a context.
+            unsupported.add("skills.weapon_set_contexts");
             unsupported.add("skills.item_granted");
         } else {
             third_set_item_grants = true;
