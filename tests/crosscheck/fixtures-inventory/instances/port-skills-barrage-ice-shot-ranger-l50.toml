@@ -1,5 +1,5 @@
-# The main pass for Ice Shot, then a skill pass that caches the cost of Barrage; the bow has no
-# default attack at the pin.
+# The main pass for Ice Shot, a skill pass that caches the cost of Barrage, and a skill pass for
+# the bow's default attack.
 schema = "instances.v1"
 fixture = "port-skills-barrage-ice-shot-ranger-l50"
 keys = [
@@ -45,4 +45,24 @@ keys = [
   "offence.exit|player|BarragePlayer|-|skill|1",
   "perform.exit|player|BarragePlayer|-|skill|1",
   "perform.exit|enemy|BarragePlayer|-|skill|1",
+  "defence.entry|player|MeleeBowPlayer|-|skill|1",
+  "defence.exit|player|MeleeBowPlayer|-|skill|1",
+  "triggers.entry|player|MeleeBowPlayer|-|skill|1",
+  "triggers.exit|player|MeleeBowPlayer|-|skill|1",
+  "offence.entry|player|MeleeBowPlayer|-|skill|1",
+  "offence.costs|player|MeleeBowPlayer|-|skill|1",
+  "offence.pass_list|player|MeleeBowPlayer|-|skill|1",
+  "offence.hit_chance_speed|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.combine_speed|player|MeleeBowPlayer|-|skill|1",
+  "offence.hand_buffs|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.crit|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.damage_effects|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.hit_damage|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.leech|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.average_dps|player|MeleeBowPlayer|MainHand|skill|1",
+  "offence.combine_dps|player|MeleeBowPlayer|-|skill|1",
+  "offence.combine_leech|player|MeleeBowPlayer|-|skill|1",
+  "offence.exit|player|MeleeBowPlayer|-|skill|1",
+  "perform.exit|player|MeleeBowPlayer|-|skill|1",
+  "perform.exit|enemy|MeleeBowPlayer|-|skill|1",
 ]

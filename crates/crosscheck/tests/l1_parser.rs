@@ -124,16 +124,15 @@ fn score_fails_an_oracle_only_line_and_the_fallback_is_compiled_out() {
     assert_eq!(scores.wrong, [line]);
 }
 
-tc_crosscheck::at_pin!(score_groups_by_origin_form_special_and_case);
-fn score_groups_by_origin_form_special_and_case() {
+fn grouped() -> Scores {
     let ring = json!([{"flags": 0, "keywordFlags": 0, "name": "AdditionalRingSlot",
         "type": "FLAG", "value": true}]);
     let bounty = json!([{"flags": 0, "keywordFlags": 0, "name": "ExtraSkill", "type": "LIST",
-        "value": {"level": 20, "skillId": "SupportLifeFlaskPlayer"}}]);
+        "value": {"level": 20, "skillId": "MalicePlayer"}}]);
     let mut ring = record("+1 Ring Slot", &ring);
     ring["special_pattern"] = json!("^%+1 ring slot$");
     ring["form"] = json!(null);
-    let mut bounty = record("Grants Skill: Level 20 Life Bounty", &bounty);
+    let mut bounty = record("Grants Skill: Level 20 Malice", &bounty);
     bounty["special_pattern"] = json!("^grants skill: level (%d+) (.+)$");
     bounty["form"] = json!(null);
     bounty["origin"] = json!(["gem", "unique"]);
@@ -141,17 +140,29 @@ fn score_groups_by_origin_form_special_and_case() {
     synthetic["origin"] = json!(["synthetic"]);
     synthetic["case"] = json!("no_match");
     synthetic["candidates"] = json!([]);
-    let scores = scored(&[ring, bounty, synthetic]);
+    scored(&[ring, bounty, synthetic])
+}
+
+tc_crosscheck::at_pin!(score_passes_each_grouped_line_overall_and_in_its_form);
+fn score_passes_each_grouped_line_overall_and_in_its_form() {
+    let scores = grouped();
+    assert_eq!(
+        (scores.overall, scores.forms.get("none")),
+        (tally(3, 0, 0, 0), Some(&tally(2, 0, 0, 0)))
+    );
+}
+
+#[test]
+fn score_groups_by_origin_form_special_and_case() {
+    let scores = grouped();
     let names = |rows: &std::collections::BTreeMap<String, Tally>| -> Vec<String> {
         rows.keys().cloned().collect()
     };
-    assert_eq!(scores.overall, tally(3, 0, 0, 0));
     assert_eq!(
         names(&scores.origins),
         ["gem", "synthetic", "tree", "unique"]
     );
     assert_eq!(names(&scores.forms), ["BASE", "none"]);
-    assert_eq!(scores.forms["none"], tally(2, 0, 0, 0));
     let groups = ["M2-17 extra_skill_conversion_crit", "none", "static"];
     assert_eq!(names(&scores.groups), groups);
     assert_eq!(names(&scores.cases), ["no_match"]);

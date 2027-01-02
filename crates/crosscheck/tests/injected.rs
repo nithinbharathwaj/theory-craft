@@ -717,7 +717,7 @@ fn the_dual_wield_skill_state_decodes_both_hands_cfgs_and_weapons() {
     let got = with_skill_state(FIXTURES[0]);
     let calc = got.skill.as_ref().unwrap().calc.as_ref().unwrap();
     assert!(calc.flags.contains("bothWeaponAttack"));
-    assert_eq!(calc.data.number("doubleHitsWhenDualWielding"), Some(-30.0));
+    assert_eq!(calc.data.number("doubleHitsWhenDualWielding"), Some(1.0));
     assert!(calc.cfg.conditions.is_empty());
     assert_eq!(calc.cfg.skill.name.as_deref(), Some("Boneshatter"));
     assert_eq!(calc.cfg.skill.id.as_deref(), Some("BoneshatterPlayer"));
@@ -876,8 +876,21 @@ fn checkpoint_with_decodes_the_supports_with_their_gem_colours() {
     );
 }
 
-/// The dual wield's first capture of `point` in `hand`, inside loop B, decoded after `edit`.
 fn in_hand(point: &str, hand: &str, edit: impl FnOnce(&mut Value)) -> Result<Checkpoint, Error> {
+    captured(point, hand, |capture| {
+        if let Some(output) = capture["output"].as_object_mut() {
+            output.retain(|path, _| {
+                let stat =
+                    (path.strip_prefix("/MainHand/")).or_else(|| path.strip_prefix("/OffHand/"));
+                stat.is_none_or(|stat| HandStat::from_pob(stat).is_some())
+            });
+        }
+        edit(capture);
+    })
+}
+
+/// The dual wield's first capture of `point` in `hand`, inside loop B, decoded after `edit`.
+fn captured(point: &str, hand: &str, edit: impl FnOnce(&mut Value)) -> Result<Checkpoint, Error> {
     let bytes = trace(FIXTURES[0]);
     let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
     let keys = parse_trace_captures(&bytes).unwrap().into_iter();
@@ -894,7 +907,7 @@ fn off_hand_buffs(edit: impl FnOnce(&mut Value)) -> Result<Checkpoint, Error> {
     in_hand("offence.hand_buffs", "OffHand", edit)
 }
 
-tc_crosscheck::at_pin!(a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env);
+#[test]
 fn a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env() {
     let got = off_hand_buffs(|_| {}).unwrap();
     let player = got
@@ -917,7 +930,7 @@ fn a_loop_b_capture_decodes_the_pass_list_hand_tables_attached_cfgs_and_env() {
     assert!(env.config.contains(&repeat));
 }
 
-tc_crosscheck::at_pin!(checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit);
+#[test]
 fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit() {
     let swapped = off_hand_buffs(|capture| {
         let at = "/skill/weapons/MainHand/cfg/skillStats";
@@ -939,7 +952,17 @@ fn checkpoint_with_refuses_skill_stats_a_pass_or_a_hand_table_that_do_not_fit() 
     assert_eq!(invalid_field(hand_text), "hand stat");
 }
 
-tc_crosscheck::at_pin!(the_average_dps_capture_decodes_the_hit_damage_totals);
+#[test]
+fn the_off_hand_buffs_capture_decodes_as_captured() {
+    captured("offence.hand_buffs", "OffHand", |_| {}).unwrap();
+}
+
+#[test]
+fn the_average_dps_capture_decodes_as_captured() {
+    captured("offence.average_dps", "MainHand", |_| {}).unwrap();
+}
+
+#[test]
 fn the_average_dps_capture_decodes_the_hit_damage_totals() {
     let got = in_hand("offence.average_dps", "MainHand", |_| {}).unwrap();
     let names: Vec<&str> = got.locals.iter().map(|(name, _)| &**name).collect();

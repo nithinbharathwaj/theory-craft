@@ -1,6 +1,7 @@
 //! Stage 4 of design note 0003 §2: the rest of the character's base mods.
 
-// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 984-1045) @ 0ed218c5
+// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 984-1045) @ 0ed218c5,
+// § Soul Eater @ 60e8e7c4b
 
 use tc_build::{Build, ConfigValue};
 use tc_core::model::{ActorLink, KeywordFlags, ModFlags, ModKind, ModValue, SkillTypeId};
@@ -173,11 +174,14 @@ impl Character<'_> {
         ]);
         mods.extend(self.rampage_mods()?);
         mods.extend([
-            inc("Speed", 5.0)
+            inc("Speed", 1.0)
                 .flags(ModFlags::ATTACK)
                 .tag(multiplier("SoulEater").into()),
-            inc("Speed", 5.0)
+            inc("Speed", 1.0)
                 .flags(ModFlags::CAST)
+                .tag(multiplier("SoulEater").into()),
+            inc("WarcrySpeed", 1.0)
+                .keyword_flags(KeywordFlags::WARCRY)
                 .tag(multiplier("SoulEater").into()),
             NewMod::base("ActiveTrapLimit", self.trap_limit()?),
             NewMod::base("ActiveMineLimit", self.mine_limit()?),
