@@ -229,7 +229,7 @@ owner = "crates/engine/tests/skills.rs"
 diverging = [
   { id = 'TriggeredCorruptingCryPlayer: data: ours SkillData({"inheritsGemLevel": Bool(true)}), PoB SkillData({"ignoresTickRate": Bool(false), "inheritsGemLevel": Bool(true), "triggerRate": Number(0.12470382840753211), "triggerSourceUUID": Str("InfernalCry_NO_SLOT_1_1_WS1"), "triggered": Bool(true)})', items = ["offence-corrupted-blood-cry-warrior-l50"], reason = "the trigger rate and source a triggered skill's data holds (CalcTriggers.lua), which we do not calculate" },
 ]
-counts = { checked = 49 }
+counts = { checked = 53 }
 
 # Each node or option whose walked mods differ from the oracle's, as
 # `node <node> <option>: <the mod names that differ>`.
@@ -272,7 +272,7 @@ diverging = [
 [[check]]
 name = "offence.costs"
 owner = "crates/engine/tests/offence_costs.rs"
-counts = { passed = 78 }
+counts = { passed = 88 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.
@@ -301,14 +301,14 @@ counts = { "M3-15-hand-buffs-main-hand" = 27, "M3-15-hand-buffs-minion" = 1, "M3
 name = "offence.average_dps"
 owner = "crates/engine/tests/offence_average_dps.rs"
 diverging = []
-counts = { "M3-15-main-hand" = 22, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
+counts = { "M3-15-main-hand" = 24, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 25, "M3-15-skill-dual-wield" = 3 }
 
 # Each traced skill with items whose hand or mod flags differ from PoB's or that we do not set
 # up, as `<fixture> <skill>: <differences>`, and how many skills it checks.
 [[check]]
 name = "weapons.flags"
 owner = "crates/engine/tests/weapons.rs"
-counts = { checked = 29 }
+counts = { checked = 31 }
 
 # Each path a golden writes under a declared table that is not declared.
 [[check]]
