@@ -252,6 +252,10 @@ pub struct Gem {
     pub variant_id: Box<str>,
     /// The name of the gem's base type, if PoB gives one.
     pub base_type_name: Option<Box<str>>,
+    /// PoB's `secondaryEffectName`, set when the game gives the gem effect a secondary support
+    /// name. A granted support's item skill is looked up by it instead of by the gem's name,
+    /// which it may equal.
+    pub secondary_effect_name: Option<Box<str>>,
     /// PoB's `gemType`, such as `Support`.
     pub gem_type: Box<str>,
     /// The gem's tags, ascending, such as `spell`.
@@ -273,7 +277,7 @@ pub struct Gem {
 
 /// The fields of a gem record this crate does not read: display data and the additional skill
 /// ids `skills` already lists.
-const GEM_IGNORED: [&str; 13] = [
+const GEM_IGNORED: [&str; 12] = [
     "Tier",
     "additionalStatSet1",
     "additionalStatSet2",
@@ -282,7 +286,6 @@ const GEM_IGNORED: [&str; 13] = [
     "additionalStatSet5",
     "gemFamily",
     "grantedEffectDisplayOrder",
-    "secondaryEffectName",
     "tagString",
     "weaponRequirements",
     "id",
@@ -290,10 +293,11 @@ const GEM_IGNORED: [&str; 13] = [
 ];
 
 /// The fields [`Gem::read`] reads, beside `id` and `name`.
-const GEM_READ: [&str; 16] = [
+const GEM_READ: [&str; 17] = [
     "gameId",
     "variantId",
     "baseTypeName",
+    "secondaryEffectName",
     "gemType",
     "tags",
     "reqStr",
@@ -319,6 +323,10 @@ impl Gem {
             variant_id: at.field("variantId")?.text()?,
             base_type_name: at
                 .opt_field("baseTypeName")?
+                .map(|n| n.text())
+                .transpose()?,
+            secondary_effect_name: at
+                .opt_field("secondaryEffectName")?
                 .map(|n| n.text())
                 .transpose()?,
             gem_type: at.field("gemType")?.text()?,
@@ -650,6 +658,14 @@ mod tests {
         );
         assert_eq!(&*gem.skills, [Box::from("ArcPlayer"), Box::from("ArcTwo")]);
         assert_eq!(&*gem.additional_granted_effects, [Box::from("ArcTwo")]);
+        assert_eq!(gem.secondary_effect_name, None);
+        let secondary = GEM.replacen(
+            r#""Tier":2"#,
+            r#""Tier":2,"secondaryEffectName":"Arc Burst""#,
+            1,
+        );
+        let secondary = read(&secondary, Gem::read).unwrap().secondary_effect_name;
+        assert_eq!(secondary.as_deref(), Some("Arc Burst"));
         let unknown = GEM.replacen(r#""Tier":2"#, r#""Tier":2,"vaalGem":true"#, 1);
         assert_eq!(
             read(&unknown, Gem::read).unwrap_err(),

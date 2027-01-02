@@ -116,10 +116,14 @@ pub struct Node {
     /// Whether the node counts towards `Multiplier:AllocatedConnectedNotable`, the tree's
     /// `applyToArmour`.
     pub apply_to_armour: bool,
-    /// The node's stat lines, PoB's `node.sd`, in order.
+    /// The node's stat lines, PoB's `node.sd`, in order; a multiple-choice variant node's own
+    /// `stats`, without the variants' lines PoB appends to its `sd` after parsing.
     pub stats: Box<[Box<str>]>,
     /// The mods of the fully parsed stat lines, PoB's `node.modList`, in PoB's insertion order.
     pub mods: Box<[Modifier]>,
+    /// A multiple-choice variant node's `sd` after the tree loads: its own stats, then each
+    /// variant's name and the lines it adds to them. Empty for any other node.
+    pub variant_listing: Box<[Box<str>]>,
     /// A keystone's own mod, PoB's `node.keystoneMod`.
     pub keystone_mod: Option<Modifier>,
     /// The alternative stats the node can take instead of its own.
@@ -133,6 +137,8 @@ pub struct Node {
     /// `isMultipleChoiceOption`: allocating it deallocates the other allocated options.
     /// Build ops therefore refuse it (design note 0019 §3).
     pub multiple_choice_option: bool,
+    /// Whether the node is the parent of multiple-choice options, the tree's `isMultipleChoice`.
+    pub multiple_choice: bool,
     /// Whether PoB draws no connector to or from the node, the tree's `isHideConnection`.
     pub hides_connections: bool,
     /// Whether the node is a quest reward, the tree's `isQuestReward`.
@@ -224,6 +230,11 @@ pub struct NodeOption {
     /// The option's own id in the tree, if it has one. PoB sources a switchable option's mods
     /// `Tree:<id>` with it.
     pub id: Option<NodeId>,
+    /// The option's name in the tree, if it has one: an attribute choice's `dn`.
+    pub name: Option<Box<str>>,
+    /// The nodes of which one must be allocated for the option to be chosen, the tree's
+    /// `unlockedBy`; empty for an option that is always available.
+    pub unlocked_by: Box<[NodeId]>,
     /// The alternative's stat lines, in order.
     pub stats: Box<[Box<str>]>,
     /// The mods of its fully parsed stat lines, in PoB's insertion order.
@@ -241,8 +252,20 @@ impl Node {
             Some(keystone) => Some(keystone.modifier()?),
             None => None,
         };
-        let (stats, mods) = stat_fields(at)?;
         let tree = at.field("tree")?;
+        let variant = match tree.opt_field("isMultipleChoiceVariant")? {
+            Some(flag) => flag.bool()?,
+            None => false,
+        };
+        let (mut stats, mods) = stat_fields(at)?;
+        let mut variant_listing = Box::default();
+        if variant {
+            let own = match tree.opt_field("stats")? {
+                Some(own) => own.list(At::text)?,
+                None => Box::default(),
+            };
+            variant_listing = std::mem::replace(&mut stats, own);
+        }
         let ascendancy = match tree.opt_field("ascendancyName")? {
             Some(name) => Some(name.text()?),
             None => None,
@@ -259,11 +282,13 @@ impl Node {
             apply_to_armour: flag("applyToArmour")?,
             stats,
             mods,
+            variant_listing,
             keystone_mod,
             options: NodeOptions::read(at, &tree)?,
             linked: at.field("linkedId")?.list(|id| id.u32().map(NodeId))?,
             free_allocate: flag("isFreeAllocate")?,
             multiple_choice_option: flag("isMultipleChoiceOption")?,
+            multiple_choice: flag("isMultipleChoice")?,
             hides_connections: flag("isHideConnection")?,
             is_quest_reward: flag("isQuestReward")?,
             unlock_constraint: match tree.opt_field("unlockConstraint")? {
@@ -382,17 +407,17 @@ impl NodeOptions {
         let tree_options = tree.opt_field("options")?;
         let Ok(named) = options.entries() else {
             let items = options.items()?;
-            let ids = match &tree_options {
-                Some(list) => list.list(|option| option_id(Some(option)))?,
-                None => vec![None; items.len()].into(),
+            let tree_items: Vec<Option<At<'_>>> = match &tree_options {
+                Some(list) => list.items()?.into_iter().map(Some).collect(),
+                None => std::iter::repeat_with(|| None).take(items.len()).collect(),
             };
-            if ids.len() != items.len() {
+            if tree_items.len() != items.len() {
                 return options.fail(RecordProblem::OptionCount);
             }
             let choices = items
                 .iter()
-                .zip(ids)
-                .map(|(option, id)| NodeOption::read(option, id))
+                .zip(&tree_items)
+                .map(|(option, tree_option)| NodeOption::read(option, tree_option.as_ref()))
                 .collect::<Result<_, _>>()?;
             return Ok(Self::Choices(choices));
         };
@@ -407,8 +432,8 @@ impl NodeOptions {
                         Some(named) => named.opt_field(name.as_str())?,
                         None => None,
                     };
-                    let id = option_id(tree_option.as_ref())?;
-                    Ok((Box::from(name.as_str()), NodeOption::read(option, id)?))
+                    let option = NodeOption::read(option, tree_option.as_ref())?;
+                    Ok((Box::from(name.as_str()), option))
                 }
                 CanonKey::Int(_) => option.fail(RecordProblem::WrongType),
             })
@@ -434,17 +459,33 @@ impl NodeOptions {
             if variants.iter().any(|(seen, _)| *seen == effect) {
                 return effect_at.fail(RecordProblem::RepeatedEffect);
             }
-            let id = option_id(Some(tree_option))?;
-            variants.push((effect, NodeOption::read(option, id)?));
+            variants.push((effect, NodeOption::read(option, Some(tree_option))?));
         }
         Ok(Self::Variants(variants.into()))
     }
 }
 
 impl NodeOption {
-    fn read(at: &At<'_>, id: Option<NodeId>) -> Result<Self, Problem> {
+    /// Reads the computed option `at`, with the id, name and unlocking nodes of its tree option.
+    fn read(at: &At<'_>, tree_option: Option<&At<'_>>) -> Result<Self, Problem> {
         let (stats, mods) = stat_fields(at)?;
-        Ok(Self { id, stats, mods })
+        let field = |name| tree_option.map(|option| option.opt_field(name)).transpose();
+        Ok(Self {
+            id: field("id")?
+                .flatten()
+                .map(|id| id.u32().map(NodeId::new))
+                .transpose()?,
+            name: field("name")?
+                .flatten()
+                .map(|name| name.text())
+                .transpose()?,
+            unlocked_by: match field("unlockedBy")?.flatten() {
+                Some(nodes) => nodes.list(|id| id.u32().map(NodeId::new))?,
+                None => Box::default(),
+            },
+            stats,
+            mods,
+        })
     }
 }
 
@@ -457,17 +498,6 @@ fn stat_fields(at: &At<'_>) -> Result<StatFields, Problem> {
         at.field("sd")?.list(At::text)?,
         at.field("modList")?.list(At::modifier)?,
     ))
-}
-
-/// The `id` of a tree option, if it has one.
-fn option_id(option: Option<&At<'_>>) -> Result<Option<NodeId>, Problem> {
-    match option {
-        Some(option) => option
-            .opt_field("id")?
-            .map(|id| id.u32().map(NodeId::new))
-            .transpose(),
-        None => Ok(None),
-    }
 }
 
 #[cfg(test)]
@@ -498,6 +528,8 @@ mod tests {
     fn option(stats: &[&str], mods: &[&str]) -> NodeOption {
         NodeOption {
             id: None,
+            name: None,
+            unlocked_by: Box::default(),
             stats: stats.iter().map(|&line| Box::from(line)).collect(),
             mods: mods.iter().map(|&text| modifier(text)).collect(),
         }
@@ -515,11 +547,13 @@ mod tests {
             apply_to_armour: false,
             stats: Box::new(["+10 to Life".into()]),
             mods: Box::new([modifier(LIFE)]),
+            variant_listing: Box::default(),
             keystone_mod: Some(modifier(KEYSTONE)),
             options: NodeOptions::None,
             linked: Box::new([NodeId::new(1), NodeId::new(2)]),
             free_allocate: false,
             multiple_choice_option: false,
+            multiple_choice: false,
             hides_connections: false,
             is_quest_reward: false,
             unlock_constraint: Box::default(),
@@ -600,6 +634,54 @@ mod tests {
         };
         assert_eq!((stats(4), stats(9), stats(5)), (Some("a"), Some("b"), None));
         assert_eq!(node.variant_requirement, None);
+    }
+
+    #[test]
+    fn read_variant_node_takes_its_own_stats_from_the_tree() {
+        let options = format!(r#""options":[{{"modList":{EMPTY},"sd":["b"]}}],"#);
+        let tree = r#"{"isMultipleChoiceVariant":true,"name":"Iron Reflexes","options":[{"effectId":9}],"stats":["a"]}"#;
+        let node = read(&with_tree(&options, tree)).unwrap();
+        assert_eq!(*node.stats, [Box::from("a")]);
+        assert_eq!(*node.variant_listing, [Box::from("+10 to Life")]);
+        assert!(read(&record("")).unwrap().variant_listing.is_empty());
+        let without = tree.replace(r#","stats":["a"]"#, "");
+        assert!(
+            read(&with_tree(&options, &without))
+                .unwrap()
+                .stats
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn read_multiple_choice_defaults_to_false() {
+        let tree = r#"{"isMultipleChoice":true,"name":"Iron Reflexes"}"#;
+        assert!(read(&with_tree("", tree)).unwrap().multiple_choice);
+        assert!(!read(&record("")).unwrap().multiple_choice);
+    }
+
+    #[test]
+    fn read_options_takes_their_names_and_unlocking_nodes_from_the_tree() {
+        let choices = format!(
+            r#""options":[{{"modList":{EMPTY},"sd":["a"]}},{{"modList":{EMPTY},"sd":["b"]}}],"#
+        );
+        let tree = r#"{"name":"Iron Reflexes","options":[{"name":"Damage","unlockedBy":[46454,7]},{"id":3}]}"#;
+        let NodeOptions::Choices(options) = read(&with_tree(&choices, tree)).unwrap().options
+        else {
+            panic!("choices");
+        };
+        let got: Vec<_> = options
+            .iter()
+            .map(|option| (option.name.as_deref(), &*option.unlocked_by))
+            .collect();
+        let unlocked_by = [NodeId::new(46454), NodeId::new(7)];
+        assert_eq!(got, [(Some("Damage"), &unlocked_by[..]), (None, &[][..])]);
+        let bad = tree.replace("[46454,7]", "[1.5]");
+        let Problem { path, problem } = read(&with_tree(&choices, &bad)).unwrap_err();
+        assert_eq!(
+            format!("{path} {problem}"),
+            "/tree/options/#1/unlockedBy/#1 wrong value type"
+        );
     }
 
     #[test]
