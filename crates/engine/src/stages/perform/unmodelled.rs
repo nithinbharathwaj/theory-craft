@@ -389,8 +389,9 @@ fn report_reads_also(
     multiplier: &dyn Fn(&str) -> bool,
     output: &dyn Fn(&str) -> bool,
 ) -> Result<(), CalcError> {
-    let condition = |name: &str| matches(name, &CONDITIONS);
-    let multiplier = |name: &str| matches(name, &MULTIPLIERS) || multiplier(name);
+    let condition = |name: &str| !NOT_SET.contains(&name) && matches(name, &CONDITIONS);
+    let multiplier =
+        |name: &str| (!NOT_SET.contains(&name) && matches(name, &MULTIPLIERS)) || multiplier(name);
     let output = |name: &str| is_output(name) || output(name);
     let unmodelled = |_| Reads {
         condition: &condition,

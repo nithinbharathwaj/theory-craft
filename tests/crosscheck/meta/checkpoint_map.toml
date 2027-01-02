@@ -19,5 +19,6 @@ stages = [
   "defence.block",
   "defence.base_defences",
   "defence.mitigation",
+  "defence.speed",
 ]
 boundary = "coupled"
