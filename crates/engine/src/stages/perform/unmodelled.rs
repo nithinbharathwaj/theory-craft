@@ -59,6 +59,36 @@ const CONDITIONS: [Rule; 12] = [
     Rule::Prefix("SelfCast"),
 ];
 
+/// The `Using` conditions the attribute stage sets from the loadout, which are not among
+/// [`CONDITIONS`]: the off hand's, the armour slots', and the weapons', by type flag.
+pub(super) const LOADOUT: [&str; 25] = [
+    "UsingShield",
+    "UsingFocus",
+    "UsingMartialWeapon",
+    "UsingMeleeWeapon",
+    "UsingOneHandedWeapon",
+    "UsingTwoHandedWeapon",
+    "UsingHelmet",
+    "UsingBody Armour",
+    "UsingGloves",
+    "UsingBoots",
+    "UsingAxe",
+    "UsingBow",
+    "UsingClaw",
+    "UsingCrossbow",
+    "UsingDagger",
+    "UsingFishing",
+    "UsingFlail",
+    "UsingMace",
+    "UsingQuarterstaff",
+    "UsingSpear",
+    "UsingStaff",
+    "UsingSword",
+    "UsingTalisman",
+    "UsingTrap",
+    "UsingWand",
+];
+
 /// The multipliers those steps set, on the actor or its enemy.
 const MULTIPLIERS: [Rule; 25] = [
     Rule::Exact("BannerValour"),
@@ -388,7 +418,9 @@ fn report_reads_also(
     multiplier: &dyn Fn(&str) -> bool,
     output: &dyn Fn(&str) -> bool,
 ) -> Result<(), CalcError> {
-    let condition = |name: &str| !NOT_SET.contains(&name) && matches(name, &CONDITIONS);
+    let condition = |name: &str| {
+        !NOT_SET.contains(&name) && matches(name, &CONDITIONS) && !LOADOUT.contains(&name)
+    };
     let multiplier =
         |name: &str| (!NOT_SET.contains(&name) && matches(name, &MULTIPLIERS)) || multiplier(name);
     let output = |name: &str| is_output(name) || output(name);

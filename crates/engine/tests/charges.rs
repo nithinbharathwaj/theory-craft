@@ -324,7 +324,7 @@ fn charges_override_that_is_not_a_number_is_an_error() {
 
 #[test]
 fn charges_mod_reading_a_step_before_the_defences_is_reported() {
-    let axe = r##""#1":{"type":"Condition","var":"UsingAxe"},"##;
-    let state = run(with_base([modifier("PowerChargesMax", "BASE", "1", axe)]));
+    let flask = r##""#1":{"type":"Condition","var":"UsingLifeFlask"},"##;
+    let state = run(with_base([modifier("PowerChargesMax", "BASE", "1", flask)]));
     assert_eq!(unsupported(&state), ["perform.charges_misc_buffs"]);
 }

@@ -29,6 +29,7 @@ use super::Setup;
 use super::item_list::{is_listed, report_searches, set_item_list};
 use super::new_mod::NewMod;
 use super::tree::{active_item_set, attr, key, lua_number};
+use crate::loadout::{Held, Loadout, WeaponTraits, Worn};
 use crate::{
     ActorRef, ArmourPiece, ArmourSlot, CalcError, DiagnosticKind, InvocationId, LineOrigin,
     LineProblem, OutFamily, Stage, StageCtx, StageId,
@@ -174,6 +175,7 @@ impl Stage for Gear<'_> {
                 equip_armour(ctx, actor, self.level, &equipped)?;
                 let listed = (equipped.iter()).map(|e| (e.slot.base_name, &e.item, e.base));
                 set_item_list(ctx, actor, listed)?;
+                ctx.set_loadout(actor, loadout(&equipped))?;
                 self.add_items(ctx, actor, data, &equipped)
             }
             Phase::Bonuses => {
@@ -208,14 +210,17 @@ struct Equipped<'d> {
 /// An item in a hand slot of the active weapon set, PoB's `itemList["Weapon 1"]` or
 /// `itemList["Weapon 2"]`.
 #[derive(Debug)]
-pub(super) struct Held<'d> {
+pub(super) struct HandItem<'d> {
     pub(super) item: Item,
     pub(super) base: &'d ItemBase,
 }
 
 impl<'d> Gear<'d> {
     /// The items in the main hand and the off hand slots, whatever the gear's phase.
-    pub(super) fn hands(&self, ctx: &mut StageCtx<'_>) -> Result<[Option<Held<'d>>; 2], CalcError> {
+    pub(super) fn hands(
+        &self,
+        ctx: &mut StageCtx<'_>,
+    ) -> Result<[Option<HandItem<'d>>; 2], CalcError> {
         let (Some(items), Some(data)) = (self.items, &self.data) else {
             return Ok([None, None]);
         };
@@ -226,7 +231,7 @@ impl<'d> Gear<'d> {
                 "Weapon 2" => &mut hands[1],
                 _ => continue,
             };
-            *hand = Some(Held {
+            *hand = Some(HandItem {
                 item: equipped.item,
                 base: equipped.base,
             });
@@ -465,6 +470,39 @@ fn wildwood_source(
     };
     let first = sources.iter().find(from_item).or(sources.first());
     Ok(first.cloned().flatten())
+}
+
+fn loadout(equipped: &[Equipped<'_>]) -> Loadout {
+    let in_slot = |slot: &str| {
+        equipped
+            .iter()
+            .find(|equipped| equipped.slot.base_name == slot)
+    };
+    let held = |slot: &str| {
+        in_slot(slot).map(|equipped| Held {
+            kind: equipped.base.kind.clone(),
+            weapon: equipped.item.weapon.as_ref().map(|weapon| {
+                let truthy = |key: &str| {
+                    weapon
+                        .extra
+                        .get(key)
+                        .is_some_and(|value| !matches!(value, ModValue::Bool(false)))
+                };
+                WeaponTraits {
+                    counts_as_all_1h: truthy("countsAsAll1H"),
+                    counts_as_dual_wielding: truthy("countsAsDualWielding"),
+                }
+            }),
+        })
+    };
+    Loadout {
+        main_hand: held("Weapon 1"),
+        off_hand: held("Weapon 2"),
+        worn: Worn::ALL
+            .into_iter()
+            .filter(|worn| in_slot(worn.slot()).is_some())
+            .collect(),
+    }
 }
 
 /// Gives `actor` the armour data of each item in a slot the defence stages read, at the

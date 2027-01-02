@@ -10,6 +10,7 @@ use tc_moddb::{QueryCfg, StoreId, World};
 
 use super::{StageCtx, metered};
 use crate::ids::by_hand;
+use crate::loadout::Loadout;
 use crate::offence::{OffencePass, PassList};
 use crate::skill_calc::{SkillCalc, entry_bytes};
 use crate::weapon::{PassSource, WeaponSource};
@@ -428,6 +429,14 @@ impl StageCtx<'_> {
             Some(hand) => self.set_hand_stat(at.actor, hand, stat, value),
             None => self.set_stat(at.actor, twin(stat)?, value),
         }
+    }
+
+    pub(crate) fn set_loadout(
+        &mut self,
+        actor: ActorRef,
+        loadout: Loadout,
+    ) -> Result<(), CalcError> {
+        self.state.set_loadout(actor, loadout, self.budget)
     }
 
     /// Sets `actor`'s weapon range in `hand`, `actor.weaponRange1` or `weaponRange2`.

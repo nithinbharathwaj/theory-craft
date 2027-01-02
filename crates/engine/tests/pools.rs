@@ -454,6 +454,12 @@ fn unmodelled_condition_or_multiplier_read_by_a_pool_mod_is_reported_once() {
             true,
         ),
         (
+            "condition the attribute stage sets from the loadout",
+            "Life",
+            r##""#1":{"type":"Condition","var":"UsingShield"},"##,
+            false,
+        ),
+        (
             "condition the attribute stage sets",
             "Life",
             r##""#1":{"type":"Condition","var":"StrHighestAttribute"},"##,

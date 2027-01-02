@@ -77,6 +77,7 @@ const ATTRIBUTE_EVALUATIONS: usize = 2;
 /// The attribute stage of one calculation, reading PoB's `data.misc` from the game data.
 #[derive(Debug)]
 pub struct Attributes<'d> {
+    data: &'d GameData,
     tables: Tables<'d>,
 }
 
@@ -85,6 +86,7 @@ impl<'d> Attributes<'d> {
     #[must_use]
     pub fn new(data: &'d GameData) -> Self {
         Self {
+            data,
             tables: Tables::new(data),
         }
     }
@@ -106,7 +108,7 @@ impl Stage for Attributes<'_> {
         enemy_modifiers::abyssal_wasting(ctx, db)?;
         charms::charm_slots(ctx, db)?;
         unmodelled::report_reads(ctx, db, &READS)?;
-        let undecided = conditions::before_attributes(ctx, db)?;
+        let undecided = conditions::before_attributes(ctx, db, self.data)?;
         let mut attributes = Values::default();
         for _ in 0..ATTRIBUTE_EVALUATIONS {
             attributes = evaluate(ctx, db)?;

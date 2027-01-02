@@ -12,7 +12,7 @@ use tc_data::GameData;
 use super::Unsupported;
 use super::build::{flag, has_keystone};
 use super::flags::Weapon;
-use crate::stages::setup::gear::Held;
+use crate::stages::setup::gear::HandItem;
 use crate::{ActorRef, CalcError, Hand, StageCtx, WeaponSource};
 
 const AS_THOUGH_USING: &str = "asThoughUsing";
@@ -40,7 +40,7 @@ pub(super) fn set_weapons<'d>(
     actor: ActorRef,
     data: &'d GameData,
     class: u32,
-    held: [Option<Held<'_>>; 2],
+    held: [Option<HandItem<'_>>; 2],
     unsupported: &mut Unsupported,
 ) -> Result<Hands<'d>, CalcError> {
     let store = ctx.state().mod_db(actor)?;
@@ -91,7 +91,7 @@ pub(super) fn set_weapons<'d>(
 }
 
 /// An item's `weaponData[2]`, or `{}` for an item without a weapon base.
-fn second_slot(held: &Held<'_>, unsupported: &mut Unsupported) -> WeaponSource {
+fn second_slot(held: &HandItem<'_>, unsupported: &mut Unsupported) -> WeaponSource {
     let Some(weapon) = &held.item.weapon else {
         return WeaponSource::default();
     };
