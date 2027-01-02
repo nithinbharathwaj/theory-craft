@@ -516,7 +516,7 @@ mod tests {
         let mut grown = 0;
         for index in 0..DEFAULT_VARIANTS {
             let draw = || {
-                let mut rng = Rng::new(7, index);
+                let mut rng = Rng::new(9, index);
                 let at = pick_base(&bases, &mut rng).unwrap();
                 (
                     at,

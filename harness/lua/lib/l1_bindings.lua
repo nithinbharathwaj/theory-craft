@@ -16,7 +16,7 @@
 -- do not: a resource or direction the function maps, the `nil` it returns for any other, a
 -- capture of two words, captures of distinct values.
 -- Behaviour reference: Modules/ModParser.lua specialModList, preFlagList, modTagList,
--- jewelFuncList @ 868135ae
+-- jewelFuncList @ 60e8e7c4
 
 return {
 	{ list = "specialModList", pattern = "^all damage inflicts poison against enemies affected by at least (%d+) grasping vines$", lines = {
@@ -52,6 +52,16 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^(%d+)%% increased effect of blind from melee weapons$", lines = {
 		"30% increased Effect of Blind from Melee Weapons",
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% global chance to blind enemies on hit$", lines = {
+		"10% Global chance to Blind Enemies on Hit", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^also grants (%d+) guard$", lines = {
+		"Also grants 107 Guard", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^hits treat (%a+) enemy monster elemental resistance values as inverted$", lines = {
+		"Hits treat Frozen Enemy Monster Elemental Resistance values as inverted", -- Data/ModCache.lua
+		"Hits treat Burning Enemy Monster Elemental Resistance values as inverted",
 	} },
 	{ list = "specialModList", pattern = "^%+(%d+) mana gained on killing a frozen enemy$", lines = {
 		"+23 Mana gained on Killing a Frozen Enemy", -- Data/ModCache.lua
@@ -391,8 +401,13 @@ return {
 	{ list = "specialModList", pattern = "^grants (%d+)%% increased elemental damage per (%d+)%% quality$", lines = {
 		"Grants 1% increased Elemental Damage per 2% Quality", -- Data/ModCache.lua
 	} },
+	{ list = "specialModList", pattern = "^grants skill: (%D+)$", lines = {
+		"Grants Skill: Burning Inscription",
+	} },
 	{ list = "specialModList", pattern = "^grants skill: level (%d+) (.+)$", lines = {
 		"Grants Skill: Level 20 Malice", -- Data/ModCache.lua
+		"Grants Skill: Level 11 Load Graven Stakes", -- Data/ModCache.lua
+		"Grants Skill: Level 1 Bone Shrapnel",
 	} },
 	{ list = "specialModList", pattern = "^has (%d+) to (%d+) (%a+) damage, %+(%d+) to %+(%d+) per boss's face broken$", lines = {
 		"Has 9 to 14 Fire damage, +3 to +5 per Boss's Face Broken", -- Data/ModCache.lua
