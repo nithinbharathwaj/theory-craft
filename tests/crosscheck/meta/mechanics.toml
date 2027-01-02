@@ -556,6 +556,14 @@ cases = [
 ]
 
 [[mechanic]]
+id = "gear.wildwood_empowerments"
+description = "The Wildwood empowerments of each equipped charm name, granted by an item"
+task = "M2-30"
+cases = [
+  { fixture = "gear-wildwood-charms-warrior-l50", control = "empty-warrior-l50" },
+]
+
+[[mechanic]]
 id = "gear.ring_bonus"
 description = "Increased bonuses gained from an equipped ring, applied to the sum of its matching lines"
 task = "M2-30"
