@@ -1,13 +1,16 @@
 //! The prelude of `calcs.offence`: the skill's average flags, armour break, trigger conditions,
 //! `SkillData` mods, limits, repeats and the DPS multipliers it adds before the skill type stats.
 
-// Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 670-1560) @ 868135ae
+// Behaviour reference: Modules/CalcOffence.lua calcs.offence (lines 686-1585) @ 60e8e7c4b
 
 use tc_core::budget::{Counter, RequestBudget};
 use tc_core::calc::pob_math::lua;
-use tc_core::model::{LuaTable, ModKind, ModName, ModValue, Modifier, TableKey, VarId};
+use tc_core::model::{
+    KeywordFlags, LuaTable, ModKind, ModName, ModValue, Modifier, TableKey, VarId,
+};
+use tc_moddb::KindFilter;
 
-use super::{CONVERSION, Run, SKILL_TYPE, mod_names, unsupported};
+use super::{CONVERSION, Run, SKILL_TYPE, lua_number, mod_names, unsupported};
 use crate::stages::perform::unmodelled::Reads;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{ActorRef, CalcError, CfgSel, OutStat, StageCtx};
@@ -105,6 +108,7 @@ pub(super) fn run(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<bool, CalcErr
     run.set(ctx, OutStat::ActiveMineLimit, mines)?;
     flask_reads(run, ctx)?;
     weapon_bonuses(run, ctx)?;
+    light_radius(run, ctx)?;
     barrage(run, ctx)?;
     repeats(run, ctx)?;
     late_bonuses(run, ctx)?;
@@ -244,10 +248,10 @@ fn weapon_bonuses(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError
         let actor = super::Mods::actor(ctx, run.actor())?;
         found |= actor.flag(ctx, CfgSel::Nil, &mod_names(&["GainMainHandDmgFromParent"]))?;
     }
-    for name in CONVERSION_FLAGS.into_iter().chain([
-        "LightRadiusAppliesToAreaOfEffect",
-        "LightRadiusAppliesToDamage",
-    ]) {
+    for name in CONVERSION_FLAGS
+        .into_iter()
+        .chain(["LightRadiusAppliesToDamage"])
+    {
         found |= run.flag_nil(ctx, name)?;
     }
     for key in CONVERSION_DATA {
@@ -257,6 +261,54 @@ fn weapon_bonuses(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError
         unsupported(ctx, CONVERSION)?;
     }
     Ok(())
+}
+
+/// The light radius increases that also apply to the skill: each `LightRadius` INC mod adds an
+/// `AreaOfEffect` INC mod at the skill's percentage, floored, and an ignite `AilmentMagnitude`
+/// INC mod at its raw value, as PoB copies `mod.value`; both keep its source, flags and tags.
+fn light_radius(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
+    let area = run.sum(ctx, &["LightRadiusAppliesToAreaOfEffect"])?;
+    let ignite = run.flag(ctx, "LightRadiusAppliesToIgniteMagnitude")?;
+    if area == 0.0 && !ignite {
+        return Ok(());
+    }
+    let names = mod_names(&["LightRadius"]);
+    let kinds = KindFilter::Only(ModKind::Inc);
+    let increases = ctx.query_skill(&run.at.skill, run.cfg(), |world, store, cfg, budget| {
+        let rows = world.tabulate(store, kinds, cfg, &names, budget)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| row.modifier.clone())
+            .collect::<Vec<_>>())
+    })?;
+    ctx.charge_iter(increases.len())?;
+    for increase in &increases {
+        let Some(value) = lua_number(&increase.value) else {
+            unsupported(ctx, CONVERSION)?;
+            continue;
+        };
+        if area != 0.0 {
+            let value = lua::floor(value * area / 100.0);
+            let keywords = increase.keyword_flags;
+            run.add(ctx, applied(increase, "AreaOfEffect", value, keywords))?;
+        }
+        if ignite {
+            let keywords = increase.keyword_flags | KeywordFlags::IGNITE;
+            run.add(ctx, applied(increase, "AilmentMagnitude", value, keywords))?;
+        }
+    }
+    Ok(())
+}
+
+/// An INC mod `name` of `value` with `keywords`, and the flags, source and tags of `from`.
+fn applied(from: &Modifier, name: &str, value: f64, keywords: KeywordFlags) -> Modifier {
+    let mut to = NewMod::new(name, ModKind::Inc, value)
+        .flags(from.flags)
+        .keyword_flags(keywords)
+        .build();
+    to.source.clone_from(&from.source);
+    to.tags.clone_from(&from.tags);
+    to
 }
 
 /// Sequential projectiles of a barrageable skill: a DPS multiplier per repeat, or per
@@ -272,7 +324,7 @@ fn barrage(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
     }
     let repeats = run.sum(ctx, &["BarrageRepeats"])?;
     if repeats > 0.0 {
-        let multiplier = (1.0 + repeats) * run.modifier(ctx, &["BarrageRepeatDamage"])?;
+        let multiplier = repeats * run.modifier(ctx, &["BarrageRepeatDamage"])? * 100.0;
         let dps = NewMod::new("DPS", ModKind::More, multiplier).source("Barrage Repeats");
         return run.add(ctx, dps.build());
     }
