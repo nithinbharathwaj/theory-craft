@@ -145,7 +145,7 @@ impl<'d> Tree<'d> {
             let Some(mut mods) = stats.mods(ctx, self.source)? else {
                 return Ok(None);
             };
-            if std::ptr::eq(allocated.stats, &*node.stats) {
+            if allocated.keeps_own_stats() {
                 mods.extend(connected_flags(node));
             }
             mods
@@ -197,7 +197,8 @@ impl StatLines<'_> {
         ctx: &mut StageCtx<'_>,
         source: &dyn ModSource,
     ) -> Result<Option<Vec<Modifier>>, CalcError> {
-        let mut mods = match walk(ctx, source, self.stats)? {
+        let stage = ctx.stage();
+        let mut mods = match walk(ctx.budget(), source, self.stats, stage)? {
             Walk::Mods(mods) => mods,
             Walk::NotInSource(line) => {
                 ctx.diagnose(DiagnosticKind::ModLine {
