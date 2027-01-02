@@ -2,9 +2,10 @@
 //! base damage they give each type (design note 0010 §1, §5).
 //!
 //! PoB converts skill conversions first, then applies global conversions to the unconverted part
-//! and to each skill-converted destination, adds the results "simultaneously", and stores each
-//! destination as a whole percent. The steps, their order and the rounding are part of the
-//! result, so the matrix is one block. The gain table is rebuilt in every hand pass, after the
+//! and to each skill-converted destination. It applies them "simultaneously": set every
+//! remaining share, then add every conversion, in list order. Each destination is stored as a
+//! whole percent. The steps, their order and the rounding are part of the result, so the matrix
+//! is one block. The gain table is rebuilt in every hand pass, after the
 //! pass's own mods, so it is a separate input.
 
 // Behaviour reference: Modules/CalcOffence.lua processDamageConversion (lines 74-107),
@@ -518,6 +519,8 @@ mod tests {
 
     #[test]
     fn skill_and_global_conversion_to_the_same_type_add_up() {
+        // PoB's spec/System/TestOffence_spec.lua: "applies a global conversion on top of a skill
+        // conversion to the same type independently of table order".
         let mut sums = ConversionSums::default();
         sums.skill[Physical][Fire] = 20.0;
         for from in DamageType::ALL {
