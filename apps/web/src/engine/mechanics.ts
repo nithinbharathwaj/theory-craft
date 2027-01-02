@@ -34,8 +34,6 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Fist of War, Ancestral Call and other Ancestral Boost effects aren't calculated yet.",
     "offence.armour_break_below_zero":
       "Breaking enemy armour below zero to its lowest value isn't calculated yet.",
-    "offence.conversion_order":
-      "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "offence.corpse_explosion": "Corpse and enemy explosion damage isn't calculated yet.",
     "offence.detonation_limit":
       "The hit rate of skills limited by how many of their patches can detonate at once isn't calculated yet.",
