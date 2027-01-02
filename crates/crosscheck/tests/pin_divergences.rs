@@ -50,6 +50,22 @@ fn committed_failing_tests_each_name_a_test_that_runs_through_the_list() {
 }
 
 #[test]
+fn committed_failing_tests_each_assert_once_outside_a_loop() {
+    let known = PinDivergences::load(&root()).unwrap();
+    let many: Vec<&str> = (known.failing_tests())
+        .filter(|id| {
+            let (path, test) = id.split_once("::").unwrap();
+            let source = fs::read_to_string(root().join(path)).unwrap();
+            !PinDivergences::asserts_once(&source, test)
+        })
+        .collect();
+    assert!(
+        many.is_empty(),
+        "listed tests that assert more than once or in a loop: {many:#?}"
+    );
+}
+
+#[test]
 fn committed_files_measured_at_a_pob_commit_are_measured_at_the_lock() {
     let mut stamped = Vec::new();
     for dir in [

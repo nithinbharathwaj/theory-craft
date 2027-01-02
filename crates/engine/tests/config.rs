@@ -144,6 +144,7 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         r##"<Input name="ruthlessSupportMode" string="MAX"/>"##,
         r##"<Input name="EEIgnoreHitDamage" boolean="true"/>"##,
         r##"<Input name="ChanceToIgnoreEnemyPhysicalDamageReductionMode" string="MAX"/>"##,
+        r##"<Input name="PvpScaling" boolean="true"/>"##,
         r##"<Input name="repeatMode" string="AVERAGE"/>"##,
         r##"<Input name="repeatMode" string="FINAL"/>"##,
         r##"<Input name="repeatMode" string="FINAL_DPS"/>"##,
@@ -154,5 +155,32 @@ fn config_reports_options_and_inputs_it_cannot_apply() {
         let envs = set_up(input);
         let state = envs.main();
         assert_eq!(unsupported(state), Vec::<&str>::new(), "{input}");
+    }
+}
+
+/// PoB 0.28.1 adds these options; where the data lacks them, neither side holds their mods.
+#[test]
+fn config_defaults_add_the_life_percentage_flame_scale_and_dark_whisper_mods_as_pob_does() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/crosscheck/golden/L4/empty-witch-l1/mods.json"
+    );
+    let golden: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let envs = set_up("");
+    let state = envs.main();
+    for name in [
+        "Multiplier:CurrentLifePercentage",
+        "Multiplier:SacrificialFlame",
+        "Multiplier:LeviathanScale",
+        "CurseEffect",
+    ] {
+        let ours = mods(state, ActorRef::Player, name).map_or(serde_json::Value::Null, |text| {
+            serde_json::from_str(&text).unwrap()
+        });
+        assert_eq!(
+            ours, golden["actors"]["player"]["layers"][0]["mods"][name],
+            "{name}"
+        );
     }
 }

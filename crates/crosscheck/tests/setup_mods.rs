@@ -67,10 +67,10 @@ fn listed<T: Copy>(table: &[(&str, &'static [T])], id: &str) -> &'static [T] {
         .map_or(&[], |(_, entry)| entry)
 }
 
-/// The mechanics a fixture may report that change no setup mod: the skills stage sets only
-/// conditions and multipliers, which `mods.json` does not hold, and flasks and charms add no
-/// mods in setup, only multipliers and the effects `perform` applies.
-const NOT_IN_SETUP_MODS: [&str; 2] = ["skills.item_granted", "items.flasks"];
+/// Mechanics a fixture may report that change no setup mod: the skills stage sets only conditions
+/// and multipliers, which `mods.json` does not hold, skill buffs leave the mod list, and flasks and
+/// charms add no mods in setup, only multipliers and the effects `perform` applies.
+const NOT_IN_SETUP_MODS: [&str; 3] = ["skills.item_granted", "items.flasks", "skills.buffs"];
 
 /// The engine's and the golden's differences for fixture `id`, per actor.
 fn differences(id: &str) -> Vec<(ActorRef, Difference)> {
@@ -143,22 +143,22 @@ fn actor_entry<'g>(golden: &'g CanonValue, actor: &str) -> &'g CanonValue {
 /// The fixtures of slices `M1-17`, `M1-31` and `M2-30`, whose acceptance is these setup-mods
 /// records.
 fn slice_fixtures() -> Vec<String> {
-    ["M1-17", "M1-31", "M2-30"]
-        .into_iter()
-        .flat_map(|name| {
-            let path = repo().join(format!(
-                "tests/crosscheck/fixtures-inventory/slices/{name}.toml"
-            ));
-            let slice: toml::Table = toml::from_str(&fs::read_to_string(path).unwrap()).unwrap();
-            slice["fixtures"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|id| id.as_str().unwrap().to_owned())
-                .collect::<Vec<_>>()
-        })
-        .collect()
+    let slices = ["M1-17", "M1-31", "M2-30"].into_iter().flat_map(|name| {
+        let path = repo().join(format!(
+            "tests/crosscheck/fixtures-inventory/slices/{name}.toml"
+        ));
+        let slice: toml::Table = toml::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+        slice["fixtures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|id| id.as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    });
+    slices.chain(UNSLICED.map(str::to_owned)).collect()
 }
+
+const UNSLICED: [&str; 1] = ["tree-charms-shaman-l90"];
 
 #[test]
 fn setup_matches_every_slice_golden_byte_for_byte() {

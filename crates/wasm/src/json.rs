@@ -14,6 +14,7 @@ use tc_engine::{
     CalcError, Calculation, Contribution, ContributionKind, Diagnostic, DiagnosticKind,
     InvalidBuild, LineOrigin, StageId, Term,
 };
+use tc_item::{Item, ItemError, ModLine, Section};
 
 use crate::Error;
 
@@ -80,6 +81,93 @@ fn contribution(contribution: &Contribution, data: &GameData) -> String {
         .raw("sourceName", &nullable(node))
         .raw("tags", &format!("[{}]", tags.join(",")))
         .finish()
+}
+
+/// Each read of [`read_items`](crate::read_items), in order, as `[…]`: an item as
+/// `{"kind":"Item","rarity":…,"name":…,"title":…,"baseName":…,"quality":…,"itemLevel":…,
+/// "corrupted":…,"doubleCorrupted":…,"mirrored":…,"sanctified":…,"lines":[…]}`, where `rarity`
+/// is `NORMAL`, `MAGIC`, `RARE`, `UNIQUE` or `RELIC`, `title`, `quality` and `itemLevel` may be
+/// `null`, and each of the item's active lines is `{"section":…,"text":…,"flags":[…],
+/// "supported":…}`: `section` one of `Enchant`, `Rune`, `ClassRequirement`, `Implicit` and
+/// `Explicit`, `flags` the line's markers by name and `supported` whether the line parsed
+/// whole. Text that is not an item is `{"kind":"Unreadable","reason":…}`, `reason` naming the
+/// [`ItemError`] variant, or `Other`.
+#[must_use]
+pub fn items_json(reads: &[Result<Item, ItemError>]) -> String {
+    let reads: Vec<String> = reads
+        .iter()
+        .map(|read| match read {
+            Ok(item) => item_object(item),
+            Err(error) => Object::kind("Unreadable")
+                .text("reason", unreadable(error))
+                .finish(),
+        })
+        .collect();
+    format!("[{}]", reads.join(","))
+}
+
+fn item_object(item: &Item) -> String {
+    let number = |value: Option<f64>| {
+        value.map_or_else(
+            || "null".to_owned(),
+            |n| canon::encode(&CanonValue::Number(n)),
+        )
+    };
+    let lines: Vec<String> = item
+        .lines
+        .iter()
+        .filter(|line| line.active)
+        .map(item_line)
+        .collect();
+    Object::kind("Item")
+        .text("rarity", item.rarity.name())
+        .text("name", &item.name)
+        .raw(
+            "title",
+            &item
+                .title
+                .as_deref()
+                .map_or_else(|| "null".to_owned(), text),
+        )
+        .text("baseName", &item.base_name)
+        .raw("quality", &number(item.quality))
+        .raw("itemLevel", &number(item.item_level))
+        .raw("corrupted", &item.state.corrupted.to_string())
+        .raw("doubleCorrupted", &item.state.double_corrupted.to_string())
+        .raw("mirrored", &item.state.mirrored.to_string())
+        .raw("sanctified", &item.state.sanctified.to_string())
+        .raw("lines", &format!("[{}]", lines.join(",")))
+        .finish()
+}
+
+fn item_line(line: &ModLine) -> String {
+    let section = match line.section {
+        Section::Enchant => "Enchant",
+        Section::Rune => "Rune",
+        Section::ClassRequirement => "ClassRequirement",
+        Section::Implicit => "Implicit",
+        Section::Explicit => "Explicit",
+    };
+    let flags: Vec<String> = line.flags.iter().map(|flag| text(flag.name())).collect();
+    Object::new()
+        .text("section", section)
+        .text("text", &line.text)
+        .raw("flags", &format!("[{}]", flags.join(",")))
+        .raw("supported", &line.extra.is_none().to_string())
+        .finish()
+}
+
+fn unreadable(error: &ItemError) -> &'static str {
+    match error {
+        ItemError::TooLarge { .. } => "TooLarge",
+        ItemError::TooManyLines { .. } => "TooManyLines",
+        ItemError::NoBase => "NoBase",
+        ItemError::Budget(_) => "BudgetExceeded",
+        ItemError::Parse(_) => "ModSource",
+        ItemError::UnevenRuneValues => "UnevenRuneValues",
+        ItemError::UnscalableRuneMod => "UnscalableRuneMod",
+        _ => "Other",
+    }
 }
 
 impl Error {
@@ -393,6 +481,30 @@ mod tests {
         ];
         for (error, json) in rows {
             assert_eq!(error.to_json(), json, "{error:?}");
+        }
+    }
+
+    #[test]
+    fn items_json_names_each_reason_text_is_not_an_item() {
+        let rows = [
+            (ItemError::TooLarge { max: 8 }, "TooLarge"),
+            (ItemError::TooManyLines { max: 8 }, "TooManyLines"),
+            (ItemError::NoBase, "NoBase"),
+            (
+                ItemError::Budget(BudgetExceeded {
+                    stage: "item",
+                    counter: Counter::Memory,
+                }),
+                "BudgetExceeded",
+            ),
+            (ItemError::UnevenRuneValues, "UnevenRuneValues"),
+            (ItemError::UnscalableRuneMod, "UnscalableRuneMod"),
+        ];
+        for (error, reason) in rows {
+            assert_eq!(
+                items_json(&[Err(error)]),
+                format!(r#"[{{"kind":"Unreadable","reason":"{reason}"}}]"#)
+            );
         }
     }
 

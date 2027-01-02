@@ -52,14 +52,17 @@ const GRANTED_MAIN: [(&str, &str); 3] = [
     ),
 ];
 
-const RECOUPING: [&str; 1] = ["tree-life-witch-l90"];
-
 /// The main skill of each fixture whose active skills have buffs, which reports them as
 /// unsupported.
 const BUFFED_MAIN: [(&str, &str); 1] = [(
     "tree-variant-option-stats-mercenary-l50",
     "VirtuousBarrierPlayer",
 )];
+
+/// The fixtures whose main skill has a buff, which skill setup reports as unsupported.
+const BUFFING_MAIN: [&str; 1] = ["tree-variant-option-stats-mercenary-l50"];
+
+const RECOUPING: [&str; 1] = ["tree-life-witch-l90"];
 
 /// The diagnostics fixture `id` must have, as `calculation_json` writes them.
 fn diagnostics(id: &str) -> String {
@@ -75,6 +78,10 @@ fn diagnostics(id: &str) -> String {
             r#"{{"kind":"Unsupported","mechanic":"perform.charges_misc_buffs","invocation":"perform.attributes|player|{skill}|-|main|1"}}"#
         )
     });
+    let buffs = BUFFING_MAIN.contains(&id).then(|| {
+        r#"{"kind":"Unsupported","mechanic":"skills.buffs","invocation":"setup.skills|player|-|-|main|1"}"#
+            .to_owned()
+    });
     let reserving = find(&GRANTED_MAIN).map(|skill| {
         format!(
             r#"{{"kind":"Unsupported","mechanic":"defence.skill_reservation","invocation":"defence.pools|player|{skill}|-|main|1"}}"#
@@ -86,7 +93,9 @@ fn diagnostics(id: &str) -> String {
             r#"{{"kind":"Unsupported","mechanic":"defence.recoup","invocation":"defence.hits_to_die|player|{skill}|-|main|1"}}"#
         )
     });
-    let json: Vec<String> = (pruned.into_iter())
+    let json: Vec<String> = pruned
+        .into_iter()
+        .chain(buffs)
         .chain(buffed)
         .chain(reserving)
         .chain(recoup)

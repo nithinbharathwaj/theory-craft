@@ -207,6 +207,10 @@ mod tests {
                 "Modules/ModParser.lua:7456",
             )
         );
+    }
+
+    tc_crosscheck::at_pin!(jewel_in_radius_effect_closure_holds_the_captures_pob_passed);
+    fn jewel_in_radius_effect_closure_holds_the_captures_pob_passed() {
         assert_eq!(
             parse(
                 &RULES,
@@ -266,8 +270,8 @@ mod tests {
         );
     }
 
-    tc_crosscheck::at_pin!(jewel_threshold_closure_by_key_or_call_holds_the_captures_pob_passed);
-    fn jewel_threshold_closure_by_key_or_call_holds_the_captures_pob_passed() {
+    tc_crosscheck::at_pin!(jewel_threshold_entry_by_key_is_its_uncalled_closure);
+    fn jewel_threshold_entry_by_key_is_its_uncalled_closure() {
         assert_eq!(
             parse(
                 &RULES,
@@ -282,6 +286,10 @@ mod tests {
                 "Modules/ModParser.lua:7358",
             )
         );
+    }
+
+    tc_crosscheck::at_pin!(jewel_threshold_closure_by_call_holds_the_captures_pob_passed);
+    fn jewel_threshold_closure_by_call_holds_the_captures_pob_passed() {
         assert_eq!(
             parse(
                 &RULES,
