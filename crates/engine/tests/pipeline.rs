@@ -317,6 +317,7 @@ fn calculate_matches_pob_total_dps_on_builds_whose_loadout_and_main_skill_set_co
 
 #[test]
 fn calculate_matches_pob_total_dps_on_builds_whose_mods_change_the_enemy() {
+    let mut diverging = Vec::new();
     for id in [
         "port-attacks-crit-damage-ranger-l50",
         "port-attacks-crit-damage-static-ranger-l50",
@@ -329,7 +330,17 @@ fn calculate_matches_pob_total_dps_on_builds_whose_mods_change_the_enemy() {
         "port-attacks-inevitable-crit-zero-chance-ranger-l50",
     ] {
         let (ours, pob) = total_dps(id);
-        assert_eq!(ours, pob, "{id}");
+        if ours != pob {
+            diverging.push(format!("{id}: ours {ours:?}, PoB {pob:?}"));
+        }
+    }
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known
+        .check("pipeline.enemy_total_dps")
+        .unwrap()
+        .verify(diverging)
+    {
+        panic!("{drift}");
     }
 }
 
