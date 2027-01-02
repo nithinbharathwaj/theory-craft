@@ -4,6 +4,8 @@
 // 1873-1891) @ 868135ae
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1786-1829) @ 60e8e7c4, for
 // the order of the item CharmLimit and Spirit mods and the AffinityItem multipliers.
+// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1518-1530, 1838-1859)
+// @ 60e8e7c4, for the Wildwood empowerments of the equipped charms.
 // Behaviour reference: src/Modules/ItemTools.lua getCharacterMeleeSkillClass (lines 14-33),
 // src/Classes/ItemsTab.lua IsItemValidForSlot (line 2900) @ 60e8e7c4, for the shield and
 // quarterstaff types that replace `Shield` and `Staff`.
@@ -16,12 +18,12 @@ use tc_build::{Element, Node as XmlNode};
 use tc_core::calc::pob_math::helpers::round;
 use tc_core::calc::pob_math::lua::tostring;
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, Source, TableKey, TagKind, VarId};
-use tc_core::{ModSource, RequestBudget};
+use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{GameData, ItemBase, SkillDisplay};
 use tc_item::{
     ArmourData, Item, ItemData, ItemError, Limits, ModLine, Rarity, Section, SlotMods, has_range,
 };
-use tc_moddb::QueryCfg;
+use tc_moddb::{KindFilter, QueryCfg};
 
 use super::Setup;
 use super::item_list::{is_listed, report_searches, set_item_list};
@@ -113,6 +115,7 @@ pub(super) enum Phase {
 pub(super) struct Gear<'d> {
     items: Option<&'d Element>,
     data: Option<ItemData<'d>>,
+    game: &'d GameData,
     setup: &'d Setup<'d>,
     source: &'d dyn ModSource,
     phase: Phase,
@@ -140,6 +143,7 @@ impl<'d> Gear<'d> {
         Self {
             items,
             data: has_items.then(|| ItemData::new(data)),
+            game: data,
             setup,
             source,
             phase,
@@ -381,8 +385,88 @@ impl<'d> Gear<'d> {
                 }
             }
         }
+        self.add_empowerments(ctx, actor, equipped)?;
         set_counts(ctx, actor, data, equipped)
     }
+
+    fn add_empowerments(
+        &self,
+        ctx: &mut StageCtx<'_>,
+        actor: ActorRef,
+        equipped: &[Equipped<'_>],
+    ) -> Result<(), CalcError> {
+        let Some(source) = wildwood_source(ctx, actor, equipped)? else {
+            return Ok(());
+        };
+        let mut charms = BTreeMap::new();
+        for charm in equipped.iter().filter(|e| &*e.base.kind == "Charm") {
+            charms
+                .entry(empowerment_key(&charm.item))
+                .or_insert(charm.slot.base_name);
+        }
+        for (name, slot) in charms {
+            let lines = self.game.charm_empowerments(&name);
+            ctx.charge_iter(lines.len())?;
+            for line in lines {
+                match ctx.parse(self.source, line)? {
+                    Some(ParseResult {
+                        mods: Some(mods),
+                        extra: None,
+                    }) => {
+                        for mut modifier in mods {
+                            modifier.set_source(&source);
+                            ctx.add_mod(actor, modifier)?;
+                        }
+                    }
+                    Some(_) => {}
+                    None => ctx.diagnose(DiagnosticKind::ModLine {
+                        origin: LineOrigin::Item { slot },
+                        line: line.clone(),
+                        problem: LineProblem::NotInSource,
+                    })?,
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn empowerment_key(item: &Item) -> String {
+    let name = match (item.rarity, &item.title) {
+        (Rarity::Unique | Rarity::Relic, Some(title)) => title,
+        _ => &item.base_name,
+    };
+    name.to_ascii_lowercase()
+}
+
+fn wildwood_source(
+    ctx: &mut StageCtx<'_>,
+    actor: ActorRef,
+    equipped: &[Equipped<'_>],
+) -> Result<Option<String>, CalcError> {
+    let store = ctx.state().mod_db(actor)?;
+    let names = [ModName::from_pob("WildwoodEmpowermentsFromCharms")];
+    let sources = ctx.query(|world, budget| {
+        let rows = world.tabulate(
+            store,
+            KindFilter::Only(ModKind::Flag),
+            &QueryCfg::default(),
+            &names,
+            budget,
+        )?;
+        Ok(rows
+            .iter()
+            .map(|row| row.modifier.source.as_ref().map(|s| s.as_str().to_owned()))
+            .collect::<Vec<_>>())
+    })?;
+    ctx.charge_iter(sources.len())?;
+    let from_item = |source: &&Option<String>| {
+        source
+            .as_ref()
+            .is_some_and(|source| equipped.iter().any(|e| e.source == *source))
+    };
+    let first = sources.iter().find(from_item).or(sources.first());
+    Ok(first.cloned().flatten())
 }
 
 fn loadout(equipped: &[Equipped<'_>]) -> Loadout {
@@ -447,6 +531,10 @@ fn item_mechanics(setup: &Setup<'_>, equipped: &Equipped<'_>) -> Vec<&'static st
         ),
         ("items.ties", !item.diagnostics.is_empty()),
         ("skills.item_granted", item.grants_skill()),
+        (
+            "items.bonded_idols",
+            equipped.mods.as_ref().is_some_and(|mods| mods.bonded_idols),
+        ),
     ]
     .into_iter()
     .filter_map(|(mechanic, used)| used.then_some(mechanic))
