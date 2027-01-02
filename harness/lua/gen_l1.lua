@@ -25,7 +25,8 @@
 --   - bindings: the lines of lib/l1_bindings.lua, each checked to call its group's function (a
 --     specialModList, modTagList, preFlagList or jewelFuncList one) with an untied answer its
 --     ModCache entry, if any, agrees with; a preFlagList or modTagList function's line must
---     answer with mods, so the function's result is in them.
+--     answer with mods, so the function's result is in them;
+--   - empowerment: every line of data.charmEmpowerments (PoB 0.28.1 on).
 --
 -- The parser is lib/l1_parse.lua's: a fresh ModParser with its ModCache, pure tables, and full
 -- ties broken by the lowest pattern bytes. A record's `mods` and `extra` are its answer, the
@@ -54,7 +55,9 @@ local sorted_keys = pob_value.sorted_keys
 
 local OUT = ".cache/harness/gen_l1/"
 -- Spec: crosscheck.md §8.3. Every origin a record may list, in the order it lists them.
-local ORIGINS = { "modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms", "bindings" }
+local ORIGINS = {
+	"modcache", "tree", "unique", "rare", "itemmod", "gem", "fixture", "forms", "bindings", "empowerment",
+}
 
 local parser = l1_parse.new()
 local parse_line = parser.parse_line
@@ -145,6 +148,16 @@ for _, id in ipairs(sorted_keys(data.gems)) do
 	local effect = gem.grantedEffect
 	local name = effect.fromItem and effect.baseTypeName or gem.name
 	add("Grants Skill: Level 20 " .. name, "gem")
+end
+
+-- Charm empowerments: every line of data.charmEmpowerments, which initEnv parses for each
+-- equipped charm once an item grants Wildwood empowerments. The table is absent before 0.28.1.
+-- Behaviour reference: Modules/CalcSetup.lua calcs.initEnv (lines 1838-1859) @ 60e8e7c4
+local empowerments = data.charmEmpowerments or {}
+for _, name in ipairs(sorted_keys(empowerments)) do
+	for _, line in ipairs(empowerments[name]) do
+		add(line, "empowerment")
+	end
 end
 
 -- Fixtures: each line as ConfigTab feeds it to the parser, blank lines left out.
