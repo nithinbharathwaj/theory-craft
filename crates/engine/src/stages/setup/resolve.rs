@@ -59,15 +59,15 @@ pub struct Notables {
     pub armour: u32,
 }
 
-/// An allocated tree node, with the stats it has for the build's class, ascendancy and
-/// attribute choices.
+/// An allocated tree node with the stats it has for the build's class, ascendancy, attribute
+/// and variant choices; read their mods with [`mods`](Self::mods).
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct AllocatedNode<'d> {
     /// The tree node.
     pub node: &'d Node,
-    /// Its stat lines: its own, a switchable node's option for the class, or the chosen
-    /// attribute's or variant's.
+    /// Its stat lines: its own, a switchable node's option, the chosen attribute's or variant's,
+    /// or an unchosen ascendancy variant node's listing.
     pub stats: &'d [Box<str>],
     mods: NodeMods<'d>,
     /// The id its mods are sourced with, `Tree:<id>`.
@@ -78,6 +78,8 @@ pub struct AllocatedNode<'d> {
     pub weapon_set: Option<WeaponSet>,
 }
 
+/// Where an allocated node's mods come from: the node's own data, an option's data, or the
+/// load's parse of the node's variant listing.
 #[derive(Clone, Debug)]
 enum NodeMods<'d> {
     Own(&'d [Modifier]),
@@ -95,10 +97,14 @@ impl<'d> AllocatedNode<'d> {
         }
     }
 
+    /// Reports whether the node still has its own stats: no option or variant listing replaced
+    /// them. Only such a node gets the `ConnectedTo<Class>Start` flags of its data mods.
     pub(super) fn keeps_own_stats(&self) -> bool {
         matches!(self.mods, NodeMods::Own(_))
     }
 
+    /// Replaces the node's stats and mods with `option`'s. Sets `source` to the node's
+    /// id and drops the keystone mod.
     pub(super) fn take_option(&mut self, option: &'d NodeOption) {
         self.stats = &option.stats;
         self.mods = NodeMods::Option(&option.mods);
@@ -795,6 +801,8 @@ fn relist(
     Ok(())
 }
 
+/// The mods parsed from `node`'s variant listing, sourced `Tree:<id>`; none when `source` has
+/// no answer for a line.
 fn listing_mods(
     node: &Node,
     source: &dyn ModSource,
