@@ -1,8 +1,8 @@
 //! The skill types, skill flags and effect list `createActiveSkill` gives an active effect and
 //! its group's applied supports (design note 0013 §4).
 
-// Behaviour reference: src/Modules/CalcActiveSkill.lua calcs.createActiveSkill (lines 144-237)
-// @ 868135ae. No skill is a summoned minion's yet (M5), so every support's `addFlags` applies;
+// Behaviour reference: src/Modules/CalcActiveSkill.lua calcs.createActiveSkill (lines 154-248)
+// @ 60e8e7c4. No skill is a summoned minion's yet (M5), so every support's `addFlags` applies;
 // `isSupporting` and `activeSkillLevel` are left to the skill mod list (M3-07).
 
 use tc_core::model::SkillTypeId;
@@ -25,13 +25,15 @@ pub(in crate::stages::setup) struct Created {
     /// The indices into the supports given of those the skill takes, in their order; the effect
     /// list is the active effect followed by these.
     pub(in crate::stages::setup) supports: Vec<usize>,
+    /// The ailment a `fakeHit` base flag lets the skill inflict.
+    pub(in crate::stages::setup) fake_hit_ailment: Option<Box<str>>,
 }
 
 /// `createActiveSkill` for the active skill `active` with its stat set `stat_set`, if it has
 /// one, and its group's applied supports `supports`. The flags start from the stat set's base
-/// flags; `hit` is set for an attack, damage or projectile skill and `attack` for an attack that
-/// is not a `nonWeaponAttack`, by the skill's own types; each support the skill takes sets its
-/// `addFlags`.
+/// flags; `hit` is set for an attack, damage or projectile skill by the skill's own types unless
+/// the stat set sets it false, and a `fakeHit` base flag inflicts ignite; each support the skill
+/// takes sets its `addFlags`.
 pub(in crate::stages::setup) fn create(
     active: &Skill,
     stat_set: Option<&StatSet>,
@@ -41,16 +43,16 @@ pub(in crate::stages::setup) fn create(
     for name in stat_set.iter().flat_map(|set| set.base_flags.iter()) {
         flags.set(name);
     }
+    let hit_unset = stat_set.is_some_and(|set| set.false_base_flags.iter().any(|f| &**f == "hit"));
     let own = &active.skill_types;
-    if [ATTACK, DAMAGE, PROJECTILE]
-        .iter()
-        .any(|&t| has_type(own, t))
+    if !hit_unset
+        && [ATTACK, DAMAGE, PROJECTILE]
+            .iter()
+            .any(|&t| has_type(own, t))
     {
         flags.set("hit");
     }
-    if !flags.contains("nonWeaponAttack") && has_type(own, ATTACK) {
-        flags.set("attack");
-    }
+    let fake_hit_ailment = flags.contains("fakeHit").then(|| "Ignite".into());
     let taken = taken(active, supports);
     let chosen: Vec<usize> = (0..supports.len())
         .filter(|&at| taken.takes.get(at).copied().unwrap_or(false))
@@ -64,6 +66,7 @@ pub(in crate::stages::setup) fn create(
         types: taken.types,
         flags,
         supports: chosen,
+        fake_hit_ailment,
     }
 }
 
@@ -96,11 +99,38 @@ mod tests {
     }
 
     #[test]
-    fn create_attack_without_base_flags_gets_attack_and_hit_from_its_types() {
+    fn create_attack_without_base_flags_gets_only_hit_from_its_types() {
         let mut boneshatter = skill("BoneshatterPlayer");
         boneshatter.stat_sets = Box::default();
         let created = create(&boneshatter, None, &[]);
-        assert_eq!(flags(&created), ["attack", "hit"]);
+        assert_eq!(flags(&created), ["hit"]);
+        assert_eq!(created.fake_hit_ailment, None);
+    }
+
+    #[test]
+    fn create_stat_set_with_hit_false_gets_no_hit_from_its_types() {
+        let mut boneshatter = skill("BoneshatterPlayer");
+        let mut set = boneshatter.stat_sets[0].clone();
+        set.base_flags = Box::new(["attack".into()]);
+        set.false_base_flags = Box::new(["hit".into()]);
+        boneshatter.stat_sets = Box::new([set]);
+        let created = create(&boneshatter, boneshatter.stat_sets.first(), &[]);
+        assert_eq!(flags(&created), ["attack"]);
+    }
+
+    #[test]
+    fn create_fake_hit_base_flag_inflicts_ignite() {
+        let incinerate = skill("IncineratePlayer");
+        let set = incinerate.stat_sets.first();
+        assert!(set.unwrap().base_flags.iter().any(|f| &**f == "fakeHit"));
+        let created = create(&incinerate, set, &[]);
+        assert_eq!(created.fake_hit_ailment.as_deref(), Some("Ignite"));
+        let mut flare = skill("SupportManaFlarePlayer");
+        flare.add_flags = Box::new(["fakeHit".into()]);
+        let fireball = skill("FireballPlayer");
+        let created = create(&fireball, fireball.stat_sets.first(), &[&flare]);
+        assert!(created.flags.contains("fakeHit"));
+        assert_eq!(created.fake_hit_ailment, None);
     }
 
     #[test]
