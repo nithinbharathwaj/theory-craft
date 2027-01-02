@@ -1,5 +1,5 @@
 // Behaviour reference: CalcPerform.lua doActorMisc (lines 784-1070), applyEnemyModifiers
-// (lines 765-782) @ 868135ae
+// (lines 765-782) @ 868135ae; Mysticism (lines 867-871) @ 60e8e7c4b
 
 use tc_core::calc::pob_math::lua;
 use tc_core::model::{ActorLink, ModFlags, ModKind, ModName, TagKind, VarId};
@@ -14,7 +14,7 @@ use crate::{
 
 const ID: StageId = StageId::new("perform.misc_buffs");
 
-const READS: [&str; 50] = [
+const READS: [&str; 52] = [
     "MinimumRage",
     "MinimumFortification",
     "Fortified",
@@ -25,6 +25,8 @@ const READS: [&str; 50] = [
     "OnslaughtEffect",
     "Fanaticism",
     "UnholyMight",
+    "Mysticism",
+    "MysticismEffect",
     "ChaoticMight",
     "Adrenaline",
     "Convergence",
@@ -241,6 +243,13 @@ fn self_buffs(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
         might.add(ctx, "Multiplier:UnholyMightMagnitude", ModKind::Base, 100.0)?;
         let gain = NewMod::new("DamageGainAsChaos", ModKind::Base, 0.3 * effect);
         might.add_mod(ctx, gain.tag(multiplier("UnholyMightMagnitude").into()))?;
+    }
+    if db.flag(ctx, "Mysticism")? {
+        let effect = lua::floor(15.0 * scale(ctx, db, &["BuffEffectOnSelf", "MysticismEffect"])?);
+        let mysticism = grant(actor, "Mysticism");
+        let damage = NewMod::new("Damage", ModKind::More, effect).flags(ModFlags::SPELL);
+        mysticism.add_mod(ctx, damage)?;
+        mysticism.flag(ctx, "SpellCostESInsteadOfMana")?;
     }
     if db.flag(ctx, "ChaoticMight")? {
         let effect = lua::floor(30.0 * buff_scale(ctx, db)?);
