@@ -6,6 +6,7 @@
 --   constants.json               data.misc, every table of Data/Misc.lua, data.weaponTypeInfo,
 --                                data.unarmedWeaponData, data.costs, the ailment tables of
 --                                Modules/Data.lua, data.characterMeleeSkills (each gem by id,
+--                                or false), data.characterSkillDisplayMods (each gem by id,
 --                                or false) and data.charmEmpowerments (from 0.28.1), each under
 --                                its data.* name
 --   enums.json                   ModFlag, KeywordFlag, SkillType
@@ -183,6 +184,22 @@ for main, off_hands in pairs(data.characterMeleeSkills) do
 	end
 end
 constants.characterMeleeSkills = melee
+-- Each display mod names its resolved gem by id, or false, and whether a weapon pair grants it.
+-- Behaviour reference: Modules/Data.lua (data.characterSkillDisplayMods, lines 1147-1171) @ 60e8e7c4
+if data.characterSkillDisplayMods then
+	local displays = {}
+	for item_type, lines in pairs(data.characterSkillDisplayMods) do
+		displays[item_type] = {}
+		for line, display in pairs(lines) do
+			displays[item_type][line] = {
+				gem = display.gem and assert(display.gem.id, "dump_data: a display mod gem has no id"),
+				offHandOnly = display.offHandOnly == true,
+				fromWeaponPair = display.fromWeaponPair == true,
+			}
+		end
+	end
+	constants.characterSkillDisplayMods = displays
+end
 write_json("constants.json", plain(constants, "constants"))
 
 -- Behaviour reference: Data/Global.lua ModFlag, KeywordFlag, SkillType @ 0ed218c5

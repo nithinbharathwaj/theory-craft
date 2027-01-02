@@ -16,7 +16,7 @@
 -- do not: a resource or direction the function maps, the `nil` it returns for any other, a
 -- capture of two words, captures of distinct values.
 -- Behaviour reference: Modules/ModParser.lua specialModList, preFlagList, modTagList,
--- jewelFuncList @ 868135ae
+-- jewelFuncList @ 60e8e7c4
 
 return {
 	{ list = "specialModList", pattern = "^all damage inflicts poison against enemies affected by at least (%d+) grasping vines$", lines = {
@@ -52,6 +52,16 @@ return {
 	} },
 	{ list = "specialModList", pattern = "^(%d+)%% increased effect of blind from melee weapons$", lines = {
 		"30% increased Effect of Blind from Melee Weapons",
+	} },
+	{ list = "specialModList", pattern = "^(%d+)%% global chance to blind enemies on hit$", lines = {
+		"10% Global chance to Blind Enemies on Hit", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^also grants (%d+) guard$", lines = {
+		"Also grants 107 Guard", -- Data/ModCache.lua
+	} },
+	{ list = "specialModList", pattern = "^hits treat (%a+) enemy monster elemental resistance values as inverted$", lines = {
+		"Hits treat Frozen Enemy Monster Elemental Resistance values as inverted", -- Data/ModCache.lua
+		"Hits treat Burning Enemy Monster Elemental Resistance values as inverted",
 	} },
 	{ list = "specialModList", pattern = "^%+(%d+) mana gained on killing a frozen enemy$", lines = {
 		"+23 Mana gained on Killing a Frozen Enemy", -- Data/ModCache.lua

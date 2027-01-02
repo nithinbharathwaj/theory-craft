@@ -6,6 +6,7 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -13,14 +14,21 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
+use tc_core::model::{
+    KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, Source, TableKey,
+};
 use tc_core::{ModSource, ParseResult, RequestBudget};
+use tc_crosscheck::attribution::parse_trace_captures;
+use tc_crosscheck::injected::checkpoint_with;
 use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_data::AltQuality;
+use tc_engine::offence::skill_data::SkillStats;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
-use tc_engine::testkit::SkillCalcCheckpoint;
-use tc_engine::{ActiveSkill, CalcEnv, CalcError, DisableReason};
+use tc_engine::testkit::{SkillCalcCheckpoint, ctx_from_checkpoint};
+use tc_engine::{ActiveSkill, CalcEnv, CalcError, DisableReason, SkillData};
+use tc_engine::{ActorRef, InvocationId, OutStat, PassKind, Stage};
 use tc_engine::{DiagnosticKind, Envs, PassEnv, StageId};
+use tc_moddb::Precision;
 
 use common::traced::{fixture_xml, player_entries, run_setup_xml, traced_fixtures};
 use common::{DATA, WITCH, Xml};
@@ -450,19 +458,170 @@ fn wielding(xml: &str, main: &str, off: Option<&str>) -> String {
     }
 }
 
-#[test]
-fn skill_setup_spear_attacks_depend_on_a_buckler_or_empty_off_hand() {
-    let empty = setup(&maces("", |xml| wielding(&xml, "Hardwood Spear", None)));
-    assert_eq!(
-        group_skills(&empty),
-        [["MeleeSpearPlayer"], ["SpearThrowPlayer"]],
-    );
-    let slot_1 = default_attack("Weapon 1", SET_1);
-    assert_eq!(group_origins(&empty), [slot_1.clone(), slot_1]);
-    let buckler = maces("", |xml| {
-        wielding(&xml, "Hardwood Spear", Some("Leather Buckler"))
+/// The skill and slot of each default attack group of [`DUAL_MACES`] with `main` and `off`
+/// wielded, the off hand's item text after its base line replaced by `off_rest`, if given.
+fn default_attacks(main: &str, off: Option<&str>, off_rest: Option<&str>) -> Vec<(String, String)> {
+    let build = maces("", |xml| {
+        let xml = wielding(&xml, main, off);
+        match off_rest {
+            Some(rest) => xml.replacen("Quality: 0\nLevelReq: 49\nImplicits: 0", rest, 1),
+            None => xml,
+        }
     });
-    assert!(setup(&buckler).skills().groups().is_empty());
+    let setup = setup(&build);
+    let groups = setup.skills().groups().iter();
+    groups
+        .map(|group| {
+            let skill = group.gems.first().and_then(|gem| gem.skill_id.as_deref());
+            (
+                skill.unwrap_or("-").to_owned(),
+                group.slot.as_deref().unwrap_or("-").to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// A main-hand item, an off-hand item, the off hand's text after its base line, and the skill
+/// and slot of each default attack group they give.
+type AttackCase = (
+    &'static str,
+    Option<&'static str>,
+    Option<&'static str>,
+    &'static [(&'static str, &'static str)],
+);
+
+const ATTACK_CASES: [AttackCase; 14] = [
+    (
+        "Hardwood Spear",
+        None,
+        None,
+        &[
+            ("MeleeSpearPlayer", "Weapon 1"),
+            ("SpearThrowPlayer", "Weapon 1"),
+        ],
+    ),
+    (
+        "Hardwood Spear",
+        Some("Leather Buckler"),
+        None,
+        &[
+            ("MeleeSpearOffHandPlayer", "Weapon 1"),
+            ("SpearThrowPlayer", "Weapon 1"),
+            ("ParryPlayer", "Weapon 2"),
+        ],
+    ),
+    ("Crude Bow", None, None, &[("MeleeBowPlayer", "Weapon 1")]),
+    (
+        "Parrying Dagger",
+        None,
+        None,
+        &[("MeleeDaggerPlayer", "Weapon 1")],
+    ),
+    (
+        "Basket Trap",
+        None,
+        None,
+        &[("ShrapnelTrapThrowPlayer", "Weapon 1")],
+    ),
+    (
+        "Flourished Longsword",
+        None,
+        None,
+        &[
+            ("Melee2HSwordPlayer", "Weapon 1"),
+            ("ParrySwordTwoHandPlayer", "Weapon 1"),
+        ],
+    ),
+    (
+        "Wooden Club",
+        Some("Hardwood Targe"),
+        None,
+        &[
+            ("Melee1HMacePlayer", "Weapon 1"),
+            ("ParryPlayer", "Weapon 2"),
+        ],
+    ),
+    (
+        "Wooden Club",
+        Some("Golden Shield"),
+        Some("Implicits: 1\nGrants Skill: Parry"),
+        &[
+            ("Melee1HMacePlayer", "Weapon 1"),
+            ("ParryPlayer", "Weapon 2"),
+        ],
+    ),
+    (
+        "Wooden Club",
+        Some("Golden Shield"),
+        None,
+        &[("Melee1HMacePlayer", "Weapon 1")],
+    ),
+    (
+        "Wooden Club",
+        Some("Leather Buckler"),
+        Some("Implicits: 1\n{disabled}Grants Skill: Parry"),
+        &[("Melee1HMacePlayer", "Weapon 1")],
+    ),
+    (
+        "Wooden Club",
+        Some("Parrying Dagger"),
+        None,
+        &[
+            ("Melee1HMacePlayer", "Weapon 1"),
+            ("ParryDaggerPlayer", "Weapon 2"),
+        ],
+    ),
+    (
+        "Wooden Club",
+        Some("Shortsword"),
+        None,
+        &[("Melee1HMacePlayer", "Weapon 1")],
+    ),
+    (
+        "Shortsword",
+        Some("Shortsword"),
+        None,
+        &[
+            ("MeleeSwordSwordPlayer", "Weapon 1"),
+            ("ParrySwordPlayer", "Weapon 1"),
+        ],
+    ),
+    (
+        "Shortsword",
+        Some("Shortsword"),
+        Some("Implicits: 1\n{disabled}Grants Skill: Parry"),
+        &[("MeleeSwordSwordPlayer", "Weapon 1")],
+    ),
+];
+
+#[test]
+fn skill_setup_default_attacks_follow_the_weapon_pair_then_each_hands_class() {
+    for (main, off, off_rest, want) in ATTACK_CASES {
+        let want: Vec<_> = want
+            .iter()
+            .map(|&(skill, slot)| (skill.to_owned(), slot.to_owned()))
+            .collect();
+        assert_eq!(
+            default_attacks(main, off, off_rest),
+            want,
+            "{main} {off:?} {off_rest:?}"
+        );
+    }
+}
+
+#[test]
+fn skill_setup_off_hand_default_attack_group_takes_the_off_hand_slots_weapon_set() {
+    let build = maces("", |xml| {
+        wielding(&xml, "Wooden Club", Some("Leather Buckler"))
+    });
+    let setup = setup(&build);
+    assert_eq!(
+        group_origins(&setup),
+        [
+            default_attack("Weapon 1", SET_1),
+            default_attack("Weapon 2", SET_1)
+        ]
+    );
 }
 
 #[test]
@@ -513,6 +672,119 @@ fn skill_setup_default_attack_takes_over_a_players_group_used_in_its_set() {
         [
             (None, None, [false, true, false]),
             default_attack("Weapon 1", SET_1)
+        ]
+    );
+}
+
+#[test]
+fn skill_setup_default_attack_takes_over_a_players_group_of_a_gem_skill() {
+    let own = r#"<Skill><Gem skillId="ParryPlayer" level="1"/><Gem skillId="ArcPlayer"/></Skill>"#;
+    let setup = setup(&maces(own, |xml| {
+        wielding(&xml, "Wooden Club", Some("Leather Buckler"))
+    }));
+    assert_eq!(
+        group_skills(&setup),
+        [vec!["ParryPlayer", "ArcPlayer"], vec!["Melee1HMacePlayer"]]
+    );
+    assert_eq!(
+        group_origins(&setup),
+        [
+            default_attack("Weapon 2", SET_1),
+            default_attack("Weapon 1", SET_1)
+        ]
+    );
+}
+
+/// [`DUAL_MACES`] with a Leather Buckler, item 2, in the off hand and the skill groups
+/// `skills`.
+fn mace_and_buckler(skills: &str) -> Build {
+    maces(skills, |xml| {
+        wielding(&xml, "Wooden Club", Some("Leather Buckler"))
+    })
+}
+
+#[test]
+fn skill_setup_default_attack_takes_over_the_item_group_older_builds_saved() {
+    for skill in ["ParryPlayer", "ParrySwordTwoHandPlayer"] {
+        let saved = format!(
+            r#"<Skill source="Item:2:Leather Buckler" slot="Weapon 2"><Gem skillId="{skill}" level="1"/><Gem skillId="ArcPlayer" level="1"/></Skill>"#
+        );
+        let setup = setup(&mace_and_buckler(&saved));
+        assert_eq!(
+            group_skills(&setup),
+            [vec!["ParryPlayer", "ArcPlayer"], vec!["Melee1HMacePlayer"]],
+            "{skill}"
+        );
+        assert_eq!(
+            group_origins(&setup),
+            [
+                default_attack("Weapon 2", SET_1),
+                default_attack("Weapon 1", SET_1)
+            ]
+        );
+        assert!(setup.skills().unsupported().is_empty(), "{skill}");
+    }
+    let other = r#"<Skill source="Item:2:Leather Buckler" slot="Weapon 1"><Gem skillId="ParryPlayer" level="1"/></Skill>"#;
+    let moved = setup(&mace_and_buckler(other));
+    assert_eq!(
+        group_skills(&moved),
+        [["Melee1HMacePlayer"], ["ParryPlayer"]]
+    );
+    assert_eq!(moved.skills().unsupported(), ["skills.item_granted"]);
+    let both = r#"<Skill source="Default Attack" slot="Weapon 2"><Gem skillId="ParryPlayer" level="1"/></Skill>
+        <Skill source="Item:2:Leather Buckler" slot="Weapon 2"><Gem skillId="ParryPlayer" level="1"/></Skill>"#;
+    let merged = setup(&mace_and_buckler(both));
+    assert_eq!(
+        group_skills(&merged),
+        [["ParryPlayer"], ["Melee1HMacePlayer"]]
+    );
+    assert_eq!(
+        merged.skills().unsupported(),
+        ["skills.legacy_default_attack"]
+    );
+}
+
+#[test]
+fn skill_setup_default_attack_restores_the_group_removed_under_its_items_grant() {
+    for skill in ["ParryPlayer", "ParrySwordTwoHandPlayer"] {
+        let removed = format!(
+            r#"<Skill removed="true" removedSource="Item:2:Leather Buckler" removedSlot="Weapon 2"
+            removedSkillId="{skill}"><Gem skillId="ArcPlayer" level="1"/></Skill>"#
+        );
+        let setup = setup(&mace_and_buckler(&removed));
+        assert_eq!(
+            group_skills(&setup),
+            [vec!["Melee1HMacePlayer"], vec!["ParryPlayer", "ArcPlayer"]],
+            "{skill}"
+        );
+    }
+}
+
+#[test]
+fn skill_setup_default_attack_an_item_shows_takes_the_supports_of_its_slot() {
+    let own = r#"<Skill slot="Weapon 2"><Gem skillId="ArcPlayer" level="1"/><Gem skillId="SupportAddedChaosDamagePlayer" level="1"/></Skill>
+        <Skill slot="Weapon 1"><Gem skillId="SupportAcrimonyPlayer" level="1"/></Skill>"#;
+    let setup = setup(&mace_and_buckler(own));
+    assert_eq!(
+        group_skills(&setup),
+        [
+            vec!["ArcPlayer", "SupportAddedChaosDamagePlayer"],
+            vec!["SupportAcrimonyPlayer"],
+            vec!["Melee1HMacePlayer"],
+            vec!["ParryPlayer", "SupportAddedChaosDamagePlayer"],
+        ]
+    );
+    let slots: Vec<_> = group_origins(&setup)
+        .into_iter()
+        .map(|(_, slot, _)| slot)
+        .collect();
+    assert_eq!(
+        slots,
+        [
+            None,
+            Some("Weapon 1".into()),
+            Some("Weapon 1".into()),
+            Some("Weapon 2".into())
         ]
     );
 }
@@ -770,6 +1042,11 @@ fn skill_setup_reports_only_supports_an_effect_takes_and_other_weapon_set_groups
 
 /// The mechanics `setup.skills` reports for `build`, parsing mod lines with `source`.
 fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
+    mechanics_of(build, source, "setup.skills")
+}
+
+/// The mechanics the stage `stage` reports for `build`, its lines read by `source`.
+fn mechanics_of(build: &Build, source: &dyn ModSource, stage: &'static str) -> Vec<&'static str> {
     let setup = resolve(build, &DATA, source, &mut RequestBudget::default()).unwrap();
     let env = CalcEnv::new(build, &DATA, &setup);
     let stages = SetupStages::new(build, &DATA, &setup, &env, source);
@@ -781,7 +1058,7 @@ fn stage_mechanics(build: &Build, source: &dyn ModSource) -> Vec<&'static str> {
     state
         .diagnostics()
         .iter()
-        .filter(|d| d.invocation.stage == StageId::new("setup.skills"))
+        .filter(|d| d.invocation.stage == StageId::new(stage))
         .map(|d| match d.kind {
             DiagnosticKind::Unsupported { mechanic } => mechanic,
             ref other => panic!("{other:?}"),
@@ -799,6 +1076,18 @@ fn skill_setup_stage_reports_the_skill_mechanics() {
         stage_mechanics(&build, DATA.oracle()),
         ["skills.support_effects"]
     );
+}
+
+#[test]
+fn skill_setup_stage_reports_a_skill_buff_it_cannot_apply_yet() {
+    let armour = r#"<Gem skillId="ArcticArmourPlayer" level="1" quality="0"/>"#;
+    let mysticism = r#"<Gem skillId="SupportMysticismPlayer" level="1" quality="0"/>"#;
+    let alone = witch(&format!("<Skill>{armour}</Skill>"), "1", "");
+    let alone = stage_mechanics(&alone, DATA.oracle());
+    assert!(!alone.contains(&"skills.buffs"), "{alone:?}");
+    let supported = witch(&format!("<Skill>{armour}{mysticism}</Skill>"), "1", "");
+    let supported = stage_mechanics(&supported, DATA.oracle());
+    assert!(supported.contains(&"skills.buffs"), "{supported:?}");
 }
 
 #[test]
@@ -960,6 +1249,12 @@ impl ModSource for Lines {
                 r#"{"flags":32,"keywordFlags":0,"name":"PhysicalMax","type":"INC","value":1}"#
             }
             "chaos" => r#"{"flags":0,"keywordFlags":0,"name":"ChaosMin","type":"BASE","value":1}"#,
+            "Grants Skill: Parry" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ParryPlayer"}}"#
+            }
+            "Grants Skill: Raise Shield" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ShieldBlockPlayer"}}"#
+            }
             "grants spark" | "Adds 4 to 6 Fire Damage" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":5,"skillId":"SparkPlayer"}}"#
             }
@@ -995,6 +1290,15 @@ impl ModSource for Lines {
             }
             "hollow palm" => {
                 r#"{"flags":0,"keywordFlags":0,"name":"Keystone","type":"LIST","value":"Hollow Palm Technique"}"#
+            }
+            "two projectiles" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"ProjectileCount","type":"BASE","value":2}"#
+            }
+            "doubled projectiles" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"ProjectileCount","type":"MORE","value":100}"#
+            }
+            "quarter stage per projectile" => {
+                r#"{"flags":0,"keywordFlags":0,"name":"MaxStagesPerAdditionalProjectile","type":"BASE","value":0.25}"#
             }
             _ => return Ok(None),
         };
@@ -1059,8 +1363,8 @@ fn skill_setup_reports_a_third_set_group_only_when_the_player_has_a_third_set() 
     assert_eq!(stage_mechanics(&build, &Lines), contexts);
 }
 
-/// `xml` with a buckler granting Spark in the slot `slot`, as item 3. A buckler alone grants no
-/// default attack.
+/// `xml` with a buckler granting Spark in the slot `slot`, as item 3. The buckler also grants
+/// Parry as a default attack in the slot's weapon set.
 fn spark_buckler_in(xml: &str, slot: &str) -> String {
     let buckler = "Rarity: RARE\nA\nLeather Buckler\nImplicits: 0\ngrants spark";
     item_in(xml, buckler, slot)
@@ -1082,18 +1386,49 @@ fn skill_setup_reports_items_granting_skills_in_other_weapon_sets_and_item_group
         setup.skills().unsupported().to_vec()
     };
     let swap = maces("", |xml| spark_buckler_in(&xml, "Weapon 2 Swap"));
-    assert_eq!(unsupported(&swap), ["skills.item_granted"]);
+    assert_eq!(
+        unsupported(&swap),
+        ["skills.weapon_set_contexts", "skills.item_granted"]
+    );
     let third = maces("", |xml| spark_buckler_in(&xml, "Weapon 2 Set 3"));
     assert!(unsupported(&third).is_empty());
     let block = r#"<ConfigSet id="1"><CustomModifierBlock enabled="true" title="T">third set</CustomModifierBlock>"#;
     let third_set = maces("", |xml| {
         spark_buckler_in(&xml, "Weapon 2 Set 3").replacen(r#"<ConfigSet id="1">"#, block, 1)
     });
-    assert_eq!(stage_mechanics(&third_set, &Lines), ["skills.item_granted"]);
+    assert_eq!(
+        stage_mechanics(&third_set, &Lines),
+        ["skills.weapon_set_contexts", "skills.item_granted"]
+    );
     let group = r#"<Skill source="Item:3:A, Leather Buckler" slot="Weapon 2 Swap"><Gem skillId="SparkPlayer" level="1"/></Skill>"#;
     assert_eq!(
         unsupported(&maces(group, |xml| xml)),
         ["skills.item_granted"]
+    );
+}
+
+#[test]
+fn skill_setup_implicit_line_of_a_default_attack_grants_no_item_skill() {
+    let with_buckler = |rest: &str| {
+        maces("", |xml| {
+            xml.replacen(
+                "Rarity: NORMAL\nJade Club\nQuality: 0\nLevelReq: 49\nImplicits: 0",
+                &format!("Rarity: RARE\nA\nLeather Buckler\n{rest}"),
+                1,
+            )
+        })
+    };
+    let implicit = with_buckler("Implicits: 1\nGrants Skill: Parry");
+    let other = with_buckler("Implicits: 1\nGrants Skill: Parry\nGrants Skill: Raise Shield");
+    assert!(mechanics_of(&implicit, &Lines, "setup.items").is_empty());
+    assert_eq!(
+        mechanics_of(&other, &Lines, "setup.items"),
+        ["skills.item_granted"]
+    );
+    let setup = resolve(&implicit, &DATA, &Lines, &mut RequestBudget::default()).unwrap();
+    assert_eq!(
+        group_skills(&setup),
+        [["Melee1HMacePlayer"], ["ParryPlayer"]]
     );
 }
 
@@ -1110,9 +1445,12 @@ fn skill_setup_reports_a_socketed_rune_granting_a_skill_in_another_weapon_set() 
         setup.skills().unsupported().to_vec()
     };
     let rune = club("{enchant}{rune}Adds 4 to 6 Fire Damage");
-    assert_eq!(unsupported(&rune), ["skills.item_granted"]);
+    assert_eq!(
+        unsupported(&rune),
+        ["skills.weapon_set_contexts", "skills.item_granted"]
+    );
     let empty = "Rarity: RARE\nA\nWooden Club\nImplicits: 0";
-    assert!(unsupported(empty).is_empty());
+    assert_eq!(unsupported(empty), ["skills.weapon_set_contexts"]);
 }
 
 #[test]
@@ -1337,7 +1675,7 @@ fn active_skill_without_a_usable_weapon_is_disabled_with_only_the_disable_flag()
     assert_eq!(flag_names(&boneshatter), ["disable"]);
 }
 
-tc_crosscheck::at_pin!(active_skill_without_a_shield_is_disabled_with_only_the_disable_flag);
+#[test]
 fn active_skill_without_a_shield_is_disabled_with_only_the_disable_flag() {
     let cry = r#"<Skill><Gem skillId="FortifyingCryPlayer" level="1" quality="0"/></Skill>"#;
     let (skills, _) = active_skills(cry, "");
@@ -1352,6 +1690,119 @@ fn active_skill_without_a_shield_is_disabled_with_only_the_disable_flag() {
             disabled("FortifyingCryShockwavePlayer")
         ]
     );
+}
+
+#[test]
+fn active_skill_of_a_concoction_replaces_the_unarmed_attack_with_its_own_attack_time() {
+    for lines in ["", "hollow palm"] {
+        let concoction = one_skill("ExplosiveConcoctionPlayer", lines);
+        assert_eq!(concoction.disabled, None, "{lines}");
+        let flags = flag_names(&concoction);
+        assert!(
+            flags.contains(&"replaceUnarmed") && flags.contains(&"weapon1Attack"),
+            "{lines}: {flags:?}"
+        );
+        assert!(!flags.contains(&"weapon2Attack"), "{lines}: {flags:?}");
+        assert_eq!(concoction.weapon_flags, [ModFlags::empty(); 2], "{lines}");
+        let calc = one_skill_calc("ExplosiveConcoctionPlayer", lines, "");
+        assert_eq!(calc.data.number("attackTime"), Some(714.0), "{lines}");
+    }
+    let palm = one_skill("CracklingPalmPlayer", "");
+    assert!(!flag_names(&palm).contains(&"replaceUnarmed"));
+    let calc = one_skill_calc("CracklingPalmPlayer", "", "");
+    assert_eq!(calc.data.number("attackTime"), None);
+}
+
+#[test]
+fn active_skill_fake_hit_ailment_of_its_stats_replaces_that_of_its_base_flags() {
+    let toxins = one_skill("ReleaseToxinsPlayer", "");
+    assert_eq!(toxins.disabled, None);
+    let flags = flag_names(&toxins);
+    assert!(
+        flags.contains(&"fakeHit") && flags.contains(&"gasCloudPoison"),
+        "{flags:?}"
+    );
+    assert_eq!(toxins.fake_hit_ailment.as_deref(), Some("Poison"));
+    let incinerate = one_skill("IncineratePlayer", "");
+    assert_eq!(incinerate.fake_hit_ailment.as_deref(), Some("Ignite"));
+    let fireball = one_skill("FireballPlayer", "");
+    assert_eq!(fireball.fake_hit_ailment, None);
+}
+
+#[test]
+fn active_skill_that_throws_or_is_triggered_by_a_trap_has_the_trap_keyword() {
+    let group = r#"<Skill><Gem skillId="FireTrapThrowPlayer" level="1" quality="0"/></Skill>"#;
+    let (skills, _) = active_skills(group, "");
+    let got: Vec<_> = (skills.iter())
+        .map(|skill| (&*skill.id, skill.keyword_flags.contains(KeywordFlags::TRAP)))
+        .collect();
+    assert_eq!(
+        got,
+        [("FireTrapPlayer", true), ("FireTrapThrowPlayer", true)]
+    );
+    assert!(skills.iter().all(|skill| !skill.flags.contains("trap")));
+    let fireball = one_skill("FireballPlayer", "");
+    assert!(!fireball.keyword_flags.contains(KeywordFlags::TRAP));
+}
+
+#[test]
+fn skill_calc_takes_its_levels_attack_times_unless_disabled() {
+    let times = |gem, lines| {
+        let calc = one_skill_calc(gem, lines, "");
+        let data = &calc.data;
+        let times = (
+            data.number("attackTime"),
+            data.number("additionalAttackTime"),
+        );
+        (calc.flags.contains("disable"), times)
+    };
+    let hand = "HandOfChayulaPlayer";
+    assert_eq!(times(hand, "hollow palm"), (false, (None, Some(0.5))));
+    assert_eq!(times(hand, ""), (true, (None, None)));
+    let redirection = "RedirectionPlayer";
+    assert_eq!(
+        times(redirection, "hollow palm"),
+        (false, (Some(750.0), None))
+    );
+    assert_eq!(times(redirection, ""), (true, (None, None)));
+}
+
+#[test]
+fn active_skill_of_a_quarterstaff_with_hollow_palm_reports_its_added_damage() {
+    for (gem, lines, want) in [
+        ("HandOfChayulaPlayer", "hollow palm", true),
+        ("CracklingPalmPlayer", "hollow palm", false),
+        ("HandOfChayulaPlayer", "", false),
+    ] {
+        let group = format!(r#"<Skill><Gem skillId="{gem}" level="1" quality="0"/></Skill>"#);
+        let build = witch_with_lines(&group, lines, "");
+        let reported = stage_mechanics(&build, &Lines).contains(&"skills.hollow_palm_damage");
+        assert_eq!(reported, want, "{gem} {lines}");
+    }
+}
+
+#[test]
+fn skill_mod_list_max_stages_grow_by_the_stages_of_each_additional_projectile() {
+    let source = Some(Source::new("Additional Projectiles"));
+    for (lines, want) in [
+        ("", 0.0),
+        ("two projectiles", 2.0),
+        ("doubled projectiles", 1.0),
+        ("two projectiles\nquarter stage per projectile", 2.0),
+    ] {
+        let group = r#"<Skill><Gem skillId="CrushingEarthPlayer" level="1" quality="0"/></Skill>"#;
+        let envs = run_with(&witch_with_lines(group, lines, ""), &Lines);
+        let state = envs.get(PassEnv::Main);
+        let list = state
+            .skill_mods(&state.effects()[0].skill.mod_list)
+            .unwrap();
+        let name = ModName::from_pob("Multiplier:CrushingEarthMaxStages");
+        let added: Vec<_> = (list.iter())
+            .filter(|m| m.name == name && m.source == source)
+            .map(|m| (m.kind, m.value.clone()))
+            .collect();
+        assert_eq!(added, [(ModKind::Base, ModValue::Number(want))], "{lines}");
+    }
 }
 
 #[test]
@@ -1482,7 +1933,7 @@ fn traced_fixtures_without_items() -> Vec<String> {
 fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
     let fixtures = traced_fixtures_without_items();
     assert!(fixtures.len() >= 20, "{fixtures:?}");
-    let (mut checked, mut supported) = (0, 0);
+    let (mut checked, mut supported, mut diverging) = (0, 0, Vec::new());
     for id in fixtures {
         let envs = run_setup(&fixture(&id, |xml| xml));
         let state = envs.get(PassEnv::Main);
@@ -1497,17 +1948,152 @@ fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
             let &(skill, has_support) =
                 skill.unwrap_or_else(|| panic!("{id}: no skill {skill_id}"));
             supported += usize::from(has_support);
-            let ours = state.skill_mods(&skill.mod_list).unwrap();
-            assert_eq!(
-                mod_multiset(ours),
-                mod_multiset(&traced),
-                "{id}: {skill_id}"
-            );
+            let ours = mod_multiset(state.skill_mods(&skill.mod_list).unwrap());
+            let pob = mod_multiset(&traced);
+            if ours != pob {
+                let only = |a: &[String], b: &[String]| -> String {
+                    let only: Vec<&str> = a
+                        .iter()
+                        .filter(|m| !b.contains(m))
+                        .map(String::as_str)
+                        .collect();
+                    only.join(", ")
+                };
+                diverging.push(format!(
+                    "{id} {skill_id}: ours [{}], PoB [{}]",
+                    only(&ours, &pob),
+                    only(&pob, &ours)
+                ));
+            }
             checked += 1;
         }
     }
     assert!(checked >= 23, "{checked} skills");
     assert!(supported >= 1, "no checked skill takes a support");
+    let known = PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("skills.mod_list").unwrap().verify(diverging) {
+        panic!("{drift}");
+    }
+}
+
+/// Sets up a Witch with the `gems` group and item `lines`; returns Corrupted Cry's `GemLevel`
+/// mods as (value, source), and its level.
+fn corrupted_cry_level(gems: &str, lines: &str) -> (Vec<(f64, String)>, f64) {
+    let build = witch_with_lines(&format!("<Skill>{gems}</Skill>"), lines, "");
+    let envs = run_setup(&build);
+    let state = envs.get(PassEnv::Main);
+    let effects = state.effects();
+    let cry = effects
+        .iter()
+        .find(|effect| &*effect.skill.id == "TriggeredCorruptingCryPlayer")
+        .unwrap_or_else(|| panic!("no Corrupted Cry: {effects:?}"));
+    let name = ModName::from_pob("GemLevel");
+    let levels = state
+        .skill_mods(&cry.skill.mod_list)
+        .unwrap()
+        .iter()
+        .filter(|m| m.name == name)
+        .map(|m| match (&m.value, &m.source) {
+            (ModValue::Number(value), Some(source)) => (*value, source.as_str().to_owned()),
+            _ => panic!("{m:?}"),
+        })
+        .collect();
+    (levels, cry.level)
+}
+
+#[test]
+fn skill_mod_list_granted_skill_of_a_support_gem_inherits_the_supported_skills_level() {
+    let cry = |level: &str, corrupt: &str| {
+        format!(
+            r#"<Gem skillId="InfernalCryPlayer" level="{level}" corruptLevel="{corrupt}" quality="0"/>"#
+        )
+    };
+    let support = r#"<Gem gemId="Metadata/Items/Gems/SupportGemCorruptingCry" variantId="CorruptingCrySupport" level="1" quality="0" enableGlobal1="true" enableGlobal2="true"/>"#;
+    let fireball = r#"<Gem skillId="FireballPlayer" level="20" quality="0"/>"#;
+    let inherited = |level: f64| (vec![(level, "Inherited Max Level".to_owned())], level);
+    for (name, gems, lines, want) in [
+        (
+            "the supported skill's level",
+            format!("{}{support}", cry("20", "0")),
+            "",
+            inherited(20.0),
+        ),
+        (
+            "a support listed before the skill it supports",
+            format!("{support}{}", cry("20", "0")),
+            "",
+            inherited(20.0),
+        ),
+        (
+            "the supported skill's level without its corruption",
+            format!("{}{support}", cry("20", "1")),
+            "",
+            inherited(20.0),
+        ),
+        (
+            "the supported skill's validated level without its corruption",
+            format!("{}{support}", cry("40", "1")),
+            "",
+            inherited(39.0),
+        ),
+        (
+            "the support gem's level when it supports no skill",
+            format!("{fireball}{support}"),
+            "",
+            (vec![(1.0, "Max Level".to_owned())], 1.0),
+        ),
+        (
+            "the level of the skill that takes this support, not of one that takes another",
+            format!(
+                r#"<Gem skillId="FireballPlayer" level="5" quality="0"/><Gem skillId="SupportControlledDestructionPlayer" level="1" quality="0"/>{}{}"#,
+                cry("15", "0"),
+                support.replace(r#"quality="0""#, r#"quality="3""#)
+            ),
+            "",
+            inherited(15.0),
+        ),
+        (
+            "the supported skill's level after gem property level mods",
+            format!("{}{support}", cry("15", "0")),
+            "+1 to Level of all Fire Skills",
+            inherited(16.0),
+        ),
+    ] {
+        assert_eq!(corrupted_cry_level(&gems, lines), want, "{name}");
+    }
+}
+
+#[test]
+fn skill_mod_list_of_a_granted_skill_gives_pobs_corrupted_blood_from_its_offence_entry() {
+    let id = "offence-corrupted-blood-cry-warrior-l50";
+    let envs = run_setup(&fixture(id, |xml| xml));
+    let state = envs.get(PassEnv::Main);
+    let cry = (state.effects().iter())
+        .find(|effect| &*effect.skill.id == "TriggeredCorruptingCryPlayer")
+        .unwrap();
+    let ours = state.skill_mods(&cry.skill.mod_list).unwrap().to_vec();
+    let trace = fs::read(golden_dir(id).join("trace.json")).unwrap();
+    let entry = (parse_trace_captures(&trace).unwrap().into_iter())
+        .map(|instance| instance.key)
+        .find(|key| key.point.as_str() == "offence.entry" && key.pass.as_str() == "main")
+        .unwrap();
+    let mut checkpoint = checkpoint_with(&trace, &entry, &DATA).unwrap();
+    checkpoint.skill.as_mut().unwrap().layers[0].mods = ours;
+    let mut injected = ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()).unwrap();
+    let stage = SkillStats::new(&DATA);
+    let invocation = InvocationId {
+        stage: stage.id(),
+        actor: ActorRef::Player,
+        skill: injected.skill().cloned(),
+        hand: None,
+        pass: PassKind::Main,
+        occurrence: entry.occurrence,
+    };
+    stage
+        .run(&mut injected.ctx(&stage, &invocation), &invocation)
+        .unwrap();
+    let stats = injected.state().stats(ActorRef::Player).unwrap();
+    assert_eq!(stats.get(OutStat::CorruptedBlood), Some(14580.0));
 }
 
 #[test]
@@ -1689,6 +2275,53 @@ fn traced_skill<'s>(state: &'s tc_engine::State, id: &str) -> Option<&'s ActiveS
         .find(|skill| &*skill.id == id)
 }
 
+/// `ours` with PoB's value for each data key that the skill's mods write more than one value
+/// to, when PoB's is one of them and the setup reports that PoB's pick depends on its `pairs()`
+/// order.
+fn with_order_dependent_data(
+    state: &tc_engine::State,
+    skill: &ActiveSkill,
+    mut ours: SkillCalcCheckpoint,
+    pob: &SkillCalcCheckpoint,
+) -> SkillCalcCheckpoint {
+    let reported = state.diagnostics().iter().any(|d| {
+        matches!(
+            d.kind,
+            DiagnosticKind::Unsupported {
+                mechanic: "skills.stat_set_write_order"
+            }
+        )
+    });
+    if !reported {
+        return ours;
+    }
+    let field = |table: &tc_core::model::LuaTable, name: &str| {
+        table.get(&TableKey::Str(name.into())).cloned()
+    };
+    let written: Vec<(ModValue, ModValue)> = (state.skill_mods(&skill.mod_list).unwrap().iter())
+        .filter(|m| m.name == ModName::from_pob("SkillData"))
+        .filter_map(|m| match &m.value {
+            ModValue::Table(table) => Some((field(table, "key")?, field(table, "value")?)),
+            _ => None,
+        })
+        .collect();
+    let mut data: BTreeMap<Box<str>, ModValue> = (ours.data.iter())
+        .map(|(key, value)| (key.into(), value.clone()))
+        .collect();
+    for (key, value) in pob.data.iter() {
+        let key_value = ModValue::Str(key.into());
+        let values: Vec<_> = (written.iter())
+            .filter(|(k, _)| *k == key_value)
+            .map(|(_, v)| v)
+            .collect();
+        if values.contains(&value) && values.iter().any(|v| *v != value) {
+            data.insert(key.into(), value.clone());
+        }
+    }
+    ours.data = SkillData::try_from(data).unwrap();
+    ours
+}
+
 /// Each field of `ours` that differs from `pob`, but the data, with both values.
 fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Vec<String> {
     let mut found = Vec::new();
@@ -1733,7 +2366,7 @@ fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Ve
 #[test]
 fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
     let fixtures = traced_fixtures();
-    assert_eq!(fixtures.len(), 49, "{fixtures:?}");
+    assert_eq!(fixtures.len(), 53, "{fixtures:?}");
     let (mut checked, mut failures) = (0, Vec::new());
     for id in fixtures {
         let envs = run_setup_xml(&fixture_xml(&id));
@@ -1744,8 +2377,9 @@ fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
             let found = traced_skill(state, skill_id).map_or_else(
                 || vec!["not set up".to_owned()],
                 |ours| {
-                    let calc = state.skill_calc(&ours.mod_list).unwrap();
-                    calc_differences(&SkillCalcCheckpoint::from(calc), &traced.calc.unwrap())
+                    let pob = traced.calc.unwrap();
+                    let calc = SkillCalcCheckpoint::from(state.skill_calc(&ours.mod_list).unwrap());
+                    calc_differences(&with_order_dependent_data(state, ours, calc, &pob), &pob)
                 },
             );
             if !found.is_empty() {
