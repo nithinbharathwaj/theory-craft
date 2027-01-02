@@ -441,23 +441,28 @@ fn the_crit_override_is_queried_with_the_skill_cfg_not_the_hand_cfg() {
     );
 }
 
-fn mechanics(state: &State) -> Vec<&'static str> {
-    (state.diagnostics().iter())
-        .filter_map(|diagnostic| match diagnostic.kind {
-            crate::DiagnosticKind::Unsupported { mechanic } => Some(mechanic),
-            _ => None,
-        })
-        .collect()
-}
-
 #[test]
-fn an_attack_that_replaces_its_unarmed_weapon_is_reported() {
-    let (state, _) = ran(Setup::attack(&[
-        "attack",
-        "replaceUnarmed",
-        "weapon1Attack",
-    ]));
-    assert_eq!(mechanics(&state), ["offence.attack_time"]);
-    let (state, _) = ran(Setup::attack(MAIN));
-    assert!(mechanics(&state).is_empty());
+fn an_attack_that_replaces_its_unarmed_weapon_attacks_at_its_own_attack_time() {
+    const FLAGS: &[&str] = &["attack", "replaceUnarmed", "unarmed", "weapon1Attack"];
+    let mut setup = Setup::attack(FLAGS);
+    setup.skill_mods = vec![crit_override(7.0)];
+    setup.data = vec![(ATTACK_TIME, ModValue::Number(800.0))];
+    let (state, _) = ran(setup);
+    let own = WeaponSource {
+        attack_rate: Some(1.25),
+        ..WeaponSource::default()
+    };
+    assert_eq!(source(&state, Hand::MainHand), &own);
+    assert!(state.diagnostics().is_empty());
+    let (_, _, result) = Setup::attack(FLAGS).run();
+    assert!(
+        matches!(
+            result,
+            Err(CalcError::NotANumber {
+                stat: ATTACK_TIME,
+                ..
+            })
+        ),
+        "{result:?}"
+    );
 }
