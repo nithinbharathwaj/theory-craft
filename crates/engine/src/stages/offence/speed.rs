@@ -3,7 +3,7 @@
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § calculate how often you hit
 // (lines 2844-3312); Modules/Data.lua data.misc AccuracyFalloffStart, MaxAccuracyRangePenalty
-// (lines 266-268) @ 868135ae
+// (lines 266-268) @ 868135ae; the trauma duration (line 3136) @ 60e8e7c4b
 
 mod combine;
 
@@ -30,8 +30,8 @@ use super::mods::{Mods, actor_number, lua_number};
 use crate::stages::setup::new_mod::{NewMod, condition};
 use crate::stages::setup::tables::{CHARACTER, Tables};
 use crate::{
-    ActorRef, CalcError, CfgSel, Hand, HandStat, InvocationId, OffenceAt, OffenceCall, OutFamily,
-    OutStat, SkillRef, Stage, StageCtx, StageId, StoredAccuracy,
+    ActorRef, CalcError, CfgSel, DiagnosticKind, Hand, HandStat, InvocationId, OffenceAt,
+    OffenceCall, OutFamily, OutStat, SkillRef, Stage, StageCtx, StageId, StoredAccuracy,
 };
 
 const TRAUMA_SOURCE: &str = "Maximum Sustainable Trauma Stacks";
@@ -73,13 +73,6 @@ impl Stage for HitChanceSpeed<'_> {
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {
         let pass = Pass::of(ctx, invocation, self.id())?;
-        if let Some(hits) = pass.skill.average_burst_hits {
-            pass.put(ctx, HandStat::AverageBurstHits, hits)?;
-        } else if let Some(repeats) = ctx.pass_stat(&pass.at, HandStat::Repeats)?
-            && repeats > 1.0
-        {
-            pass.put(ctx, HandStat::AverageBurstHits, repeats)?;
-        }
         let accuracy = self.accuracy(ctx, &pass)?;
         let hit_chance = self.hit_chance(ctx, &pass, accuracy.vs_enemy)?;
         pass.compare_with_life(ctx, accuracy.rating)?;
@@ -376,12 +369,12 @@ pub(super) struct SkillInputs {
     triggered_on_death: bool,
     cast_time_overrides_attack_time: bool,
     combines_hits: bool,
-    average_burst_hits: Option<f64>,
     cast_time_override: Option<f64>,
     time_override: Option<f64>,
     trigger_time: Option<f64>,
     trigger_rate: Option<f64>,
     attack_speed_multiplier: Option<f64>,
+    additional_attack_time: Option<f64>,
     channel_time_multiplier: Option<f64>,
     channel_time_override: Option<f64>,
     min_channel_time: Option<f64>,
@@ -413,12 +406,12 @@ impl SkillInputs {
             triggered_on_death: truthy("triggeredOnDeath"),
             cast_time_overrides_attack_time: truthy("castTimeOverridesAttackTime"),
             combines_hits: truthy("combinesHitsWhenDualWielding"),
-            average_burst_hits: number("averageBurstHits"),
             cast_time_override: number("castTimeOverride"),
             time_override: number("timeOverride"),
             trigger_time: number("triggerTime"),
             trigger_rate: number("triggerRate"),
             attack_speed_multiplier: number("attackSpeedMultiplier"),
+            additional_attack_time: number("additionalAttackTime"),
             channel_time_multiplier: number("channelTimeMultiplier"),
             channel_time_override: number("channelTimeOverride"),
             min_channel_time: number("minChannelTime"),
@@ -562,6 +555,15 @@ impl Pass {
             }
             .seconds());
         }
+        if self
+            .skill
+            .additional_attack_time
+            .is_some_and(|time| time != 0.0)
+        {
+            ctx.diagnose(DiagnosticKind::Unsupported {
+                mechanic: super::ATTACK_TIME_CHANGE,
+            })?;
+        }
         let skill_cfg = CfgSel::Skill(&self.at.skill);
         let skill_attack_time = names(["SkillAttackTime"]);
         let skill_attack_time = self.mods.modifier(ctx, skill_cfg, &skill_attack_time)?;
@@ -583,7 +585,7 @@ impl Pass {
         let (cfg, skill_cfg) = (self.at.cfg(), CfgSel::Skill(&self.at.skill));
         let mods = self.mods;
         let duration = mods.sum(ctx, ModKind::Base, cfg, &names(["TraumaDuration"]))?;
-        let duration_names = names(["Duration", "DamagingAilmentDuration"]);
+        let duration_names = names(["Duration"]);
         let duration = duration * mods.modifier(ctx, skill_cfg, &duration_names)?;
         let extra_per_hit = mods.sum(ctx, ModKind::Base, cfg, &names(["ExtraTrauma"]))?;
         let per_stack = names(["SpeedPerTrauma"]);
