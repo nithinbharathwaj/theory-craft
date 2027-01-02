@@ -6,7 +6,9 @@ schema = "slice.v1"
 name = "M3-10"
 mode = ["injected"]
 fixtures = [
-  "offence-conversion-skill-global-ranger-l50", "pass-dual-wield-maces-warrior-l50",
+  "offence-conversion-skill-global-ranger-l50", "offence-corrupted-blood-infernal-cry-warrior-l50",
+  "offence-detonation-base-limit-earthquake-warrior-l50",
+  "offence-detonation-limit-earthquake-warrior-l50", "pass-dual-wield-maces-warrior-l50",
   "pass-fulldps-two-skills-sorceress-l50", "pass-minion-enemy-witch-l50",
   "pass-minion-fulldps-witch-l50", "port-ailments-bleeding-concoction-aggravated-ranger-l50",
   "port-ailments-fireball-sorceress-l50", "port-ailments-fulminating-concoction-ranger-l50",

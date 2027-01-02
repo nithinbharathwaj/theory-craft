@@ -384,6 +384,30 @@ status = "active"
 trace_state = true
 
 [[fixture]]
+id = "offence-corrupted-blood-cry-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-corrupted-blood-infernal-cry-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-detonation-base-limit-earthquake-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
+id = "offence-detonation-limit-earthquake-warrior-l50"
+level = "L4"
+status = "active"
+trace_state = true
+
+[[fixture]]
 id = "offence-weapon-set-two-warrior-l50"
 level = "L4"
 status = "active"
