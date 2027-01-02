@@ -297,6 +297,20 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
         .map(|node| node.id.get())
         .collect();
     assert_eq!(options, [37, 1718, 12795, 49874, 57253]);
+    let parents: Vec<u32> = data
+        .nodes()
+        .iter()
+        .filter(|node| node.multiple_choice)
+        .map(|node| node.id.get())
+        .collect();
+    assert_eq!(parents, [16433, 34566]);
+    let locked: usize = data
+        .nodes()
+        .iter()
+        .flat_map(|node| node.options.iter())
+        .filter(|option| !option.unlocked_by.is_empty())
+        .count();
+    assert_eq!(locked, 915);
     let constrained = |node: &Node| !node.unlock_constraint.is_empty();
     assert_eq!(count(&data, constrained), 213);
     let hollowkeeper = data
