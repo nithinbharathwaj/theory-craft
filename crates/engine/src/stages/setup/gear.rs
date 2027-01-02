@@ -648,7 +648,7 @@ pub(super) struct Weapons<'d> {
 }
 
 /// An item in a weapon slot, as `getDefaultSkills` reads it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct Wielded<'d> {
     /// `getCharacterMeleeSkillClass` of the item.
     pub(super) class: &'d str,
@@ -658,6 +658,8 @@ pub(super) struct Wielded<'d> {
     /// skill the item's implicit lines show, and whether its line is disabled, else the skill
     /// its base's implicit lines show.
     pub(super) display: Option<(&'d SkillDisplay, bool)>,
+    /// The item's `modSource`, `Item:<id>:<name>`.
+    pub(super) source: Option<Box<str>>,
 }
 
 impl Wielded<'_> {
@@ -666,7 +668,11 @@ impl Wielded<'_> {
         class: "Unarmed",
         shield: false,
         display: None,
+        source: None,
     };
+
+    /// The slots of a weapon set without items.
+    const NONE_SET: [Self; 2] = [Self::NONE; 2];
 }
 
 /// Reads the items selected in each weapon set's slots, in the active item set. An item that
@@ -679,7 +685,7 @@ pub(super) fn read_weapons<'d>(
     budget: &mut RequestBudget,
 ) -> Result<Weapons<'d>, CalcError> {
     let mut weapons = Weapons {
-        held: [[Wielded::NONE; 2]; 3],
+        held: [Wielded::NONE_SET; 3],
         grant_skills: [false; 3],
     };
     let Some(items) = items else {
@@ -696,7 +702,10 @@ pub(super) fn read_weapons<'d>(
     for ((slots, held), grants) in sets {
         let mut main_hand: Option<&ItemBase> = None;
         for (slot, wielded) in slots.iter().zip(held) {
-            let Some(element) = selected.get(slot).and_then(|&id| saved.get(&key(id))) else {
+            let Some((id, element)) = selected
+                .get(slot)
+                .and_then(|&id| Some((id, *saved.get(&key(id))?)))
+            else {
                 continue;
             };
             let item_data = item_data.get_or_insert_with(|| ItemData::new(data));
@@ -710,6 +719,7 @@ pub(super) fn read_weapons<'d>(
                 class: melee_class(base),
                 shield: base.has_tag("shield"),
                 display: display_skill(&item, base, data.skill_displays()),
+                source: Some(format!("Item:{}:{}", tostring(id), item.name).into()),
             };
             let bow_wand =
                 &*base.kind == "Wand" && main_hand.is_some_and(|main| &*main.kind == "Bow");
