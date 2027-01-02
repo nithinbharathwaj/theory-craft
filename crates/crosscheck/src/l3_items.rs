@@ -21,7 +21,8 @@ use tc_core::model::{ModValue, Modifier};
 use tc_core::{ModSource, RequestBudget, canon};
 use tc_data::{GameData, OracleModSource};
 use tc_item::{
-    AffixRange, ArmourData, DamageType, IdSet, Item, ItemData, Limits, ModLine, Section, WeaponData,
+    AffixRange, ArmourData, DamageType, IdSet, Item, ItemData, Limits, LineFlag, ModLine, Section,
+    WeaponData,
 };
 
 use crate::Error;
@@ -423,7 +424,7 @@ fn parsed_fields(item: &Item) -> Map<String, Value> {
                 Some(AffixRange::All(r)) => json!(r),
                 Some(AffixRange::PerRoll(rolls)) => json!(rolls),
             };
-            json!({"fractured": a.fractured, "modId": &*a.mod_id, "range": range})
+            json!({"fractured": a.flags.contains(&LineFlag::Fractured), "modId": &*a.mod_id, "range": range})
         });
         Value::Array(affixes.collect())
     };
@@ -546,6 +547,12 @@ fn armour_json(a: &ArmourData) -> Value {
         ("Ward", a.ward),
         ("WardBase", a.ward_base),
         ("WardPerLevel", a.ward_per_level),
+        ("EvasionFlat", a.evasion_flat),
+        ("EvasionScale", a.evasion_scale),
+        ("EnergyShieldFlat", a.energy_shield_flat),
+        ("EnergyShieldScale", a.energy_shield_scale),
+        ("WardFlat", a.ward_flat),
+        ("WardScale", a.ward_scale),
         ("BlockChance", a.block_chance),
     ];
     for (key, value) in fields {
@@ -681,6 +688,7 @@ mod tests {
             stat_order: StatOrder::default(),
             affixes: AffixCatalog::default(),
             runes: tc_item::RuneCatalog::default(),
+            displays: &[],
         };
         score(text, &data, &Empty)
     }
@@ -906,6 +914,7 @@ mod tests {
             stat_order: StatOrder::default(),
             affixes: AffixCatalog::default(),
             runes: tc_item::RuneCatalog::default(),
+            displays: &[],
         };
         let raw = "Rarity: RARE\nGrim Clasp\nFine Belt\nCrafted: true\nPrefix: {range:0.25}Life1\n\
                    Prefix: {fractured}{range:0.1,0.9}Fire1\nVariant: A\nVariant: B\nImplicits: 0\n\
@@ -1003,6 +1012,7 @@ mod tests {
             stat_order: StatOrder::default(),
             affixes: AffixCatalog::default(),
             runes: tc_item::RuneCatalog::default(),
+            displays: &[],
         };
         let budget = &mut RequestBudget::default();
         tc_item::parse(
@@ -1055,6 +1065,10 @@ mod tests {
         assert_eq!(
             (&json["BlockChance"], &json["Spirit"]),
             (&json!(25.0), &json!("x"))
+        );
+        assert_eq!(
+            (&json["EvasionFlat"], &json["WardScale"]),
+            (&json!(0.0), &json!(1.0))
         );
     }
 }

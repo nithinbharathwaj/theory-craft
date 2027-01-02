@@ -1,8 +1,8 @@
 //! The "Amazon" to "Elementalist" sections of `specialModList`
 //! (design note 0007 §7.4, M2-13).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 2834, 2835, 2844, 2846, 2929,
-// 2934, 2980, 3001, 3004, 3008, 3013, 3035) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 2933, 2934, 2943, 2945, 3028,
+// 3033, 3079, 3100, 3103, 3107, 3112, 3134) @ 60e8e7c4
 
 use tc_core::model::ModFlags;
 
@@ -140,7 +140,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^companions gain added attack damage equal to (%d+)%% of your main hand weapon's damage$",
-        "b87f17dc5b1e3018",
+        "861f388fe815c8dd",
         &Mods([
             flag("GainMainHandDmgFromParent")
                 .inside_with("MinionModifier", &[skill_type("CreatesCompanion")]),
