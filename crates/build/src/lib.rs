@@ -7,6 +7,7 @@
 
 #![deny(clippy::indexing_slicing)]
 
+mod choices;
 mod code;
 mod limits;
 mod model;
