@@ -29,10 +29,9 @@ describe("parseConfigOptions", () => {
       ["For Effective DPS", 1],
       ["Enemy Stats", 2],
       ["Custom Modifiers", 1],
-      ["Quest Rewards", 3],
     ]);
     const options = sections.flatMap((s) => s.entries).filter((e) => e.kind === "option");
-    expect(options).toHaveLength(576);
+    expect(options).toHaveLength(573);
     expect(options[0]).toEqual({
       kind: "option",
       var: "resistancePenalty",

@@ -20,7 +20,7 @@ use crate::read::{At, Problem};
 use crate::scalability::ModScalability;
 use crate::skill::{EmbeddedFunction, Gem, Skill};
 use crate::stat_map::StatMap;
-use crate::weapon::{DefaultAttacks, UnarmedWeapon, WeaponType};
+use crate::weapon::{DefaultAttacks, SkillDisplay, UnarmedWeapon, WeaponType};
 
 /// The game data of one PoB pin, loaded and checked against its manifest.
 #[derive(Clone, Debug)]
@@ -253,6 +253,20 @@ impl GameData {
             .binary_search_by(|d| (&*d.main_hand, &*d.off_hand).cmp(&(main_hand, off_hand)))
             .ok()?;
         all.get(index)
+    }
+
+    /// The skill an implicit line `line`, lower case, shows on an item of type `item_type`,
+    /// PoB's `data.characterSkillDisplayMods[item_type][line]`.
+    #[must_use]
+    pub fn skill_display(&self, item_type: &str, line: &str) -> Option<&SkillDisplay> {
+        SkillDisplay::find(&self.tables.skill_displays, item_type, line)
+    }
+
+    /// Every skill an implicit line shows, PoB's `data.characterSkillDisplayMods`, ascending by
+    /// item type, then line.
+    #[must_use]
+    pub fn skill_displays(&self) -> &[SkillDisplay] {
+        &self.tables.skill_displays
     }
 
     /// Every resource a skill can cost, PoB's `data.costs`, in its order.
@@ -555,6 +569,7 @@ struct ConstantTables {
     weapon_types: Box<[WeaponType]>,
     unarmed_weapons: Box<[UnarmedWeapon]>,
     default_attacks: Box<[DefaultAttacks]>,
+    skill_displays: Box<[SkillDisplay]>,
     costs: Box<[Cost]>,
     ailments: AilmentTables,
     monster_life: Box<[f64]>,
@@ -570,6 +585,7 @@ impl ConstantTables {
                 weapon_types: WeaponType::read_all(&constants)?,
                 unarmed_weapons: UnarmedWeapon::read_all(&constants)?,
                 default_attacks: DefaultAttacks::read_all(&constants)?,
+                skill_displays: SkillDisplay::read_all(&constants)?,
                 costs: Cost::read_all(&constants)?,
                 ailments: AilmentTables::read(&constants)?,
                 monster_life: constants.field("monsterLifeTable")?.list(At::f64)?,
@@ -698,6 +714,9 @@ mod tests {
     const CONSTANTS: &str = concat!(
         r##"{"a":1,"ailmentTypeList":["Bleed"],"buildupTypes":{"$t":"empty"},"##,
         r#""characterMeleeSkills":{"One Hand Mace":{"One Hand Mace":["G/MaceMace",false]}},"#,
+        r#""characterSkillDisplayMods":{"Buckler":{"grants skill: parry":"#,
+        r#"{"fromWeaponPair":true,"gem":"G/Parry","offHandOnly":false},"#,
+        r#""grants skill: x":{"fromWeaponPair":false,"gem":false,"offHandOnly":true}}},"#,
         r#""costs":[{"Divisor":1,"Resource":"Mana","ResourceString":"{0} Mana","Stat":"base_mana_cost"},"#,
         r#"{"Divisor":60,"Resource":"ManaPerMinute","ResourceString":"{0} Mana per second","Stat":"base_mana_cost_per_minute"}],"#,
         r##""defaultAilmentDamageTypes":{"$t":"empty"},"elementalAilmentTypeList":{"$t":"empty"},"##,
@@ -942,6 +961,28 @@ mod tests {
             .unwrap();
         assert_eq!(&*maces.gems, [Some("G/MaceMace".into()), None]);
         assert!(data.default_attacks("One Hand Mace", "Unarmed").is_none());
+        let parry = data
+            .skill_display("Buckler", "grants skill: parry")
+            .unwrap();
+        assert_eq!(
+            (
+                parry.gem.as_deref(),
+                parry.off_hand_only,
+                parry.from_weapon_pair
+            ),
+            (Some("G/Parry"), false, true)
+        );
+        let other = data.skill_display("Buckler", "grants skill: x").unwrap();
+        assert_eq!(
+            (
+                other.gem.as_deref(),
+                other.off_hand_only,
+                other.from_weapon_pair
+            ),
+            (None, true, false)
+        );
+        assert!(data.skill_display("Targe", "grants skill: parry").is_none());
+        assert_eq!(data.skill_displays().len(), 2);
     }
 
     #[test]
@@ -1122,6 +1163,12 @@ mod tests {
                 r#"["G/MaceMace",false]"#,
                 r#"["G/MaceMace",true]"#,
                 "1 /characterMeleeSkills/One Hand Mace/One Hand Mace/#2 wrong value type",
+            ),
+            (
+                FileName::Constants,
+                r#""gem":false"#,
+                r#""gem":true"#,
+                "1 /characterSkillDisplayMods/Buckler/grants skill: x/gem wrong value type",
             ),
             (
                 FileName::Constants,

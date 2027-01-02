@@ -44,12 +44,12 @@ keys = [
   "/LifeCancellableReservation", "/LifeUncancellableReservation",
   "/ManaUnreserved", "/ManaUnreservedPercent", "/ManaReserved", "/ManaReservedPercent",
   "/ManaCancellableReservation", "/ManaUncancellableReservation",
-  "/SpiritUnreserved", "/SpiritUnreservedPercent", "/SpiritReserved", "/SpiritReservedPercent",
+  "/SpiritUnreserved", "/SpiritReserved",
   "/SpiritCancellableReservation", "/SpiritUncancellableReservation",
 ]
 exact_keys = [
   "/Life", "/Mana", "/Spirit", "/LowestOfMaximumLifeAndMaximumMana",
-  "/LifeHasOverride", "/ManaHasOverride", "/SpiritHasOverride",
+  "/LifeBeforeChaosInoculation", "/LifeHasOverride", "/ManaHasOverride", "/SpiritHasOverride",
 ]
 absent_keys = [
   "/Minion", "/ChaosInoculation", "/EnergyShieldHasOverride", "/LifeConvertToEnergyShield",
