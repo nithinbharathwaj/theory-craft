@@ -658,22 +658,112 @@ fn light_radius_conversions_keep_the_increase_tags_and_flags() {
     assert_eq!(magnitude, 0.0);
 }
 
-#[test]
-fn a_detonation_limit_and_corrupted_blood_are_reported() {
-    let limited = run(Case {
+fn limited(mods: Vec<Modifier>) -> Ran {
+    run(Case {
         types: &["DetonatesAfterTime"],
         data: &[("hitRateLimitedByDetonation", ModValue::Bool(true))],
+        mods,
         ..Case::default()
-    });
-    assert_eq!(limited.mechanics, ["offence.skill_type_stats"]);
+    })
+}
+
+#[test]
+fn a_detonation_limit_floors_its_base_plus_the_skill_limit() {
+    let ran = limited(vec![
+        modifier("ActiveEarthquakeLimit", "BASE", "2.5"),
+        modifier("SkillLimit", "BASE", "1.75"),
+    ]);
+    assert_eq!(ran.get(OutStat::ActiveEarthquakeLimit), Some(4.0));
+    assert!(ran.mechanics.is_empty(), "{:?}", ran.mechanics);
+}
+
+#[test]
+fn a_detonation_limit_without_mods_is_zero() {
+    let ran = limited(Vec::new());
+    assert_eq!(ran.get(OutStat::ActiveEarthquakeLimit), Some(0.0));
+    assert!(ran.mechanics.is_empty(), "{:?}", ran.mechanics);
+}
+
+#[test]
+fn only_a_detonating_skill_limited_by_detonation_has_a_limit() {
+    let limit = || vec![modifier("ActiveEarthquakeLimit", "BASE", "3")];
     let unlimited = run(Case {
         types: &["DetonatesAfterTime"],
+        mods: limit(),
         ..Case::default()
     });
-    assert!(unlimited.mechanics.is_empty());
-    let blood = run(Case {
-        mods: vec![modifier("CorruptedBlood", "BASE", "1")],
+    assert_eq!(unlimited.get(OutStat::ActiveEarthquakeLimit), None);
+    let not_detonating = run(Case {
+        data: &[("hitRateLimitedByDetonation", ModValue::Bool(true))],
+        mods: limit(),
         ..Case::default()
     });
-    assert_eq!(blood.mechanics, ["offence.skill_type_stats"]);
+    assert_eq!(not_detonating.get(OutStat::ActiveEarthquakeLimit), None);
+    assert!(unlimited.mechanics.is_empty() && not_detonating.mechanics.is_empty());
+}
+
+fn blood(mut mods: Vec<Modifier>) -> Ran {
+    mods.extend([
+        modifier("CorruptedBlood", "BASE", "2"),
+        modifier("CorruptedBlood", "INC", "50"),
+        modifier("CorruptedBlood", "MORE", "10"),
+    ]);
+    run(Case {
+        mods,
+        ..Case::default()
+    })
+}
+
+#[test]
+fn corrupted_blood_multiplies_base_by_increased_then_more() {
+    let ran = blood(vec![modifier("MonsterPower", "BASE", "5")]);
+    assert_eq!(ran.get(OutStat::CorruptedBlood), Some(2.0 * 1.5 * 1.1));
+    assert!(ran.mechanics.is_empty(), "{:?}", ran.mechanics);
+}
+
+#[test]
+fn corrupted_blood_scales_by_monster_power_when_flagged() {
+    let multiply = || modifier("CorruptedBloodMultiplyByMonsterPower", "FLAG", "true");
+    let summed = blood(vec![
+        multiply(),
+        modifier("MonsterPower", "BASE", "3"),
+        modifier("MonsterPower", "BASE", "2"),
+    ]);
+    assert_eq!(
+        summed.get(OutStat::CorruptedBlood),
+        Some(2.0 * 1.5 * 1.1 * 5.0)
+    );
+    let overridden = blood(vec![
+        multiply(),
+        modifier("MonsterPower", "BASE", "3"),
+        modifier("MonsterPower", "OVERRIDE", "8"),
+    ]);
+    assert_eq!(
+        overridden.get(OutStat::CorruptedBlood),
+        Some(2.0 * 1.5 * 1.1 * 8.0)
+    );
+    assert!(summed.mechanics.is_empty() && overridden.mechanics.is_empty());
+}
+
+#[test]
+fn corrupted_blood_needs_a_positive_base() {
+    let ran = run(Case {
+        mods: vec![
+            modifier("CorruptedBlood", "BASE", "-1"),
+            modifier("CorruptedBlood", "INC", "50"),
+        ],
+        ..Case::default()
+    });
+    assert_eq!(ran.get(OutStat::CorruptedBlood), None);
+    assert!(ran.mechanics.is_empty(), "{:?}", ran.mechanics);
+}
+
+#[test]
+fn a_monster_power_override_that_is_not_a_number_is_reported() {
+    let ran = blood(vec![
+        modifier("CorruptedBloodMultiplyByMonsterPower", "FLAG", "true"),
+        modifier("MonsterPower", "OVERRIDE", "true"),
+    ]);
+    assert_eq!(ran.get(OutStat::CorruptedBlood), None);
+    assert_eq!(ran.mechanics, ["offence.skill_type_stats"]);
 }
