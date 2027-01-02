@@ -25,7 +25,7 @@ const BASES: &str = r#"[
 {"id":"Staff1","name":"Long Quarterstaff","req":{},"type":"Staff","subType":"Warstaff","weapon":{"AttackRateBase":1.4,"CritChanceBase":10,"PhysicalMax":10,"PhysicalMin":6,"Range":13}},
 {"id":"Wand1","name":"Bone Wand","req":{},"type":"Wand","tags":{"wand":true}},
 {"id":"Tower2","name":"Oak Tower Shield","req":{},"type":"Tower Shield","subType":"Armour","armour":{}},
-{"id":"Buckler2","name":"Oak Buckler","req":{},"type":"Buckler","subType":"Evasion","armour":{}},
+{"id":"Buckler2","name":"Oak Buckler","req":{},"type":"Buckler","subType":"Evasion","tags":{"shield":true},"armour":{}},
 {"id":"Targe2","name":"Oak Targe","req":{},"type":"Targe","subType":"Armour/Evasion","armour":{}},
 {"id":"Crest2","name":"Oak Crest Shield","req":{},"type":"Crest Shield","subType":"Armour/Energy Shield","armour":{}},
 {"id":"Staff2","name":"Oak Quarterstaff","req":{},"type":"Quarterstaff","weapon":{"AttackRateBase":1.4,"CritChanceBase":10,"PhysicalMax":10,"PhysicalMin":6,"Range":13}}
@@ -35,6 +35,7 @@ const RUNES: &str = r##"[
 {"name":"Iron Rune","slots":{"armour":{"#1":"+9 to Dexterity","bonded":{"#1":"+20 to maximum Life","statOrder":[5]},"statOrder":[30],"type":"Rune"},"helmet":{"#1":"+1.5% to Fire Resistance","statOrder":[10],"type":"Rune"}}},
 {"name":"Core of Sight","slots":{"armour":{"#1":"+5 to Intelligence","statOrder":[40],"type":"SoulCore"},"helmet":{"#1":"+7% to Cold Resistance","statOrder":[12],"type":"SoulCore"}}},
 {"name":"Probe Rune","slots":{"tower shield":{"#1":"tower shield line","type":"Rune"},"buckler":{"#1":"buckler line","type":"Rune"},"targe":{"#1":"targe line","type":"Rune"},"crest shield":{"#1":"crest shield line","type":"Rune"},"quarterstaff":{"#1":"quarterstaff line","type":"Rune"},"caster":{"#1":"caster line","type":"Rune"}}},
+{"name":"Core of Walls","slots":{"tower shield":{"#1":"walls line","type":"SoulCore"}}},
 {"name":"Core of Twins","slots":{"helmet":{"#1":"+7% to Cold Resistance","statOrder":[12],"type":"SoulCore"},"gloves":{"#1":"Cold Resistance +5%","statOrder":[12],"type":"SoulCore"}}},
 {"name":"Core of Order","slots":{"helmet":{"#1":"+7% to Cold Resistance","statOrder":[12],"type":"SoulCore"},"gloves":{"#1":"+5 to Strength","statOrder":[20],"type":"SoulCore"}}},
 {"name":"Left Rune","slots":{"helmet":{"#1":"+5 to Strength","statOrder":[20],"type":"Rune"}}},
@@ -43,6 +44,7 @@ const RUNES: &str = r##"[
 {"name":"Idol of Silk","slots":{"buckler":{"#1":"silk line","bonded":{"#1":"+3% to maximum Block chance","statOrder":[50]},"statOrder":[60],"type":"Idol"}}},
 {"name":"Idol of Moss","slots":{"buckler":{"#1":"moss line","bonded":{"#1":"+1% to maximum Block chance","statOrder":[50]},"statOrder":[61],"type":"Idol"}}},
 {"name":"Ancient Rune of Retaliation","slots":{"buckler":{"#1":"retaliation line","bonded":{"#1":"+3% to maximum Block chance","statOrder":[50]},"statOrder":[62],"type":"Rune"}}},
+{"name":"Fox Idol","slots":{"buckler":{"#1":"Other Idols socketed in this item gain the benefits of their Bonded modifiers","bonded":{"#1":"+5% to Quality of all Skills","statOrder":[52]},"statOrder":[65],"type":"Idol"}}},
 {"name":"Ancient Rune of Thorns","slots":{"buckler":{"#1":"thorns line","bonded":{"#1":"+3% to maximum Block chance","statOrder":[50]},"statOrder":[63],"type":"Rune"}}}
 ]"##;
 
@@ -59,16 +61,12 @@ impl ModSource for Effect {
         let effect = line
             .strip_suffix("% increased effect of Socketed Augment Items")
             .and_then(|n| n.parse().ok())
-            .map(|value| Modifier {
-                name: ModName::from_pob("SocketedAugmentItemEffect"),
-                kind: ModKind::Inc,
-                value: ModValue::Number(value),
-                flags: ModFlags::empty(),
-                keyword_flags: KeywordFlags::empty(),
-                source: None,
-                tags: Box::default(),
-                hidden_tags: Default::default(),
-                source_slot: None,
+            .map(|value| {
+                modifier(
+                    "SocketedAugmentItemEffect",
+                    ModKind::Inc,
+                    ModValue::Number(value),
+                )
             });
         Ok(Some(ParseResult {
             mods: Some(effect.into_iter().collect()),
@@ -77,7 +75,55 @@ impl ModSource for Effect {
     }
 }
 
-fn parse(text: &str) -> Result<Item, ItemError> {
+/// Answers the Fox Idol's unlock and `+N% to maximum Block chance` with their mods, every other
+/// line as [`Effect`] does.
+struct Unlock;
+
+impl ModSource for Unlock {
+    fn parse(
+        &self,
+        line: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<Option<ParseResult>, tc_core::Error> {
+        let block = line
+            .strip_prefix('+')
+            .and_then(|rest| rest.strip_suffix("% to maximum Block chance"))
+            .and_then(|n| n.parse().ok());
+        let found = match block {
+            Some(value) => modifier("BlockChanceMax", ModKind::Base, ModValue::Number(value)),
+            None if line
+                == "Other Idols socketed in this item gain the benefits of their Bonded modifiers" =>
+            {
+                modifier(
+                    "SocketedIdolsUseBondedModifiers",
+                    ModKind::Flag,
+                    ModValue::Bool(true),
+                )
+            }
+            None => return Effect.parse(line, budget),
+        };
+        Ok(Some(ParseResult {
+            mods: Some(vec![found]),
+            extra: None,
+        }))
+    }
+}
+
+fn modifier(name: &str, kind: ModKind, value: ModValue) -> Modifier {
+    Modifier {
+        name: ModName::from_pob(name),
+        kind,
+        value,
+        flags: ModFlags::empty(),
+        keyword_flags: KeywordFlags::empty(),
+        source: None,
+        tags: Box::default(),
+        hidden_tags: Default::default(),
+        source_slot: None,
+    }
+}
+
+fn with_data<T>(run: impl FnOnce(&ItemData<'_>) -> T) -> T {
     let bases: Vec<ItemBase> = serde_json::from_str(BASES).unwrap();
     let runes: Vec<Rune> = serde_json::from_str(RUNES).unwrap();
     let rules = ModScalability::default();
@@ -88,9 +134,16 @@ fn parse(text: &str) -> Result<Item, ItemError> {
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
         runes: RuneCatalog::new(&runes),
+        displays: &[],
     };
-    let budget = &mut RequestBudget::default();
-    tc_item::parse(text, &data, &Effect, &Limits::default(), budget)
+    run(&data)
+}
+
+fn parse(text: &str) -> Result<Item, ItemError> {
+    with_data(|data| {
+        let budget = &mut RequestBudget::default();
+        tc_item::parse(text, data, &Effect, &Limits::default(), budget)
+    })
 }
 
 fn lines(item: &Item) -> Vec<(&str, Vec<LineFlag>)> {
@@ -224,26 +277,60 @@ fn soul_cores_also_count_as_the_named_type_but_runes_do_not() {
 }
 
 #[test]
+fn an_item_gaining_bonuses_as_a_shield_counts_as_a_tower_shield_unless_it_is_a_shield() {
+    let items = "This item gains bonuses from Socketed Items as though it was a Shield";
+    let cores = "This item gains bonuses from Socketed Soul Cores as though it was also a Shield";
+    for (base, rune, line, want) in [
+        (
+            "Crimson Amulet",
+            "Probe Rune",
+            items,
+            Some("tower shield line"),
+        ),
+        ("Leather Buckler", "Probe Rune", items, None),
+        ("Crimson Amulet", "Core of Walls", cores, Some("walls line")),
+        ("Oak Buckler", "Core of Walls", cores, None),
+    ] {
+        let item = parse(&format!(
+            "Rarity: Normal\n{base}\nSockets: S\nRune: {rune}\nImplicits: 0\n{line}"
+        ))
+        .unwrap();
+        let want: Vec<&str> = want.into_iter().chain([line]).collect();
+        assert_eq!(texts(&item), want, "{base}: {line}");
+    }
+}
+
+#[test]
 fn a_base_takes_the_lines_of_its_specific_type() {
     for (base, line) in [
-        ("Tower Plank", "tower shield line"),
-        ("Leather Buckler", "buckler line"),
-        ("Studded Targe", "targe line"),
-        ("Omen Crest", "crest shield line"),
-        ("Long Quarterstaff", "quarterstaff line"),
-        ("Bone Wand", "caster line"),
-        ("Oak Tower Shield", "tower shield line"),
-        ("Oak Buckler", "buckler line"),
-        ("Oak Targe", "targe line"),
-        ("Oak Crest Shield", "crest shield line"),
-        ("Oak Quarterstaff", "quarterstaff line"),
+        ("Tower Plank", None),
+        ("Leather Buckler", None),
+        ("Studded Targe", None),
+        ("Omen Crest", None),
+        ("Long Quarterstaff", None),
+        ("Bone Wand", Some("caster line")),
+        ("Oak Tower Shield", Some("tower shield line")),
+        ("Oak Buckler", Some("buckler line")),
+        ("Oak Targe", Some("targe line")),
+        ("Oak Crest Shield", Some("crest shield line")),
+        ("Oak Quarterstaff", Some("quarterstaff line")),
     ] {
         let item = parse(&format!(
             "Rarity: Normal\n{base}\nSockets: S\nRune: Probe Rune\nImplicits: 0"
         ))
         .unwrap();
-        assert_eq!(texts(&item), [line], "{base}");
+        assert_eq!(texts(&item), Vec::from_iter(line), "{base}");
     }
+}
+
+#[test]
+fn a_soul_core_type_the_item_already_has_adds_its_lines_once() {
+    let line = "This item gains bonuses from Socketed Soul Cores as though it was also Armour";
+    let item = parse(&format!(
+        "Rarity: Normal\nPlate Vest\nSockets: S\nRune: Core of Sight\nImplicits: 0\n{line}"
+    ))
+    .unwrap();
+    assert_eq!(texts(&item), ["+5 to Intelligence", line]);
 }
 
 #[test]
@@ -338,7 +425,7 @@ fn a_bonded_line_reports_a_tie_only_among_runes_found_that_differ_in_kind() {
         let sockets = vec!["S"; runes.len()].join(" ");
         let named: String = runes.iter().map(|rune| format!("Rune: {rune}\n")).collect();
         parse(&format!(
-            "Rarity: Normal\nLeather Buckler\nSockets: {sockets}\n{named}Implicits: 0"
+            "Rarity: Normal\nOak Buckler\nSockets: {sockets}\n{named}Implicits: 0"
         ))
         .unwrap()
         .diagnostics
@@ -359,5 +446,28 @@ fn a_bonded_line_reports_a_tie_only_among_runes_found_that_differ_in_kind() {
             line: "Bonded: +3% to maximum Block chance".into(),
             runes: vec!["Ancient Rune of Retaliation".into(), "Idol of Silk".into()],
         }]
+    );
+}
+
+#[test]
+fn an_idol_unlocking_bonded_mods_flags_other_socketed_idols_with_bonded_mods() {
+    let bonded_idols = |runes: &[&str]| {
+        let sockets = vec!["S"; runes.len()].join(" ");
+        let named: String = runes.iter().map(|rune| format!("Rune: {rune}\n")).collect();
+        let text = format!("Rarity: Normal\nOak Buckler\nSockets: {sockets}\n{named}Implicits: 0");
+        with_data(|data| {
+            let budget = &mut RequestBudget::default();
+            let item = tc_item::parse(&text, data, &Unlock, &Limits::default(), budget).unwrap();
+            item.slot_mods(data, None, "x")
+                .unwrap()
+                .unwrap()
+                .bonded_idols
+        })
+    };
+    assert!(bonded_idols(&["Fox Idol", "Idol of Silk"]));
+    assert!(!bonded_idols(&["Idol of Silk"]), "nothing unlocks");
+    assert!(
+        !bonded_idols(&["Fox Idol", "Ancient Rune of Retaliation"]),
+        "a rune's bonded mods are not an idol's"
     );
 }
