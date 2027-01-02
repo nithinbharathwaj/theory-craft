@@ -93,6 +93,15 @@ impl Rig {
         self
     }
 
+    fn mechanics(&self) -> Vec<&'static str> {
+        (self.state.diagnostics().iter())
+            .filter_map(|diagnostic| match diagnostic.kind {
+                crate::DiagnosticKind::Unsupported { mechanic } => Some(mechanic),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn run(&mut self, stage: &dyn Stage, hand: Option<Hand>) -> Result<(), CalcError> {
         self.with_ctx(stage, hand, |ctx, invocation| stage.run(ctx, invocation))
     }
@@ -356,8 +365,11 @@ fn trauma_adds_the_sustainable_stacks_and_counts_them_as_the_stacks() {
     // One hit per second that always lands, each stack lasting 4 s, sustains 4 stacks.
     let mut rig = Rig::new("BoneshatterPlayer", &ATTACK, &[]);
     let duration = modifier("TraumaDuration", ModKind::Base, 4.0, &[]);
+    // 60e8e7c4b no longer scales the trauma duration by this: the 4 stacks must not change.
+    let ailment = modifier("DamagingAilmentDuration", ModKind::Inc, 50.0, &[]);
     rig.skill_mod(flag("HasTrauma"))
         .skill_mod(duration)
+        .skill_mod(ailment)
         .skill_mod(modifier("Accuracy", ModKind::Base, 1000.0, &[]))
         .hands(AttackHands::MainHand, [1.0, 1.0]);
     let id = rig.state.actor_id(PLAYER).unwrap();
@@ -392,8 +404,8 @@ fn a_crossbow_fires_its_bolts_then_reloads() {
     assert_eq!(main(HandStat::ChanceToReloadInstantly), Some(100.0));
     assert_eq!(main(HandStat::Speed), Some(2.0));
     assert_eq!(main(HandStat::Time), Some(0.5));
-    let six = "Multiplier:BoltsReloadedPastSixSeconds";
-    assert_eq!(rig.skill_sum(six, None), 6.0);
+    let four = "Multiplier:BoltsReloadedPastFourSeconds";
+    assert_eq!(rig.skill_sum(four, None), 4.0);
     assert_eq!(
         rig.skill_sum("Multiplier:BoltsReloadedPastEightSeconds", None),
         8.0
@@ -585,4 +597,107 @@ fn skill_attack_time_scales_the_base_time_only_when_positive() {
     assert_eq!(speed, 1.0 / ((1.0 + 0.5) * 2.0));
     let speed = main_hand_speed(&[], &[added, removed], rate(1.0));
     assert_eq!(speed, 1.0 / (1.0 + 0.5));
+}
+
+#[test]
+fn an_additional_attack_time_is_added_and_sped_up_with_the_final_multiplier() {
+    // 50% and 50% final double the rate: 1 / (2 × 2) plus 0.5 / 2.
+    let data = [
+        ("attackSpeedMultiplier", number(50.0)),
+        ("attackSpeedFinal", number(50.0)),
+        ("additionalAttackTime", number(0.5)),
+    ];
+    let mut rig = Rig::new("BoneshatterPlayer", &ATTACK, &data);
+    rig.weapons(AttackHands::MainHand, [rate(2.0), WeaponSource::default()]);
+    rig.run(&stage(), Some(Hand::MainHand)).unwrap();
+    assert_eq!(rig.hand(Hand::MainHand, HandStat::Speed), Some(2.0));
+    assert!(rig.mechanics().is_empty());
+}
+
+#[test]
+fn an_attacks_cast_time_override_is_its_base_time_unscaled_by_the_weapon() {
+    let data = [
+        ("castTimeOverridesAttackTime", ModValue::Bool(true)),
+        ("castTimeOverride", number(0.5)),
+    ];
+    let weapon = WeaponSource {
+        attack_speed_inc: Some(25.0),
+        ..rate(1.2)
+    };
+    assert_eq!(main_hand_speed(&data, &[], weapon), 2.0);
+}
+
+fn detonating(limit: Option<f64>) -> Rig {
+    let data = [("hitRateLimitedByDetonation", ModValue::Bool(true))];
+    let mut rig = Rig::new("FireballPlayer", &[], &data);
+    rig.actor_stat(OutStat::DetonationTime, 4.0);
+    if let Some(limit) = limit {
+        rig.actor_stat(OutStat::ActiveEarthquakeLimit, limit);
+    }
+    rig
+}
+
+#[test]
+fn a_detonation_limit_caps_the_hit_rate_and_stops_averaging() {
+    // Two patches detonating after 4 s allow a hit every 2 s; Fireball casts every 1.2 s.
+    let mut rig = detonating(Some(2.0));
+    rig.run(&stage(), None).unwrap();
+    assert_eq!(rig.stat(OutStat::HitTime), Some(2.0));
+    assert_eq!(rig.stat(OutStat::HitSpeed), Some(0.5));
+    let calc = rig.state.skill_calc(&rig.skill).unwrap();
+    assert!(calc.flags.contains("notAverage"));
+    assert!(rig.mechanics().is_empty());
+}
+
+#[test]
+fn a_detonation_limit_of_zero_leaves_the_hit_time() {
+    let mut rig = detonating(Some(0.0));
+    rig.run(&stage(), None).unwrap();
+    assert_eq!(rig.stat(OutStat::HitTime), None);
+    assert!(rig.mechanics().is_empty());
+}
+
+#[test]
+fn a_detonation_limit_the_engine_does_not_compute_is_reported() {
+    let mut rig = detonating(None);
+    rig.run(&stage(), None).unwrap();
+    assert_eq!(rig.stat(OutStat::HitTime), None);
+    assert_eq!(rig.mechanics(), ["offence.detonation_limit"]);
+}
+
+#[test]
+fn combine_a_caps_the_combined_attack_time_by_the_detonation_limit() {
+    // 1 and 0.25 attacks per second combine to 0.4, a hit every 2.5 s, above 4 s over 2.
+    let data = [("hitRateLimitedByDetonation", ModValue::Bool(true))];
+    let mut rig = Rig::new("BoneshatterPlayer", &DUAL, &data);
+    rig.actor_stat(OutStat::DetonationTime, 4.0)
+        .actor_stat(OutStat::ActiveEarthquakeLimit, 2.0)
+        .hands(AttackHands::Both, [1.0, 0.25]);
+    for hand in Hand::ALL {
+        rig.run(&stage(), Some(hand)).unwrap();
+    }
+    assert_eq!(rig.hand(Hand::MainHand, HandStat::HitTime), Some(2.0));
+    assert_eq!(rig.hand(Hand::OffHand, HandStat::HitTime), Some(4.0));
+    rig.run(&combine(), None).unwrap();
+    assert_eq!(rig.stat(OutStat::HitTime), Some(2.5));
+    assert_eq!(rig.stat(OutStat::HitSpeed), Some(0.4));
+}
+
+#[test]
+fn plague_bearer_releases_at_most_once_per_full_charge() {
+    let mut rig = Rig::new("FireballPlayer", &[], &[]);
+    rig.actor_stat(OutStat::PlagueBearerStored, 500.0)
+        .actor_stat(OutStat::PlagueBearerChargeTime, 4.0);
+    rig.run(&stage(), None).unwrap();
+    assert_eq!(rig.stat(OutStat::Speed), Some(0.25));
+    assert_eq!(rig.stat(OutStat::Time), Some(4.0));
+}
+
+#[test]
+fn plague_bearer_without_a_source_never_releases() {
+    let mut rig = Rig::new("FireballPlayer", &[], &[]);
+    rig.actor_stat(OutStat::PlagueBearerStored, 0.0);
+    rig.run(&stage(), None).unwrap();
+    assert_eq!(rig.stat(OutStat::Speed), Some(0.0));
+    assert_eq!(rig.stat(OutStat::Time), Some(0.0));
 }

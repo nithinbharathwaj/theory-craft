@@ -13,6 +13,7 @@
 
 mod affixes;
 mod catalog;
+mod display;
 mod local;
 mod model;
 mod modline;
@@ -25,11 +26,11 @@ mod text;
 
 use tc_core::budget::BudgetExceeded;
 use tc_core::{ModSource, RequestBudget};
-use tc_data::{GameData, ModScalability};
+use tc_data::{GameData, ModScalability, SkillDisplay};
 
 pub use affixes::AffixCatalog;
 pub use catalog::BaseCatalog;
-pub use local::{ArmourData, DamageType, WeaponDamage, WeaponData};
+pub use local::{ArmourData, DamageType, Defence, WeaponDamage, WeaponData};
 pub use model::{
     Affix, AffixRange, Catalyst, IdSet, Item, ItemDiagnostic, ItemState, LineFlag, LineSelection,
     ModLine, Rarity, Section, Variants,
@@ -108,6 +109,8 @@ pub struct ItemData<'a> {
     pub affixes: AffixCatalog<'a>,
     /// The runes and soul cores.
     pub runes: RuneCatalog<'a>,
+    /// The skills implicit lines show, PoB's `characterSkillDisplayMods`.
+    pub displays: &'a [SkillDisplay],
 }
 
 impl<'a> ItemData<'a> {
@@ -121,6 +124,7 @@ impl<'a> ItemData<'a> {
             stat_order: StatOrder::new(data.item_mods()),
             affixes: AffixCatalog::new(data.item_mods()),
             runes: RuneCatalog::new(data.runes()),
+            displays: data.skill_displays(),
         }
     }
 }

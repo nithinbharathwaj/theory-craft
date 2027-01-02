@@ -11,7 +11,9 @@ use super::{Mode, Reader, Stage};
 use crate::ItemError;
 use crate::affixes;
 use crate::catalog::{without_parenthesis, without_suffix};
-use crate::model::{Affix, ItemDiagnostic, LineFlag, LineSelection, ModLine, Rarity, Section};
+use crate::model::{
+    Affix, AffixRange, ItemDiagnostic, LineFlag, LineSelection, ModLine, Rarity, Section,
+};
 use crate::modline::{self, Marked};
 use crate::range::Scalars;
 use crate::text;
@@ -36,7 +38,7 @@ impl<'k, 'c> Reader<'k, 'c> {
         if flags.contains(&LineFlag::Rune) {
             flags.insert(LineFlag::Enchant);
         }
-        if flags.contains(&LineFlag::Enchant) || base_implicit {
+        if flags.contains(&LineFlag::Enchant) || base_implicit || self.in_granted_skills {
             flags.insert(LineFlag::Implicit);
         }
         self.note_states(&flags);
@@ -64,7 +66,7 @@ impl<'k, 'c> Reader<'k, 'c> {
         let parsed = self.parse_mods(text, scalars, budget)?;
         let section = self.section_of(&flags, &parsed.text);
         if !flags.contains(&LineFlag::Disabled) && self.includes(&selection) {
-            self.augment_overrides.read(&parsed.text);
+            self.augment_overrides.read(&parsed.text, self.base);
         }
         if !flags.contains(&LineFlag::Rune) && !flags.contains(&LineFlag::Disabled) {
             self.change_affix_limit(&parsed.text);
@@ -121,14 +123,48 @@ impl<'k, 'c> Reader<'k, 'c> {
         flags: &BTreeSet<LineFlag>,
         budget: &mut RequestBudget,
     ) -> Result<(String, Option<f64>, Option<f64>), ItemError> {
-        let text = modline::drop_base_values(text);
+        let text = modline::drop_base_values(text).replace("(...)", "");
+        self.advanced_copy |= modline::has_roll(&text);
         Ok(match self.take_affix(&text, flags, budget)? {
             Some((text, order)) => (text, None, order),
             None => {
-                let (text, rolled) = modline::resolve_rolls(&modline::drop_enum_ranges(&text));
+                let text = modline::drop_enum_ranges(&text);
+                self.extend_open_affix(&text, budget)?;
+                let (text, rolled) = modline::resolve_rolls(&text);
                 (text, rolled, None)
             }
         })
+    }
+
+    fn extend_open_affix(
+        &mut self,
+        text: &str,
+        budget: &mut RequestBudget,
+    ) -> Result<(), ItemError> {
+        let Some(open) = &mut self.open_affix else {
+            return Ok(());
+        };
+        let rolls = modline::roll_spans(text);
+        let Some(last) = rolls.last() else {
+            return Ok(());
+        };
+        let list = match open.kind {
+            AffixType::Prefix => &mut self.prefixes,
+            AffixType::Suffix => &mut self.suffixes,
+        };
+        let Some(affix) = list.get_mut(open.index) else {
+            return Ok(());
+        };
+        let grown = open.ranges.len().saturating_add(rolls.len());
+        budget.reserve_bytes(grown.saturating_mul(2 * size_of::<f64>()))?;
+        open.ranges
+            .extend(rolls.iter().map(modline::RollSpan::position));
+        affix.range = Some(if open.ranges.len() > 1 {
+            AffixRange::PerRoll(open.ranges.clone())
+        } else {
+            AffixRange::All(last.position())
+        });
+        Ok(())
     }
 
     /// Resolves `text`, the first mod line after an affix header that named affixes, to one of
@@ -161,12 +197,19 @@ impl<'k, 'c> Reader<'k, 'c> {
         let affix = Affix {
             mod_id: resolved.candidate.item_mod.id.clone(),
             range: Some(resolved.range),
-            fractured: flags.contains(&LineFlag::Fractured),
+            flags: BTreeSet::from_iter(flags.get(&LineFlag::Fractured).copied()),
         };
-        match resolved.candidate.kind {
-            AffixType::Prefix => self.prefixes.push(affix),
-            AffixType::Suffix => self.suffixes.push(affix),
-        }
+        let kind = resolved.candidate.kind;
+        let list = match kind {
+            AffixType::Prefix => &mut self.prefixes,
+            AffixType::Suffix => &mut self.suffixes,
+        };
+        self.open_affix = Some(OpenAffix {
+            kind,
+            index: list.len(),
+            ranges: resolved.rolls,
+        });
+        list.push(affix);
         Ok(Some((resolved.text, resolved.order)))
     }
 
@@ -324,6 +367,13 @@ impl Reader<'_, '_> {
             found.base
         }))
     }
+}
+
+#[derive(Debug)]
+pub(super) struct OpenAffix {
+    kind: AffixType,
+    index: usize,
+    ranges: Vec<f64>,
 }
 
 /// A base name found inside an item's name, with the name's text before and after it.

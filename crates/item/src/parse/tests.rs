@@ -147,6 +147,7 @@ fn data<'k, 'c>(catalog: &BaseCatalog<'c>) -> &'k ItemData<'c> {
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
         runes: crate::RuneCatalog::default(),
+        displays: &[],
     }))
 }
 
@@ -423,36 +424,44 @@ fn read_spec_consumes_ids_and_skips_or_refuses_the_rest() {
 }
 
 #[test]
-fn read_spec_reads_affix_fracture_range_and_mod_id() {
+fn read_spec_reads_affix_flags_range_and_mod_id() {
     let catalog = BaseCatalog::default();
     let mut r = reader(&catalog);
     #[rustfmt::skip]
     let values = [
         "{fractured}{range:0.25}Life1", "{range:0.1,,0.9}Hybrid1", "Strength1", "None",
-        "{range:x}Dex1", "{range:}Int1",
+        "{range:x}Dex1", "{range:}Int1", "{crafted}{desecrated}{fractured}{crafted}{range:0.4}Multi1",
+        "{desecrated}{bogus}{range:0.3}Other1",
     ];
     for value in values {
         r.read_spec("Prefix", value);
     }
     r.read_spec("Suffix", "Mana1");
-    let affix = |mod_id: &str, range, fractured| Affix {
+    let affix = |mod_id: &str, range, flags: &[LineFlag]| Affix {
         mod_id: mod_id.into(),
         range,
-        fractured,
+        flags: flags.iter().copied().collect(),
     };
     let half = Some(AffixRange::All(0.5));
+    let all = [LineFlag::Crafted, LineFlag::Desecrated, LineFlag::Fractured];
     assert_eq!(
         r.prefixes,
         [
-            affix("Life1", Some(AffixRange::All(0.25)), true),
-            affix("Hybrid1", Some(AffixRange::PerRoll(vec![0.1, 0.9])), false),
-            affix("Strength1", half.clone(), false),
-            affix("None", None, false),
-            affix("Dex1", half.clone(), false),
-            affix("{range:}Int1", half.clone(), false),
+            affix("Life1", Some(AffixRange::All(0.25)), &[LineFlag::Fractured]),
+            affix("Hybrid1", Some(AffixRange::PerRoll(vec![0.1, 0.9])), &[]),
+            affix("Strength1", half.clone(), &[]),
+            affix("None", None, &[]),
+            affix("Dex1", half.clone(), &[]),
+            affix("{range:}Int1", half.clone(), &[]),
+            affix("Multi1", Some(AffixRange::All(0.4)), &all),
+            affix(
+                "Other1",
+                Some(AffixRange::All(0.3)),
+                &[LineFlag::Desecrated]
+            ),
         ]
     );
-    assert_eq!(r.suffixes, [affix("Mana1", half, false)]);
+    assert_eq!(r.suffixes, [affix("Mana1", half, &[])]);
 }
 
 #[test]
@@ -671,7 +680,7 @@ fn finish_trims_and_pads_crafted_affixes_to_the_rarity() {
     let empty = Affix {
         mod_id: "None".into(),
         range: None,
-        fractured: false,
+        flags: BTreeSet::new(),
     };
     let cases = [
         (Rarity::Magic, &hat, false, true, 1, true),
@@ -791,6 +800,18 @@ fn keeps_unparsed_follows_the_mode_and_the_part_of_the_paste() {
             "{stage:?} {text}"
         );
     }
+}
+
+#[test]
+fn catalyst_scalar_carapace_raises_energy_shield_lines_by_their_underscored_tag() {
+    let catalog = BaseCatalog::default();
+    let mut r = reader(&catalog);
+    (r.catalyst, r.catalyst_quality) = (Some(Catalyst::Carapace), Some(20.0));
+    let tagged = |tag: &str| r.catalyst_scalar(&[].into(), &[Box::from(tag)]);
+    assert_eq!(
+        (Some(tagged("energy_shield")), Some(tagged("energyshield"))),
+        (Some(1.2), Some(1.0))
+    );
 }
 
 #[test]
