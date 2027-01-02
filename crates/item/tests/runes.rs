@@ -287,7 +287,7 @@ fn an_item_gaining_bonuses_as_a_shield_counts_as_a_tower_shield_unless_it_is_a_s
             items,
             Some("tower shield line"),
         ),
-        ("Leather Buckler", "Probe Rune", items, Some("buckler line")),
+        ("Leather Buckler", "Probe Rune", items, None),
         ("Crimson Amulet", "Core of Walls", cores, Some("walls line")),
         ("Oak Buckler", "Core of Walls", cores, None),
     ] {
