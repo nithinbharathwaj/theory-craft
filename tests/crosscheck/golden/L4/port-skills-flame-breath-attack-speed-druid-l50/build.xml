@@ -3,32 +3,33 @@
 	<Build ascendClassName="None" characterLevelAutoMode="false" className="Druid" level="50" mainSocketGroup="1" targetVersion="0_1" viewMode="TREE">
 		<PlayerStat stat="AverageDamage" value="25.59072"/>
 		<PlayerStat stat="AverageBurstDamage" value="25.59072"/>
-		<PlayerStat stat="Speed" value="0.16650016650017"/>
+		<PlayerStat stat="Speed" value="19.2"/>
 		<PlayerStat stat="PreEffectiveCritChance" value="8"/>
 		<PlayerStat stat="CritChance" value="4.88"/>
 		<PlayerStat stat="CritMultiplier" value="2"/>
 		<PlayerStat stat="HitChance" value="61"/>
-		<PlayerStat stat="TotalDPS" value="4.2608591408591"/>
+		<PlayerStat stat="TotalDPS" value="491.341824"/>
 		<PlayerStat stat="TotalDot" value="0"/>
-		<PlayerStat stat="WithBleedDPS" value="4.2608591408591"/>
-		<PlayerStat stat="IgniteDPS" value="0.0012541055847509"/>
-		<PlayerStat stat="WithIgniteDPS" value="4.2621132464439"/>
-		<PlayerStat stat="WithPoisonDPS" value="4.2608591408591"/>
-		<PlayerStat stat="TotalDotDPS" value="0.0012541055847509"/>
+		<PlayerStat stat="WithBleedDPS" value="491.341824"/>
+		<PlayerStat stat="IgniteDPS" value="0.11279760767989"/>
+		<PlayerStat stat="WithIgniteDPS" value="491.45462160768"/>
+		<PlayerStat stat="WithPoisonDPS" value="491.341824"/>
+		<PlayerStat stat="TotalDotDPS" value="0.11279760767989"/>
 		<PlayerStat stat="CullingDPS" value="0"/>
 		<PlayerStat stat="ReservationDPS" value="0"/>
-		<PlayerStat stat="CombinedDPS" value="4.2621132464439"/>
+		<PlayerStat stat="CombinedDPS" value="491.45462160768"/>
 		<PlayerStat stat="Cooldown" value="6.006"/>
 		<PlayerStat stat="AreaOfEffectRadiusMetres" value="7"/>
 		<PlayerStat stat="ManaCost" value="157"/>
 		<PlayerStat stat="ManaPercentCost" value="0"/>
-		<PlayerStat stat="ManaPerSecondCost" value="26.140526140526"/>
+		<PlayerStat stat="ManaPerSecondCost" value="3014.4"/>
 		<PlayerStat stat="ManaPercentPerSecondCost" value="0"/>
 		<PlayerStat stat="LifeCost" value="0"/>
 		<PlayerStat stat="LifePercentCost" value="0"/>
 		<PlayerStat stat="LifePerSecondCost" value="0"/>
 		<PlayerStat stat="LifePercentPerSecondCost" value="0"/>
 		<PlayerStat stat="ESCost" value="0"/>
+		<PlayerStat stat="ESPercentCost" value="0"/>
 		<PlayerStat stat="ESPerSecondCost" value="0"/>
 		<PlayerStat stat="ESPercentPerSecondCost" value="0"/>
 		<PlayerStat stat="WardCost" value="0"/>
@@ -43,32 +44,31 @@
 		<PlayerStat stat="ReqInt" value="86"/>
 		<PlayerStat stat="Devotion" value="0"/>
 		<PlayerStat stat="Tribute" value="0"/>
-		<PlayerStat stat="TotalEHP" value="507.70643733823"/>
-		<PlayerStat stat="PhysicalMaximumHitTaken" value="691"/>
-		<PlayerStat stat="LightningMaximumHitTaken" value="461"/>
-		<PlayerStat stat="FireMaximumHitTaken" value="461"/>
-		<PlayerStat stat="ColdMaximumHitTaken" value="461"/>
-		<PlayerStat stat="ChaosMaximumHitTaken" value="691"/>
+		<PlayerStat stat="TotalEHP" value="446.08294930876"/>
+		<PlayerStat stat="PhysicalMaximumHitTaken" value="638"/>
+		<PlayerStat stat="LightningMaximumHitTaken" value="399"/>
+		<PlayerStat stat="FireMaximumHitTaken" value="399"/>
+		<PlayerStat stat="ColdMaximumHitTaken" value="399"/>
+		<PlayerStat stat="ChaosMaximumHitTaken" value="638"/>
 		<PlayerStat stat="MainHandAccuracy" value="336"/>
 		<PlayerStat stat="Nightguard" value="0"/>
 		<PlayerStat stat="ReservedNightguard" value="0"/>
-		<PlayerStat stat="Spirit" value="100"/>
-		<PlayerStat stat="SpiritUnreserved" value="100"/>
-		<PlayerStat stat="SpiritUnreservedPercent" value="100"/>
-		<PlayerStat stat="Life" value="691"/>
-		<PlayerStat stat="Spec:LifeInc" value="5"/>
-		<PlayerStat stat="LifeUnreserved" value="691"/>
-		<PlayerStat stat="LifeRecoverable" value="691"/>
+		<PlayerStat stat="Spirit" value="0"/>
+		<PlayerStat stat="SpiritUnreserved" value="0"/>
+		<PlayerStat stat="Life" value="638"/>
+		<PlayerStat stat="Spec:LifeInc" value="0"/>
+		<PlayerStat stat="LifeUnreserved" value="638"/>
+		<PlayerStat stat="LifeRecoverable" value="638"/>
 		<PlayerStat stat="LifeUnreservedPercent" value="100"/>
 		<PlayerStat stat="LifeRegenRecovery" value="0"/>
 		<PlayerStat stat="LifeLeechGainRate" value="0"/>
 		<PlayerStat stat="LifeLeechAmountTotal" value="0"/>
 		<PlayerStat stat="LifeLeechDuration" value="1"/>
-		<PlayerStat stat="Mana" value="265"/>
+		<PlayerStat stat="Mana" value="252"/>
 		<PlayerStat stat="Spec:ManaInc" value="0"/>
-		<PlayerStat stat="ManaUnreserved" value="265"/>
+		<PlayerStat stat="ManaUnreserved" value="252"/>
 		<PlayerStat stat="ManaUnreservedPercent" value="100"/>
-		<PlayerStat stat="ManaRegenRecovery" value="10.6"/>
+		<PlayerStat stat="ManaRegenRecovery" value="10.1"/>
 		<PlayerStat stat="ManaLeechGainRate" value="0"/>
 		<PlayerStat stat="ManaLeechAmountTotal" value="0"/>
 		<PlayerStat stat="ManaLeechDuration" value="1"/>
@@ -99,11 +99,11 @@
 		<PlayerStat stat="AttackDodgeChance" value="0"/>
 		<PlayerStat stat="SpellDodgeChance" value="0"/>
 		<PlayerStat stat="EffectiveSpellSuppressionChance" value="0"/>
-		<PlayerStat stat="FireResist" value="-50"/>
+		<PlayerStat stat="FireResist" value="-60"/>
 		<PlayerStat stat="FireResistOverCap" value="0"/>
-		<PlayerStat stat="ColdResist" value="-50"/>
+		<PlayerStat stat="ColdResist" value="-60"/>
 		<PlayerStat stat="ColdResistOverCap" value="0"/>
-		<PlayerStat stat="LightningResist" value="-50"/>
+		<PlayerStat stat="LightningResist" value="-60"/>
 		<PlayerStat stat="LightningResistOverCap" value="0"/>
 		<PlayerStat stat="ChaosResist" value="0"/>
 		<PlayerStat stat="ChaosResistOverCap" value="0"/>
@@ -183,7 +183,6 @@
 			<Placeholder name="ChillStacks" number="1"/>
 			<Placeholder name="ScorchStacks" number="1"/>
 			<Placeholder name="ShockStacks" number="1"/>
-			<Placeholder name="conditionCorruptingCryStages" number="10"/>
 			<Placeholder name="demonFormStacks" number="10"/>
 			<Placeholder name="enemyArmour" number="8063"/>
 			<Placeholder name="enemyChaosDamage" number="386"/>
@@ -208,8 +207,11 @@
 			<Placeholder name="enemySpeed" number="700"/>
 			<Placeholder name="monsterPower" number="20"/>
 			<Placeholder name="multiplierCurrentEnergyShield" number="100"/>
+			<Placeholder name="multiplierDarkWhisper" number="10"/>
 			<Placeholder name="multiplierDifferentAmmoFired" number="1"/>
 			<Placeholder name="multiplierDifferentGrenadeFired" number="1"/>
+			<Placeholder name="multiplierLeviathanScale" number="10"/>
+			<Placeholder name="multiplierSacrificialFlame" number="3"/>
 			<Placeholder name="multiplierStunnedRecently" number="1"/>
 			<Placeholder name="multiplierWarcryUsedRecently" number="1"/>
 			<Placeholder name="multiplierWitheredStackCountSelf" number="10"/>
@@ -248,6 +250,9 @@ Implicits: 0
 			<Slot itemId="0" itemPbURL="" name="Charm 1"/>
 			<Slot itemId="0" itemPbURL="" name="Charm 2"/>
 			<Slot itemId="0" itemPbURL="" name="Charm 3"/>
+			<Slot itemId="0" itemPbURL="" name="Charm 4"/>
+			<Slot itemId="0" itemPbURL="" name="Charm 5"/>
+			<Slot itemId="0" itemPbURL="" name="Charm 6"/>
 			<Slot itemId="0" itemPbURL="" name="Flask 1"/>
 			<Slot itemId="0" itemPbURL="" name="Flask 2"/>
 			<Slot itemId="0" itemPbURL="" name="Arm 1"/>
