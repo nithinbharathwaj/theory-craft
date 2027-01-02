@@ -358,6 +358,11 @@ level = "L4"
 status = "active"
 
 [[fixture]]
+id = "gear-wildwood-charms-warrior-l50"
+level = "L4"
+status = "active"
+
+[[fixture]]
 id = "int-mana-sorceress-l50"
 level = "L4"
 status = "active"
