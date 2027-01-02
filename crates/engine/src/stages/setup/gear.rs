@@ -29,6 +29,7 @@ use super::Setup;
 use super::item_list::{is_listed, report_searches, set_item_list};
 use super::new_mod::NewMod;
 use super::tree::{active_item_set, attr, key, lua_number};
+use crate::loadout::{Loadout, LoadoutItem};
 use crate::{
     ActorRef, ArmourPiece, ArmourSlot, CalcError, DiagnosticKind, InvocationId, LineOrigin,
     LineProblem, OutFamily, Stage, StageCtx, StageId,
@@ -171,6 +172,7 @@ impl Stage for Gear<'_> {
         match self.phase {
             Phase::Items => {
                 let equipped = self.equip(ctx, items, data, Report::Diagnose)?;
+                ctx.set_loadout(actor, loadout(&equipped))?;
                 equip_armour(ctx, actor, self.level, &equipped)?;
                 let listed = (equipped.iter()).map(|e| (e.slot.base_name, &e.item, e.base));
                 set_item_list(ctx, actor, listed)?;
@@ -465,6 +467,15 @@ fn wildwood_source(
     };
     let first = sources.iter().find(from_item).or(sources.first());
     Ok(first.cloned().flatten())
+}
+
+fn loadout(equipped: &[Equipped<'_>]) -> Loadout {
+    let items = equipped.iter().map(|equipped| LoadoutItem {
+        slot: equipped.slot.base_name,
+        kind: equipped.base.kind.clone(),
+        weapon: equipped.base.weapon.is_some(),
+    });
+    Loadout::new(items.collect())
 }
 
 /// Gives `actor` the armour data of each item in a slot the defence stages read, at the

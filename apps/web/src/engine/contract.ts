@@ -242,6 +242,8 @@ export const DiagnosticSchema = z.object({
   severity: z.enum(["error", "warning", "info"]),
   message: z.string(),
   source: z.string().optional(),
+  /** The engine's mechanic id, set only when an engine `Unsupported` diagnostic is the source. */
+  mechanic: z.string().optional(),
 });
 
 export type Diagnostic = z.infer<typeof DiagnosticSchema>;
@@ -249,6 +251,8 @@ export type Diagnostic = z.infer<typeof DiagnosticSchema>;
 export const CalcResultSchema = z.object({
   output: OutputSchema,
   diagnostics: z.array(DiagnosticSchema),
+  /** The main skill's true PoB `skillFlags` after the calculation pass, ascending; may be empty. */
+  skillFlags: z.array(z.string()).readonly(),
   timings: z.object({ totalMs: z.number().nonnegative() }),
 });
 

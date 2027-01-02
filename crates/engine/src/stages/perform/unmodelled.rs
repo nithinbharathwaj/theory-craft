@@ -30,6 +30,7 @@ enum Rule {
     Exact(&'static str),
     Prefix(&'static str),
     Suffix(&'static str),
+    Affixes(&'static str, &'static str),
 }
 
 impl Rule {
@@ -38,16 +39,18 @@ impl Rule {
             Self::Exact(name) => var == name,
             Self::Prefix(prefix) => var.starts_with(prefix),
             Self::Suffix(suffix) => var.ends_with(suffix),
+            Self::Affixes(prefix, suffix) => var.starts_with(prefix) && var.ends_with(suffix),
         }
     }
 }
 
 /// The conditions those steps set, on the actor or its enemy: `Using<flask or charm base>` among
-/// them.
-const CONDITIONS: [Rule; 12] = [
+/// them, every such base's name ending in `Flask` or `Charm`.
+const CONDITIONS: [Rule; 13] = [
     Rule::Exact("HaveCompanion"),
     Rule::Exact("OnlyMinion"),
-    Rule::Prefix("Using"),
+    Rule::Affixes("Using", "Flask"),
+    Rule::Affixes("Using", "Charm"),
     Rule::Exact("Slowed"),
     Rule::Exact("Cursed"),
     Rule::Exact("Marked"),

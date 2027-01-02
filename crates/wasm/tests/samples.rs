@@ -65,6 +65,10 @@ fn samples() -> Vec<(&'static str, String)> {
         r#"<CustomModifierBlock enabled="true" title="A">unknown</CustomModifierBlock>"#,
         r#"</ConfigSet></Config>"#,
     );
+    let fireball = concat!(
+        r#"<Skills><SkillSet id="1"><Skill><Gem skillId="FireballPlayer" level="1"/>"#,
+        r#"</Skill></SkillSet></Skills>"#,
+    );
     let manifest = read(&format!("{}/manifest.json", data_dir()));
     let data_error = GameData::load(&manifest, |_| None).unwrap_err();
     let one_step = BudgetLimits::default().with(Counter::ScheduleSteps, 1);
@@ -95,6 +99,7 @@ fn samples() -> Vec<(&'static str, String)> {
             xml_reply(&build_xml("tree-orphan-witch-l50")),
         ),
         ("result-mod-line.json", xml_reply(&xml(1, unknown_line))),
+        ("result-unsupported.json", xml_reply(&xml(1, fireball))),
         ("error-invalid-build.json", xml_reply(&xml(5, ""))),
         ("error-build.json", xml_reply("<PathOfBuilding2>")),
         ("error-data.json", Error::Data(data_error).to_json()),

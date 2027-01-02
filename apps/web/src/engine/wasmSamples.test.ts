@@ -85,6 +85,34 @@ describe("engine contract samples", () => {
     expect(IN_EVERY_BUILD.filter((key) => typeof raw.output[key] !== "number")).toEqual([]);
   });
 
+  it("result-clean maps the default attack's main-hand accuracy and no off-hand row", () => {
+    const raw = RawCalculationSchema.parse(sample("result-clean.json"));
+    expect(raw.output.OffHand).toEqual({ $t: "empty" });
+    const result = toCalcResult(raw, 1);
+    expect(typeof result.output.MainHandAccuracy).toBe("number");
+    expect(result.output.OffHandAccuracy).toBeUndefined();
+  });
+
+  it("result-unsupported keeps each mechanic id and the main skill's flags", () => {
+    const result = toCalcResult(RawCalculationSchema.parse(sample("result-unsupported.json")), 1);
+
+    expect(result.diagnostics.map((d) => [d.code, d.mechanic])).toEqual([
+      ["unsupported-mechanic", "skills.instance_stats"],
+      ["unsupported-mechanic", "defence.skill_reservation"],
+    ]);
+    expect(result.skillFlags).toEqual([
+      "buffs",
+      "chaining",
+      "combat",
+      "effective",
+      "hit",
+      "notAverage",
+      "projectile",
+      "selfCast",
+      "spell",
+    ]);
+  });
+
   it("result-clean has SpiritUnreservedPercent only when it has Spirit", () => {
     const raw = RawCalculationSchema.parse(sample("result-clean.json"));
     const spirit = raw.output.Spirit;

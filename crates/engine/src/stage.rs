@@ -11,6 +11,7 @@ use tc_data::AltQuality;
 use tc_moddb::{ItemList, Rounding, World};
 
 use crate::StageId;
+use crate::loadout::Loadout;
 use crate::stages::offence::mods::Scanned;
 use tc_core::stats::{Hand, HandStat, Label, OutFamily, OutStat, SkillDpsEntry, ValueKind};
 
@@ -423,6 +424,22 @@ impl<'a> StageCtx<'a> {
     /// [`CalcError::BudgetExceeded`].
     pub fn set_default_skill(&mut self, skill: ActiveSkill) -> Result<(), CalcError> {
         self.state.set_default_skill(skill, self.budget)
+    }
+
+    pub(crate) fn set_loadout(
+        &mut self,
+        actor: ActorRef,
+        loadout: Loadout,
+    ) -> Result<(), CalcError> {
+        self.state.set_loadout(actor, loadout, self.budget)
+    }
+
+    pub(crate) fn set_main_skill(
+        &mut self,
+        actor: ActorRef,
+        skill: SkillRef,
+    ) -> Result<(), CalcError> {
+        self.state.set_main_skill(actor, skill)
     }
 
     /// Reports a problem for this invocation; the calculation goes on.

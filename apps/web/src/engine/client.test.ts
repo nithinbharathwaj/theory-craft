@@ -20,6 +20,7 @@ const INFO: EngineInfo = { kind: "wasm", pobCommit: "0ed218c5", treeVersion: "0_
 const RESULT: CalcResult = {
   output: { Life: 683, FireResist: -50 },
   diagnostics: [],
+  skillFlags: ["attack", "hit"],
   timings: { totalMs: 3 },
 };
 const BUILD: BuildText = { format: "code", text: "eJw" };

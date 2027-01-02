@@ -35,6 +35,7 @@ function renderSidebar(output: Partial<Output> = {}, diagnostics: CalcResult["di
   const result: CalcResult = {
     output: { ...BASE, ...output },
     diagnostics,
+    skillFlags: [],
     timings: { totalMs: 4 },
   };
   render(<StatsSidebar result={result} history={{}} />);
@@ -170,6 +171,7 @@ describe("StatsSidebar KPI tiles", () => {
   const result = (life: number): CalcResult => ({
     output: { ...BASE, Life: life },
     diagnostics: [],
+    skillFlags: [],
     timings: { totalMs: 4 },
   });
   const lifeTile = (): HTMLElement => {

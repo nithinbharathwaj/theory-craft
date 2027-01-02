@@ -14,6 +14,7 @@ use tc_data::AltQuality;
 use tc_moddb::{ActorId, ItemList, ModLookup, Precision, QueryCfg, StoreClass, StoreId, World};
 
 use crate::ids::{by_hand, by_hand_mut};
+use crate::loadout::Loadout;
 use crate::offence_call::OffenceCall;
 use crate::skill_calc::SkillCalc;
 use crate::weapon::WeaponSource;
@@ -32,7 +33,9 @@ struct Actor {
     armour: Armour,
     weapons: [Option<WeaponSource>; 2],
     weapon_ranges: [Option<f64>; 2],
+    loadout: Loadout,
     offence: Option<Box<OffenceCall>>,
+    main_skill: Option<SkillRef>,
 }
 
 /// One active skill.
@@ -198,7 +201,9 @@ impl State {
             armour: Armour::default(),
             weapons: [None, None],
             weapon_ranges: [None, None],
+            loadout: Loadout::default(),
             offence: None,
+            main_skill: None,
         };
         self.actors.push(entry, budget)?;
         Ok(chain)
@@ -329,6 +334,15 @@ impl State {
     /// [`CalcError::UnknownActor`].
     pub fn offence_call(&self, actor: ActorRef) -> Result<Option<&OffenceCall>, CalcError> {
         Ok(self.entry(actor)?.offence.as_deref())
+    }
+
+    /// `actor`'s main skill, PoB's `actor.mainSkill`, once setup has chosen it.
+    ///
+    /// # Errors
+    ///
+    /// [`CalcError::UnknownActor`].
+    pub fn main_skill(&self, actor: ActorRef) -> Result<Option<&SkillRef>, CalcError> {
+        Ok(self.entry(actor)?.main_skill.as_ref())
     }
 
     /// Every skill of the state, in the order they were added.
@@ -540,6 +554,22 @@ impl State {
         Ok(())
     }
 
+    pub(crate) fn loadout(&self, actor: ActorRef) -> Result<&Loadout, CalcError> {
+        Ok(&self.entry(actor)?.loadout)
+    }
+
+    pub(crate) fn set_loadout(
+        &mut self,
+        actor: ActorRef,
+        loadout: Loadout,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        let entry = self.entry_mut(actor)?;
+        budget.reserve_bytes(loadout.heap_bytes())?;
+        entry.loadout = loadout;
+        Ok(())
+    }
+
     pub(crate) fn set_weapon_range(
         &mut self,
         actor: ActorRef,
@@ -633,6 +663,16 @@ impl State {
 
     pub(crate) fn set_alt_quality(&mut self, alt_quality: AltQuality) {
         self.alt_quality = alt_quality;
+    }
+
+    pub(crate) fn set_main_skill(
+        &mut self,
+        actor: ActorRef,
+        skill: SkillRef,
+    ) -> Result<(), CalcError> {
+        self.skill(&skill)?;
+        self.entry_mut(actor)?.main_skill = Some(skill);
+        Ok(())
     }
 
     pub(crate) fn add_keystone(
