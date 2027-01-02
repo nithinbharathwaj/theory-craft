@@ -6,6 +6,8 @@
 // Behaviour reference: src/Modules/Data.lua data.weaponTypeInfo (lines 635-636),
 // src/Modules/CalcSetup.lua (line 2307) @ 60e8e7c4: quarterstaves are `Quarterstaff`, not
 // `Staff`.
+// Behaviour reference: src/Modules/Data.lua data.characterSkillDisplayMods (lines 1147-1171)
+// @ 60e8e7c4.
 
 use tc_core::canon::CanonKey;
 
@@ -86,6 +88,70 @@ impl DefaultAttacks {
             }
         }
         all.sort_by(|a, b| (&a.main_hand, &a.off_hand).cmp(&(&b.main_hand, &b.off_hand)));
+        Ok(all.into_boxed_slice())
+    }
+}
+
+/// A skill an item's implicit line shows, PoB's
+/// `data.characterSkillDisplayMods[item_type][line]`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SkillDisplay {
+    /// The item type, such as `Buckler`.
+    pub item_type: Box<str>,
+    /// The implicit line, lower case, such as `grants skill: parry`.
+    pub line: Box<str>,
+    /// The id of the skill's gem; `None` where the data has no gem.
+    pub gem: Option<Box<str>>,
+    /// Whether only an off-hand item grants the skill, PoB's `offHandOnly`.
+    pub off_hand_only: bool,
+    /// Whether a weapon pair of `data.characterMeleeSkills` grants the gem, PoB's
+    /// `fromWeaponPair`.
+    pub from_weapon_pair: bool,
+}
+
+impl SkillDisplay {
+    /// The display of `all`, as [`SkillDisplay::read_all`] orders them, for `line`, lower case,
+    /// on an item of type `item_type`.
+    #[must_use]
+    pub fn find<'a>(all: &'a [Self], item_type: &str, line: &str) -> Option<&'a Self> {
+        let index = all
+            .binary_search_by(|d| (&*d.item_type, &*d.line).cmp(&(item_type, line)))
+            .ok()?;
+        all.get(index)
+    }
+
+    /// Reads `data.characterSkillDisplayMods` from the constants record, ascending by item type,
+    /// then line; none when the record has no such table.
+    pub(crate) fn read_all(constants: &At<'_>) -> Result<Box<[Self]>, Problem> {
+        let mut all = Vec::new();
+        let Some(types) = constants.opt_field("characterSkillDisplayMods")? else {
+            return Ok(all.into_boxed_slice());
+        };
+        for (item_type, at) in types.entries()? {
+            let CanonKey::Str(item_type) = item_type else {
+                return at.fail(RecordProblem::WrongType);
+            };
+            for (line, at) in at.entries()? {
+                let CanonKey::Str(line) = line else {
+                    return at.fail(RecordProblem::WrongType);
+                };
+                at.only_fields(&[&["gem", "offHandOnly", "fromWeaponPair"]])?;
+                let gem = at.field("gem")?;
+                all.push(Self {
+                    item_type: item_type.as_str().into(),
+                    line: line.as_str().into(),
+                    gem: match gem.bool() {
+                        Ok(false) => None,
+                        Ok(true) => return gem.fail(RecordProblem::WrongType),
+                        Err(_) => Some(gem.text()?),
+                    },
+                    off_hand_only: at.field("offHandOnly")?.bool()?,
+                    from_weapon_pair: at.field("fromWeaponPair")?.bool()?,
+                });
+            }
+        }
+        all.sort_by(|a, b| (&a.item_type, &a.line).cmp(&(&b.item_type, &b.line)));
         Ok(all.into_boxed_slice())
     }
 }
