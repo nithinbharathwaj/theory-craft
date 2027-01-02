@@ -2,8 +2,8 @@
 //! reloads, hit time and sustainable Trauma (design note 0010 §1, loop A and combine A).
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § calculate attack/cast speed
-// (lines 2994-3300) and combine hit chance and attack speed (lines 3327-3462); Modules/Data.lua
-// data.misc.ServerTickRate (line 249) @ 868135ae
+// (lines 3079-3420) and combine hit chance and attack speed (lines 3434-3530); Modules/Data.lua
+// data.misc.ServerTickRate (line 249) @ 60e8e7c4
 
 use super::hands::Wielding;
 use super::pob_math::helpers::round_to;
@@ -20,8 +20,11 @@ pub enum BaseTime {
     Weapon {
         /// The source's `AttackRate`; a missing rate counts as 1.
         attack_rate: Option<f64>,
-        /// The skill's `attackSpeedMultiplier` percent, applied to a present rate.
-        rate_multiplier: Option<f64>,
+        /// The skill's `attackSpeedMultiplier` plus its `attackSpeedFinal`, in percent, applied
+        /// to a present rate and to the additional time.
+        rate_multiplier: f64,
+        /// The skill's `additionalAttackTime`, in seconds.
+        additional_time: f64,
         /// The `Speed` base time added, in seconds.
         added: f64,
         /// The `SkillAttackTime` modifier, which scales the time when positive.
@@ -51,15 +54,17 @@ impl BaseTime {
             Self::Weapon {
                 attack_rate,
                 rate_multiplier,
+                additional_time,
                 added,
                 skill_attack_time,
             } => {
-                let rate = match (attack_rate, rate_multiplier) {
-                    (Some(rate), Some(multiplier)) => rate * (1.0 + multiplier / 100.0),
-                    (Some(rate), None) => rate,
-                    (None, _) => 1.0,
+                let factor = 1.0 + rate_multiplier / 100.0;
+                let rate = match attack_rate {
+                    Some(rate) if rate_multiplier != 0.0 => rate * factor,
+                    Some(rate) => rate,
+                    None => 1.0,
                 };
-                let time = 1.0 / rate + added;
+                let time = 1.0 / rate + additional_time / factor + added;
                 if skill_attack_time > 0.0 {
                     time * skill_attack_time
                 } else {
@@ -171,6 +176,21 @@ pub fn hit_speed(hit_time: f64, limit: HitLimit) -> f64 {
     }
 }
 
+/// The time between hits of a skill whose uses each leave one patch that hits when it detonates
+/// after `detonation_time` seconds, with at most `limit` patches at once: the use time, at least
+/// the detonation time over the limit.
+#[must_use]
+pub fn detonation_hit_time(time: f64, detonation_time: f64, limit: f64) -> f64 {
+    lua::max(time, detonation_time / limit)
+}
+
+/// `speed` at most one use per full charge of `charge_time` seconds; no use without a charge
+/// time.
+#[must_use]
+pub fn charge_capped(speed: f64, charge_time: Option<f64>) -> f64 {
+    lua::min(speed, charge_time.map_or(0.0, |time| 1.0 / time))
+}
+
 /// A crossbow skill's bolts and reload.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Crossbow {
@@ -249,7 +269,7 @@ impl CrossbowCycle {
     /// a bolt, else the bolts of each cycle that fits.
     #[must_use]
     pub fn bolts_reloaded_over(self, seconds: f64) -> f64 {
-        if self.ammo_saved > 100.0 {
+        if self.ammo_saved >= 100.0 {
             0.0
         } else {
             self.bolt_count * seconds / (self.total_firing_time + self.effective_reload_time)
@@ -318,7 +338,8 @@ mod tests {
     const fn weapon(attack_rate: f64) -> BaseTime {
         BaseTime::Weapon {
             attack_rate: Some(attack_rate),
-            rate_multiplier: None,
+            rate_multiplier: 0.0,
+            additional_time: 0.0,
             added: 0.0,
             skill_attack_time: 1.0,
         }
@@ -381,14 +402,16 @@ mod tests {
     fn weapon_base_time_defaults_the_rate_and_scales_by_skill_attack_time() {
         let missing = BaseTime::Weapon {
             attack_rate: None,
-            rate_multiplier: Some(50.0),
+            rate_multiplier: 50.0,
+            additional_time: 0.0,
             added: 0.5,
             skill_attack_time: 0.0,
         };
         assert_eq!(missing.seconds(), 1.5);
         let multiplied = BaseTime::Weapon {
             attack_rate: Some(1.0),
-            rate_multiplier: Some(25.0),
+            rate_multiplier: 25.0,
+            additional_time: 0.0,
             added: 0.2,
             skill_attack_time: 2.0,
         };
@@ -398,6 +421,40 @@ mod tests {
             attack_speed_inc: 25.0,
         };
         assert_eq!(overridden.seconds(), 0.8);
+    }
+
+    #[test]
+    fn weapon_base_time_adds_the_additional_time_sped_up_by_the_multiplier() {
+        // 100% faster: 1 / (2 × 2) for the weapon plus 0.5 / 2 for the skill.
+        let base = BaseTime::Weapon {
+            attack_rate: Some(2.0),
+            rate_multiplier: 100.0,
+            additional_time: 0.5,
+            added: 0.0,
+            skill_attack_time: 0.0,
+        };
+        assert_eq!(base.seconds(), 0.5);
+        let missing_rate = BaseTime::Weapon {
+            attack_rate: None,
+            rate_multiplier: 100.0,
+            additional_time: 0.5,
+            added: 0.0,
+            skill_attack_time: 0.0,
+        };
+        assert_eq!(missing_rate.seconds(), 1.25);
+    }
+
+    #[test]
+    fn detonation_limits_the_hit_time_to_the_detonation_time_over_the_limit() {
+        assert_eq!(detonation_hit_time(0.5, 4.0, 2.0), 2.0);
+        assert_eq!(detonation_hit_time(3.0, 4.0, 2.0), 3.0);
+    }
+
+    #[test]
+    fn charge_time_caps_the_speed_and_no_charge_time_stops_it() {
+        assert_eq!(charge_capped(2.0, Some(4.0)), 0.25);
+        assert_eq!(charge_capped(0.1, Some(4.0)), 0.1);
+        assert_eq!(charge_capped(2.0, None), 0.0);
     }
 
     #[test]
@@ -495,7 +552,7 @@ mod tests {
         assert_eq!(cycle.effective_bolt_count, f64::INFINITY);
         assert_eq!(cycle.total_firing_time, 0.0);
         assert_eq!(cycle.speed, 3.0);
-        assert_eq!(cycle.bolts_reloaded_over(6.0), 6.0);
+        assert_eq!(cycle.bolts_reloaded_over(4.0), 0.0);
         let over = Crossbow {
             ammo_saved: 120.0,
             ..crossbow
