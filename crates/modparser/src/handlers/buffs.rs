@@ -1,9 +1,9 @@
 //! The "Buffs/debuffs" section of `specialModList`
 //! (design note 0007 §7.4, M2-20).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 4296, 4339, 4352, 4355, 4359,
-// 4384, 4387, 4388, 4392, 4407, 4410, 4414, 4437, 4438, 4449, 4486, 4499, 4503, 4532, 4545, 4559,
-// 4566, 4569, 4621, 4649, 4670, 4671, 4680, 4681, 4710, 4711) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 4436, 4479, 4492, 4495, 4499,
+// 4524, 4527, 4528, 4532, 4547, 4551, 4575, 4576, 4587, 4627, 4641, 4645, 4674, 4687, 4701,
+// 4708, 4711, 4763, 4791, 4813, 4814, 4823, 4824, 4853, 4854) @ 60e8e7c4
 
 use tc_core::ParseResult;
 use tc_core::model::{HiddenTags, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
@@ -129,23 +129,10 @@ pub(super) const BINDINGS: &[Binding] = &[
         )]),
     ),
     Binding::special(
-        "^enemies you mark have (%d+)%% reduced accuracy rating$",
-        "e8a6900f9c084b19",
-        &Mods([(stat("Accuracy").inc(num().neg())).inside_with(
-            "EnemyModifier",
-            &[table(&[
-                ("type", Str("ActorCondition")),
-                ("actor", Str("enemy")),
-                ("var", Str("Marked")),
-            ])],
-        )]),
-    ),
-    Binding::special(
         "^you are cursed with (%D+)$",
-        "3e357858c3cec846",
+        "84f1bcf35dc525ba",
         &Mods([stat("ExtraCurse").list(field(Table(&[
             ("skillId", GemId(Cap(1))),
-            ("level", Num(1.0)),
             ("applyToPlayer", Bool(true)),
         ])))]),
     ),
@@ -223,7 +210,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^inflict elemental exposure on hit, lowering total elemental resistances by (%d+)%%$",
-        "b2de3ea1d980095b",
+        "ddf974cf2a386005",
         &Mods([
             (stat("FireExposure").base(num())).inside("EnemyModifier"),
             (stat("ColdExposure").base(num())).inside("EnemyModifier"),
@@ -450,6 +437,31 @@ mod tests {
         let want = pob(r#"[{"flags":0,"keywordFlags":0,"name":"LowManaPercentage",
             "type":"BASE","value":0.35}]"#);
         assert_eq!(low, want);
+    }
+
+    /// What `handler` gives for `captures`, against the committed tables.
+    fn answer(
+        handler: &dyn SpecialHandler,
+        captures: &[Captured],
+    ) -> Result<ParseResult, HandlerError> {
+        let (_, tables) = load(&committed_files());
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+            gems: &GemData::default(),
+        };
+        handler.apply(&Args::special(captures), &mut cx)
+    }
+
+    #[test]
+    fn abyssal_resistance_and_lucky_hits_answer_nil_or_raise_as_lua_on_captures_of_no_text() {
+        let text = |text: &str| Captured::Text(text.as_bytes().into());
+        let position = answer(&abyssal_resistance, &[text("13"), Captured::Position(4)]);
+        assert_eq!(position.unwrap().mods, None);
+        let got = answer(&abyssal_resistance, &[text("x"), text("lightning")]);
+        assert!(matches!(got, Err(HandlerError::Lua)));
+        let got = answer(&lucky_hits, &[Captured::Position(1)]);
+        assert!(matches!(got, Err(HandlerError::Lua)));
     }
 
     #[test]

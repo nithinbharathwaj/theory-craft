@@ -1,8 +1,8 @@
 //! The "Masteries" to "Leech Related" sections of `specialModList`
 //! (design note 0007 §7.4, M2-12).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 2708, 2716, 2721, 2724, 2727,
-// 2730, 2755, 2757, 2758, 2776, 2779, 2785, 2788, 2794, 2806, 2818) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 2794, 2802, 2807, 2810, 2813,
+// 2816, 2841, 2843, 2844, 2869, 2872, 2878, 2881, 2893, 2905, 2917) @ 60e8e7c4
 
 use tc_core::ParseResult;
 use tc_core::model::ModFlags;
@@ -103,7 +103,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%a+%s?%a*) leech recovers based on y?o?u?r? ?(%a+) damage as well as physical damage$",
-        "80814acdbee39f81",
+        "fdd4c0226c81bb8b",
         &ByResource([
             &Mods([stat_upper("LifeLeechBasedOn", Cap(2), "Damage").flag()]),
             &Mods([stat_upper("ManaLeechBasedOn", Cap(2), "Damage").flag()]),
@@ -112,7 +112,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%a+%s?%a*) leech recovers based on y?o?u?r? ?(%a+) damage instead of physical damage$",
-        "cd16981d8cf2970b",
+        "e36b3a73c49a05c2",
         &ByResource([
             &Mods([
                 stat_upper("LifeLeechBasedOn", Cap(2), "Damage").flag(),
@@ -130,7 +130,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^leech recovers based on y?o?u?r? ?(%a+) damage as well as physical damage$",
-        "bb566d4782cfc432",
+        "8f7d8b51b286b41b",
         &Mods([
             stat_upper("LifeLeechBasedOn", Cap(1), "Damage").flag(),
             stat_upper("ManaLeechBasedOn", Cap(1), "Damage").flag(),
@@ -240,6 +240,46 @@ mod tests {
             .map(|text| Captured::Text(text.as_bytes().into()))
             .collect();
         handler.apply(&Args::special(&captures), &mut cx)
+    }
+
+    /// The mod `{ type = "Condition", var = var, neg = neg }` tags.
+    fn condition(var: &str, neg: bool) -> tc_core::model::Tag {
+        tc_core::model::Tag {
+            kind: tc_core::model::TagKind::Condition(tc_core::model::ConditionTag {
+                actor: None,
+                vars: tc_core::model::OneOrList::One(tc_core::model::VarId::from_pob(var)),
+                neg,
+            }),
+            global_limit: None,
+            unscalable: false,
+        }
+    }
+
+    #[test]
+    fn the_inverted_resistance_and_defend_with_armour_entries_write_pobs_mods() {
+        let bound = |part| crate::handlers::bound_special(BINDINGS, part);
+        let armour = |value| list_mod("ArmourDefense", ModKind::Max, ModValue::Number(value));
+        let mods = |part, num| apply(bound(part), &[num]).unwrap().mods.unwrap();
+        let inverted = list_mod(
+            "HitsInvertEleResChance",
+            ModKind::Chance,
+            ModValue::Number(0.25),
+        );
+        assert_eq!(mods("as inverted$", "25"), [inverted]);
+        assert_eq!(
+            mods("^defend with (%d+)%% of armour$", "150"),
+            [armour(50.0)]
+        );
+        assert_eq!(mods("of armour during effect$", "120"), [armour(20.0)]);
+        let mut low = armour(30.0);
+        low.source = Some(tc_core::model::Source::new(
+            "Armour and Energy Shield Mastery",
+        ));
+        low.tags = Box::new([condition("LowEnergyShield", true)]);
+        assert_eq!(mods("while not on low energy shield$", "130"), [low]);
+        let mut shield = armour(40.0);
+        shield.tags = Box::new([condition("HaveEnergyShield", false)]);
+        assert_eq!(mods("while you have energy shield$", "140"), [shield]);
     }
 
     #[test]

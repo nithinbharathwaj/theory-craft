@@ -2,9 +2,12 @@
 // IsItemValidForSlot, src/Classes/ItemSlotControl.lua Populate, src/Modules/CalcSetup.lua
 // itemHasResistModifier, calcs.initEnv (lines 1160-1162, 1237-1361, 1406-1460, 1462-1782, 1823,
 // 1873-1891) @ 868135ae
+// Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1786-1829) @ 60e8e7c4, for
+// the order of the item CharmLimit and Spirit mods and the AffinityItem multipliers.
 // Behaviour reference: src/Modules/ItemTools.lua getCharacterMeleeSkillClass (lines 14-33),
 // src/Classes/ItemsTab.lua IsItemValidForSlot (line 2900) @ 60e8e7c4, for the shield and
 // quarterstaff types that replace `Shield` and `Staff`.
+// Behaviour reference: src/Modules/ItemTools.lua getDisplaySkill (lines 45-63) @ 60e8e7c4.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -14,9 +17,9 @@ use tc_core::calc::pob_math::helpers::round;
 use tc_core::calc::pob_math::lua::tostring;
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, Source, TableKey, TagKind, VarId};
 use tc_core::{ModSource, RequestBudget};
-use tc_data::{GameData, ItemBase};
+use tc_data::{GameData, ItemBase, SkillDisplay};
 use tc_item::{
-    ArmourData, Item, ItemData, ItemError, Limits, Rarity, Section, SlotMods, has_range,
+    ArmourData, Item, ItemData, ItemError, Limits, ModLine, Rarity, Section, SlotMods, has_range,
 };
 use tc_moddb::QueryCfg;
 
@@ -351,9 +354,9 @@ impl<'d> Gear<'d> {
         }
         for equipped in equipped {
             mechanics.extend(item_mechanics(setup, equipped));
-            let Some(mods) = &equipped.mods else {
+            if equipped.mods.is_none() {
                 continue;
-            };
+            }
             for line in &equipped.item.unanswered {
                 ctx.diagnose(DiagnosticKind::ModLine {
                     origin: LineOrigin::Item {
@@ -363,23 +366,23 @@ impl<'d> Gear<'d> {
                     problem: LineProblem::NotInSource,
                 })?;
             }
+        }
+        for mechanic in mechanics {
+            ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+        }
+        for equipped in equipped {
+            let Some(mods) = &equipped.mods else {
+                continue;
+            };
+            ctx.charge_iter(mods.mods.len())?;
+            for modifier in &mods.mods {
+                ctx.add_mod(actor, modifier.clone())?;
+            }
             for (name, value) in [("CharmLimit", mods.charm_limit), ("Spirit", mods.spirit)] {
                 if let Some(value) = value {
                     let modifier = NewMod::new(name, ModKind::Base, value).source(&equipped.source);
                     ctx.add_mod(actor, modifier.build())?;
                 }
-            }
-        }
-        for mechanic in mechanics {
-            ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
-        }
-        for mods in equipped
-            .iter()
-            .filter_map(|equipped| equipped.mods.as_ref())
-        {
-            ctx.charge_iter(mods.mods.len())?;
-            for modifier in &mods.mods {
-                ctx.add_mod(actor, modifier.clone())?;
             }
         }
         set_counts(ctx, actor, data, equipped)
@@ -514,6 +517,9 @@ fn set_counts(
         };
         count(corrupted.into(), 1.0);
         count(format!("{}Item", type_key(&base.kind)), 1.0);
+        for tag in affinity_tags(item) {
+            count(format!("AffinityItem{tag}"), 1.0);
+        }
         for resist in ["Fire", "Cold", "Lightning", "Chaos"] {
             if has_resist_mod(item, resist) {
                 count(format!("{resist}ResistModItem"), 1.0);
@@ -547,12 +553,23 @@ fn type_key(kind: &str) -> String {
     }
 }
 
-fn has_resist_mod(item: &Item, resist: &str) -> bool {
-    let own = ModName::from_pob(&format!("{resist}Resist"));
-    let all = ModName::from_pob("ElementalResist");
+fn own_lines(item: &Item) -> impl Iterator<Item = &ModLine> {
     item.lines
         .iter()
         .filter(|line| line.active && matches!(line.section, Section::Implicit | Section::Explicit))
+}
+
+fn affinity_tags(item: &Item) -> BTreeSet<&str> {
+    own_lines(item)
+        .flat_map(|line| &line.tags)
+        .map(|tag| &**tag)
+        .collect()
+}
+
+fn has_resist_mod(item: &Item, resist: &str) -> bool {
+    let own = ModName::from_pob(&format!("{resist}Resist"));
+    let all = ModName::from_pob("ElementalResist");
+    own_lines(item)
         .flat_map(|line| &line.mods)
         .any(|m| m.kind == ModKind::Base && (m.name == own || (resist != "Chaos" && m.name == all)))
 }
@@ -636,12 +653,38 @@ pub(super) fn base_weapon_slot_name(name: &str) -> String {
 /// What the weapon slots of each weapon set hold, as skill setup reads them.
 #[derive(Debug)]
 pub(super) struct Weapons<'d> {
-    /// `getCharacterMeleeSkillClass` of the item selected in each slot of
-    /// [`DEFAULT_ATTACK_SLOTS`]: `Buckler` for a buckler, a weapon's `subType` or `type`, else
-    /// `Unarmed`.
-    pub(super) classes: [[&'d str; 2]; 3],
+    /// The item selected in each slot of [`DEFAULT_ATTACK_SLOTS`].
+    pub(super) held: [[Wielded<'d>; 2]; 3],
     /// Whether an item in the set's slots grants a skill (`ExtraSkill`, `ExtraSkillVariant`).
     pub(super) grant_skills: [bool; 3],
+}
+
+/// An item in a weapon slot, as `getDefaultSkills` reads it.
+#[derive(Clone, Debug)]
+pub(super) struct Wielded<'d> {
+    /// `getCharacterMeleeSkillClass` of the item.
+    pub(super) class: &'d str,
+    /// Whether the item's base is a shield.
+    pub(super) shield: bool,
+    /// `getDisplaySkill` without the item's granted skills, which skill setup reports: the
+    /// skill the item's implicit lines show, and whether its line is disabled, else the skill
+    /// its base's implicit lines show.
+    pub(super) display: Option<(&'d SkillDisplay, bool)>,
+    /// The item's `modSource`, `Item:<id>:<name>`.
+    pub(super) source: Option<Box<str>>,
+}
+
+impl Wielded<'_> {
+    /// An empty slot.
+    pub(super) const NONE: Self = Self {
+        class: "Unarmed",
+        shield: false,
+        display: None,
+        source: None,
+    };
+
+    /// The slots of a weapon set without items.
+    const NONE_SET: [Self; 2] = [Self::NONE; 2];
 }
 
 /// Reads the items selected in each weapon set's slots, in the active item set. An item that
@@ -654,7 +697,7 @@ pub(super) fn read_weapons<'d>(
     budget: &mut RequestBudget,
 ) -> Result<Weapons<'d>, CalcError> {
     let mut weapons = Weapons {
-        classes: [["Unarmed"; 2]; 3],
+        held: [Wielded::NONE_SET; 3],
         grant_skills: [false; 3],
     };
     let Some(items) = items else {
@@ -666,12 +709,15 @@ pub(super) fn read_weapons<'d>(
     let mut item_data = None;
     let sets = DEFAULT_ATTACK_SLOTS
         .iter()
-        .zip(&mut weapons.classes)
+        .zip(&mut weapons.held)
         .zip(&mut weapons.grant_skills);
-    for ((slots, classes), grants) in sets {
+    for ((slots, held), grants) in sets {
         let mut main_hand: Option<&ItemBase> = None;
-        for (slot, class) in slots.iter().zip(classes) {
-            let Some(element) = selected.get(slot).and_then(|&id| saved.get(&key(id))) else {
+        for (slot, wielded) in slots.iter().zip(held) {
+            let Some((id, element)) = selected
+                .get(slot)
+                .and_then(|&id| Some((id, *saved.get(&key(id))?)))
+            else {
                 continue;
             };
             let item_data = item_data.get_or_insert_with(|| ItemData::new(data));
@@ -681,7 +727,12 @@ pub(super) fn read_weapons<'d>(
             let Some(base) = item_data.bases.by_id(&item.base) else {
                 continue;
             };
-            *class = melee_class(base);
+            *wielded = Wielded {
+                class: melee_class(base),
+                shield: base.has_tag("shield"),
+                display: display_skill(&item, base, data.skill_displays()),
+                source: Some(format!("Item:{}:{}", tostring(id), item.name).into()),
+            };
             let bow_wand =
                 &*base.kind == "Wand" && main_hand.is_some_and(|main| &*main.kind == "Bow");
             main_hand = main_hand.or(Some(base));
@@ -691,8 +742,22 @@ pub(super) fn read_weapons<'d>(
     Ok(weapons)
 }
 
-/// `getCharacterMeleeSkillClass` of an item on `base`: its shield or quarterstaff class, else
-/// `Buckler` for a buckler, a weapon's `subType` or `type`, else `Unarmed`.
+/// `getDisplaySkill` of `item` on `base` without its granted skills.
+fn display_skill<'d>(
+    item: &Item,
+    base: &ItemBase,
+    displays: &'d [SkillDisplay],
+) -> Option<(&'d SkillDisplay, bool)> {
+    item.implicit_display(displays, &base.kind).or_else(|| {
+        base.implicit_lines.iter().find_map(|line| {
+            SkillDisplay::find(displays, &base.kind, &line.to_ascii_lowercase())
+                .map(|display| (display, false))
+        })
+    })
+}
+
+/// `getCharacterMeleeSkillClass` of an item on `base`: its shield, quarterstaff or trap class,
+/// else `Buckler` for a buckler, a weapon's `subType` or `type`, else `Unarmed`.
 fn melee_class(base: &ItemBase) -> &str {
     match &*base.kind {
         "Buckler" => "Buckler",
@@ -700,6 +765,7 @@ fn melee_class(base: &ItemBase) -> &str {
         "Crest Shield" => "CrestShield",
         "Tower Shield" => "TowerShield",
         "Quarterstaff" => "Warstaff",
+        "Trap" => "TrapTool",
         _ if base.has_tag("buckler") => "Buckler",
         kind if base.weapon.is_some() => base.sub_type.as_deref().unwrap_or(kind),
         _ => "Unarmed",
@@ -879,6 +945,7 @@ mod tests {
             ),
             ("Tower Shield", Some("Armour"), "", "TowerShield"),
             ("Quarterstaff", None, WEAPON, "Warstaff"),
+            ("Trap", None, WEAPON, "TrapTool"),
             ("One Hand Mace", None, WEAPON, "One Hand Mace"),
         ];
         for (kind, sub_type, rest, want) in cases {

@@ -101,7 +101,8 @@ pub const BASELINE: &str = "tests/crosscheck/acceptance/l3-items.toml";
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Baseline {
-    /// The PoB commit gen_l3 generated the corpus at, when the baseline was measured.
+    /// The PoB commit gen_l3 generated the corpus at, when the baseline was measured. [`check`]
+    /// ignores it; the `pin.stamps` check of pin_divergences.toml compares it with the lock.
     #[serde(default)]
     pub pob_commit: Option<String>,
     /// Line fields: how many matched, of how many compared.
@@ -662,6 +663,7 @@ mod tests {
             stat_order: StatOrder::default(),
             affixes: AffixCatalog::default(),
             runes: tc_item::RuneCatalog::default(),
+            displays: &[],
         };
         score(text, &data, &Empty)
     }
@@ -867,6 +869,7 @@ mod tests {
             stat_order: StatOrder::default(),
             affixes: AffixCatalog::default(),
             runes: tc_item::RuneCatalog::default(),
+            displays: &[],
         };
         let raw = "Rarity: RARE\nGrim Clasp\nFine Belt\nCrafted: true\nPrefix: {range:0.25}Life1\n\
                    Prefix: {fractured}{range:0.1,0.9}Fire1\nVariant: A\nVariant: B\nImplicits: 0\n\
@@ -964,6 +967,7 @@ mod tests {
             stat_order: StatOrder::default(),
             affixes: AffixCatalog::default(),
             runes: tc_item::RuneCatalog::default(),
+            displays: &[],
         };
         let budget = &mut RequestBudget::default();
         tc_item::parse(

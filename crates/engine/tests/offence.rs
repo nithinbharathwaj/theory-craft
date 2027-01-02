@@ -224,8 +224,8 @@ fn dual_wield_hand_passes_start_from_the_tables_the_pass_list_creates() {
         .collect();
     for (hand, writer) in &writers {
         let line = match hand {
-            Hand::MainHand => "Modules/CalcOffence.lua:2669",
-            Hand::OffHand => "Modules/CalcOffence.lua:2670",
+            Hand::MainHand => "Modules/CalcOffence.lua:2763",
+            Hand::OffHand => "Modules/CalcOffence.lua:2764",
         };
         assert_eq!(writer, line, "{hand:?}");
     }

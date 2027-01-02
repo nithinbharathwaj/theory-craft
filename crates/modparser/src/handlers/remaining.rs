@@ -1,25 +1,25 @@
 //! The "Knockback" to "handled in item parsing" sections of `specialModList`, and the functions
 //! defined after the table (design note 0007 §7.4, M2-23).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 5544, 5549, 5557, 5564, 5570,
-// 5610, 5613, 5616, 5619, 5622, 5627, 5629, 5632, 5653, 5656, 5663, 5670, 5678, 5680, 5684, 5727,
-// 5728, 5762, 5770, 5777, 5782, 5783, 5785, 5786, 5788, 5795, 5801, 5819, 5876, 5913, 5947, 5948,
-// 5950, 5959, 5963, 5970, 5974, 5975, 5976, 5978, 5986, 6056, 6063, 6074, 6097, 6126, 6137, 6150,
-// 6153, 6156, 6159, 6182, 6183, 6208, 6227, 6228, 6231, 6234, 6235, 6236, 6237, 6238, 6239, 6244,
-// 6245, 6303, 6304, 6305, 6306, 6308, 6309, 6322, 6325, 6365, 6368, 6372, 6373) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 5711, 5716, 5724, 5731, 5737,
+// 5777, 5780, 5783, 5786, 5789, 5795, 5797, 5804, 5825, 5828, 5835, 5842, 5850, 5852, 5856, 5899,
+// 5900, 5934, 5942, 5955, 5960, 5961, 5963, 5965, 5969, 5976, 5982, 6000, 6058, 6095, 6129, 6130,
+// 6132, 6141, 6145, 6152, 6156, 6157, 6158, 6160, 6168, 6238, 6245, 6256, 6279, 6308, 6319, 6332,
+// 6335, 6338, 6341, 6364, 6365, 6390, 6409, 6410, 6413, 6416, 6417, 6418, 6419, 6420, 6421, 6426,
+// 6427, 6485, 6486, 6487, 6488, 6490, 6491, 6504, 6507, 6547, 6550, 6554, 6555) @ 60e8e7c4
 
 use tc_core::ParseResult;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
 use tc_core::model::{HiddenTags, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 
 use super::combinators::Field::{
-    self, Arg as Param, Bool, Div, GemId, List, Num, SkillType, SkillTypeUpper, Str, Strs, Table,
+    self, Arg as Param, Bool, Div, GemId, List, Num, SkillType, SkillTypeUpper, Str, Table,
     ToNumber, Upper,
 };
 use super::combinators::Source::{Cap, First};
 use super::combinators::{
-    Mods, TagLit, cap, field, fields, flag, list_mod, lit, num, per, skill_type, stat, stat_upper,
-    table, while_,
+    Mods, TagLit, cap, field, fields, flag, list_mod, lit, num, per, sequence, skill_type, stat,
+    stat_upper, table, while_,
 };
 use super::{Arg, Args, Binding, HandlerCx, HandlerError, SpecialHandler};
 use crate::pipeline::mod_bytes;
@@ -256,13 +256,9 @@ pub(super) const BINDINGS: &[Binding] = &[
         &Mods([stat("FlaskChargesGenerated").base(num())]),
     ),
     Binding::special(
-        "^non%-keystone passive skills in medium radius of allocated keystone passive skills can be allocated without being connected to your tree$",
-        "9a835ba6b0c804e2",
-        &Mods([stat("AllocateFromNodeRadius").list(field(Table(&[
-            ("from", Str("Keystone")),
-            ("radiusIndex", Num(2.0)),
-            ("to", Strs(&["Notable", "Normal"])),
-        ])))]),
+        "^non%-keystone passive skills in ([%a ]+) radius of allocated keystone passive skills can be allocated without being connected to your tree$",
+        "c699fac45e6b64fc",
+        &allocate_from_keystone_radius,
     ),
     Binding::special(
         "^passives in radius of ([%a%s']+) can be allocated without being connected to your tree$",
@@ -288,7 +284,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^you can only socket (%a+) jewels in this item$",
-        "7df39ff9318e19f9",
+        "5dfc928be04b1c54",
         &Mods([
             flag("JewelSocketRestriction"),
             stat_upper("CanSocketJewelBase", Cap(1), "").flag(),
@@ -304,7 +300,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^legacy of (%w+)$",
-        "45ed90e02a6b29be",
+        "52be4314b16895e1",
         &Mods([
             stat_upper("LegacyOf", Cap(1), "").base(lit(1.0)),
             flag("MagebloodEquipped"),
@@ -403,7 +399,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^regenerate (%d+) rage per second$",
-        "b98022af080b2fca",
+        "0bf9995e1049c634",
         &Mods([stat("RageRegen").base(num()), flag("Condition:CanGainRage")]),
     ),
     Binding::special(
@@ -435,7 +431,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^enemies in your presence have (%a+) resistance equal to yours$",
-        "3553e6cdaa6f1e35",
+        "b906aaf1cc054691",
         &Mods([stat_upper("Enemy", Cap(1), "ResistEqualToYours")
             .flag()
             .tag(while_("EnemyInPresence"))]),
@@ -461,8 +457,8 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^skills have %+(%d+) to limit$",
-        "ee38264b4778d1a8",
-        &Mods([stat("AdditionalCooldownUses").base(num())]),
+        "c56b93a8ae4b770b",
+        &Mods([stat("SkillLimit").base(num())]),
     ),
     Binding::special(
         "^hits have (%d+)%% chance to ignore enemy monster physical damage reduction$",
@@ -801,8 +797,8 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%a+) skills have %+(%d+) to limit$",
-        "5a374a3b65bcfb86",
-        &cooldown_uses_of_type,
+        "0295f9a30fa4e0de",
+        &skill_limit_of_type,
     ),
     Binding::special(
         "^immobilise enemies at (%d+)%% buildup instead of (%d+)%%$",
@@ -857,6 +853,40 @@ fn conquered_by(args: &Args<'_>, cx: &mut HandlerCx<'_>) -> Result<ParseResult, 
     })
 }
 
+/// `function(_, radius)`: `{ mod("AllocateFromNodeRadius", "LIST", { from = "Keystone",
+/// radiusIndex = index, to = { "Notable", "Normal" } }) }` for the first of `data.jewelRadius`
+/// whose `label:lower()` is `radius`; `nil` when none is.
+fn allocate_from_keystone_radius(
+    args: &Args<'_>,
+    cx: &mut HandlerCx<'_>,
+) -> Result<ParseResult, HandlerError> {
+    let Arg::Text(radius) = args.cap(1) else {
+        return Err(HandlerError::Lua);
+    };
+    let labels = cx.tables.jewel_radius_labels.iter();
+    let Some(index) = (1_u32..).zip(labels).find_map(|(index, label)| {
+        let lower = label.bytes().map(|byte| byte.to_ascii_lowercase());
+        lower.eq(radius.iter().copied()).then_some(index)
+    }) else {
+        return Ok(NIL);
+    };
+    let to = sequence(["Notable", "Normal"].map(|to| ModValue::Str(to.into())))?;
+    let value = fields([
+        ("from", Some(ModValue::Str("Keystone".into()))),
+        ("radiusIndex", Some(ModValue::Number(f64::from(index)))),
+        ("to", Some(ModValue::Table(to))),
+    ])?;
+    Ok(ParseResult {
+        mods: Some(vec![list_mod(
+            "AllocateFromNodeRadius",
+            value,
+            Box::default(),
+            cx,
+        )?]),
+        extra: None,
+    })
+}
+
 /// The one mod `modifier`, charged to the budget.
 fn answer(modifier: Modifier, cx: &mut HandlerCx<'_>) -> Result<ParseResult, HandlerError> {
     cx.budget.reserve_bytes(mod_bytes(&modifier))?;
@@ -866,10 +896,10 @@ fn answer(modifier: Modifier, cx: &mut HandlerCx<'_>) -> Result<ParseResult, Han
     })
 }
 
-/// `function(_, skillTypeMaybe, num)`: `{ mod("AdditionalCooldownUses", "BASE", num, { type =
+/// `function(_, skillTypeMaybe, num)`: `{ mod("SkillLimit", "BASE", num, { type =
 /// "SkillType", skillType = skillType }) }` for the storm, fissure and orb skill types the
 /// dumped `SkillType` has; `nil` otherwise.
-fn cooldown_uses_of_type(
+fn skill_limit_of_type(
     args: &Args<'_>,
     cx: &mut HandlerCx<'_>,
 ) -> Result<ParseResult, HandlerError> {
@@ -883,10 +913,7 @@ fn cooldown_uses_of_type(
     if skill_types.and_then(|types| types.get(name)).is_none() {
         return Ok(NIL);
     }
-    Mods([stat("AdditionalCooldownUses")
-        .base(cap(2))
-        .tag(skill_type(name))])
-    .apply(args, cx)
+    Mods([stat("SkillLimit").base(cap(2)).tag(skill_type(name))]).apply(args, cx)
 }
 
 /// `function(num)`: `{ mod("EnemyModifier", "LIST", { mod = mod("PoiseThreshold", "MORE", num -
@@ -973,6 +1000,7 @@ mod tests {
             kind: "abyss".into(),
         };
         tables.conquerors.insert("ulaman".into(), ulaman);
+        tables.jewel_radius_labels = ["Small", "Medium", "Large", "Medium"].map(Box::from).into();
         let mut cx = HandlerCx {
             budget: &mut RequestBudget::default(),
             tables: &tables,
@@ -1013,17 +1041,67 @@ mod tests {
     }
 
     #[test]
-    fn cooldown_uses_of_type_tags_a_mapped_dumped_type_or_answers_nil() {
-        let got = call(&cooldown_uses_of_type, &["orb", "2"]).unwrap();
+    fn allocate_from_keystone_radius_indexes_the_dumped_radius_its_capture_names_or_answers_nil() {
+        let got = call(&allocate_from_keystone_radius, &["medium"]).unwrap();
         let want = pob(
-            r##"[{"flags":0,"keywordFlags":0,"name":"AdditionalCooldownUses",
-            "type":"BASE","value":"2","#1":{"skillType":101,"type":"SkillType"}}]"##,
+            r#"[{"flags":0,"keywordFlags":0,"name":"AllocateFromNodeRadius","type":"LIST",
+            "value":{"from":"Keystone","radiusIndex":2,"to":["Notable","Normal"]}}]"#,
         );
         assert_eq!(got.mods, want);
+        for radius in ["huge", "Medium", "mediu"] {
+            let got = call(&allocate_from_keystone_radius, &[radius]).unwrap();
+            assert_eq!(got, NIL, "{radius}");
+        }
+    }
+
+    #[test]
+    fn skill_limit_of_type_tags_a_mapped_dumped_type_or_answers_nil() {
+        let got = call(&skill_limit_of_type, &["orb", "2"]).unwrap();
+        let want = pob(r##"[{"flags":0,"keywordFlags":0,"name":"SkillLimit",
+            "type":"BASE","value":"2","#1":{"skillType":101,"type":"SkillType"}}]"##);
+        assert_eq!(got.mods, want);
         for kind in ["mark", "fissure"] {
-            let got = call(&cooldown_uses_of_type, &[kind, "1"]).unwrap();
+            let got = call(&skill_limit_of_type, &[kind, "1"]).unwrap();
             assert_eq!(got, NIL, "{kind}");
         }
+    }
+
+    #[test]
+    fn storm_skill_limit_and_a_conqueror_without_a_numeric_id_follow_pob() {
+        let got = call(&skill_limit_of_type, &["storm", "1"]).unwrap();
+        let want = pob(r##"[{"flags":0,"keywordFlags":0,"name":"SkillLimit",
+            "type":"BASE","value":"1","#1":{"skillType":254,"type":"SkillType"}}]"##);
+        assert_eq!(got.mods, want);
+        let got = call(&conquered_by, &["x", "Ulaman"]).unwrap();
+        let want = pob(
+            r#"[{"flags":0,"keywordFlags":0,"name":"JewelData","type":"LIST",
+            "value":{"key":"conqueredBy","value":{"conqueror":{"id":5,"type":"abyss"}}}}]"#,
+        );
+        assert_eq!(got.mods, want);
+    }
+
+    #[test]
+    fn handlers_raise_as_lua_does_on_a_missing_or_non_numeric_capture() {
+        let raises = |handler: &dyn SpecialHandler, captures: &[&str]| {
+            matches!(call(handler, captures), Err(HandlerError::Lua))
+        };
+        assert!(raises(&conquered_by, &["8000"]));
+        assert!(raises(&poise_threshold, &["x"]));
+        assert!(raises(&reserved_less, &["10"]));
+        assert!(raises(&empowered_attacks, &["15"]));
+        let tables = ParserTables::default();
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+            gems: &GemData::default(),
+        };
+        let captures = [Captured::Text(b"15"[..].into()), Captured::Position(3)];
+        let got = empowered_attacks(&Args::special(&captures), &mut cx).unwrap();
+        let want = pob(
+            r#"[{"flags":0,"keywordFlags":0,"name":"ExtraEmpoweredAttacks",
+            "type":"BASE","value":0.45000000000000001}]"#,
+        );
+        assert_eq!(got.mods, want);
     }
 
     #[test]

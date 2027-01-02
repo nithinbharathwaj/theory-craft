@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-12-09 (revised after two external review rounds; §4 tolerance note added by M0-15;
-  §7 pin-bump rule amended 2026-12-13)
+  §7 pin-bump rule amended 2026-12-13, 2026-12-28 and 2026-12-31)
 - Exact formats, protocols and the CI flow: [`docs/design/crosscheck.md`](../design/crosscheck.md)
 
 ## Context
@@ -153,6 +153,28 @@ not change the answer; trace completeness is checked separately, per slice.
   once the job exists; pin-coupled tests that read the lock and data instead of literals would
   make it possible again. Engine changes that are additive at the old pin land first, in their own
   PRs; the rest match PoB only at the new pin, so they ride with the bump.
+- **Pin-bump amendment (2026-12-28, PoB 0.28.1).** Supersedes the last sentence above.
+  - **Release commits only.** The pin is always a PoB2 release commit (the `Release x.y.z` commit
+    on `master`), never a `dev` commit. Each release matches a game patch, so a bump never lands
+    mid-change. The 0.28.1 bump pins `60e8e7c4b`.
+  - **Pin-coupled tests.** Tests that depend on the pin read `harness/pob.lock.toml` and `data/`
+    rather than literals, and list what they measure to differ from PoB in
+    `meta/pin_divergences.toml` (see the 2026-12-31 amendment). That file is not the gate's
+    scoring file `known-divergences.toml`: a bump re-measures it inside its scope and needs no
+    inventory approval.
+  - **Fix forward.** A bump may lower the headline score. Each BASE `PASS` it loses needs a
+    regression approval on the exact head, as in any PR. The engine changes that match PoB only
+    at the new pin follow in separate catch-up PRs. Releases and Pages deploys of new engine
+    behaviour stay frozen until the headline score is back at its pre-bump level.
+  - **Timing.** Bump only when no open branch touches `tests/crosscheck/golden/` or `data/`.
+- **Pin-bump amendment (2026-12-31, listed mismatches).** A pin bump may merge with `ci` green
+  while the mismatches the new pin causes are listed in `meta/pin_divergences.toml`. Prefer a keyed
+  `[[check]]`, with an exact id per item, to a `tests` entry: a listed test checks nothing after its
+  first panic, so `asserts_once` keeps each listed test to one assertion outside loops and
+  closures, and table tests such as `gear.off_hand` and `modparser.shared_helpers` key their
+  failing cases. The L4 check keeps `<assertion>: <status>` counts, because equality with
+  `baseline/oracle/L4.tsv` is checked record by record. Each catch-up PR removes the entries it
+  fixes; a stale entry fails its check.
 
 ### 8. Trust model
 

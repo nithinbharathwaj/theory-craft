@@ -400,29 +400,35 @@ mod tests {
             assert!(matches!(missing, Err(Error::Data(_))), "{missing:?}");
         }
 
-        tc_crosscheck::at_pin!(
-            compile_a_changed_shared_helper_changes_every_binding_that_reaches_it
-        );
+        #[test]
         fn compile_a_changed_shared_helper_changes_every_binding_that_reaches_it() {
             let (_, tables) = load(&committed_files());
             let grants = "parser:specialModList/^grants skill: (%D+)$";
             let cases = [
-                ("local:mod", 365),
-                ("local:grantedExtraSkill", 2),
-                ("local:firstToUpper", 79),
+                ("local:mod", 367, true),
+                ("local:grantedExtraSkill", 2, true),
+                ("local:firstToUpper", 82, false),
             ];
-            for (helper, count) in cases {
+            let mut diverging = Vec::new();
+            for (helper, count, reaches_grants) in cases {
                 let mut edited = tables.clone();
                 let record = edited.functions.get_mut(helper).unwrap();
                 record.source_digest = "0000000000000000".into();
                 let (_, report) = Rules::compile(edited, GemData::default()).unwrap();
-                assert_eq!(report.changed.len(), count, "{helper}");
-                assert_eq!(
-                    report.changed.iter().any(|key| &**key == grants),
-                    helper != "local:firstToUpper",
-                    "{helper}"
-                );
-                assert!(report.stale.is_empty());
+                let changed = report.changed.len();
+                let grants_changed = report.changed.iter().any(|key| &**key == grants);
+                let stale = report.stale.len();
+                if (changed, grants_changed, stale) != (count, reaches_grants, 0) {
+                    diverging.push(format!(
+                        "{helper}: changed {changed}, grants changed {grants_changed}, stale {stale}"
+                    ));
+                }
+            }
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let known = PinDivergences::load(&root).unwrap();
+            let check = known.check("modparser.shared_helpers").unwrap();
+            if let Err(drift) = check.verify(&diverging) {
+                panic!("{drift}");
             }
         }
 
@@ -493,6 +499,50 @@ mod tests {
                     "{counter}: {got:?}"
                 );
             }
+        }
+
+        /// A handler that answers `extra` "inner" or no fragment, for a [`Witness`] to wrap.
+        struct Inner;
+
+        impl SpecialHandler for Inner {
+            fn apply(
+                &self,
+                _: &Args<'_>,
+                _: &mut HandlerCx<'_>,
+            ) -> Result<ParseResult, HandlerError> {
+                Ok(ParseResult {
+                    mods: None,
+                    extra: Some("inner".into()),
+                })
+            }
+        }
+
+        impl FragmentHandler for Inner {
+            fn apply(
+                &self,
+                _: &Args<'_>,
+                _: &mut HandlerCx<'_>,
+            ) -> Result<Option<Fragment>, HandlerError> {
+                Ok(None)
+            }
+        }
+
+        #[test]
+        fn witness_notes_its_key_and_answers_as_the_handler_it_wraps() {
+            let (log, tables) = (Log::default(), ParserTables::default());
+            let mut cx = HandlerCx {
+                budget: &mut RequestBudget::default(),
+                tables: &tables,
+                gems: &GemData::default(),
+            };
+            let args = Args::special(&[]);
+            let special = Witness::<dyn SpecialHandler>::leak("special", &Inner, &log);
+            let answer = special.apply(&args, &mut cx).unwrap();
+            assert_eq!(answer.extra.as_deref(), Some("inner"));
+            let fragment = Witness::<dyn FragmentHandler>::leak("fragment", &Inner, &log);
+            assert_eq!(fragment.apply(&args, &mut cx).unwrap(), None);
+            let noted: Vec<_> = log.lock().unwrap().iter().cloned().collect();
+            assert_eq!(noted, [Box::from("fragment"), Box::from("special")]);
         }
 
         /// A handler counts once it runs in the pass that answers a line with a non-empty mod

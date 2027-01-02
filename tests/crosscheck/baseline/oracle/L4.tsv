@@ -35,6 +35,7 @@ oracle	L4	armour-warrior-l90	player	/Gear:Evasion	PASS
 oracle	L4	armour-warrior-l90	player	/Gear:Ward	PASS
 oracle	L4	armour-warrior-l90	player	/Int	PASS
 oracle	L4	armour-warrior-l90	player	/Life	PASS
+oracle	L4	armour-warrior-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	armour-warrior-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	armour-warrior-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	armour-warrior-l90	player	/LifeHasOverride	PASS
@@ -84,10 +85,8 @@ oracle	L4	armour-warrior-l90	player	/Spirit	PASS
 oracle	L4	armour-warrior-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	armour-warrior-l90	player	/SpiritHasOverride	PASS
 oracle	L4	armour-warrior-l90	player	/SpiritReserved	PASS
-oracle	L4	armour-warrior-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	armour-warrior-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	armour-warrior-l90	player	/SpiritUnreserved	PASS
-oracle	L4	armour-warrior-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	armour-warrior-l90	player	/Str	PASS
 oracle	L4	armour-warrior-l90	player	/SurroundedMod	PASS
 oracle	L4	armour-warrior-l90	player	/SurroundedRadius	PASS
@@ -144,6 +143,7 @@ oracle	L4	custom-attributes-huntress-l1	player	/Gear:Evasion	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/Gear:Ward	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/Int	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/Life	PASS
+oracle	L4	custom-attributes-huntress-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/LifeHasOverride	PASS
@@ -193,10 +193,8 @@ oracle	L4	custom-attributes-huntress-l1	player	/Spirit	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/SpiritHasOverride	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/SpiritReserved	PASS
-oracle	L4	custom-attributes-huntress-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/SpiritUnreserved	PASS
-oracle	L4	custom-attributes-huntress-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/Str	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/SurroundedMod	PASS
 oracle	L4	custom-attributes-huntress-l1	player	/SurroundedRadius	PASS
@@ -482,6 +480,7 @@ oracle	L4	custom-defences-monk-l50	player	/Gear:Evasion	PASS
 oracle	L4	custom-defences-monk-l50	player	/Gear:Ward	PASS
 oracle	L4	custom-defences-monk-l50	player	/Int	PASS
 oracle	L4	custom-defences-monk-l50	player	/Life	PASS
+oracle	L4	custom-defences-monk-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	custom-defences-monk-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	custom-defences-monk-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	custom-defences-monk-l50	player	/LifeHasOverride	PASS
@@ -540,10 +539,8 @@ oracle	L4	custom-defences-monk-l50	player	/Spirit	PASS
 oracle	L4	custom-defences-monk-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	custom-defences-monk-l50	player	/SpiritHasOverride	PASS
 oracle	L4	custom-defences-monk-l50	player	/SpiritReserved	PASS
-oracle	L4	custom-defences-monk-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	custom-defences-monk-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	custom-defences-monk-l50	player	/SpiritUnreserved	PASS
-oracle	L4	custom-defences-monk-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	custom-defences-monk-l50	player	/Str	PASS
 oracle	L4	custom-defences-monk-l50	player	/SurroundedMod	PASS
 oracle	L4	custom-defences-monk-l50	player	/SurroundedRadius	PASS
@@ -1056,6 +1053,7 @@ oracle	L4	custom-mana-spirit-druid-l50	player	/Gear:Evasion	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/Gear:Ward	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/Int	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/Life	PASS
+oracle	L4	custom-mana-spirit-druid-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/LifeHasOverride	PASS
@@ -1105,10 +1103,8 @@ oracle	L4	custom-mana-spirit-druid-l50	player	/Spirit	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/SpiritHasOverride	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/SpiritReserved	PASS
-oracle	L4	custom-mana-spirit-druid-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/SpiritUnreserved	PASS
-oracle	L4	custom-mana-spirit-druid-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/Str	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/SurroundedMod	PASS
 oracle	L4	custom-mana-spirit-druid-l50	player	/SurroundedRadius	PASS
@@ -1632,6 +1628,7 @@ oracle	L4	empty-druid-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-druid-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-druid-l1	player	/Int	PASS
 oracle	L4	empty-druid-l1	player	/Life	PASS
+oracle	L4	empty-druid-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-druid-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-druid-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-druid-l1	player	/LifeHasOverride	PASS
@@ -1681,10 +1678,8 @@ oracle	L4	empty-druid-l1	player	/Spirit	PASS
 oracle	L4	empty-druid-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-druid-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-druid-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-druid-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-druid-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-druid-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-druid-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-druid-l1	player	/Str	PASS
 oracle	L4	empty-druid-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-druid-l1	player	/SurroundedRadius	PASS
@@ -1741,6 +1736,7 @@ oracle	L4	empty-druid-l50	player	/Gear:Evasion	PASS
 oracle	L4	empty-druid-l50	player	/Gear:Ward	PASS
 oracle	L4	empty-druid-l50	player	/Int	PASS
 oracle	L4	empty-druid-l50	player	/Life	PASS
+oracle	L4	empty-druid-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-druid-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-druid-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-druid-l50	player	/LifeHasOverride	PASS
@@ -1790,10 +1786,8 @@ oracle	L4	empty-druid-l50	player	/Spirit	PASS
 oracle	L4	empty-druid-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-druid-l50	player	/SpiritHasOverride	PASS
 oracle	L4	empty-druid-l50	player	/SpiritReserved	PASS
-oracle	L4	empty-druid-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-druid-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-druid-l50	player	/SpiritUnreserved	PASS
-oracle	L4	empty-druid-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-druid-l50	player	/Str	PASS
 oracle	L4	empty-druid-l50	player	/SurroundedMod	PASS
 oracle	L4	empty-druid-l50	player	/SurroundedRadius	PASS
@@ -1850,6 +1844,7 @@ oracle	L4	empty-druid-l90	player	/Gear:Evasion	PASS
 oracle	L4	empty-druid-l90	player	/Gear:Ward	PASS
 oracle	L4	empty-druid-l90	player	/Int	PASS
 oracle	L4	empty-druid-l90	player	/Life	PASS
+oracle	L4	empty-druid-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-druid-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-druid-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-druid-l90	player	/LifeHasOverride	PASS
@@ -1899,10 +1894,8 @@ oracle	L4	empty-druid-l90	player	/Spirit	PASS
 oracle	L4	empty-druid-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-druid-l90	player	/SpiritHasOverride	PASS
 oracle	L4	empty-druid-l90	player	/SpiritReserved	PASS
-oracle	L4	empty-druid-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-druid-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-druid-l90	player	/SpiritUnreserved	PASS
-oracle	L4	empty-druid-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-druid-l90	player	/Str	PASS
 oracle	L4	empty-druid-l90	player	/SurroundedMod	PASS
 oracle	L4	empty-druid-l90	player	/SurroundedRadius	PASS
@@ -1959,6 +1952,7 @@ oracle	L4	empty-druid-oracle-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-druid-oracle-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-druid-oracle-l1	player	/Int	PASS
 oracle	L4	empty-druid-oracle-l1	player	/Life	PASS
+oracle	L4	empty-druid-oracle-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-druid-oracle-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-druid-oracle-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-druid-oracle-l1	player	/LifeHasOverride	PASS
@@ -2008,10 +2002,8 @@ oracle	L4	empty-druid-oracle-l1	player	/Spirit	PASS
 oracle	L4	empty-druid-oracle-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-druid-oracle-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-druid-oracle-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-druid-oracle-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-druid-oracle-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-druid-oracle-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-druid-oracle-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-druid-oracle-l1	player	/Str	PASS
 oracle	L4	empty-druid-oracle-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-druid-oracle-l1	player	/SurroundedRadius	PASS
@@ -2068,6 +2060,7 @@ oracle	L4	empty-druid-shaman-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-druid-shaman-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-druid-shaman-l1	player	/Int	PASS
 oracle	L4	empty-druid-shaman-l1	player	/Life	PASS
+oracle	L4	empty-druid-shaman-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-druid-shaman-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-druid-shaman-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-druid-shaman-l1	player	/LifeHasOverride	PASS
@@ -2117,10 +2110,8 @@ oracle	L4	empty-druid-shaman-l1	player	/Spirit	PASS
 oracle	L4	empty-druid-shaman-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-druid-shaman-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-druid-shaman-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-druid-shaman-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-druid-shaman-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-druid-shaman-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-druid-shaman-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-druid-shaman-l1	player	/Str	PASS
 oracle	L4	empty-druid-shaman-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-druid-shaman-l1	player	/SurroundedRadius	PASS
@@ -2179,6 +2170,7 @@ oracle	L4	empty-huntress-amazon-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/Int	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/Life	PASS
+oracle	L4	empty-huntress-amazon-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/LifeHasOverride	PASS
@@ -2228,10 +2220,8 @@ oracle	L4	empty-huntress-amazon-l1	player	/Spirit	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-huntress-amazon-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-huntress-amazon-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/Str	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-huntress-amazon-l1	player	/SurroundedRadius	PASS
@@ -2288,6 +2278,7 @@ oracle	L4	empty-huntress-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-huntress-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-huntress-l1	player	/Int	PASS
 oracle	L4	empty-huntress-l1	player	/Life	PASS
+oracle	L4	empty-huntress-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-huntress-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-huntress-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-huntress-l1	player	/LifeHasOverride	PASS
@@ -2337,10 +2328,8 @@ oracle	L4	empty-huntress-l1	player	/Spirit	PASS
 oracle	L4	empty-huntress-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-huntress-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-huntress-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-huntress-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-huntress-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-huntress-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-huntress-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-huntress-l1	player	/Str	PASS
 oracle	L4	empty-huntress-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-huntress-l1	player	/SurroundedRadius	PASS
@@ -2397,6 +2386,7 @@ oracle	L4	empty-huntress-l50	player	/Gear:Evasion	PASS
 oracle	L4	empty-huntress-l50	player	/Gear:Ward	PASS
 oracle	L4	empty-huntress-l50	player	/Int	PASS
 oracle	L4	empty-huntress-l50	player	/Life	PASS
+oracle	L4	empty-huntress-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-huntress-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-huntress-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-huntress-l50	player	/LifeHasOverride	PASS
@@ -2446,10 +2436,8 @@ oracle	L4	empty-huntress-l50	player	/Spirit	PASS
 oracle	L4	empty-huntress-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-huntress-l50	player	/SpiritHasOverride	PASS
 oracle	L4	empty-huntress-l50	player	/SpiritReserved	PASS
-oracle	L4	empty-huntress-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-huntress-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-huntress-l50	player	/SpiritUnreserved	PASS
-oracle	L4	empty-huntress-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-huntress-l50	player	/Str	PASS
 oracle	L4	empty-huntress-l50	player	/SurroundedMod	PASS
 oracle	L4	empty-huntress-l50	player	/SurroundedRadius	PASS
@@ -2506,6 +2494,7 @@ oracle	L4	empty-huntress-l90	player	/Gear:Evasion	PASS
 oracle	L4	empty-huntress-l90	player	/Gear:Ward	PASS
 oracle	L4	empty-huntress-l90	player	/Int	PASS
 oracle	L4	empty-huntress-l90	player	/Life	PASS
+oracle	L4	empty-huntress-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-huntress-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-huntress-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-huntress-l90	player	/LifeHasOverride	PASS
@@ -2555,10 +2544,8 @@ oracle	L4	empty-huntress-l90	player	/Spirit	PASS
 oracle	L4	empty-huntress-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-huntress-l90	player	/SpiritHasOverride	PASS
 oracle	L4	empty-huntress-l90	player	/SpiritReserved	PASS
-oracle	L4	empty-huntress-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-huntress-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-huntress-l90	player	/SpiritUnreserved	PASS
-oracle	L4	empty-huntress-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-huntress-l90	player	/Str	PASS
 oracle	L4	empty-huntress-l90	player	/SurroundedMod	PASS
 oracle	L4	empty-huntress-l90	player	/SurroundedRadius	PASS
@@ -2615,6 +2602,7 @@ oracle	L4	empty-huntress-ritualist-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/Int	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/Life	PASS
+oracle	L4	empty-huntress-ritualist-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/LifeHasOverride	PASS
@@ -2664,10 +2652,8 @@ oracle	L4	empty-huntress-ritualist-l1	player	/Spirit	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-huntress-ritualist-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-huntress-ritualist-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/Str	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-huntress-ritualist-l1	player	/SurroundedRadius	PASS
@@ -2724,6 +2710,7 @@ oracle	L4	empty-huntress-spirit-walker-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/Int	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/Life	PASS
+oracle	L4	empty-huntress-spirit-walker-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/LifeHasOverride	PASS
@@ -2773,10 +2760,8 @@ oracle	L4	empty-huntress-spirit-walker-l1	player	/Spirit	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-huntress-spirit-walker-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-huntress-spirit-walker-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/Str	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-huntress-spirit-walker-l1	player	/SurroundedRadius	PASS
@@ -2833,6 +2818,7 @@ oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/Int	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/Life	PASS
+oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/LifeHasOverride	PASS
@@ -2882,10 +2868,8 @@ oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/Spirit	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/Str	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-mercenary-gemling-legionnaire-l1	player	/SurroundedRadius	PASS
@@ -2942,6 +2926,7 @@ oracle	L4	empty-mercenary-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-mercenary-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-mercenary-l1	player	/Int	PASS
 oracle	L4	empty-mercenary-l1	player	/Life	PASS
+oracle	L4	empty-mercenary-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-mercenary-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-mercenary-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-mercenary-l1	player	/LifeHasOverride	PASS
@@ -2991,10 +2976,8 @@ oracle	L4	empty-mercenary-l1	player	/Spirit	PASS
 oracle	L4	empty-mercenary-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-mercenary-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-mercenary-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-mercenary-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-mercenary-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-mercenary-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-mercenary-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-mercenary-l1	player	/Str	PASS
 oracle	L4	empty-mercenary-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-mercenary-l1	player	/SurroundedRadius	PASS
@@ -3051,6 +3034,7 @@ oracle	L4	empty-mercenary-l50	player	/Gear:Evasion	PASS
 oracle	L4	empty-mercenary-l50	player	/Gear:Ward	PASS
 oracle	L4	empty-mercenary-l50	player	/Int	PASS
 oracle	L4	empty-mercenary-l50	player	/Life	PASS
+oracle	L4	empty-mercenary-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-mercenary-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-mercenary-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-mercenary-l50	player	/LifeHasOverride	PASS
@@ -3100,10 +3084,8 @@ oracle	L4	empty-mercenary-l50	player	/Spirit	PASS
 oracle	L4	empty-mercenary-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-mercenary-l50	player	/SpiritHasOverride	PASS
 oracle	L4	empty-mercenary-l50	player	/SpiritReserved	PASS
-oracle	L4	empty-mercenary-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-mercenary-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-mercenary-l50	player	/SpiritUnreserved	PASS
-oracle	L4	empty-mercenary-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-mercenary-l50	player	/Str	PASS
 oracle	L4	empty-mercenary-l50	player	/SurroundedMod	PASS
 oracle	L4	empty-mercenary-l50	player	/SurroundedRadius	PASS
@@ -3160,6 +3142,7 @@ oracle	L4	empty-mercenary-l90	player	/Gear:Evasion	PASS
 oracle	L4	empty-mercenary-l90	player	/Gear:Ward	PASS
 oracle	L4	empty-mercenary-l90	player	/Int	PASS
 oracle	L4	empty-mercenary-l90	player	/Life	PASS
+oracle	L4	empty-mercenary-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-mercenary-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-mercenary-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-mercenary-l90	player	/LifeHasOverride	PASS
@@ -3209,10 +3192,8 @@ oracle	L4	empty-mercenary-l90	player	/Spirit	PASS
 oracle	L4	empty-mercenary-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-mercenary-l90	player	/SpiritHasOverride	PASS
 oracle	L4	empty-mercenary-l90	player	/SpiritReserved	PASS
-oracle	L4	empty-mercenary-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-mercenary-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-mercenary-l90	player	/SpiritUnreserved	PASS
-oracle	L4	empty-mercenary-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-mercenary-l90	player	/Str	PASS
 oracle	L4	empty-mercenary-l90	player	/SurroundedMod	PASS
 oracle	L4	empty-mercenary-l90	player	/SurroundedRadius	PASS
@@ -3269,6 +3250,7 @@ oracle	L4	empty-mercenary-tactician-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/Int	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/Life	PASS
+oracle	L4	empty-mercenary-tactician-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/LifeHasOverride	PASS
@@ -3318,10 +3300,8 @@ oracle	L4	empty-mercenary-tactician-l1	player	/Spirit	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-mercenary-tactician-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-mercenary-tactician-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/Str	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-mercenary-tactician-l1	player	/SurroundedRadius	PASS
@@ -3378,6 +3358,7 @@ oracle	L4	empty-mercenary-witchhunter-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/Int	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/Life	PASS
+oracle	L4	empty-mercenary-witchhunter-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/LifeHasOverride	PASS
@@ -3427,10 +3408,8 @@ oracle	L4	empty-mercenary-witchhunter-l1	player	/Spirit	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-mercenary-witchhunter-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-mercenary-witchhunter-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/Str	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-mercenary-witchhunter-l1	player	/SurroundedRadius	PASS
@@ -3487,6 +3466,7 @@ oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/Int	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/Life	PASS
+oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/LifeHasOverride	PASS
@@ -3536,10 +3516,8 @@ oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/Spirit	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/Str	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-monk-acolyte-of-chayula-l1	player	/SurroundedRadius	PASS
@@ -3596,6 +3574,7 @@ oracle	L4	empty-monk-invoker-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-monk-invoker-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-monk-invoker-l1	player	/Int	PASS
 oracle	L4	empty-monk-invoker-l1	player	/Life	PASS
+oracle	L4	empty-monk-invoker-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-monk-invoker-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-monk-invoker-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-monk-invoker-l1	player	/LifeHasOverride	PASS
@@ -3645,10 +3624,8 @@ oracle	L4	empty-monk-invoker-l1	player	/Spirit	PASS
 oracle	L4	empty-monk-invoker-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-monk-invoker-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-monk-invoker-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-monk-invoker-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-monk-invoker-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-monk-invoker-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-monk-invoker-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-monk-invoker-l1	player	/Str	PASS
 oracle	L4	empty-monk-invoker-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-monk-invoker-l1	player	/SurroundedRadius	PASS
@@ -3705,6 +3682,7 @@ oracle	L4	empty-monk-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-monk-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-monk-l1	player	/Int	PASS
 oracle	L4	empty-monk-l1	player	/Life	PASS
+oracle	L4	empty-monk-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-monk-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-monk-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-monk-l1	player	/LifeHasOverride	PASS
@@ -3754,10 +3732,8 @@ oracle	L4	empty-monk-l1	player	/Spirit	PASS
 oracle	L4	empty-monk-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-monk-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-monk-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-monk-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-monk-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-monk-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-monk-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-monk-l1	player	/Str	PASS
 oracle	L4	empty-monk-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-monk-l1	player	/SurroundedRadius	PASS
@@ -3814,6 +3790,7 @@ oracle	L4	empty-monk-l50	player	/Gear:Evasion	PASS
 oracle	L4	empty-monk-l50	player	/Gear:Ward	PASS
 oracle	L4	empty-monk-l50	player	/Int	PASS
 oracle	L4	empty-monk-l50	player	/Life	PASS
+oracle	L4	empty-monk-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-monk-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-monk-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-monk-l50	player	/LifeHasOverride	PASS
@@ -3863,10 +3840,8 @@ oracle	L4	empty-monk-l50	player	/Spirit	PASS
 oracle	L4	empty-monk-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-monk-l50	player	/SpiritHasOverride	PASS
 oracle	L4	empty-monk-l50	player	/SpiritReserved	PASS
-oracle	L4	empty-monk-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-monk-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-monk-l50	player	/SpiritUnreserved	PASS
-oracle	L4	empty-monk-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-monk-l50	player	/Str	PASS
 oracle	L4	empty-monk-l50	player	/SurroundedMod	PASS
 oracle	L4	empty-monk-l50	player	/SurroundedRadius	PASS
@@ -3923,6 +3898,7 @@ oracle	L4	empty-monk-l90	player	/Gear:Evasion	PASS
 oracle	L4	empty-monk-l90	player	/Gear:Ward	PASS
 oracle	L4	empty-monk-l90	player	/Int	PASS
 oracle	L4	empty-monk-l90	player	/Life	PASS
+oracle	L4	empty-monk-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-monk-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-monk-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-monk-l90	player	/LifeHasOverride	PASS
@@ -3972,10 +3948,8 @@ oracle	L4	empty-monk-l90	player	/Spirit	PASS
 oracle	L4	empty-monk-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-monk-l90	player	/SpiritHasOverride	PASS
 oracle	L4	empty-monk-l90	player	/SpiritReserved	PASS
-oracle	L4	empty-monk-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-monk-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-monk-l90	player	/SpiritUnreserved	PASS
-oracle	L4	empty-monk-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-monk-l90	player	/Str	PASS
 oracle	L4	empty-monk-l90	player	/SurroundedMod	PASS
 oracle	L4	empty-monk-l90	player	/SurroundedRadius	PASS
@@ -4032,6 +4006,7 @@ oracle	L4	empty-monk-martial-artist-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/Int	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/Life	PASS
+oracle	L4	empty-monk-martial-artist-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/LifeHasOverride	PASS
@@ -4081,10 +4056,8 @@ oracle	L4	empty-monk-martial-artist-l1	player	/Spirit	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-monk-martial-artist-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-monk-martial-artist-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/Str	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-monk-martial-artist-l1	player	/SurroundedRadius	PASS
@@ -4141,6 +4114,7 @@ oracle	L4	empty-ranger-deadeye-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/Int	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/Life	PASS
+oracle	L4	empty-ranger-deadeye-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/LifeHasOverride	PASS
@@ -4190,10 +4164,8 @@ oracle	L4	empty-ranger-deadeye-l1	player	/Spirit	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-ranger-deadeye-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-ranger-deadeye-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/Str	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-ranger-deadeye-l1	player	/SurroundedRadius	PASS
@@ -4250,6 +4222,7 @@ oracle	L4	empty-ranger-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-ranger-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-ranger-l1	player	/Int	PASS
 oracle	L4	empty-ranger-l1	player	/Life	PASS
+oracle	L4	empty-ranger-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-ranger-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-ranger-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-ranger-l1	player	/LifeHasOverride	PASS
@@ -4299,10 +4272,8 @@ oracle	L4	empty-ranger-l1	player	/Spirit	PASS
 oracle	L4	empty-ranger-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-ranger-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-ranger-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-ranger-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-ranger-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-ranger-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-ranger-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-ranger-l1	player	/Str	PASS
 oracle	L4	empty-ranger-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-ranger-l1	player	/SurroundedRadius	PASS
@@ -4507,6 +4478,7 @@ oracle	L4	empty-ranger-l50	player	/ImpaleAvoidChance	PASS
 oracle	L4	empty-ranger-l50	player	/Int	PASS
 oracle	L4	empty-ranger-l50	player	/InterruptStunAvoidChance	PASS
 oracle	L4	empty-ranger-l50	player	/Life	PASS
+oracle	L4	empty-ranger-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-ranger-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-ranger-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-ranger-l50	player	/LifeHasOverride	PASS
@@ -4645,10 +4617,8 @@ oracle	L4	empty-ranger-l50	player	/Spirit	PASS
 oracle	L4	empty-ranger-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-ranger-l50	player	/SpiritHasOverride	PASS
 oracle	L4	empty-ranger-l50	player	/SpiritReserved	PASS
-oracle	L4	empty-ranger-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-ranger-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-ranger-l50	player	/SpiritUnreserved	PASS
-oracle	L4	empty-ranger-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-ranger-l50	player	/Str	PASS
 oracle	L4	empty-ranger-l50	player	/StunAvoidChance	PASS
 oracle	L4	empty-ranger-l50	player	/StunDuration	PASS
@@ -4740,6 +4710,7 @@ oracle	L4	empty-ranger-l90	player	/Gear:Evasion	PASS
 oracle	L4	empty-ranger-l90	player	/Gear:Ward	PASS
 oracle	L4	empty-ranger-l90	player	/Int	PASS
 oracle	L4	empty-ranger-l90	player	/Life	PASS
+oracle	L4	empty-ranger-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-ranger-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-ranger-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-ranger-l90	player	/LifeHasOverride	PASS
@@ -4789,10 +4760,8 @@ oracle	L4	empty-ranger-l90	player	/Spirit	PASS
 oracle	L4	empty-ranger-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-ranger-l90	player	/SpiritHasOverride	PASS
 oracle	L4	empty-ranger-l90	player	/SpiritReserved	PASS
-oracle	L4	empty-ranger-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-ranger-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-ranger-l90	player	/SpiritUnreserved	PASS
-oracle	L4	empty-ranger-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-ranger-l90	player	/Str	PASS
 oracle	L4	empty-ranger-l90	player	/SurroundedMod	PASS
 oracle	L4	empty-ranger-l90	player	/SurroundedRadius	PASS
@@ -4849,6 +4818,7 @@ oracle	L4	empty-ranger-pathfinder-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/Int	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/Life	PASS
+oracle	L4	empty-ranger-pathfinder-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/LifeHasOverride	PASS
@@ -4898,10 +4868,8 @@ oracle	L4	empty-ranger-pathfinder-l1	player	/Spirit	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-ranger-pathfinder-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-ranger-pathfinder-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/Str	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-ranger-pathfinder-l1	player	/SurroundedRadius	PASS
@@ -4958,6 +4926,7 @@ oracle	L4	empty-sorceress-chronomancer-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/Int	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/Life	PASS
+oracle	L4	empty-sorceress-chronomancer-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/LifeHasOverride	PASS
@@ -5007,10 +4976,8 @@ oracle	L4	empty-sorceress-chronomancer-l1	player	/Spirit	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-sorceress-chronomancer-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-sorceress-chronomancer-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/Str	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-sorceress-chronomancer-l1	player	/SurroundedRadius	PASS
@@ -5067,6 +5034,7 @@ oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/Int	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/Life	PASS
+oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/LifeHasOverride	PASS
@@ -5116,10 +5084,8 @@ oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/Spirit	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/Str	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-sorceress-disciple-of-varashta-l1	player	/SurroundedRadius	PASS
@@ -5176,6 +5142,7 @@ oracle	L4	empty-sorceress-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-sorceress-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-sorceress-l1	player	/Int	PASS
 oracle	L4	empty-sorceress-l1	player	/Life	PASS
+oracle	L4	empty-sorceress-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-sorceress-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-sorceress-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-sorceress-l1	player	/LifeHasOverride	PASS
@@ -5225,10 +5192,8 @@ oracle	L4	empty-sorceress-l1	player	/Spirit	PASS
 oracle	L4	empty-sorceress-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-sorceress-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-sorceress-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-sorceress-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-sorceress-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-sorceress-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-sorceress-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-sorceress-l1	player	/Str	PASS
 oracle	L4	empty-sorceress-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-sorceress-l1	player	/SurroundedRadius	PASS
@@ -5285,6 +5250,7 @@ oracle	L4	empty-sorceress-l50	player	/Gear:Evasion	PASS
 oracle	L4	empty-sorceress-l50	player	/Gear:Ward	PASS
 oracle	L4	empty-sorceress-l50	player	/Int	PASS
 oracle	L4	empty-sorceress-l50	player	/Life	PASS
+oracle	L4	empty-sorceress-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-sorceress-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-sorceress-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-sorceress-l50	player	/LifeHasOverride	PASS
@@ -5334,10 +5300,8 @@ oracle	L4	empty-sorceress-l50	player	/Spirit	PASS
 oracle	L4	empty-sorceress-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-sorceress-l50	player	/SpiritHasOverride	PASS
 oracle	L4	empty-sorceress-l50	player	/SpiritReserved	PASS
-oracle	L4	empty-sorceress-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-sorceress-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-sorceress-l50	player	/SpiritUnreserved	PASS
-oracle	L4	empty-sorceress-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-sorceress-l50	player	/Str	PASS
 oracle	L4	empty-sorceress-l50	player	/SurroundedMod	PASS
 oracle	L4	empty-sorceress-l50	player	/SurroundedRadius	PASS
@@ -5394,6 +5358,7 @@ oracle	L4	empty-sorceress-l90	player	/Gear:Evasion	PASS
 oracle	L4	empty-sorceress-l90	player	/Gear:Ward	PASS
 oracle	L4	empty-sorceress-l90	player	/Int	PASS
 oracle	L4	empty-sorceress-l90	player	/Life	PASS
+oracle	L4	empty-sorceress-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-sorceress-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-sorceress-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-sorceress-l90	player	/LifeHasOverride	PASS
@@ -5443,10 +5408,8 @@ oracle	L4	empty-sorceress-l90	player	/Spirit	PASS
 oracle	L4	empty-sorceress-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-sorceress-l90	player	/SpiritHasOverride	PASS
 oracle	L4	empty-sorceress-l90	player	/SpiritReserved	PASS
-oracle	L4	empty-sorceress-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-sorceress-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-sorceress-l90	player	/SpiritUnreserved	PASS
-oracle	L4	empty-sorceress-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-sorceress-l90	player	/Str	PASS
 oracle	L4	empty-sorceress-l90	player	/SurroundedMod	PASS
 oracle	L4	empty-sorceress-l90	player	/SurroundedRadius	PASS
@@ -5503,6 +5466,7 @@ oracle	L4	empty-sorceress-stormweaver-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/Int	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/Life	PASS
+oracle	L4	empty-sorceress-stormweaver-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/LifeHasOverride	PASS
@@ -5552,10 +5516,8 @@ oracle	L4	empty-sorceress-stormweaver-l1	player	/Spirit	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-sorceress-stormweaver-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-sorceress-stormweaver-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/Str	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-sorceress-stormweaver-l1	player	/SurroundedRadius	PASS
@@ -5612,6 +5574,7 @@ oracle	L4	empty-warrior-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-warrior-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-warrior-l1	player	/Int	PASS
 oracle	L4	empty-warrior-l1	player	/Life	PASS
+oracle	L4	empty-warrior-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-warrior-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-warrior-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-warrior-l1	player	/LifeHasOverride	PASS
@@ -5661,10 +5624,8 @@ oracle	L4	empty-warrior-l1	player	/Spirit	PASS
 oracle	L4	empty-warrior-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-warrior-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-warrior-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-warrior-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-warrior-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-warrior-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-warrior-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-warrior-l1	player	/Str	PASS
 oracle	L4	empty-warrior-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-warrior-l1	player	/SurroundedRadius	PASS
@@ -5869,6 +5830,7 @@ oracle	L4	empty-warrior-l50	player	/ImpaleAvoidChance	PASS
 oracle	L4	empty-warrior-l50	player	/Int	PASS
 oracle	L4	empty-warrior-l50	player	/InterruptStunAvoidChance	PASS
 oracle	L4	empty-warrior-l50	player	/Life	PASS
+oracle	L4	empty-warrior-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-warrior-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-warrior-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-warrior-l50	player	/LifeHasOverride	PASS
@@ -6007,10 +5969,8 @@ oracle	L4	empty-warrior-l50	player	/Spirit	PASS
 oracle	L4	empty-warrior-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-warrior-l50	player	/SpiritHasOverride	PASS
 oracle	L4	empty-warrior-l50	player	/SpiritReserved	PASS
-oracle	L4	empty-warrior-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-warrior-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-warrior-l50	player	/SpiritUnreserved	PASS
-oracle	L4	empty-warrior-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-warrior-l50	player	/Str	PASS
 oracle	L4	empty-warrior-l50	player	/StunAvoidChance	PASS
 oracle	L4	empty-warrior-l50	player	/StunDuration	PASS
@@ -6102,6 +6062,7 @@ oracle	L4	empty-warrior-l90	player	/Gear:Evasion	PASS
 oracle	L4	empty-warrior-l90	player	/Gear:Ward	PASS
 oracle	L4	empty-warrior-l90	player	/Int	PASS
 oracle	L4	empty-warrior-l90	player	/Life	PASS
+oracle	L4	empty-warrior-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-warrior-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-warrior-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-warrior-l90	player	/LifeHasOverride	PASS
@@ -6151,10 +6112,8 @@ oracle	L4	empty-warrior-l90	player	/Spirit	PASS
 oracle	L4	empty-warrior-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-warrior-l90	player	/SpiritHasOverride	PASS
 oracle	L4	empty-warrior-l90	player	/SpiritReserved	PASS
-oracle	L4	empty-warrior-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-warrior-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-warrior-l90	player	/SpiritUnreserved	PASS
-oracle	L4	empty-warrior-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-warrior-l90	player	/Str	PASS
 oracle	L4	empty-warrior-l90	player	/SurroundedMod	PASS
 oracle	L4	empty-warrior-l90	player	/SurroundedRadius	PASS
@@ -6211,6 +6170,7 @@ oracle	L4	empty-warrior-smith-of-kitava-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/Int	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/Life	PASS
+oracle	L4	empty-warrior-smith-of-kitava-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/LifeHasOverride	PASS
@@ -6260,10 +6220,8 @@ oracle	L4	empty-warrior-smith-of-kitava-l1	player	/Spirit	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-warrior-smith-of-kitava-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-warrior-smith-of-kitava-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/Str	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-warrior-smith-of-kitava-l1	player	/SurroundedRadius	PASS
@@ -6320,6 +6278,7 @@ oracle	L4	empty-warrior-titan-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-warrior-titan-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-warrior-titan-l1	player	/Int	PASS
 oracle	L4	empty-warrior-titan-l1	player	/Life	PASS
+oracle	L4	empty-warrior-titan-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-warrior-titan-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-warrior-titan-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-warrior-titan-l1	player	/LifeHasOverride	PASS
@@ -6369,10 +6328,8 @@ oracle	L4	empty-warrior-titan-l1	player	/Spirit	PASS
 oracle	L4	empty-warrior-titan-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-warrior-titan-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-warrior-titan-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-warrior-titan-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-warrior-titan-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-warrior-titan-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-warrior-titan-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-warrior-titan-l1	player	/Str	PASS
 oracle	L4	empty-warrior-titan-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-warrior-titan-l1	player	/SurroundedRadius	PASS
@@ -6429,6 +6386,7 @@ oracle	L4	empty-warrior-warbringer-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/Int	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/Life	PASS
+oracle	L4	empty-warrior-warbringer-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/LifeHasOverride	PASS
@@ -6478,10 +6436,8 @@ oracle	L4	empty-warrior-warbringer-l1	player	/Spirit	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-warrior-warbringer-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-warrior-warbringer-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/Str	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-warrior-warbringer-l1	player	/SurroundedRadius	PASS
@@ -6538,6 +6494,7 @@ oracle	L4	empty-witch-abyssal-lich-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/Int	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/Life	PASS
+oracle	L4	empty-witch-abyssal-lich-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/LifeHasOverride	PASS
@@ -6587,10 +6544,8 @@ oracle	L4	empty-witch-abyssal-lich-l1	player	/Spirit	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-witch-abyssal-lich-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-witch-abyssal-lich-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/Str	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-witch-abyssal-lich-l1	player	/SurroundedRadius	PASS
@@ -6647,6 +6602,7 @@ oracle	L4	empty-witch-blood-mage-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/Int	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/Life	PASS
+oracle	L4	empty-witch-blood-mage-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/LifeHasOverride	PASS
@@ -6696,10 +6652,8 @@ oracle	L4	empty-witch-blood-mage-l1	player	/Spirit	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-witch-blood-mage-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-witch-blood-mage-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/Str	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-witch-blood-mage-l1	player	/SurroundedRadius	PASS
@@ -6756,6 +6710,7 @@ oracle	L4	empty-witch-infernalist-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/Int	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/Life	PASS
+oracle	L4	empty-witch-infernalist-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/LifeHasOverride	PASS
@@ -6805,10 +6760,8 @@ oracle	L4	empty-witch-infernalist-l1	player	/Spirit	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-witch-infernalist-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-witch-infernalist-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/Str	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-witch-infernalist-l1	player	/SurroundedRadius	PASS
@@ -6865,6 +6818,7 @@ oracle	L4	empty-witch-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-witch-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-witch-l1	player	/Int	PASS
 oracle	L4	empty-witch-l1	player	/Life	PASS
+oracle	L4	empty-witch-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-witch-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-witch-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-witch-l1	player	/LifeHasOverride	PASS
@@ -6914,10 +6868,8 @@ oracle	L4	empty-witch-l1	player	/Spirit	PASS
 oracle	L4	empty-witch-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-witch-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-witch-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-witch-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-witch-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-witch-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-witch-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-witch-l1	player	/Str	PASS
 oracle	L4	empty-witch-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-witch-l1	player	/SurroundedRadius	PASS
@@ -6974,6 +6926,7 @@ oracle	L4	empty-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	empty-witch-l50	player	/Gear:Ward	PASS
 oracle	L4	empty-witch-l50	player	/Int	PASS
 oracle	L4	empty-witch-l50	player	/Life	PASS
+oracle	L4	empty-witch-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-witch-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-witch-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-witch-l50	player	/LifeHasOverride	PASS
@@ -7023,10 +6976,8 @@ oracle	L4	empty-witch-l50	player	/Spirit	PASS
 oracle	L4	empty-witch-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-witch-l50	player	/SpiritHasOverride	PASS
 oracle	L4	empty-witch-l50	player	/SpiritReserved	PASS
-oracle	L4	empty-witch-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-witch-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-witch-l50	player	/SpiritUnreserved	PASS
-oracle	L4	empty-witch-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-witch-l50	player	/Str	PASS
 oracle	L4	empty-witch-l50	player	/SurroundedMod	PASS
 oracle	L4	empty-witch-l50	player	/SurroundedRadius	PASS
@@ -7083,6 +7034,7 @@ oracle	L4	empty-witch-l90	player	/Gear:Evasion	PASS
 oracle	L4	empty-witch-l90	player	/Gear:Ward	PASS
 oracle	L4	empty-witch-l90	player	/Int	PASS
 oracle	L4	empty-witch-l90	player	/Life	PASS
+oracle	L4	empty-witch-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-witch-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-witch-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-witch-l90	player	/LifeHasOverride	PASS
@@ -7132,10 +7084,8 @@ oracle	L4	empty-witch-l90	player	/Spirit	PASS
 oracle	L4	empty-witch-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-witch-l90	player	/SpiritHasOverride	PASS
 oracle	L4	empty-witch-l90	player	/SpiritReserved	PASS
-oracle	L4	empty-witch-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-witch-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-witch-l90	player	/SpiritUnreserved	PASS
-oracle	L4	empty-witch-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-witch-l90	player	/Str	PASS
 oracle	L4	empty-witch-l90	player	/SurroundedMod	PASS
 oracle	L4	empty-witch-l90	player	/SurroundedRadius	PASS
@@ -7192,6 +7142,7 @@ oracle	L4	empty-witch-lich-l1	player	/Gear:Evasion	PASS
 oracle	L4	empty-witch-lich-l1	player	/Gear:Ward	PASS
 oracle	L4	empty-witch-lich-l1	player	/Int	PASS
 oracle	L4	empty-witch-lich-l1	player	/Life	PASS
+oracle	L4	empty-witch-lich-l1	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	empty-witch-lich-l1	player	/LifeCancellableReservation	PASS
 oracle	L4	empty-witch-lich-l1	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	empty-witch-lich-l1	player	/LifeHasOverride	PASS
@@ -7241,10 +7192,8 @@ oracle	L4	empty-witch-lich-l1	player	/Spirit	PASS
 oracle	L4	empty-witch-lich-l1	player	/SpiritCancellableReservation	PASS
 oracle	L4	empty-witch-lich-l1	player	/SpiritHasOverride	PASS
 oracle	L4	empty-witch-lich-l1	player	/SpiritReserved	PASS
-oracle	L4	empty-witch-lich-l1	player	/SpiritReservedPercent	PASS
 oracle	L4	empty-witch-lich-l1	player	/SpiritUncancellableReservation	PASS
 oracle	L4	empty-witch-lich-l1	player	/SpiritUnreserved	PASS
-oracle	L4	empty-witch-lich-l1	player	/SpiritUnreservedPercent	PASS
 oracle	L4	empty-witch-lich-l1	player	/Str	PASS
 oracle	L4	empty-witch-lich-l1	player	/SurroundedMod	PASS
 oracle	L4	empty-witch-lich-l1	player	/SurroundedRadius	PASS
@@ -7301,6 +7250,7 @@ oracle	L4	es-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	es-witch-l50	player	/Gear:Ward	PASS
 oracle	L4	es-witch-l50	player	/Int	PASS
 oracle	L4	es-witch-l50	player	/Life	PASS
+oracle	L4	es-witch-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	es-witch-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	es-witch-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	es-witch-l50	player	/LifeHasOverride	PASS
@@ -7350,10 +7300,8 @@ oracle	L4	es-witch-l50	player	/Spirit	PASS
 oracle	L4	es-witch-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	es-witch-l50	player	/SpiritHasOverride	PASS
 oracle	L4	es-witch-l50	player	/SpiritReserved	PASS
-oracle	L4	es-witch-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	es-witch-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	es-witch-l50	player	/SpiritUnreserved	PASS
-oracle	L4	es-witch-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	es-witch-l50	player	/Str	PASS
 oracle	L4	es-witch-l50	player	/SurroundedMod	PASS
 oracle	L4	es-witch-l50	player	/SurroundedRadius	PASS
@@ -7419,6 +7367,7 @@ oracle	L4	evasion-huntress-l90	player	/Gear:Evasion	PASS
 oracle	L4	evasion-huntress-l90	player	/Gear:Ward	PASS
 oracle	L4	evasion-huntress-l90	player	/Int	PASS
 oracle	L4	evasion-huntress-l90	player	/Life	PASS
+oracle	L4	evasion-huntress-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	evasion-huntress-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	evasion-huntress-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	evasion-huntress-l90	player	/LifeHasOverride	PASS
@@ -7477,10 +7426,8 @@ oracle	L4	evasion-huntress-l90	player	/Spirit	PASS
 oracle	L4	evasion-huntress-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	evasion-huntress-l90	player	/SpiritHasOverride	PASS
 oracle	L4	evasion-huntress-l90	player	/SpiritReserved	PASS
-oracle	L4	evasion-huntress-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	evasion-huntress-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	evasion-huntress-l90	player	/SpiritUnreserved	PASS
-oracle	L4	evasion-huntress-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	evasion-huntress-l90	player	/Str	PASS
 oracle	L4	evasion-huntress-l90	player	/SurroundedMod	PASS
 oracle	L4	evasion-huntress-l90	player	/SurroundedRadius	PASS
@@ -7644,6 +7591,8 @@ oracle	L4	gear-evasion-local-ranger-l50	player	/noSplitEvade	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	/splitEvade	PASS
 oracle	L4	gear-evasion-local-ranger-l50	player	setup-mods	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Armour	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/BlockChance	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/EnergyShield	PASS
@@ -7653,6 +7602,7 @@ oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Gear:EnergyShield	
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Gear:Ward	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Life	PASS
+oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Minion	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/ProjectileBlockChance	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/ShieldBlockChance	PASS
@@ -7664,6 +7614,8 @@ oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Str	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	/Ward	PASS
 oracle	L4	gear-item-condition-magic-smith-warrior-l50	player	setup-mods	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Armour	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/ArmourOnAllArmourItems	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/ArmourOnBody Armour	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/BlockChance	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/BlockChanceMax	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/EnergyShield	PASS
@@ -7673,6 +7625,7 @@ oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Gear:EnergyShield
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Gear:Ward	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Life	PASS
+oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/LowestOfArmourAndEvasionOnBody Armour	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/Minion	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/ProjectileBlockChance	PASS
 oracle	L4	gear-item-condition-normal-smith-warrior-l50	player	/ShieldBlockChance	PASS
@@ -8185,6 +8138,7 @@ oracle	L4	int-mana-sorceress-l50	player	/Gear:Evasion	PASS
 oracle	L4	int-mana-sorceress-l50	player	/Gear:Ward	PASS
 oracle	L4	int-mana-sorceress-l50	player	/Int	PASS
 oracle	L4	int-mana-sorceress-l50	player	/Life	PASS
+oracle	L4	int-mana-sorceress-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	int-mana-sorceress-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	int-mana-sorceress-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	int-mana-sorceress-l50	player	/LifeHasOverride	PASS
@@ -8234,10 +8188,8 @@ oracle	L4	int-mana-sorceress-l50	player	/Spirit	PASS
 oracle	L4	int-mana-sorceress-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	int-mana-sorceress-l50	player	/SpiritHasOverride	PASS
 oracle	L4	int-mana-sorceress-l50	player	/SpiritReserved	PASS
-oracle	L4	int-mana-sorceress-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	int-mana-sorceress-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	int-mana-sorceress-l50	player	/SpiritUnreserved	PASS
-oracle	L4	int-mana-sorceress-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	int-mana-sorceress-l50	player	/Str	PASS
 oracle	L4	int-mana-sorceress-l50	player	/SurroundedMod	PASS
 oracle	L4	int-mana-sorceress-l50	player	/SurroundedRadius	PASS
@@ -8294,6 +8246,7 @@ oracle	L4	life-flat-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	life-flat-warrior-l50	player	/Gear:Ward	PASS
 oracle	L4	life-flat-warrior-l50	player	/Int	PASS
 oracle	L4	life-flat-warrior-l50	player	/Life	PASS
+oracle	L4	life-flat-warrior-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	life-flat-warrior-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	life-flat-warrior-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	life-flat-warrior-l50	player	/LifeHasOverride	PASS
@@ -8343,10 +8296,8 @@ oracle	L4	life-flat-warrior-l50	player	/Spirit	PASS
 oracle	L4	life-flat-warrior-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	life-flat-warrior-l50	player	/SpiritHasOverride	PASS
 oracle	L4	life-flat-warrior-l50	player	/SpiritReserved	PASS
-oracle	L4	life-flat-warrior-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	life-flat-warrior-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	life-flat-warrior-l50	player	/SpiritUnreserved	PASS
-oracle	L4	life-flat-warrior-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	life-flat-warrior-l50	player	/Str	PASS
 oracle	L4	life-flat-warrior-l50	player	/SurroundedMod	PASS
 oracle	L4	life-flat-warrior-l50	player	/SurroundedRadius	PASS
@@ -8403,6 +8354,7 @@ oracle	L4	life-inc-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	life-inc-warrior-l50	player	/Gear:Ward	PASS
 oracle	L4	life-inc-warrior-l50	player	/Int	PASS
 oracle	L4	life-inc-warrior-l50	player	/Life	PASS
+oracle	L4	life-inc-warrior-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	life-inc-warrior-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	life-inc-warrior-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	life-inc-warrior-l50	player	/LifeHasOverride	PASS
@@ -8452,10 +8404,8 @@ oracle	L4	life-inc-warrior-l50	player	/Spirit	PASS
 oracle	L4	life-inc-warrior-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	life-inc-warrior-l50	player	/SpiritHasOverride	PASS
 oracle	L4	life-inc-warrior-l50	player	/SpiritReserved	PASS
-oracle	L4	life-inc-warrior-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	life-inc-warrior-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	life-inc-warrior-l50	player	/SpiritUnreserved	PASS
-oracle	L4	life-inc-warrior-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	life-inc-warrior-l50	player	/Str	PASS
 oracle	L4	life-inc-warrior-l50	player	/SurroundedMod	PASS
 oracle	L4	life-inc-warrior-l50	player	/SurroundedRadius	PASS
@@ -8512,6 +8462,7 @@ oracle	L4	life-more-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	life-more-warrior-l50	player	/Gear:Ward	PASS
 oracle	L4	life-more-warrior-l50	player	/Int	PASS
 oracle	L4	life-more-warrior-l50	player	/Life	PASS
+oracle	L4	life-more-warrior-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	life-more-warrior-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	life-more-warrior-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	life-more-warrior-l50	player	/LifeHasOverride	PASS
@@ -8561,10 +8512,8 @@ oracle	L4	life-more-warrior-l50	player	/Spirit	PASS
 oracle	L4	life-more-warrior-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	life-more-warrior-l50	player	/SpiritHasOverride	PASS
 oracle	L4	life-more-warrior-l50	player	/SpiritReserved	PASS
-oracle	L4	life-more-warrior-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	life-more-warrior-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	life-more-warrior-l50	player	/SpiritUnreserved	PASS
-oracle	L4	life-more-warrior-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	life-more-warrior-l50	player	/Str	PASS
 oracle	L4	life-more-warrior-l50	player	/SurroundedMod	PASS
 oracle	L4	life-more-warrior-l50	player	/SurroundedRadius	PASS
@@ -9770,6 +9719,7 @@ oracle	L4	resist-chaos-monk-l90	player	/Gear:Evasion	PASS
 oracle	L4	resist-chaos-monk-l90	player	/Gear:Ward	PASS
 oracle	L4	resist-chaos-monk-l90	player	/Int	PASS
 oracle	L4	resist-chaos-monk-l90	player	/Life	PASS
+oracle	L4	resist-chaos-monk-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	resist-chaos-monk-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	resist-chaos-monk-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	resist-chaos-monk-l90	player	/LifeHasOverride	PASS
@@ -9819,10 +9769,8 @@ oracle	L4	resist-chaos-monk-l90	player	/Spirit	PASS
 oracle	L4	resist-chaos-monk-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	resist-chaos-monk-l90	player	/SpiritHasOverride	PASS
 oracle	L4	resist-chaos-monk-l90	player	/SpiritReserved	PASS
-oracle	L4	resist-chaos-monk-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	resist-chaos-monk-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	resist-chaos-monk-l90	player	/SpiritUnreserved	PASS
-oracle	L4	resist-chaos-monk-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	resist-chaos-monk-l90	player	/Str	PASS
 oracle	L4	resist-chaos-monk-l90	player	/SurroundedMod	PASS
 oracle	L4	resist-chaos-monk-l90	player	/SurroundedRadius	PASS
@@ -9879,6 +9827,7 @@ oracle	L4	resist-elemental-ranger-l50	player	/Gear:Evasion	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/Gear:Ward	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/Int	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/Life	PASS
+oracle	L4	resist-elemental-ranger-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/LifeHasOverride	PASS
@@ -9928,10 +9877,8 @@ oracle	L4	resist-elemental-ranger-l50	player	/Spirit	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/SpiritHasOverride	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/SpiritReserved	PASS
-oracle	L4	resist-elemental-ranger-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/SpiritUnreserved	PASS
-oracle	L4	resist-elemental-ranger-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/Str	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/SurroundedMod	PASS
 oracle	L4	resist-elemental-ranger-l50	player	/SurroundedRadius	PASS
@@ -9988,6 +9935,7 @@ oracle	L4	resist-max-mercenary-l90	player	/Gear:Evasion	PASS
 oracle	L4	resist-max-mercenary-l90	player	/Gear:Ward	PASS
 oracle	L4	resist-max-mercenary-l90	player	/Int	PASS
 oracle	L4	resist-max-mercenary-l90	player	/Life	PASS
+oracle	L4	resist-max-mercenary-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	resist-max-mercenary-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	resist-max-mercenary-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	resist-max-mercenary-l90	player	/LifeHasOverride	PASS
@@ -10037,10 +9985,8 @@ oracle	L4	resist-max-mercenary-l90	player	/Spirit	PASS
 oracle	L4	resist-max-mercenary-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	resist-max-mercenary-l90	player	/SpiritHasOverride	PASS
 oracle	L4	resist-max-mercenary-l90	player	/SpiritReserved	PASS
-oracle	L4	resist-max-mercenary-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	resist-max-mercenary-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	resist-max-mercenary-l90	player	/SpiritUnreserved	PASS
-oracle	L4	resist-max-mercenary-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	resist-max-mercenary-l90	player	/Str	PASS
 oracle	L4	resist-max-mercenary-l90	player	/SurroundedMod	PASS
 oracle	L4	resist-max-mercenary-l90	player	/SurroundedRadius	PASS
@@ -10097,6 +10043,7 @@ oracle	L4	resist-penalty-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	resist-penalty-witch-l50	player	/Gear:Ward	PASS
 oracle	L4	resist-penalty-witch-l50	player	/Int	PASS
 oracle	L4	resist-penalty-witch-l50	player	/Life	PASS
+oracle	L4	resist-penalty-witch-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	resist-penalty-witch-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	resist-penalty-witch-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	resist-penalty-witch-l50	player	/LifeHasOverride	PASS
@@ -10146,10 +10093,8 @@ oracle	L4	resist-penalty-witch-l50	player	/Spirit	PASS
 oracle	L4	resist-penalty-witch-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	resist-penalty-witch-l50	player	/SpiritHasOverride	PASS
 oracle	L4	resist-penalty-witch-l50	player	/SpiritReserved	PASS
-oracle	L4	resist-penalty-witch-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	resist-penalty-witch-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	resist-penalty-witch-l50	player	/SpiritUnreserved	PASS
-oracle	L4	resist-penalty-witch-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	resist-penalty-witch-l50	player	/Str	PASS
 oracle	L4	resist-penalty-witch-l50	player	/SurroundedMod	PASS
 oracle	L4	resist-penalty-witch-l50	player	/SurroundedRadius	PASS
@@ -10206,6 +10151,7 @@ oracle	L4	str-life-mercenary-l50	player	/Gear:Evasion	PASS
 oracle	L4	str-life-mercenary-l50	player	/Gear:Ward	PASS
 oracle	L4	str-life-mercenary-l50	player	/Int	PASS
 oracle	L4	str-life-mercenary-l50	player	/Life	PASS
+oracle	L4	str-life-mercenary-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	str-life-mercenary-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	str-life-mercenary-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	str-life-mercenary-l50	player	/LifeHasOverride	PASS
@@ -10255,10 +10201,8 @@ oracle	L4	str-life-mercenary-l50	player	/Spirit	PASS
 oracle	L4	str-life-mercenary-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	str-life-mercenary-l50	player	/SpiritHasOverride	PASS
 oracle	L4	str-life-mercenary-l50	player	/SpiritReserved	PASS
-oracle	L4	str-life-mercenary-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	str-life-mercenary-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	str-life-mercenary-l50	player	/SpiritUnreserved	PASS
-oracle	L4	str-life-mercenary-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	str-life-mercenary-l50	player	/Str	PASS
 oracle	L4	str-life-mercenary-l50	player	/SurroundedMod	PASS
 oracle	L4	str-life-mercenary-l50	player	/SurroundedRadius	PASS
@@ -10463,6 +10407,7 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/ImpaleAvoidChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/Int	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/InterruptStunAvoidChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/Life	PASS
+oracle	L4	tree-armour-defense-tactician-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/LifeHasOverride	PASS
@@ -10601,10 +10546,8 @@ oracle	L4	tree-armour-defense-tactician-l90	player	/Spirit	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpiritHasOverride	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpiritReserved	PASS
-oracle	L4	tree-armour-defense-tactician-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/SpiritUnreserved	PASS
-oracle	L4	tree-armour-defense-tactician-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/Str	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/StunAvoidChance	PASS
 oracle	L4	tree-armour-defense-tactician-l90	player	/StunDuration	PASS
@@ -10696,6 +10639,7 @@ oracle	L4	tree-armour-evasion-mercenary-l50	player	/Gear:Evasion	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/Gear:Ward	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/Int	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/Life	PASS
+oracle	L4	tree-armour-evasion-mercenary-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/LifeHasOverride	PASS
@@ -10745,10 +10689,8 @@ oracle	L4	tree-armour-evasion-mercenary-l50	player	/Spirit	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/SpiritHasOverride	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/SpiritReserved	PASS
-oracle	L4	tree-armour-evasion-mercenary-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/SpiritUnreserved	PASS
-oracle	L4	tree-armour-evasion-mercenary-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/Str	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/SurroundedMod	PASS
 oracle	L4	tree-armour-evasion-mercenary-l50	player	/SurroundedRadius	PASS
@@ -10805,6 +10747,7 @@ oracle	L4	tree-armour-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	tree-armour-warrior-l50	player	/Gear:Ward	PASS
 oracle	L4	tree-armour-warrior-l50	player	/Int	PASS
 oracle	L4	tree-armour-warrior-l50	player	/Life	PASS
+oracle	L4	tree-armour-warrior-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-armour-warrior-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-armour-warrior-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-armour-warrior-l50	player	/LifeHasOverride	PASS
@@ -10854,10 +10797,8 @@ oracle	L4	tree-armour-warrior-l50	player	/Spirit	PASS
 oracle	L4	tree-armour-warrior-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-armour-warrior-l50	player	/SpiritHasOverride	PASS
 oracle	L4	tree-armour-warrior-l50	player	/SpiritReserved	PASS
-oracle	L4	tree-armour-warrior-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-armour-warrior-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-armour-warrior-l50	player	/SpiritUnreserved	PASS
-oracle	L4	tree-armour-warrior-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-armour-warrior-l50	player	/Str	PASS
 oracle	L4	tree-armour-warrior-l50	player	/SurroundedMod	PASS
 oracle	L4	tree-armour-warrior-l50	player	/SurroundedRadius	PASS
@@ -10914,6 +10855,7 @@ oracle	L4	tree-chaos-doubled-chayula-l89	player	/Gear:Evasion	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/Gear:Ward	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/Int	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/Life	PASS
+oracle	L4	tree-chaos-doubled-chayula-l89	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/LifeHasOverride	PASS
@@ -10963,10 +10905,8 @@ oracle	L4	tree-chaos-doubled-chayula-l89	player	/Spirit	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/SpiritHasOverride	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/SpiritReserved	PASS
-oracle	L4	tree-chaos-doubled-chayula-l89	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/SpiritUnreserved	PASS
-oracle	L4	tree-chaos-doubled-chayula-l89	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/Str	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/SurroundedMod	PASS
 oracle	L4	tree-chaos-doubled-chayula-l89	player	/SurroundedRadius	PASS
@@ -11023,6 +10963,7 @@ oracle	L4	tree-chaos-druid-l90	player	/Gear:Evasion	PASS
 oracle	L4	tree-chaos-druid-l90	player	/Gear:Ward	PASS
 oracle	L4	tree-chaos-druid-l90	player	/Int	PASS
 oracle	L4	tree-chaos-druid-l90	player	/Life	PASS
+oracle	L4	tree-chaos-druid-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-chaos-druid-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-chaos-druid-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-chaos-druid-l90	player	/LifeHasOverride	PASS
@@ -11072,10 +11013,8 @@ oracle	L4	tree-chaos-druid-l90	player	/Spirit	PASS
 oracle	L4	tree-chaos-druid-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-chaos-druid-l90	player	/SpiritHasOverride	PASS
 oracle	L4	tree-chaos-druid-l90	player	/SpiritReserved	PASS
-oracle	L4	tree-chaos-druid-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-chaos-druid-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-chaos-druid-l90	player	/SpiritUnreserved	PASS
-oracle	L4	tree-chaos-druid-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-chaos-druid-l90	player	/Str	PASS
 oracle	L4	tree-chaos-druid-l90	player	/SurroundedMod	PASS
 oracle	L4	tree-chaos-druid-l90	player	/SurroundedRadius	PASS
@@ -11132,6 +11071,7 @@ oracle	L4	tree-charms-shaman-l90	player	/Gear:Evasion	PASS
 oracle	L4	tree-charms-shaman-l90	player	/Gear:Ward	PASS
 oracle	L4	tree-charms-shaman-l90	player	/Int	PASS
 oracle	L4	tree-charms-shaman-l90	player	/Life	PASS
+oracle	L4	tree-charms-shaman-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-charms-shaman-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-charms-shaman-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-charms-shaman-l90	player	/LifeHasOverride	PASS
@@ -11181,10 +11121,8 @@ oracle	L4	tree-charms-shaman-l90	player	/Spirit	PASS
 oracle	L4	tree-charms-shaman-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-charms-shaman-l90	player	/SpiritHasOverride	PASS
 oracle	L4	tree-charms-shaman-l90	player	/SpiritReserved	PASS
-oracle	L4	tree-charms-shaman-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-charms-shaman-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-charms-shaman-l90	player	/SpiritUnreserved	PASS
-oracle	L4	tree-charms-shaman-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-charms-shaman-l90	player	/Str	PASS
 oracle	L4	tree-charms-shaman-l90	player	/SurroundedMod	PASS
 oracle	L4	tree-charms-shaman-l90	player	/SurroundedRadius	PASS
@@ -11241,6 +11179,7 @@ oracle	L4	tree-es-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	tree-es-witch-l50	player	/Gear:Ward	PASS
 oracle	L4	tree-es-witch-l50	player	/Int	PASS
 oracle	L4	tree-es-witch-l50	player	/Life	PASS
+oracle	L4	tree-es-witch-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-es-witch-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-es-witch-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-es-witch-l50	player	/LifeHasOverride	PASS
@@ -11290,10 +11229,8 @@ oracle	L4	tree-es-witch-l50	player	/Spirit	PASS
 oracle	L4	tree-es-witch-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-es-witch-l50	player	/SpiritHasOverride	PASS
 oracle	L4	tree-es-witch-l50	player	/SpiritReserved	PASS
-oracle	L4	tree-es-witch-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-es-witch-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-es-witch-l50	player	/SpiritUnreserved	PASS
-oracle	L4	tree-es-witch-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-es-witch-l50	player	/Str	PASS
 oracle	L4	tree-es-witch-l50	player	/SurroundedMod	PASS
 oracle	L4	tree-es-witch-l50	player	/SurroundedRadius	PASS
@@ -11359,6 +11296,7 @@ oracle	L4	tree-evasion-ranger-l50	player	/Gear:Evasion	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/Gear:Ward	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/Int	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/Life	PASS
+oracle	L4	tree-evasion-ranger-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/LifeHasOverride	PASS
@@ -11417,10 +11355,8 @@ oracle	L4	tree-evasion-ranger-l50	player	/Spirit	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/SpiritHasOverride	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/SpiritReserved	PASS
-oracle	L4	tree-evasion-ranger-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/SpiritUnreserved	PASS
-oracle	L4	tree-evasion-ranger-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/Str	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/SurroundedMod	PASS
 oracle	L4	tree-evasion-ranger-l50	player	/SurroundedRadius	PASS
@@ -11479,6 +11415,7 @@ oracle	L4	tree-life-witch-l90	player	/Gear:Evasion	PASS
 oracle	L4	tree-life-witch-l90	player	/Gear:Ward	PASS
 oracle	L4	tree-life-witch-l90	player	/Int	PASS
 oracle	L4	tree-life-witch-l90	player	/Life	PASS
+oracle	L4	tree-life-witch-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-life-witch-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-life-witch-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-life-witch-l90	player	/LifeHasOverride	PASS
@@ -11528,10 +11465,8 @@ oracle	L4	tree-life-witch-l90	player	/Spirit	PASS
 oracle	L4	tree-life-witch-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-life-witch-l90	player	/SpiritHasOverride	PASS
 oracle	L4	tree-life-witch-l90	player	/SpiritReserved	PASS
-oracle	L4	tree-life-witch-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-life-witch-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-life-witch-l90	player	/SpiritUnreserved	PASS
-oracle	L4	tree-life-witch-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-life-witch-l90	player	/Str	PASS
 oracle	L4	tree-life-witch-l90	player	/SurroundedMod	PASS
 oracle	L4	tree-life-witch-l90	player	/SurroundedRadius	PASS
@@ -11588,6 +11523,7 @@ oracle	L4	tree-orphan-notable-warrior-l50	player	/Gear:Evasion	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/Gear:Ward	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/Int	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/Life	PASS
+oracle	L4	tree-orphan-notable-warrior-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/LifeHasOverride	PASS
@@ -11636,10 +11572,8 @@ oracle	L4	tree-orphan-notable-warrior-l50	player	/Spirit	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/SpiritHasOverride	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/SpiritReserved	PASS
-oracle	L4	tree-orphan-notable-warrior-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/SpiritUnreserved	PASS
-oracle	L4	tree-orphan-notable-warrior-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/Str	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/SurroundedMod	PASS
 oracle	L4	tree-orphan-notable-warrior-l50	player	/SurroundedRadius	PASS
@@ -11696,6 +11630,7 @@ oracle	L4	tree-orphan-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	tree-orphan-witch-l50	player	/Gear:Ward	PASS
 oracle	L4	tree-orphan-witch-l50	player	/Int	PASS
 oracle	L4	tree-orphan-witch-l50	player	/Life	PASS
+oracle	L4	tree-orphan-witch-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-orphan-witch-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-orphan-witch-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-orphan-witch-l50	player	/LifeHasOverride	PASS
@@ -11744,10 +11679,8 @@ oracle	L4	tree-orphan-witch-l50	player	/Spirit	PASS
 oracle	L4	tree-orphan-witch-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-orphan-witch-l50	player	/SpiritHasOverride	PASS
 oracle	L4	tree-orphan-witch-l50	player	/SpiritReserved	PASS
-oracle	L4	tree-orphan-witch-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-orphan-witch-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-orphan-witch-l50	player	/SpiritUnreserved	PASS
-oracle	L4	tree-orphan-witch-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-orphan-witch-l50	player	/Str	PASS
 oracle	L4	tree-orphan-witch-l50	player	/SurroundedMod	PASS
 oracle	L4	tree-orphan-witch-l50	player	/SurroundedRadius	PASS
@@ -11804,6 +11737,7 @@ oracle	L4	tree-resist-sorceress-l90	player	/Gear:Evasion	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/Gear:Ward	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/Int	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/Life	PASS
+oracle	L4	tree-resist-sorceress-l90	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/LifeHasOverride	PASS
@@ -11853,10 +11787,8 @@ oracle	L4	tree-resist-sorceress-l90	player	/Spirit	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/SpiritHasOverride	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/SpiritReserved	PASS
-oracle	L4	tree-resist-sorceress-l90	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/SpiritUnreserved	PASS
-oracle	L4	tree-resist-sorceress-l90	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/Str	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/SurroundedMod	PASS
 oracle	L4	tree-resist-sorceress-l90	player	/SurroundedRadius	PASS
@@ -11913,6 +11845,7 @@ oracle	L4	tree-unlock-constraint-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/Gear:Ward	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/Int	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/Life	PASS
+oracle	L4	tree-unlock-constraint-witch-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/LifeHasOverride	PASS
@@ -11961,10 +11894,8 @@ oracle	L4	tree-unlock-constraint-witch-l50	player	/Spirit	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/SpiritHasOverride	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/SpiritReserved	PASS
-oracle	L4	tree-unlock-constraint-witch-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/SpiritUnreserved	PASS
-oracle	L4	tree-unlock-constraint-witch-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/Str	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/SurroundedMod	PASS
 oracle	L4	tree-unlock-constraint-witch-l50	player	/SurroundedRadius	PASS
@@ -12031,6 +11962,7 @@ oracle	L4	tree-weapon-set-orphan-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/Gear:Ward	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/Int	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/Life	PASS
+oracle	L4	tree-weapon-set-orphan-witch-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/LifeHasOverride	PASS
@@ -12079,10 +12011,8 @@ oracle	L4	tree-weapon-set-orphan-witch-l50	player	/Spirit	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/SpiritHasOverride	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/SpiritReserved	PASS
-oracle	L4	tree-weapon-set-orphan-witch-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/SpiritUnreserved	PASS
-oracle	L4	tree-weapon-set-orphan-witch-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/Str	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/SurroundedMod	PASS
 oracle	L4	tree-weapon-set-orphan-witch-l50	player	/SurroundedRadius	PASS
@@ -12139,6 +12069,7 @@ oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/Gear:Evasion	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/Gear:Ward	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/Int	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/Life	PASS
+oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/LifeBeforeChaosInoculation	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/LifeCancellableReservation	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/LifeConvertToEnergyShield	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/LifeHasOverride	PASS
@@ -12187,10 +12118,8 @@ oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/Spirit	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/SpiritCancellableReservation	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/SpiritHasOverride	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/SpiritReserved	PASS
-oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/SpiritReservedPercent	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/SpiritUncancellableReservation	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/SpiritUnreserved	PASS
-oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/SpiritUnreservedPercent	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/Str	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/SurroundedMod	PASS
 oracle	L4	tree-weapon-set-second-prune-witch-l50	player	/SurroundedRadius	PASS

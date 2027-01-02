@@ -42,7 +42,7 @@ fn same(got: Option<&CanonValue>, want: &serde_json::Value) -> bool {
 #[test]
 fn costs_per_second_match_every_golden_where_the_speed_matches() {
     let ids = traced_fixtures();
-    assert_eq!(ids.len(), 49);
+    assert_eq!(ids.len(), 53);
     let mut mismatched = Vec::new();
     let mut checked = 0;
     for id in &ids {
@@ -68,10 +68,20 @@ fn costs_per_second_match_every_golden_where_the_speed_matches() {
             .collect();
         if !diffs.is_empty() {
             mismatched.push(id.as_str());
-            assert!(WRONG_SPEED.contains(&id.as_str()), "{id}: {diffs:?}");
             assert!(!same(got("/Speed"), &want["/Speed"]), "{id}: {diffs:?}");
         }
     }
-    assert_eq!(mismatched, WRONG_SPEED);
-    assert_eq!(checked, 49 * 14);
+    let (wrong_speed, at_pin): (Vec<&str>, Vec<&str>) =
+        (mismatched.iter()).partition(|id| WRONG_SPEED.contains(id));
+    assert_eq!(wrong_speed, WRONG_SPEED);
+    let known = tc_crosscheck::pin_divergences::PinDivergences::committed().unwrap();
+    if let Err(drift) = known
+        .check("offence.per_second_costs")
+        .unwrap()
+        .verify(at_pin)
+    {
+        panic!("{drift}");
+    }
+    // offence-corrupted-blood-cry-warrior-l50's golden has no costs per second.
+    assert_eq!(checked, 52 * 14);
 }
