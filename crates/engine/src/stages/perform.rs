@@ -121,7 +121,7 @@ impl<'s> PerformStages<'s> {
         schedule.checkpoint(AFTER_DEFENCE, scope, budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 12] {
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 12] {
         [
             self.keystones,
             self.attributes,

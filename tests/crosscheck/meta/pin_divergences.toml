@@ -72,10 +72,8 @@ name = "offence.skill_data"
 owner = "crates/engine/tests/offence_skill_data.rs"
 diverging = [
   { id = 'offence-corrupted-blood-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|skill|1: Unsupported offence.skill_type_stats', count = 2, reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
-  { id = 'offence-corrupted-blood-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|skill|1: /WarcryCastTime: Missing', reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
   { id = 'offence-corrupted-blood-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|skill|1: /WarcryEffectMod: Missing', reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
   { id = 'offence-corrupted-blood-infernal-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|main|1: Unsupported offence.skill_type_stats', count = 2, reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
-  { id = 'offence-corrupted-blood-infernal-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|main|1: /WarcryCastTime: Missing', reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
   { id = 'offence-corrupted-blood-infernal-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|main|1: /WarcryEffectMod: Missing', reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
   { id = 'pass-minion-enemy-witch-l50 offence.entry|player|RaiseZombiePlayer|-|main|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
   { id = 'pass-minion-enemy-witch-l50 offence.entry|player|RaiseZombiePlayer|-|main|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
@@ -120,7 +118,8 @@ counts = { answered = 4274, cache_rounded = 1 }
 [[check]]
 name = "l4.oracle"
 owner = "crates/cli/tests/l4_oracle.rs"
-diverging = []
+diverging = [
+]
 
 # Each failing M1 slice key, as `<fixture> <slice> <key>: <verdict>`.
 [[check]]
