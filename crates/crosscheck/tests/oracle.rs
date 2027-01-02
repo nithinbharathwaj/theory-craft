@@ -129,6 +129,11 @@ fn item_lines(data: &GameData, source: &dyn ModSource) -> BTreeSet<String> {
                     matches!(parsed, Ok(_) | Err(tc_item::ItemError::NoBase)),
                     "{id}"
                 );
+                let base = parsed.ok().and_then(|item| items.bases.by_id(&item.base));
+                let usable = base.into_iter().flat_map(|base| [&base.flask, &base.charm]);
+                for line in usable.flatten().flat_map(|usable| &usable.buff) {
+                    recording.parse(line, budget).unwrap();
+                }
             }
         }
     }
@@ -170,6 +175,7 @@ fn mod_source_resolves_every_tree_and_fixture_line_and_the_table_holds_no_other_
     let mut seen = BTreeSet::new();
     for node in data.nodes() {
         resolve_stats(source, &node.stats, &mut seen);
+        resolve_stats(source, &node.variant_listing, &mut seen);
         for option in node.options.iter() {
             resolve_stats(source, &option.stats, &mut seen);
         }

@@ -13,6 +13,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "defence.reserved_pool_aura": "Auras based on reserved life or mana aren't calculated yet.",
     "defence.resist_conversion": "Converting one resistance to another isn't calculated yet.",
     "defence.skill_reservation": "Reservation by skills isn't calculated yet.",
+    "items.bonded_idols":
+      "Idols that unlock the bonded modifiers of other socketed Idols aren't calculated yet.",
     "items.condition_search":
       "Modifiers that depend on which modifiers your equipped items have aren't calculated yet.",
     "items.disablers": "Items that disable other item slots aren't calculated yet.",

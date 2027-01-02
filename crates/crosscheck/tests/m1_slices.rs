@@ -93,6 +93,7 @@ fn run(id: &str, stages: impl FnOnce(&'static GameData) -> [Box<dyn Stage>; 7]) 
         block: block.as_ref(),
         base_defences: base_defences.as_ref(),
         mitigation: mitigation.as_ref(),
+        speed: &Stub("defence.speed"),
     };
     calculate_with(&build, &DATA, mod_source(&DATA), perform, budget).unwrap()
 }

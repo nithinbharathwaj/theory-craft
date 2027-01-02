@@ -418,8 +418,11 @@ fn report_reads_also(
     multiplier: &dyn Fn(&str) -> bool,
     output: &dyn Fn(&str) -> bool,
 ) -> Result<(), CalcError> {
-    let condition = |name: &str| matches(name, &CONDITIONS) && !LOADOUT.contains(&name);
-    let multiplier = |name: &str| matches(name, &MULTIPLIERS) || multiplier(name);
+    let condition = |name: &str| {
+        !NOT_SET.contains(&name) && matches(name, &CONDITIONS) && !LOADOUT.contains(&name)
+    };
+    let multiplier =
+        |name: &str| (!NOT_SET.contains(&name) && matches(name, &MULTIPLIERS)) || multiplier(name);
     let output = |name: &str| is_output(name) || output(name);
     let unmodelled = |_| Reads {
         condition: &condition,
@@ -434,7 +437,8 @@ fn report_reads_also(
 
 /// Whether `name` is an output of [`OUTPUTS`], which a step before `calcs.defence` writes.
 pub(super) fn is_output(name: &str) -> bool {
-    matches(name, &OUTPUTS)
+    let modelled = OutStat::from_pob(name).is_some_and(|stat| stat.family() == OutFamily::Charms);
+    !modelled && matches(name, &OUTPUTS)
 }
 
 /// The stat names among `names`, as [`report_reads`] takes them.

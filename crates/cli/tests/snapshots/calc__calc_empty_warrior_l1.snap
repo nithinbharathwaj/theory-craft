@@ -5,6 +5,7 @@ expression: stdout(&out)
 /AbsorptionCharges = 0
 /AbsorptionChargesMax = 0
 /AbsorptionChargesMin = 0
+/ActionSpeedMod = 1
 /AfflictionCharges = 0
 /AfflictionChargesMax = 0
 /AfflictionChargesMin = 0
@@ -46,6 +47,7 @@ expression: stdout(&out)
 /ChaosResistOverCap = 0
 /ChaosResistOverTime = 0
 /ChaosResistTotal = 0
+/CharmLimit = 0
 /ColdDamageReductionMax = 90
 /ColdResist = -60
 /ColdResistOver75 = 0
@@ -60,6 +62,7 @@ expression: stdout(&out)
 /Dex = 7
 /EffectiveAverageBlockChance = 0
 /EffectiveBlockChance = 0
+/EffectiveMovementSpeedMod = 1
 /EffectiveProjectileBlockChance = 0
 /EffectiveSpellBlockChance = 0
 /EffectiveSpellProjectileBlockChance = 0
@@ -133,6 +136,7 @@ expression: stdout(&out)
 /MissingTotemColdResist = 35
 /MissingTotemFireResist = 35
 /MissingTotemLightningResist = 35
+/MovementSpeedMod = 1
 /PhysicalDamageReductionMax = 90
 /PhysicalResist = 0
 /PowerCharges = 0
