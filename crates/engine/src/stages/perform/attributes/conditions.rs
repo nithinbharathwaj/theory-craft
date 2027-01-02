@@ -4,6 +4,7 @@
 // Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 273-486),
 // hasExposureSource (lines 188-199) @ 0ed218c5; doActorAttribsConditions § shapeshift forms
 // (lines 597-615) @ 868135ae
+// Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 587-595) @ 60e8e7c4b
 
 use std::slice;
 
@@ -19,12 +20,13 @@ use crate::{CalcError, DiagnosticKind, SkillRef, StageCtx};
 
 /// The conditions PoB sets from the main skill's flags and types (`AttackedRecently` when it is
 /// an attack, and so on), besides the forms'. None is set yet.
-const MAIN_SKILL_CONDITIONS: [&str; 14] = [
+const MAIN_SKILL_CONDITIONS: [&str; 15] = [
     "AttackedRecently",
     "CastSpellRecently",
     "UsedMovementSkillRecently",
     "UsedMinionSkillRecently",
     "UsedVaalSkillRecently",
+    "UsedGlorySkillInPast20Sec",
     "Channelling",
     "HitRecently",
     "HitSpellRecently",
