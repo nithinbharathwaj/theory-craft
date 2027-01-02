@@ -53,7 +53,6 @@ schema = "pin-divergences.v1"
 pob_commit = "60e8e7c4b761f12421c6b883e17cf6fa7a94ab65"
 
 tests = [
-  { id = "crates/crosscheck/tests/l1_parser.rs::score_passes_each_grouped_line_overall_and_in_its_form", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: (Tally { pass: 2, divergence: 0, unanswered: 1, errored: 0, wrong: 0 }, Some(Tally { pass: 1, divergence: 0, unanswered: 1, errored: 0, wrong: 0 }))\n right: (Tally { pass: 3, divergence: 0, unanswered: 0, errored: 0, wrong: 0 }, Some(Tally { pass: 2, divergence: 0, unanswered: 0, errored: 0, wrong: 0 }))", reason = '"Grants Skill: Level 20 Malice" goes through grantedExtraSkill (ModParser.lua:2281, 3795), which the parser does not answer yet' },
   { id = "crates/crosscheck/tests/parser_coverage.rs::render_committed_report_is_current", catch_up = ["C19"], fails_with = 'called `Result::unwrap()` on an `Err` value: Invalid { field: "stale handler", value: "parser:jewelFuncList/(?d+)?? increased effect of non?-keystone passive skills in radius/func" }', reason = "the non-keystone radius jewel handler is bound to the old jewelFuncList entry (ModParser.lua:7450-7632 moved and changed)" },
   { id = "crates/engine/tests/resolve.rs::resolve_with_an_alternate_class_start_variant_reports_it_unsupported", catch_up = ["C2"], fails_with = "assertion `left == right` failed\n  left: []\n right: [\"tree.alternate_class_start\"]", reason = "the class start of PoB 0.28.1 (PassiveSpec.lua:784-799)" },
   { id = "crates/engine/tests/skills.rs::skill_setup_granted_group_takes_no_player_group_of_a_gem_skill", catch_up = ["C6"], fails_with = "assertion `left == right` failed\n  left: ([[\"BrinerotConduitPlayer\"]], Some(\"Tree:635\"))\n right: ([[\"BrinerotConduitPlayer\"], [\"BrinerotConduitPlayer\"]], None)", reason = "the granted BrinerotConduitPlayer group of PoB 0.28.1 (CalcSetup.lua:249-250)" },
@@ -125,10 +124,10 @@ diverging = [
 name = "modparser.oracle_lines"
 owner = "crates/modparser/src/driver.rs"
 diverging = [
-  { id = "changed 45 sha256=65671d41e64aeea3", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 45 bindings" },
-  { id = "stale 5 sha256=686d51c59f99d66d", catch_up = ["C19"], reason = "the radius jewel bindings name jewelFuncList entries ModParser.lua 0.28.1 no longer has (ModParser.lua:7295-7632)" },
+  { id = "changed 26 sha256=0207fab5f29c3fdd", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 26 bindings" },
+  { id = "stale 4 sha256=f9287e3e86c06ace", catch_up = ["C19"], reason = "the radius jewel bindings name jewelFuncList entries ModParser.lua 0.28.1 no longer has (ModParser.lua:7295-7632)" },
 ]
-counts = { answered = 4088, cache_rounded = 1 }
+counts = { answered = 4213, cache_rounded = 1 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
@@ -186,9 +185,9 @@ owner = "crates/engine/tests/gear.rs"
 name = "modparser.shared_helpers"
 owner = "crates/modparser/src/driver.rs"
 diverging = [
-  { id = "local:firstToUpper: changed 117, grants changed true, stale 5", catch_up = ["C19"], reason = "45 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 5 name functions it no longer has" },
-  { id = "local:grantedExtraSkill: changed 45, grants changed true, stale 5", catch_up = ["C19"], reason = "45 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 5 name functions it no longer has" },
-  { id = "local:mod: changed 375, grants changed true, stale 5", catch_up = ["C19"], reason = "45 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 5 name functions it no longer has" },
+  { id = "local:firstToUpper: changed 104, grants changed false, stale 4", catch_up = ["C19"], reason = "26 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 4 name functions it no longer has" },
+  { id = "local:grantedExtraSkill: changed 28, grants changed true, stale 4", catch_up = ["C19"], reason = "26 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 4 name functions it no longer has" },
+  { id = "local:mod: changed 375, grants changed true, stale 4", catch_up = ["C19"], reason = "26 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 4 name functions it no longer has" },
 ]
 
 # Each golden whose main skill is not ours, as `<fixture> golden=<skill> ours=<skill>`.
