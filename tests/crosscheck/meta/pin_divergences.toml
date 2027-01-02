@@ -216,10 +216,6 @@ owner = "crates/engine/src/stages/setup/walk.rs"
 name = "instances.m1"
 owner = "crates/engine/tests/instances.rs"
 diverging = [
-  { id = "tree-variant-conflict-duelist-l50 no instance AfterDefence|player|RedbladeForgePlayer|-|main|1", catch_up = ["C22"], reason = "the fixture's main skill is the tree-granted RedbladeForgePlayer (CalcSetup.lua:249-250); this test runs our side on a Witch build whose main skill is the unarmed attack" },
-  { id = "tree-variant-conflict-duelist-l50 no instance defence.exit|player|MeleeUnarmedPlayer|-|main|1", catch_up = ["C22"], reason = "this test runs our side on a Witch build whose main skill is the unarmed attack, which PoB does not run on this fixture" },
-  { id = "tree-variant-conflict-duelist-l50 no instance AfterDefenceEstimations|player|RedbladeForgePlayer|-|main|1", catch_up = ["C22"], reason = "the fixture's main skill is the tree-granted RedbladeForgePlayer (CalcSetup.lua:249-250); this test runs our side on a Witch build whose main skill is the unarmed attack" },
-  { id = "tree-variant-conflict-duelist-l50 no instance buildDefenceEstimations.exit|player|MeleeUnarmedPlayer|-|main|1", catch_up = ["C22"], reason = "this test runs our side on a Witch build whose main skill is the unarmed attack, which PoB does not run on this fixture" },
 ]
 
 # Each entry instance whose costs differ, as `<key> (<fixture>): <why>`, and how many match.
