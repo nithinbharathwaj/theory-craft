@@ -37,6 +37,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Fist of War, Ancestral Call and other Ancestral Boost effects aren't calculated yet.",
     "offence.armour_break_below_zero":
       "Breaking enemy armour below zero to its lowest value isn't calculated yet.",
+    "offence.attack_time":
+      "Skills that add to or replace their weapon's attack time aren't calculated yet.",
     "offence.conversion_order":
       "Some combinations of damage conversion give results that change between Path of Building runs, so they aren't calculated yet.",
     "offence.corpse_explosion": "Corpse and enemy explosion damage isn't calculated yet.",
@@ -56,6 +58,7 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "perform.shrines": "Shrine effects aren't calculated yet.",
     "skill.embedded_function":
       "Some skill effects that PoB computes with its own code aren't calculated yet.",
+    "skills.buffs": "Buffs, auras and other global effects that skills grant aren't applied yet.",
     "skills.empower": "Effects added to empowered skills aren't calculated yet.",
     "skills.energy_blade": "Energy Blade isn't calculated yet.",
     "skills.explode": "Skills that make enemies explode aren't calculated yet.",

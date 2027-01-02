@@ -1027,6 +1027,46 @@ mod tests {
     }
 
     #[test]
+    fn storm_cooldown_uses_and_a_conqueror_without_a_numeric_id_follow_pob() {
+        let got = call(&cooldown_uses_of_type, &["storm", "1"]).unwrap();
+        let want = pob(
+            r##"[{"flags":0,"keywordFlags":0,"name":"AdditionalCooldownUses",
+            "type":"BASE","value":"1","#1":{"skillType":254,"type":"SkillType"}}]"##,
+        );
+        assert_eq!(got.mods, want);
+        let got = call(&conquered_by, &["x", "Ulaman"]).unwrap();
+        let want = pob(
+            r#"[{"flags":0,"keywordFlags":0,"name":"JewelData","type":"LIST",
+            "value":{"key":"conqueredBy","value":{"conqueror":{"id":5,"type":"abyss"}}}}]"#,
+        );
+        assert_eq!(got.mods, want);
+    }
+
+    #[test]
+    fn handlers_raise_as_lua_does_on_a_missing_or_non_numeric_capture() {
+        let raises = |handler: &dyn SpecialHandler, captures: &[&str]| {
+            matches!(call(handler, captures), Err(HandlerError::Lua))
+        };
+        assert!(raises(&conquered_by, &["8000"]));
+        assert!(raises(&poise_threshold, &["x"]));
+        assert!(raises(&reserved_less, &["10"]));
+        assert!(raises(&empowered_attacks, &["15"]));
+        let tables = ParserTables::default();
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+            gems: &GemData::default(),
+        };
+        let captures = [Captured::Text(b"15"[..].into()), Captured::Position(3)];
+        let got = empowered_attacks(&Args::special(&captures), &mut cx).unwrap();
+        let want = pob(
+            r#"[{"flags":0,"keywordFlags":0,"name":"ExtraEmpoweredAttacks",
+            "type":"BASE","value":0.45000000000000001}]"#,
+        );
+        assert_eq!(got.mods, want);
+    }
+
+    #[test]
     fn wildsurge_reads_each_capture_for_its_own_mod() {
         let got = call(&WILDSURGE, &["40", "30", "20"]).unwrap();
         let tag = r##""#1":{"skillTypeList":[254,270],"type":"SkillType"}"##;

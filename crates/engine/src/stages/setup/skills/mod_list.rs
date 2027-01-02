@@ -4,7 +4,8 @@
 // Behaviour reference: src/Modules/CalcActiveSkill.lua getSourceGemPropertyInfo (lines 239-266),
 // calcs.buildActiveSkillModList (lines 756-891) @ 868135ae. No skill level at the pin has
 // `manaReservationPercent`, `damageMultiplier` or `soulPreventionDuration`, which tc-data does
-// not read.
+// not read. src/Modules/CalcActiveSkill.lua calcs.buildActiveSkillModList (lines 948-952)
+// @ 60e8e7c4, for the stages of each additional projectile.
 
 use tc_core::model::{ModKind, ModName, ModValue, Modifier, TableKey, VarId};
 use tc_data::{Colour, Gem, Skill, SkillLevel};
@@ -87,6 +88,8 @@ pub(super) struct Active<'s> {
     pub(super) gem_globals: &'s [Modifier],
     pub(super) source: Option<GemSource>,
     pub(super) inherited: Option<f64>,
+    /// The attack time a concoction sets before its level's, `skillData.attackTime`.
+    pub(super) attack_time: Option<f64>,
 }
 
 /// What every instance of the list is built with besides its skill and grade.
@@ -130,6 +133,9 @@ pub(super) fn build(
 ) -> Result<Filled, CalcError> {
     list.charge(supports.len())?;
     let mut data = skill_data::start(active.inherited.is_some());
+    if let Some(time) = active.attack_time {
+        skill_data::set_number(&mut data, "attackTime", time);
+    }
     for support in supports {
         add_support(list, instancing, support, &mut data, unsupported)?;
     }
@@ -187,6 +193,22 @@ fn add_stages(
     let name: String = (active.skill.name.split(is_lua_space))
         .filter(|part| !part.is_empty())
         .collect();
+    let per_projectile = sum_base(list, cfg, "MaxStagesPerAdditionalProjectile")?;
+    if per_projectile != 0.0 {
+        let count = [ModName::from_pob("ProjectileCount")];
+        let store = list.store;
+        let more = list
+            .ctx
+            .query(|world, budget| world.more(store, cfg, &count, budget))?;
+        let additional = sum_base(list, cfg, "ProjectileCount")? * more - 1.0;
+        let stages = (additional * per_projectile).floor();
+        let max = NewMod::new(
+            &format!("Multiplier:{name}MaxStages"),
+            ModKind::Base,
+            stages,
+        );
+        list.add(max.source("Additional Projectiles").build())?;
+    }
     let limit = sum_base(list, cfg, &format!("Multiplier:{name}MaxStages"))?;
     if limit <= 0.0 {
         return Ok(false);
@@ -224,7 +246,8 @@ fn hollow_palm_damage(
     if uses("One Hand Mace") && list_flag(list, &nil, "UseFacebreakerItemDamage")? {
         return Ok(false);
     }
-    Ok(uses("Staff") || list_flag(list, cfg, "UseHollowPalmDamage")?)
+    let quarterstaff = uses("Staff") || uses("Quarterstaff"); // the old pin's name, then 0.28.1's
+    Ok(quarterstaff || list_flag(list, cfg, "UseHollowPalmDamage")?)
 }
 
 /// `skillModList:Flag(cfg, name)`.
