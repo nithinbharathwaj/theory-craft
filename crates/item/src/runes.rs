@@ -5,6 +5,9 @@
 //! ItemClass:GetSocketedAugmentTypes (lines 2542-2558), ItemClass:ParseRaw § socketed augment
 //! types (lines 1298, 1324-1325, 1382-1386) @ 868135ae
 
+// Behaviour reference: Classes/Item.lua ItemClass:ParseRaw § socketed augment types
+// (lines 1350-1364) @ 60e8e7c4
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use tc_core::calc::pob_math::lua::tostring;
@@ -60,20 +63,34 @@ pub(crate) struct AugmentOverrides {
     soul_cores: BTreeSet<String>,
 }
 
+const TOWER_SHIELD: &str = "tower shield";
+
 impl AugmentOverrides {
     /// Notes what the line `line` says of the item's augment types, if anything.
-    pub(crate) fn read(&mut self, line: &str) {
+    pub(crate) fn read(&mut self, line: &str, base: Option<&ItemBase>) {
         let line = line.to_lowercase();
         if let Some(kind) = as_though(
             &line,
             "this item gains bonuses from socketed items as though it was ",
         ) {
-            self.specific = Some(kind);
+            match &*kind {
+                "shield" if base.is_some_and(|base| &*base.kind == "Shield") => {}
+                "shield" => self.specific = Some(TOWER_SHIELD.to_owned()),
+                _ => self.specific = Some(kind),
+            }
         } else if let Some(kind) = as_though(
             &line,
             "this item gains bonuses from socketed soul cores as though it was also ",
         ) {
-            self.soul_cores.insert(kind);
+            match &*kind {
+                "shield" if base.is_some_and(|base| base.has_tag("shield")) => {}
+                "shield" => {
+                    self.soul_cores.insert(TOWER_SHIELD.to_owned());
+                }
+                _ => {
+                    self.soul_cores.insert(kind);
+                }
+            }
         }
     }
 }

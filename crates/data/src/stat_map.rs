@@ -43,6 +43,12 @@ pub enum MapPart {
         /// The group's scale, in place of its entry's.
         scale: Scale,
     },
+    /// A group PoB merges with the fixed value `true`, `{ flag(…), …, value = true }`: each mod
+    /// takes `true` as its value.
+    FlagGroup {
+        /// The mods, in PoB's order.
+        mods: Box<[ModTemplate]>,
+    },
     /// A mod table that is no valid template, such as one with its tag passed as `flags`. A
     /// skill that reaches it cannot be calculated as PoB does.
     Invalid {
@@ -161,14 +167,13 @@ impl MapPart {
         }
         let Split { items, named } = Split::read(at)?;
         let mut scale = Scale::default();
+        let mut flag = false;
         for (name, field) in named {
-            if name == "value" && field.bool().is_ok() {
-                return Ok(Self::Invalid {
-                    path: TypedPath::default().join(&CanonKey::Str("value".into())),
-                    problem: ModProblem::WrongType,
-                });
+            // `modOrGroup.value or …`: `false` falls through to the stat's value.
+            match (name, field.bool()) {
+                ("value", Ok(value)) => flag = value,
+                _ => scale.read_field(name, &field)?,
             }
-            scale.read_field(name, &field)?;
         }
         let mods = items
             .iter()
@@ -177,7 +182,11 @@ impl MapPart {
                     .or_else(|err| item.fail(RecordProblem::Mod(err)))
             })
             .collect::<Result<_, _>>()?;
-        Ok(Self::Group { mods, scale })
+        Ok(if flag {
+            Self::FlagGroup { mods }
+        } else {
+            Self::Group { mods, scale }
+        })
     }
 }
 
@@ -313,19 +322,20 @@ mod tests {
     }
 
     #[test]
-    fn read_group_with_a_flag_value_is_an_invalid_part() {
-        let json = format!(r##"[{{"#1":{DAZE},"value":true}},{DAZE}]"##);
+    fn read_group_with_a_true_value_is_a_flag_group_and_false_is_no_value() {
+        let json = format!(
+            r##"[{{"#1":{DAZE},"#2":{DAZE},"value":true}},{{"#1":{DAZE},"div":2,"value":false}}]"##
+        );
         let got = mapping(&json).unwrap();
-        let [invalid, MapPart::Mod(_)] = &*got.parts else {
+        let [MapPart::FlagGroup { mods }, MapPart::Group { scale, .. }] = &*got.parts else {
             panic!("{got:?}");
         };
-        assert_eq!(
-            *invalid,
-            MapPart::Invalid {
-                path: TypedPath::parse("/value").unwrap(),
-                problem: ModProblem::WrongType
-            }
-        );
+        assert_eq!(mods.len(), 2);
+        let halved = Scale {
+            div: Some(2.0),
+            ..Scale::default()
+        };
+        assert_eq!(*scale, halved);
     }
 
     #[test]
