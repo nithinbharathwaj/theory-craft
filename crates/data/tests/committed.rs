@@ -297,6 +297,20 @@ fn committed_nodes_hold_the_dumped_kinds_options_and_flags() {
         .map(|node| node.id.get())
         .collect();
     assert_eq!(options, [37, 1718, 12795, 49874, 57253]);
+    let parents: Vec<u32> = data
+        .nodes()
+        .iter()
+        .filter(|node| node.multiple_choice)
+        .map(|node| node.id.get())
+        .collect();
+    assert_eq!(parents, [16433, 34566]);
+    let locked: usize = data
+        .nodes()
+        .iter()
+        .flat_map(|node| node.options.iter())
+        .filter(|option| !option.unlocked_by.is_empty())
+        .count();
+    assert_eq!(locked, 915);
     let constrained = |node: &Node| !node.unlock_constraint.is_empty();
     assert_eq!(count(&data, constrained), 213);
     let hollowkeeper = data
@@ -751,17 +765,10 @@ fn constant(name: &str) -> String {
 }
 
 /// The model's constants of `F`, masks included.
-fn constants<F: Flags<Bits = u64>>(
-    dumped: &BTreeMap<String, u64>,
-    renamed: &[(&str, &str)],
-) -> BTreeMap<String, u64> {
-    let mut constants: BTreeMap<String, u64> = (F::FLAGS.iter())
+fn constants<F: Flags<Bits = u64>>() -> BTreeMap<String, u64> {
+    (F::FLAGS.iter())
         .map(|flag| (flag.name().to_owned(), flag.value().bits()))
-        .collect();
-    for &(old, new) in renamed {
-        constants.remove(if dumped.contains_key(new) { old } else { new });
-    }
-    constants
+        .collect()
 }
 
 #[test]
@@ -775,13 +782,8 @@ fn committed_flag_globals_equal_the_model_flag_constants() {
             .map(|(name, &value)| (constant(name), value))
             .collect()
     };
-    let (mod_flags, keyword_flags) = (dumped("ModFlag"), dumped("KeywordFlag"));
-    let mod_constants = constants::<ModFlags>(&mod_flags, &ModFlags::RENAMED);
-    assert_eq!(mod_flags, mod_constants);
-    assert_eq!(
-        keyword_flags,
-        constants::<KeywordFlags>(&keyword_flags, &[])
-    );
+    assert_eq!(dumped("ModFlag"), constants::<ModFlags>());
+    assert_eq!(dumped("KeywordFlag"), constants::<KeywordFlags>());
     assert_eq!(tables.enums["SkillType"].len(), 338);
 }
 

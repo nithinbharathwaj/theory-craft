@@ -40,9 +40,7 @@ use tc_build::{Build, Limits, decode};
 use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 use tc_engine::{Calculation, Contribution};
-use tc_item::{
-    AffixCatalog, BaseCatalog, HighPrecision, Item, ItemData, ItemError, RuneCatalog, StatOrder,
-};
+use tc_item::{Item, ItemData, ItemError};
 
 /// A build as the user gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,14 +108,7 @@ pub fn read_items<T: AsRef<str>>(
     texts: &[T],
     budget: &mut RequestBudget,
 ) -> Vec<Result<Item, ItemError>> {
-    let items = ItemData {
-        bases: BaseCatalog::new(data.item_bases()),
-        scalability: data.mod_scalability(),
-        precision: HighPrecision::from_table(data.high_precision_mods()),
-        stat_order: StatOrder::new(data.item_mods()),
-        affixes: AffixCatalog::new(data.item_mods()),
-        runes: RuneCatalog::new(data.runes()),
-    };
+    let items = ItemData::new(data);
     let limits = tc_item::Limits::default();
     texts
         .iter()
