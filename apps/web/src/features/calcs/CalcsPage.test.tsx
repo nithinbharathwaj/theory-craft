@@ -12,6 +12,7 @@ import { CalcsPage } from "./CalcsPage.tsx";
 const RESULT: CalcResult = {
   output: { Life: 285, Mana: 67, FireResist: 90, MissingFireResist: 0, FireResistOverCap: 50 },
   diagnostics: [],
+  skillFlags: [],
   timings: { totalMs: 2 },
 };
 

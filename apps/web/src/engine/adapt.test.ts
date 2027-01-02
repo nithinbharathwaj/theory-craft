@@ -18,6 +18,7 @@ describe("toCalcResult", () => {
           Spirit: { $t: "empty" },
         },
         diagnostics: [],
+        skillFlags: [],
       },
       4,
     );
@@ -25,6 +26,7 @@ describe("toCalcResult", () => {
     expect(result).toEqual({
       output: { Life: 65, ChaosInoculation: false, Armour: -0 },
       diagnostics: [],
+      skillFlags: [],
       timings: { totalMs: 4 },
     });
     expect(Object.is(result.output.Armour, -0)).toBe(true);
@@ -35,7 +37,14 @@ describe("toCalcResult", () => {
     ["-inf", "negative infinity"],
     ["nan", "not a number"],
   ] as const)("turns a shown stat of %s into a warning and no value", (marker, label) => {
-    const result = toCalcResult({ output: { Life: { $f: marker }, Mana: 67 }, diagnostics: [] }, 0);
+    const result = toCalcResult(
+      {
+        output: { Life: { $f: marker }, Mana: 67 },
+        diagnostics: [],
+        skillFlags: [],
+      },
+      0,
+    );
 
     expect(result.output).toEqual({ Mana: 67 });
     expect(result.diagnostics).toEqual([
@@ -48,9 +57,18 @@ describe("toCalcResult", () => {
     ]);
   });
 
+  it("keeps the main skill's flags", () => {
+    const result = toCalcResult(
+      { output: {}, diagnostics: [], skillFlags: ["attack", "hit", "melee"] },
+      0,
+    );
+
+    expect(result.skillFlags).toEqual(["attack", "hit", "melee"]);
+  });
+
   it("names a resistance's missing amount by its resistance", () => {
     const result = toCalcResult(
-      { output: { MissingFireResist: { $f: "nan" } }, diagnostics: [] },
+      { output: { MissingFireResist: { $f: "nan" } }, diagnostics: [], skillFlags: [] },
       0,
     );
 
@@ -68,11 +86,13 @@ describe("toCalcResult", () => {
         Name: "x",
       },
       diagnostics: [],
+      skillFlags: [],
     });
 
     expect(toCalcResult(raw, 0)).toEqual({
       output: { Life: 1 },
       diagnostics: [],
+      skillFlags: [],
       timings: { totalMs: 0 },
     });
   });
@@ -82,6 +102,7 @@ describe("toCalcResult", () => {
       {
         output: { MainHand: { Accuracy: 336 }, OffHand: { Accuracy: { $f: "nan" } } },
         diagnostics: [],
+        skillFlags: [],
       },
       0,
     );
@@ -96,9 +117,17 @@ describe("toCalcResult", () => {
     ["a key outside the output contract", "PhysicalResist"],
     ["a condition input the sidebar does not show", "TriggerTime"],
   ])("drops a non-finite value of %s without a diagnostic", (_, key) => {
-    const result = toCalcResult({ output: { [key]: { $f: "inf" } }, diagnostics: [] }, 0);
+    const result = toCalcResult(
+      { output: { [key]: { $f: "inf" } }, diagnostics: [], skillFlags: [] },
+      0,
+    );
 
-    expect(result).toEqual({ output: {}, diagnostics: [], timings: { totalMs: 0 } });
+    expect(result).toEqual({
+      output: {},
+      diagnostics: [],
+      skillFlags: [],
+      timings: { totalMs: 0 },
+    });
   });
 
   it.each<[string, RawDiagnostic, Diagnostic]>([
@@ -109,6 +138,7 @@ describe("toCalcResult", () => {
         code: "unsupported-mechanic",
         severity: "warning",
         message: "Passives that make enemies explode aren't calculated yet.",
+        mechanic: "tree.explode",
       },
     ],
     [
@@ -208,10 +238,13 @@ describe("toCalcResult", () => {
         code: "unsupported-mechanic",
         severity: "warning",
         message: "This build uses a mechanic that isn't calculated yet.",
+        mechanic: "future.mechanic",
       },
     ],
   ])("maps %s", (_, raw, expected) => {
-    expect(toCalcResult({ output: {}, diagnostics: [raw] }, 0).diagnostics).toEqual([expected]);
+    expect(toCalcResult({ output: {}, diagnostics: [raw], skillFlags: [] }, 0).diagnostics).toEqual(
+      [expected],
+    );
   });
 
   it("has a sidebar label for every numeric stat it can warn about", () => {

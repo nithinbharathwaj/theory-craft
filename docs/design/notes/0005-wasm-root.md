@@ -46,8 +46,8 @@ class Engine {
   static load(manifest: Uint8Array, files: Map<string, Uint8Array>): Engine;
   readonly pobCommit: string;
   readonly treeVersion: string;
-  calculateXml(xml: string): { output: object; diagnostics: object[] };
-  calculateCode(code: string): { output: object; diagnostics: object[] };
+  calculateXml(xml: string): { output: object; diagnostics: object[]; skillFlags: string[] };
+  calculateCode(code: string): { output: object; diagnostics: object[]; skillFlags: string[] };
   allocPath(xml: string, node: number): { ops: object[] };
   deallocPath(xml: string, node: number): { ops: object[] };
   setVariant(xml: string, node: number, effect: number): { ops: object[] };
@@ -61,8 +61,12 @@ class Engine {
   (crosscheck §3.3): numbers are JSON numbers, and `-0`, the infinities and NaN are
   `{"$f": …}` markers, an empty table `{"$t": "empty"}`. Each diagnostic is
   `{kind, …, invocation}`: `Unsupported {mechanic}`, `ModLine {origin, line, problem}` with
-  `origin` `{kind: "Custom", block}` or `{kind: "TreeNode", node}`, and `PrunedNodes {nodes}`;
-  `invocation` is the reporting stage's instance key.
+  `origin` `{kind: "Custom", block}`, `{kind: "TreeNode", node}`, `{kind: "Item", slot}` or
+  `{kind: "Other"}`, and `PrunedNodes {nodes}`;
+  `invocation` is the reporting stage's instance key. The web carries an `Unsupported`
+  diagnostic's `mechanic` id through to `Diagnostic.mechanic`. `skillFlags` is the player's main
+  skill's PoB `skillFlags` as the calculation pass left them (offence's `showAverage`,
+  `notAverage` and the rest included): the names of the true flags, ascending, always an array.
 - **Errors** are thrown as plain objects `{source, error: {kind, …}}`, never strings: `source` is
   `data`, `build` or `calc`, `kind` is the variant name of `tc_data::Error`, `BuildError` or
   `CalcError`, and the variant's fields follow (`max` for each limit, `fault`, `element`,
@@ -75,7 +79,8 @@ class Engine {
   `{source: "data", error: {kind: "NotBytes", path}}`; an absent path is `MissingFile`.
 - **Contract samples.** tc-wasm owns the payload shape; the web's schemas follow it.
   `crates/wasm/tests/samples/` holds one payload per shape: `result-clean`,
-  `result-pruned-nodes`, `result-mod-line`, `error-invalid-build`, `error-build`, `error-data`,
+  `result-pruned-nodes`, `result-mod-line`, `result-unsupported` (Fireball without quality: two
+  `Unsupported` diagnostics), `error-invalid-build`, `error-build`, `error-data`,
   `error-budget-exceeded` (the calculation's) and `error-build-budget-exceeded` (import's)
   (`.json`, one line each). `tests/samples.rs` regenerates them on
   native and `wasm32` and fails on any byte of difference; `TC_BLESS_SAMPLES=1 cargo test -p
