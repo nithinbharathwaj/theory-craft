@@ -154,6 +154,8 @@ impl ConfigurePasses<'_> {
         Ok(sources)
     }
 
+    /// The hand's source before overrides. A `replaceUnarmed` skill's main hand has only the
+    /// rate of its `attackTime` (milliseconds); an `unarmed` skill's hand has the class's weapon.
     fn source(
         &self,
         ctx: &StageCtx<'_>,
