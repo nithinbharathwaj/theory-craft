@@ -5,6 +5,7 @@ use serde::de::DeserializeOwned;
 use tc_core::canon::{self, CanonValue, TypedPath};
 
 use crate::ailment::AilmentTables;
+use crate::charm::Empowerment;
 use crate::class::Class;
 use crate::config::ConfigDefaults;
 use crate::config_option::ConfigEntry;
@@ -283,6 +284,13 @@ impl GameData {
             .costs
             .iter()
             .find(|cost| &*cost.resource == resource)
+    }
+
+    /// The Wildwood empowerment lines of the charm base or unique charm `name`, lower-cased, as
+    /// PoB's `data.charmEmpowerments[name]`; none when it has no entry.
+    #[must_use]
+    pub fn charm_empowerments(&self, name: &str) -> &[Box<str>] {
+        Empowerment::lines(&self.tables.empowerments, name)
     }
 
     /// PoB's ailment tables.
@@ -571,6 +579,7 @@ struct ConstantTables {
     default_attacks: Box<[DefaultAttacks]>,
     skill_displays: Box<[SkillDisplay]>,
     costs: Box<[Cost]>,
+    empowerments: Box<[Empowerment]>,
     ailments: AilmentTables,
     monster_life: Box<[f64]>,
 }
@@ -587,6 +596,7 @@ impl ConstantTables {
                 default_attacks: DefaultAttacks::read_all(&constants)?,
                 skill_displays: SkillDisplay::read_all(&constants)?,
                 costs: Cost::read_all(&constants)?,
+                empowerments: Empowerment::read_all(&constants)?,
                 ailments: AilmentTables::read(&constants)?,
                 monster_life: constants.field("monsterLifeTable")?.list(At::f64)?,
             })
@@ -717,6 +727,7 @@ mod tests {
         r#""characterSkillDisplayMods":{"Buckler":{"grants skill: parry":"#,
         r#"{"fromWeaponPair":true,"gem":"G/Parry","offHandOnly":false},"#,
         r#""grants skill: x":{"fromWeaponPair":false,"gem":false,"offHandOnly":true}}},"#,
+        r#""charmEmpowerments":{"ruby charm":["+20% to Fire Resistance"]},"#,
         r#""costs":[{"Divisor":1,"Resource":"Mana","ResourceString":"{0} Mana","Stat":"base_mana_cost"},"#,
         r#"{"Divisor":60,"Resource":"ManaPerMinute","ResourceString":"{0} Mana per second","Stat":"base_mana_cost_per_minute"}],"#,
         r##""defaultAilmentDamageTypes":{"$t":"empty"},"elementalAilmentTypeList":{"$t":"empty"},"##,
@@ -937,7 +948,7 @@ mod tests {
     }
 
     #[test]
-    fn load_fixture_gives_the_minion_cost_ailment_and_monster_life_tables() {
+    fn load_fixture_gives_the_minion_cost_ailment_monster_life_and_empowerment_tables() {
         let data = Fixture::new().load().unwrap();
         let zombie = data.minion("RaisedZombie").unwrap();
         assert_eq!(
@@ -961,6 +972,11 @@ mod tests {
             .unwrap();
         assert_eq!(&*maces.gems, [Some("G/MaceMace".into()), None]);
         assert!(data.default_attacks("One Hand Mace", "Unarmed").is_none());
+        assert_eq!(
+            data.charm_empowerments("ruby charm"),
+            [Box::from("+20% to Fire Resistance")]
+        );
+        assert!(data.charm_empowerments("Ruby Charm").is_empty());
         let parry = data
             .skill_display("Buckler", "grants skill: parry")
             .unwrap();

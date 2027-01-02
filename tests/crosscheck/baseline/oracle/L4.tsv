@@ -6262,6 +6262,8 @@ oracle	L4	gear-ward-body-witch-l50	player	/Ward	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/WardOnAllArmourItems	PASS
 oracle	L4	gear-ward-body-witch-l50	player	/WardOnBody Armour	PASS
 oracle	L4	gear-ward-body-witch-l50	player	setup-mods	PASS
+oracle	L4	gear-wildwood-charms-warrior-l50	player	/Minion	PASS
+oracle	L4	gear-wildwood-charms-warrior-l50	player	setup-mods	PASS
 oracle	L4	int-mana-sorceress-l50	player	/Armour	PASS
 oracle	L4	int-mana-sorceress-l50	player	/ArmourDefense	PASS
 oracle	L4	int-mana-sorceress-l50	player	/CappingES	PASS
