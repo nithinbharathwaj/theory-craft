@@ -23,7 +23,7 @@ use super::scaler::Scaler;
 ///     converted: 0.0,
 ///     scaler: Scaler::new(50.0, 1.0),
 /// };
-/// assert_eq!(life.maximum(), 155.0);
+/// assert_eq!(life.maximum(1.0), 155.0);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PoolMods {
@@ -42,16 +42,16 @@ pub struct PoolMods {
 
 impl PoolMods {
     /// The maximum: `(base × (1 − converted / 100) + extra) × (1 + increased / 100) × more +
-    /// total`, rounded and at least 1, with `converted` capped at 100.
+    /// total`, rounded and at least `minimum`, with `converted` capped at 100.
     ///
     /// PoB writes the scaling inline, multiplied left to right
     /// ([`Scaler::apply_left_to_right`]), which differs from `calcLib`'s order in the last bit.
     #[must_use]
-    pub fn maximum(self) -> f64 {
+    pub fn maximum(self, minimum: f64) -> f64 {
         let converted = lua::min(self.converted, 100.0);
         let kept = self.base * (1.0 - converted / 100.0) + self.extra;
         let scaled = self.scaler.apply_left_to_right(kept) + self.total;
-        lua::max(helpers::round(scaled), 1.0)
+        lua::max(helpers::round(scaled), minimum)
     }
 }
 
@@ -172,7 +172,7 @@ mod tests {
     fn maximum_scales_left_to_right_before_rounding() {
         let scaler = Scaler::new(125.0, 1.2);
         assert_eq!(
-            pool(5.0, 0.0, scaler).maximum(),
+            pool(5.0, 0.0, scaler).maximum(1.0),
             14.0,
             "(5 × 2.25) × 1.2 is 13.5; 5 × (2.25 × 1.2) is below it and rounds to 13"
         );
@@ -187,23 +187,29 @@ mod tests {
             converted: 50.0,
             scaler: Scaler::new(100.0, 1.0),
         };
-        assert_eq!(mods.maximum(), 147.0, "(100 × 0.5 + 20) × 2 + 7");
+        assert_eq!(mods.maximum(1.0), 147.0, "(100 × 0.5 + 20) × 2 + 7");
     }
 
     #[test]
-    fn maximum_caps_conversion_at_100_and_floors_the_result_at_1() {
+    fn maximum_caps_conversion_at_100_and_floors_the_result_at_the_minimum() {
         let scaler = Scaler::new(0.0, 1.0);
         let converted = PoolMods {
             extra: 10.0,
             ..pool(500.0, 150.0, scaler)
         };
         assert_eq!(
-            converted.maximum(),
+            converted.maximum(1.0),
             10.0,
             "all of the base converted, not 150%"
         );
-        assert_eq!(pool(-20.0, 0.0, scaler).maximum(), 1.0);
-        assert_eq!(pool(2.5, 0.0, scaler).maximum(), 3.0, "ties round up");
+        assert_eq!(pool(-20.0, 0.0, scaler).maximum(1.0), 1.0);
+        assert_eq!(pool(-20.0, 0.0, scaler).maximum(0.0), 0.0);
+        assert_eq!(
+            pool(0.4, 0.0, scaler).maximum(0.0),
+            0.0,
+            "spirit may round to 0"
+        );
+        assert_eq!(pool(2.5, 0.0, scaler).maximum(1.0), 3.0, "ties round up");
     }
 
     #[test]
