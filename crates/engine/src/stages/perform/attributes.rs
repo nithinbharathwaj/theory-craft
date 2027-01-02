@@ -104,7 +104,7 @@ impl Stage for Attributes<'_> {
         warcry::warcry_power(ctx, db)?;
         enemy_modifiers::apply(ctx, db)?;
         enemy_modifiers::abyssal_wasting(ctx, db)?;
-        charms::empty_charms(ctx, db)?;
+        charms::charm_slots(ctx, db)?;
         unmodelled::report_reads(ctx, db, &READS)?;
         let main = invocation.skill.as_ref();
         let undecided = conditions::before_attributes(ctx, db, self.tables, main)?;

@@ -74,7 +74,7 @@ fn diff_in(change: impl FnOnce(&Path), code: i32) -> String {
 tc_crosscheck::at_pin!(tc_diff_matching_fixture_reports_no_divergence_and_succeeds);
 fn tc_diff_matching_fixture_reports_no_divergence_and_succeeds() {
     let out = tc(&repo(), &["diff", FIXTURE]);
-    let report = "fixture empty-warrior-l1: 108 records pass, 0 do not\nfirst divergence: none\n";
+    let report = "fixture empty-warrior-l1: 109 records pass, 0 do not\nfirst divergence: none\n";
     assert_eq!(
         (out.status.code(), stdout(&out)),
         (Some(0), report),

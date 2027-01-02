@@ -60,6 +60,7 @@ expression: stdout(&out)
 /ChaosResistOverTime = 0
 /ChaosResistTotal = 0
 /ChaosStoredCombinedAvg = 0
+/CharmLimit = 0
 /ColdDamageReductionMax = 90
 /ColdResist = -60
 /ColdResistOver75 = 0

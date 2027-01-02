@@ -2,7 +2,7 @@
 source: crates/cli/tests/diff.rs
 expression: report
 ---
-fixture empty-warrior-l1: 106 records pass, 2 do not
+fixture empty-warrior-l1: 107 records pass, 2 do not
   FAIL player /Life
   FAIL player /Mana
 first divergence: none

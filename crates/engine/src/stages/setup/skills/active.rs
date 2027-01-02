@@ -4,6 +4,8 @@
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initEnv (lines 1905-1906, 2307-2390,
 // 2436-2485, 2491-2516, 2546-2562, 2564-2576, 2597-2608, 2666-2669) @ 868135ae. No skill in the
 // data has `hideFromSideBar`, so that test is left out.
+// Behaviour reference: src/Modules/CalcActiveSkill.lua calcs.resolveStatSetIndex (lines 142-150),
+// src/Modules/CalcSetup.lua calcs.initEnv (lines 2489-2493) @ 60e8e7c4
 
 use std::sync::Arc;
 use tc_core::RequestBudget;
@@ -145,13 +147,13 @@ pub(super) fn activate(
                     counted = true;
                     count_motes(gem, &mut active.motes);
                 }
-                let stat_set = gem.stat_sets.iter().find(|(id, _)| **id == *skill.id);
+                let saved = gem.stat_sets.iter().find(|(id, _)| **id == *skill.id);
                 active.effects.push(ActiveEffect {
                     group: index,
                     gem: gem_index,
                     level: (gem.level + gem.corrupt_level).max(1.0),
                     quality: gem.quality,
-                    stat_set: stat_set.map_or(1.0, |(_, set)| *set),
+                    stat_set: stat_set_index(&skill, saved.map(|(_, set)| *set)),
                     skill,
                     from_support_gem,
                 });
@@ -182,6 +184,13 @@ pub(super) fn activate(
         }
     }
     Ok(active)
+}
+
+fn stat_set_index(skill: &Skill, saved: Option<f64>) -> f64 {
+    let count = u32::try_from(skill.stat_sets.len()).map_or(f64::MAX, f64::from);
+    saved
+        .filter(|index| index.fract() == 0.0 && (1.0..=count).contains(index))
+        .unwrap_or(1.0)
 }
 
 /// The skills an enabled gem grants: its gem's `grantedEffectList`, else its own skill.
