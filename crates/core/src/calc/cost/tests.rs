@@ -210,6 +210,53 @@ fn mana_cost_as_energy_shield_rounds_its_share_of_the_final_mana_base() {
 }
 
 #[test]
+fn es_instead_of_mana_moves_every_mana_resource_to_its_energy_shield_resource() {
+    let costs = ball_lightning(|sums| {
+        sums.es_instead_of_mana = true;
+        let mana = &mut sums.resources[Resource::Mana];
+        mana.total = 4.0;
+        mana.own_total = 4.0;
+        sums.resources[Resource::ManaPercent].skill_cost = Some(10.0);
+        sums.resources[Resource::ManaPerMinute].skill_cost = Some(120.0);
+    });
+    let es = |resource: Resource| (costs[resource].has_cost, costs[resource].cost);
+    assert_eq!(es(Resource::Es), (true, 13.0));
+    assert_eq!(es(Resource::EsPercent), (true, 10.0));
+    assert_eq!(es(Resource::EsPerMinute), (true, 2.0));
+    for resource in [
+        Resource::Mana,
+        Resource::ManaPercent,
+        Resource::ManaPerMinute,
+        Resource::ManaPercentPerMinute,
+    ] {
+        let mana = costs[resource];
+        let want = (false, 0.0, Some(0.0));
+        assert_eq!((mana.has_cost, mana.cost, mana.raw), want, "{resource:?}");
+    }
+    assert_eq!(costs[Resource::Life].cost, 0.0);
+}
+
+#[test]
+fn life_and_es_instead_of_mana_take_each_mana_resource_by_cost_order() {
+    let costs = ball_lightning(|sums| {
+        sums.life_instead_of_mana = true;
+        sums.es_instead_of_mana = true;
+        let mana = &mut sums.resources[Resource::Mana];
+        mana.total = 4.0;
+        mana.own_total = 4.0;
+        sums.resources[Resource::ManaPercent].skill_cost = Some(10.0);
+    });
+    // Life is before ES but after ESPercent, so each takes one of the two mana costs.
+    assert_eq!(costs[Resource::Life].cost, 13.0);
+    assert_eq!(costs[Resource::EsPercent].cost, 10.0);
+    assert!(!costs[Resource::LifePercent].has_cost);
+    // Both re-read the flat mana total, so energy shield pays it again and mana goes below 0.
+    let es = costs[Resource::Es];
+    assert_eq!((es.has_cost, es.cost), (true, 4.0));
+    assert_eq!(costs[Resource::Mana].cost, 0.0);
+}
+
+#[test]
 fn ward_cost_adds_rounded_shares_of_the_mana_and_life_costs() {
     let mut sums = costing(Resource::Mana, 10.0);
     sums.resources[Resource::Life].skill_cost = Some(7.0);
@@ -269,7 +316,26 @@ fn a_reservation_that_becomes_a_cost_adds_to_the_mana_base_with_a_rounding_corre
 #[test]
 fn resources_follow_pobs_cost_order_and_life_and_es_take_from_their_mana_resource() {
     let names = Resource::ALL.map(Resource::pob_name);
-    assert_eq!(names[..6], ["Mana", "Life", "ES", "Ward", "Soul", "Rage"]);
+    let order = [
+        "Mana",
+        "Life",
+        "ES",
+        "Ward",
+        "Soul",
+        "Rage",
+        "ManaPercent",
+        "ESPercent",
+        "LifePercent",
+        "WardPercent",
+        "ManaPerMinute",
+        "ESPerMinute",
+        "LifePerMinute",
+        "WardPerMinute",
+        "ManaPercentPerMinute",
+        "ESPercentPerMinute",
+        "LifePercentPerMinute",
+    ];
+    assert_eq!(names, order);
     for resource in Resource::ALL {
         let mana = resource.mana();
         match resource.pool() {
