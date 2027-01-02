@@ -664,6 +664,7 @@ mod tests {
             stat_order: StatOrder::default(),
             affixes: AffixCatalog::default(),
             runes: tc_item::RuneCatalog::default(),
+            displays: &[],
         };
         score(text, &data, &Empty)
     }
@@ -869,6 +870,7 @@ mod tests {
             stat_order: StatOrder::default(),
             affixes: AffixCatalog::default(),
             runes: tc_item::RuneCatalog::default(),
+            displays: &[],
         };
         let raw = "Rarity: RARE\nGrim Clasp\nFine Belt\nCrafted: true\nPrefix: {range:0.25}Life1\n\
                    Prefix: {fractured}{range:0.1,0.9}Fire1\nVariant: A\nVariant: B\nImplicits: 0\n\
@@ -966,6 +968,7 @@ mod tests {
             stat_order: StatOrder::default(),
             affixes: AffixCatalog::default(),
             runes: tc_item::RuneCatalog::default(),
+            displays: &[],
         };
         let budget = &mut RequestBudget::default();
         tc_item::parse(

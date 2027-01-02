@@ -69,6 +69,7 @@ fn parse_named(name: &str, head: &str, lines: &str) -> Item {
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::new(&mods),
         runes: tc_item::RuneCatalog::default(),
+        displays: &[],
     };
     let text = format!("Rarity: Rare\n{name}\nSuede Bracers\n{head}Implicits: 0\n{lines}");
     let budget = &mut RequestBudget::default();
