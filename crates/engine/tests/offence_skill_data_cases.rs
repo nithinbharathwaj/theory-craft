@@ -1,5 +1,5 @@
 //! `offence.skill_data` on hand-built skills, for the branches no L4 fixture runs: each expected
-//! value is worked out from the PoB lines it follows (CalcOffence.lua @ 868135ae).
+//! value is worked out from the PoB lines it follows (CalcOffence.lua @ 60e8e7c4b).
 
 // Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -11,13 +11,15 @@ use std::sync::LazyLock;
 
 use tc_core::budget::RequestBudget;
 use tc_core::canon::{self, CanonKey, CanonValue};
-use tc_core::model::{ActorLink, ModValue, Modifier, SkillTypeId};
+use tc_core::model::{
+    ActorLink, KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, SkillTypeId,
+};
 use tc_crosscheck::data::load_dir;
 use tc_data::GameData;
 use tc_engine::offence::skill_data::SkillStats;
 use tc_engine::{
-    ActorRef, DiagnosticKind, InvocationId, OutStat, PassKind, SkillCalc, SkillData, SkillFlags,
-    SkillId, SkillRef, Stage, StageCtx, State,
+    ActorRef, CfgSel, DiagnosticKind, InvocationId, OutStat, PassKind, SkillCalc, SkillData,
+    SkillFlags, SkillId, SkillRef, Stage, StageCtx, State,
 };
 use tc_moddb::{Precision, QueryCfg};
 
@@ -81,6 +83,7 @@ struct Case<'a> {
     types: &'a [&'a str],
     flags: &'a [&'a str],
     data: &'a [(&'a str, ModValue)],
+    mod_flags: Option<ModFlags>,
     mods: Vec<Modifier>,
     enemy: Vec<Modifier>,
 }
@@ -99,6 +102,51 @@ impl Ran {
     fn calc(&self) -> &SkillCalc {
         self.state.skill_calc(&self.skill).unwrap()
     }
+
+    /// The skill mod list's `kind` total of `name`, for a cfg with `keywords`: a sum, or for
+    /// `MORE` the product.
+    fn total(&mut self, kind: ModKind, name: &str, keywords: KeywordFlags) -> f64 {
+        self.total_for(kind, name, ModFlags::empty(), keywords)
+    }
+
+    /// [`total`](Self::total) for a cfg with `flags` as well.
+    fn total_for(
+        &mut self,
+        kind: ModKind,
+        name: &str,
+        flags: ModFlags,
+        keywords: KeywordFlags,
+    ) -> f64 {
+        let mut budget = RequestBudget::default();
+        let stage = SkillStats::new(&DATA);
+        let invocation = invocation(&stage, &self.skill);
+        let mut ctx = StageCtx::new(&mut self.state, &mut budget, &stage, &invocation);
+        let mut cfg = QueryCfg::default();
+        cfg.flags = flags;
+        cfg.keyword_flags = Some(keywords);
+        let names = [ModName::from_pob(name)];
+        let skill = self.skill.clone();
+        ctx.query_skill(
+            &skill,
+            CfgSel::Given(&cfg),
+            |world, store, cfg, budget| match kind {
+                ModKind::More => world.more(store, cfg, &names, budget),
+                kind => world.sum(store, kind, cfg, &names, budget),
+            },
+        )
+        .unwrap()
+    }
+}
+
+fn invocation(stage: &SkillStats<'_>, skill: &SkillRef) -> InvocationId {
+    InvocationId {
+        stage: stage.id(),
+        actor: PLAYER,
+        skill: Some(skill.clone()),
+        hand: None,
+        pass: PassKind::Main,
+        occurrence: NonZeroU32::MIN,
+    }
 }
 
 fn run(case: Case<'_>) -> Ran {
@@ -114,20 +162,14 @@ fn run(case: Case<'_>) -> Ran {
         .unwrap();
     let mut cfg = QueryCfg::table();
     cfg.skill.types = case.types.iter().map(|name| skill_type(name)).collect();
+    cfg.flags = case.mod_flags.unwrap_or(ModFlags::empty());
     let data: std::collections::BTreeMap<Box<str>, ModValue> = (case.data.iter())
         .map(|(key, value)| ((*key).into(), value.clone()))
         .collect();
     let flags = SkillFlags::from_iter(case.flags.iter().copied());
     let calc = SkillCalc::new(flags, SkillData::try_from(data).unwrap(), cfg, [None, None]);
     let stage = SkillStats::new(&DATA);
-    let invocation = InvocationId {
-        stage: stage.id(),
-        actor: PLAYER,
-        skill: Some(skill.clone()),
-        hand: None,
-        pass: PassKind::Main,
-        occurrence: NonZeroU32::MIN,
-    };
+    let invocation = invocation(&stage, &skill);
     let mut ctx = StageCtx::new(&mut state, &mut budget, &stage, &invocation);
     ctx.set_skill_calc(&skill, calc).unwrap();
     for modifier in case.mods {
@@ -438,4 +480,173 @@ fn a_mod_reading_a_flask_output_is_reported() {
     });
     assert_eq!(ran.mechanics, ["offence.skill_mod_conversion"]);
     assert!(run(Case::default()).mechanics.is_empty());
+}
+
+#[test]
+fn durations_do_not_scale_with_damaging_ailment_duration() {
+    let ran = run(Case {
+        data: &[
+            ("duration", number(2.0)),
+            ("durationSecondary", number(3.0)),
+            ("auraDuration", number(4.0)),
+            ("soulPreventionDuration", number(5.0)),
+        ],
+        mods: vec![modifier("DamagingAilmentDuration", "INC", "50")],
+        ..Case::default()
+    });
+    assert_eq!(ran.get(OutStat::DurationMod), Some(1.0));
+    assert_eq!(ran.get(OutStat::Duration), Some(ticked(2.0)));
+    assert_eq!(ran.get(OutStat::DurationSecondary), Some(ticked(3.0)));
+    assert_eq!(ran.get(OutStat::AuraDuration), Some(ticked(4.0)));
+    assert_eq!(
+        ran.get(OutStat::SoulGainPreventionDuration),
+        Some(ticked(5.0))
+    );
+}
+
+#[test]
+fn barrage_repeats_add_their_damage_beyond_the_original_hit() {
+    let mut ran = run(Case {
+        types: &["Barrageable"],
+        mods: vec![
+            modifier("SequentialProjectiles", "FLAG", "true"),
+            modifier("BarrageRepeats", "BASE", "2"),
+            modifier("BarrageRepeatDamage", "MORE", "-50"),
+        ],
+        ..Case::default()
+    });
+    let dps = ran.total(ModKind::More, "DPS", KeywordFlags::empty());
+    assert_eq!(dps, 1.0 + 2.0 * 0.5 * 100.0 / 100.0);
+}
+
+#[test]
+fn a_fixed_projectile_count_keeps_its_extra_base_projectiles() {
+    let count = |data: &[(&str, ModValue)]| {
+        let ran = run(Case {
+            flags: &["projectile"],
+            data,
+            mods: vec![
+                modifier("NoAdditionalProjectiles", "FLAG", "true"),
+                modifier("ProjectileCount", "BASE", "4"),
+            ],
+            ..Case::default()
+        });
+        ran.get(OutStat::ProjectileCount)
+    };
+    let extra = ("extraBaseProjectiles", number(2.0));
+    let fixed = ("fixedProjectileCount", ModValue::Bool(true));
+    assert_eq!(count(&[fixed.clone(), extra.clone()]), Some(3.0));
+    assert_eq!(count(&[extra]), Some(1.0));
+    assert_eq!(count(&[fixed]), Some(1.0));
+}
+
+#[test]
+fn light_radius_increases_apply_to_area_at_a_percentage_and_to_ignite_magnitude() {
+    let mut ran = run(Case {
+        mods: vec![
+            modifier("LightRadius", "INC", "25"),
+            modifier("LightRadiusAppliesToAreaOfEffect", "BASE", "38"),
+            modifier("LightRadiusAppliesToIgniteMagnitude", "FLAG", "true"),
+        ],
+        ..Case::default()
+    });
+    assert!(ran.mechanics.is_empty(), "{:?}", ran.mechanics);
+    let none = KeywordFlags::empty();
+    assert_eq!(ran.total(ModKind::Inc, "AreaOfEffect", none), 9.0);
+    assert_eq!(ran.total(ModKind::Inc, "AilmentMagnitude", none), 0.0);
+    let ignite = ran.total(ModKind::Inc, "AilmentMagnitude", KeywordFlags::IGNITE);
+    assert_eq!(ignite, 25.0);
+    let mut unconverted = run(Case {
+        mods: vec![modifier("LightRadius", "INC", "25")],
+        ..Case::default()
+    });
+    assert_eq!(unconverted.total(ModKind::Inc, "AreaOfEffect", none), 0.0);
+    let ignite = unconverted.total(ModKind::Inc, "AilmentMagnitude", KeywordFlags::IGNITE);
+    assert_eq!(ignite, 0.0);
+}
+
+#[test]
+fn light_radius_applied_to_ignite_alone_adds_ignite_magnitude_and_no_area() {
+    let mut ran = run(Case {
+        mods: vec![
+            modifier("LightRadius", "INC", "25"),
+            modifier("LightRadiusAppliesToIgniteMagnitude", "FLAG", "true"),
+        ],
+        ..Case::default()
+    });
+    assert!(ran.mechanics.is_empty(), "{:?}", ran.mechanics);
+    let ignite = ran.total(ModKind::Inc, "AilmentMagnitude", KeywordFlags::IGNITE);
+    assert_eq!(ignite, 25.0);
+    let area = ran.total(ModKind::Inc, "AreaOfEffect", KeywordFlags::IGNITE);
+    assert_eq!(area, 0.0);
+}
+
+#[test]
+fn light_radius_applied_to_area_alone_adds_floored_area_and_no_ignite() {
+    let mut ran = run(Case {
+        mods: vec![
+            modifier("LightRadius", "INC", "25"),
+            modifier("LightRadiusAppliesToAreaOfEffect", "BASE", "38"),
+        ],
+        ..Case::default()
+    });
+    assert!(ran.mechanics.is_empty(), "{:?}", ran.mechanics);
+    let area = ran.total(ModKind::Inc, "AreaOfEffect", KeywordFlags::IGNITE);
+    assert_eq!(area, 9.0);
+    let ignite = ran.total(ModKind::Inc, "AilmentMagnitude", KeywordFlags::IGNITE);
+    assert_eq!(ignite, 0.0);
+}
+
+#[test]
+fn light_radius_conversions_keep_the_increase_tags_and_flags() {
+    let spell = ModFlags::SPELL;
+    let mut ran = run(Case {
+        mod_flags: Some(spell),
+        mods: vec![
+            Modifier::try_from(
+                &canon::decode(
+                    br##"{"#1":{"type":"Multiplier","var":"Probe"},"flags":2,"keywordFlags":0,"name":"LightRadius","source":"Test","type":"INC","value":25}"##,
+                )
+                .unwrap(),
+            )
+            .unwrap(),
+            modifier("Multiplier:Probe", "BASE", "2"),
+            modifier("LightRadiusAppliesToAreaOfEffect", "BASE", "38"),
+            modifier("LightRadiusAppliesToIgniteMagnitude", "FLAG", "true"),
+        ],
+        ..Case::default()
+    });
+    assert!(ran.mechanics.is_empty(), "{:?}", ran.mechanics);
+    let ignite = KeywordFlags::IGNITE;
+    let area = ran.total_for(ModKind::Inc, "AreaOfEffect", spell, ignite);
+    assert_eq!(area, (25.0_f64 * 38.0 / 100.0).floor() * 2.0);
+    let magnitude = ran.total_for(ModKind::Inc, "AilmentMagnitude", spell, ignite);
+    assert_eq!(magnitude, 50.0);
+    let none = ModFlags::empty();
+    assert_eq!(
+        ran.total_for(ModKind::Inc, "AreaOfEffect", none, ignite),
+        0.0
+    );
+    let magnitude = ran.total_for(ModKind::Inc, "AilmentMagnitude", none, ignite);
+    assert_eq!(magnitude, 0.0);
+}
+
+#[test]
+fn a_detonation_limit_and_corrupted_blood_are_reported() {
+    let limited = run(Case {
+        types: &["DetonatesAfterTime"],
+        data: &[("hitRateLimitedByDetonation", ModValue::Bool(true))],
+        ..Case::default()
+    });
+    assert_eq!(limited.mechanics, ["offence.skill_type_stats"]);
+    let unlimited = run(Case {
+        types: &["DetonatesAfterTime"],
+        ..Case::default()
+    });
+    assert!(unlimited.mechanics.is_empty());
+    let blood = run(Case {
+        mods: vec![modifier("CorruptedBlood", "BASE", "1")],
+        ..Case::default()
+    });
+    assert_eq!(blood.mechanics, ["offence.skill_type_stats"]);
 }
