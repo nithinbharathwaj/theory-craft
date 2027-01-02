@@ -21,9 +21,9 @@
   "files": [
     {
       "name": "constants",
-      "path": "constants.5a0e1142d38eeba4.json",
+      "path": "constants.5c5f987d064ee806.json",
       "records": 1,
-      "sha256": "5a0e1142d38eeba47d37c7117fbfbcb0ef96ee9ca3b36a91e2920c4ce1567f3e"
+      "sha256": "5c5f987d064ee806d3612a73c1fccce487700bc9fd2f0da090c33cd9ea358a93"
     },
     {
       "name": "enums",
@@ -69,9 +69,9 @@
     },
     {
       "name": "oracle_parse",
-      "path": "oracle/parse.8b53cb23fdc0e3a9.jsonl",
-      "records": 4286,
-      "sha256": "8b53cb23fdc0e3a9b3d5c77591d0d190fce48973043eb0b056ac84230c90ee78"
+      "path": "oracle/parse.1623c776260853cb.jsonl",
+      "records": 4271,
+      "sha256": "1623c776260853cbb7f9cd0ea71fbd1498003e4ffe716470ba65a0ef0837b39c"
     },
     {
       "name": "bases",

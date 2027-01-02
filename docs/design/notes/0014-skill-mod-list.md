@@ -31,6 +31,13 @@ skill mod list, and `ActiveSkill::mod_list` names it. No stage is added and the 
 unchanged. Mods are added one at a time, so a `scalar` query sees the mods added before it, as
 in PoB.
 
+**Inherited level.** A skill that a support gem grants takes the level of the first other skill in
+its group that takes that support instance and is not itself granted by a support gem
+(`CalcActiveSkill.lua:463-485`, `:842-843` @ 60e8e7c4). The level is that skill's after gem
+property mods and `validateGemLevel`, minus its corruption level, and at least 1. `GemLevel` then
+has the source `Inherited Max Level`. Quality is not inherited. The engine picks the supports each
+candidate takes with `createActiveSkill`'s own choice, so build order does not matter.
+
 ## 4. Stat-map application
 
 - The stats of a stat set are `Skill::instance_stats` (note 0013 §4) plus the `ExtraSkillStat`
@@ -55,6 +62,7 @@ in PoB.
 | `skills.instance_stats` | (note 0013) also for a support whose instance stats PoB cannot build |
 | `skills.empower` | an `Empowered` skill with `ExtraEmpowerMod` mods, which are not applied |
 | `skills.minion_buff_name` | a buff whose name PoB completes with the name of the skill's minion |
+| `skills.buffs` | an enabled active skill has `GlobalEffect` buffs, which are not applied yet (until M5-02) |
 
 ## 6. Tests
 
@@ -74,8 +82,6 @@ then skill data, the full skill cfg and mode flags, triggers, totems, mines, Hol
 
 Follow-ups beyond these branches:
 
-- `supportGrantedInheritedLevel` (CalcActiveSkill.lua 448-467), which gives `GemLevel` the
-  source `Inherited Max Level`, needs its own diagnostic once `skills.support_effects` is lifted.
 - `ActiveTotemLimit` for `SupportMetaTotemSpellTotemPlayer`.
 - The `notMinionStat` tag on the entries of a stat set's own stat map (Data.lua 1009-1017); the
   dumped maps carry it today.

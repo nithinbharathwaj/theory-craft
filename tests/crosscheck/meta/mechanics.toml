@@ -698,6 +698,24 @@ cases = [
 ]
 
 [[mechanic]]
+id = "offence.detonation_limit"
+description = "The limit of a detonating skill whose hit rate its detonation caps, with +N to Limit"
+task = "M3-09"
+cases = [
+  { fixture = "offence-detonation-base-limit-earthquake-warrior-l50", control = "offence-detonation-limit-earthquake-warrior-l50" },
+  { fixture = "offence-detonation-limit-earthquake-warrior-l50", control = "offence-detonation-base-limit-earthquake-warrior-l50" },
+]
+
+[[mechanic]]
+id = "offence.corrupted_blood"
+description = "The Corrupted Blood a skill inflicts, scaled by the enemy's power"
+task = "M3-09"
+cases = [
+  { fixture = "offence-corrupted-blood-cry-warrior-l50", control = "offence-corrupted-blood-infernal-cry-warrior-l50" },
+  { fixture = "offence-corrupted-blood-infernal-cry-warrior-l50", control = "offence-corrupted-blood-cry-warrior-l50" },
+]
+
+[[mechanic]]
 id = "offence.dps_combine"
 description = "Average damage, repeats, skill count and total DPS of the main skill"
 task = "M3-15"
