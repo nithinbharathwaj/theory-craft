@@ -53,19 +53,9 @@ schema = "pin-divergences.v1"
 pob_commit = "60e8e7c4b761f12421c6b883e17cf6fa7a94ab65"
 
 tests = [
-  { id = "crates/crosscheck/tests/l1_parser.rs::score_passes_each_grouped_line_overall_and_in_its_form", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: (Tally { pass: 2, divergence: 0, unanswered: 1, errored: 0, wrong: 0 }, Some(Tally { pass: 1, divergence: 0, unanswered: 1, errored: 0, wrong: 0 }))\n right: (Tally { pass: 3, divergence: 0, unanswered: 0, errored: 0, wrong: 0 }, Some(Tally { pass: 2, divergence: 0, unanswered: 0, errored: 0, wrong: 0 }))", reason = '"Grants Skill: Level 20 Malice" goes through grantedExtraSkill (ModParser.lua:2281, 3795), which the parser does not answer yet' },
-  { id = "crates/crosscheck/tests/parser_coverage.rs::render_committed_report_is_current", catch_up = ["C19"], fails_with = 'called `Result::unwrap()` on an `Err` value: Invalid { field: "stale handler", value: "parser:jewelFuncList/(?d+)?? increased effect of non?-keystone passive skills in radius/func" }', reason = "the non-keystone radius jewel handler is bound to the old jewelFuncList entry (ModParser.lua:7450-7632 moved and changed)" },
   { id = "crates/engine/tests/resolve.rs::resolve_with_an_alternate_class_start_variant_reports_it_unsupported", catch_up = ["C2"], fails_with = "assertion `left == right` failed\n  left: []\n right: [\"tree.alternate_class_start\"]", reason = "the class start of PoB 0.28.1 (PassiveSpec.lua:784-799)" },
   { id = "crates/engine/tests/skills.rs::skill_setup_granted_group_takes_no_player_group_of_a_gem_skill", catch_up = ["C6"], fails_with = "assertion `left == right` failed\n  left: ([[\"BrinerotConduitPlayer\"]], Some(\"Tree:635\"))\n right: ([[\"BrinerotConduitPlayer\"], [\"BrinerotConduitPlayer\"]], None)", reason = "the granted BrinerotConduitPlayer group of PoB 0.28.1 (CalcSetup.lua:249-250)" },
-  { id = "crates/modparser/src/handlers/coverage.rs::functions_of_the_committed_tables_are_every_special_fragment_and_called_jewel_function", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: {\"M2-10 fragments\": 169, \"M2-23 remaining\": 1384, \"M5-20 radius_jewels\": 24}\n right: {\"M2-10 fragments\": 168, \"M2-23 remaining\": 1385, \"M5-20 radius_jewels\": 24}", reason = "ModParser.lua 0.28.1 adds a special fragment" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_in_radius_closure_holds_the_captures_pob_passed", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: None\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Other, stage: Called { captures: [Some(\"small\"), Some(\"2% increased flask effect duration\"), None, None, None] }, entry: \"^(%w+) passive skills in radius also grant (.*)$\", site: \"Modules/ModParser.lua:7456\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_in_radius_effect_closure_holds_the_captures_pob_passed", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: None\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Other, stage: Called { captures: [Some(\"20\"), None, None, None, None] }, entry: \"(%d+)%% increased effect of small passive skills in radius$\", site: \"Modules/ModParser.lua:7456\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_other_entry_by_key_is_its_uncalled_wrapper", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Other, stage: Entry, entry: \"notable passive skills in radius grant nothing\", site: \"Modules/ModParser.lua:7632\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Other, stage: Entry, entry: \"notable passive skills in radius grant nothing\", site: \"Modules/ModParser.lua:7450\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_self_entry_by_key_is_its_per_stat_closure", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Itself, stage: Entry, entry: \"1% increased evasion rating per 3 dexterity allocated in radius\", site: \"Modules/ModParser.lua:7477\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Itself, stage: Entry, entry: \"1% increased evasion rating per 3 dexterity allocated in radius\", site: \"Modules/ModParser.lua:7295\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_self_unallocated_entry_by_key_is_its_function", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: ItselfUnallocated, stage: Entry, entry: \"grants all bonuses of unallocated small passive skills in radius\", site: \"Modules/ModParser.lua:7519\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: ItselfUnallocated, stage: Entry, entry: \"grants all bonuses of unallocated small passive skills in radius\", site: \"Modules/ModParser.lua:7337\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_threshold_entry_by_key_is_its_uncalled_closure", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Entry, entry: \"with 40 total intelligence and dexterity in radius, prismatic skills deal 50% less fire damage\", site: \"Modules/ModParser.lua:7540\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Entry, entry: \"with 40 total intelligence and dexterity in radius, prismatic skills deal 50% less fire damage\", site: \"Modules/ModParser.lua:7358\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_threshold_closure_by_call_holds_the_captures_pob_passed", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: None\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Called { captures: [Some(\"5\"), None, None, None, None] }, entry: \"with at least 40 intelligence in radius, fireball has %+(%d+)%% chance to inflict scorch\", site: \"Modules/ModParser.lua:7358\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "xtask/src/mechanics/check.rs::committed_mapping_unmapped_entries_only_go_down", catch_up = ["mechanics"], fails_with = "2925 unmapped entries, above the ceiling of 2883; map the new entries (`cargo xtask mechanics check` lists them)", reason = "PoB 0.28.1 adds 42 unmapped mechanics; each catch-up maps its own, the ceiling stays" },
+  { id = "xtask/src/mechanics/check.rs::committed_mapping_unmapped_entries_only_go_down", catch_up = ["mechanics"], fails_with = "2936 unmapped entries, above the ceiling of 2883; map the new entries (`cargo xtask mechanics check` lists them)", reason = "PoB 0.28.1 adds 42 unmapped mechanics; each catch-up maps its own, the ceiling stays" },
 ]
 
 # Fixtures whose crit captures cannot match yet, and the captures that match or are blocked.
@@ -75,7 +65,7 @@ owner = "crates/engine/tests/offence_crit.rs"
 diverging = [
   { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
 ]
-counts = { passed = 84, blocked = 2 }
+counts = { passed = 94, blocked = 2 }
 
 # Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
 # the stage cannot read yet.
@@ -83,6 +73,12 @@ counts = { passed = 84, blocked = 2 }
 name = "offence.skill_data"
 owner = "crates/engine/tests/offence_skill_data.rs"
 diverging = [
+  { id = 'offence-corrupted-blood-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|skill|1: Unsupported offence.skill_type_stats', count = 2, reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
+  { id = 'offence-corrupted-blood-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|skill|1: /WarcryCastTime: Missing', reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
+  { id = 'offence-corrupted-blood-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|skill|1: /WarcryEffectMod: Missing', reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
+  { id = 'offence-corrupted-blood-infernal-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|main|1: Unsupported offence.skill_type_stats', count = 2, reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
+  { id = 'offence-corrupted-blood-infernal-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|main|1: /WarcryCastTime: Missing', reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
+  { id = 'offence-corrupted-blood-infernal-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|main|1: /WarcryEffectMod: Missing', reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
   { id = 'pass-minion-enemy-witch-l50 offence.entry|player|RaiseZombiePlayer|-|main|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
   { id = 'pass-minion-enemy-witch-l50 offence.entry|player|RaiseZombiePlayer|-|main|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
   { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|fulldps|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
@@ -118,15 +114,8 @@ diverging = [
 [[check]]
 name = "modparser.oracle_lines"
 owner = "crates/modparser/src/driver.rs"
-diverging = [
-  { id = "changed 444 sha256=841e5628d4cd0ffd", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 444 bindings" },
-  { id = "stale 5 sha256=686d51c59f99d66d", catch_up = ["C19"], reason = "the radius jewel bindings name jewelFuncList entries ModParser.lua 0.28.1 no longer has (ModParser.lua:7295-7632)" },
-  { id = "wrong: Banners also grant +.5% to Fire Resistance", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
-  { id = "wrong: Banners also grant +2 Life Regeneration per second", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
-  { id = "wrong: Banners also grant +25% to all Elemental Resistances for affected targets", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
-  { id = "wrong: Banners also grant 10% increased Damage", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
-]
-counts = { answered = 3464, cache_rounded = 0 }
+diverging = []
+counts = { answered = 4246, cache_rounded = 1 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
@@ -272,12 +261,7 @@ owner = "crates/wasm/tests/samples.rs"
 [[check]]
 name = "wasm.parser_parity"
 owner = "crates/wasm/tests/calculate.rs"
-diverging = [
-  { id = 'diagnostics golden=[] ours=[{"invocation":"setup.custom_mods|player|-|-|main|1","kind":"ModLine","line":"10% increased maximum Energy Shield","origin":{"block":0,"kind":"Custom"},"problem":"NotInSource"}]', catch_up = ["C19"], reason = 'our parser leaves the custom line "10% increased maximum Energy Shield" of custom-defences-monk-l50 unanswered while 402 special functions of ModParser.lua 0.28.1 are unbound' },
-  { id = "output/EnergyShield golden=44 ours=40", catch_up = ["C19"], reason = "follows the unanswered line" },
-  { id = "output/EnergyShieldRecoveryCap golden=44 ours=40", catch_up = ["C19"], reason = "follows the unanswered line" },
-  { id = "output/MaximumEnergyShield golden=44 ours=40", catch_up = ["C19"], reason = "follows the unanswered line" },
-]
+diverging = []
 
 # Each `setup-mods` difference of the M1-17, M1-31 and M2-30 fixtures and tree-charms-shaman-l90,
 # as `<fixture> <actor> <layer> <mod name>`.
@@ -309,9 +293,7 @@ owner = "crates/engine/tests/gear.rs"
 [[check]]
 name = "modparser.shared_helpers"
 owner = "crates/modparser/src/driver.rs"
-diverging = [
-  { id = "changed 444, grants changed true, stale 5", catch_up = ["C19"], reason = "444 special functions of ModParser.lua 0.28.1 are not bound yet, and 5 name jewelFuncList entries it no longer has", items = ["local:firstToUpper:", "local:grantedExtraSkill:", "local:mod:"] },
-]
+diverging = []
 
 # Each golden whose main skill is not ours, as `<fixture> golden=<skill> ours=<skill>`.
 [[check]]
@@ -319,6 +301,14 @@ name = "skills.main_group"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
   { id = "golden=RedbladeForgePlayer ours=MeleeUnarmedPlayer", catch_up = ["C6"], reason = "the tree grants RedbladeForgePlayer, PoB's main skill there (CalcSetup.lua:249-250)", items = ["tree-variant-conflict-duelist-l50"] },
+]
+
+# Each traced player skill whose skill ModList differs from its base layer, as
+# `<fixture> <skill>: ours [<mods only ours has>], PoB [<mods only PoB has>]`.
+[[check]]
+name = "skills.mod_list"
+owner = "crates/engine/tests/skills.rs"
+diverging = [
 ]
 
 # Each golden build whose saved default attack slots are not ours, as
@@ -333,8 +323,10 @@ diverging = []
 [[check]]
 name = "skills.calc"
 owner = "crates/engine/tests/skills.rs"
-diverging = []
-counts = { checked = 49 }
+diverging = [
+  { id = 'TriggeredCorruptingCryPlayer: data: ours SkillData({"inheritsGemLevel": Bool(true)}), PoB SkillData({"ignoresTickRate": Bool(false), "inheritsGemLevel": Bool(true), "triggerRate": Number(0.12470382840753211), "triggerSourceUUID": Str("InfernalCry_NO_SLOT_1_1_WS1"), "triggered": Bool(true)})', items = ["offence-corrupted-blood-cry-warrior-l50"], reason = "the trigger rate and source a triggered skill's data holds (CalcTriggers.lua), which we do not calculate" },
+]
+counts = { checked = 53 }
 
 # Each node or option whose walked mods differ from the oracle's, as
 # `node <node> <option>: <the mod names that differ>`.
@@ -377,28 +369,28 @@ diverging = [
 [[check]]
 name = "offence.costs"
 owner = "crates/engine/tests/offence_costs.rs"
-counts = { passed = 78 }
+counts = { passed = 88 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.
 [[check]]
 name = "offence.damage_effects"
 owner = "crates/engine/tests/offence_damage_effects.rs"
-counts = { "M3-15-damage-effects-main-hand" = 25, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 3, "M3-15-damage-effects-skill" = 23 }
+counts = { "M3-15-damage-effects-main-hand" = 27, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 3, "M3-15-damage-effects-skill" = 25 }
 
 # Each entry instance whose hit damage differs, as `<slice> <fixture> <entry>: <why>`, and how many
 # match in each slice.
 [[check]]
 name = "offence.hit_damage"
 owner = "crates/engine/tests/offence_hit_damage.rs"
-counts = { "M3-12-main-hand" = 25, "M3-12-minion" = 1, "M3-12-off-hand" = 3, "M3-12-skill" = 23 }
+counts = { "M3-12-main-hand" = 27, "M3-12-minion" = 1, "M3-12-off-hand" = 3, "M3-12-skill" = 25 }
 
 # Each entry instance whose hand buffs differ, as `<slice> <fixture> <entry>: <why>`, and how many
 # match in each slice.
 [[check]]
 name = "offence.hand_buffs"
 owner = "crates/engine/tests/offence_hand_buffs.rs"
-counts = { "M3-15-hand-buffs-main-hand" = 25, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-off-hand" = 3, "M3-15-hand-buffs-skill" = 23 }
+counts = { "M3-15-hand-buffs-main-hand" = 27, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-off-hand" = 3, "M3-15-hand-buffs-skill" = 25 }
 
 # Each entry instance whose average or combined DPS differs, as `<slice> <fixture> <entry>: <why>`,
 # and how many match in each slice.
@@ -406,14 +398,14 @@ counts = { "M3-15-hand-buffs-main-hand" = 25, "M3-15-hand-buffs-minion" = 1, "M3
 name = "offence.average_dps"
 owner = "crates/engine/tests/offence_average_dps.rs"
 diverging = []
-counts = { "M3-15-main-hand" = 22, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
+counts = { "M3-15-main-hand" = 24, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 25, "M3-15-skill-dual-wield" = 3 }
 
 # Each traced skill with items whose hand or mod flags differ from PoB's or that we do not set
 # up, as `<fixture> <skill>: <differences>`, and how many skills it checks.
 [[check]]
 name = "weapons.flags"
 owner = "crates/engine/tests/weapons.rs"
-counts = { checked = 29 }
+counts = { checked = 31 }
 
 # Each path a golden writes under a declared table that is not declared.
 [[check]]
@@ -459,14 +451,4 @@ name = "pin.stamps"
 owner = "crates/crosscheck/tests/pin_divergences.rs"
 diverging = [
   { id = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", catch_up = ["pb-gen-l3-split"], reason = "gen_l3 cannot write the corpus at 0.28.1 (items.jsonl exceeds the 64 MiB frame cap), so the L3 baseline stays measured at 868135ae", items = ["acceptance/l3-items.toml"] },
-  { id = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", catch_up = ["C19"], reason = "the parser handlers are bound to the 868135ae functions of ModParser.lua", items = [
-    "meta/parser_handlers/ailments.toml", "meta/parser_handlers/ascendancy_a.toml",
-    "meta/parser_handlers/ascendancy_b.toml", "meta/parser_handlers/ascendancy_c.toml",
-    "meta/parser_handlers/bleed_poison_deflection.toml", "meta/parser_handlers/buffs.toml",
-    "meta/parser_handlers/explode_keystones.toml",
-    "meta/parser_handlers/extra_skill_conversion_crit.toml", "meta/parser_handlers/fragments.toml",
-    "meta/parser_handlers/item_skill.toml", "meta/parser_handlers/masteries.toml",
-    "meta/parser_handlers/projectiles_defences.toml", "meta/parser_handlers/radius_jewels.toml",
-    "meta/parser_handlers/remaining.toml", "meta/parser_handlers/traps_minions.toml",
-  ] },
 ]
