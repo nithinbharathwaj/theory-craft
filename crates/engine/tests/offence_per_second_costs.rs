@@ -17,10 +17,7 @@ use common::DATA;
 use common::traced::{fixture_xml, golden, traced_fixtures};
 
 /// Fixtures whose speed differs from PoB's before costs per second read it.
-const WRONG_SPEED: [&str; 2] = [
-    "port-attacks-dual-wield-alternating-warrior-l50",
-    "port-skills-flicker-strike-power-charges-monk-l50",
-];
+const WRONG_SPEED: [&str; 1] = ["port-skills-flicker-strike-power-charges-monk-l50"];
 
 /// The player's golden output of fixture `id`.
 fn golden_output(id: &str) -> serde_json::Map<String, serde_json::Value> {
