@@ -692,6 +692,18 @@ fn conditions_undecided_by_the_mods_are_reported_once_when_a_tag_reads_them() {
             false,
         ),
         (
+            "a tag reads the glory skill condition",
+            &["Combat"],
+            vec![modifier(
+                "Life",
+                "BASE",
+                "1",
+                &reads("UsedGlorySkillInPast20Sec"),
+            )],
+            vec![],
+            true,
+        ),
+        (
             "scorch from the crit flag alone",
             &["Combat"],
             vec![
@@ -707,6 +719,45 @@ fn conditions_undecided_by_the_mods_are_reported_once_when_a_tag_reads_them() {
             player,
             enemy,
             conditions,
+        });
+        let want: &[&str] = if reported {
+            &["perform.main_skill_conditions"]
+        } else {
+            &[]
+        };
+        assert_eq!(unsupported(&state), want, "{case}");
+    }
+}
+
+#[test]
+fn abyssal_wasting_conditions_are_reported_when_the_enemy_can_be_wasted() {
+    let wasted =
+        r#"{"mod":{"flags":4,"keywordFlags":0,"name":"AbyssalWasted","type":"FLAG","value":true}}"#;
+    let implies = || {
+        modifier(
+            "AbyssalWastingImpliesCondition",
+            "LIST",
+            r#"{"condition":"NeverCrit","applyToEnemy":true}"#,
+            "",
+        )
+    };
+    let cases = [
+        (
+            "both",
+            vec![implies(), modifier("EnemyModifier", "LIST", wasted, "")],
+            true,
+        ),
+        (
+            "no implied condition",
+            vec![modifier("EnemyModifier", "LIST", wasted, "")],
+            false,
+        ),
+        ("the enemy is never wasted", vec![implies()], false),
+    ];
+    for (case, player, reported) in cases {
+        let state = run(Given {
+            player,
+            ..Given::default()
         });
         let want: &[&str] = if reported {
             &["perform.main_skill_conditions"]
