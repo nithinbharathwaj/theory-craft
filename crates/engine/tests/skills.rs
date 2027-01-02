@@ -1976,6 +1976,8 @@ fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
     }
 }
 
+/// Sets up a Witch with the `gems` group and item `lines`; returns Corrupted Cry's `GemLevel`
+/// mods as (value, source), and its level.
 fn corrupted_cry_level(gems: &str, lines: &str) -> (Vec<(f64, String)>, f64) {
     let build = witch_with_lines(&format!("<Skill>{gems}</Skill>"), lines, "");
     let envs = run_setup(&build);
