@@ -1,7 +1,8 @@
 //! Settling the item once every line is read.
 //!
 //! Behaviour reference: Classes/Item.lua ItemClass:ParseRaw, ResolveBaseCandidate (lines
-//! 1922-1976), NormaliseQuality @ 868135ae
+//! 1922-1976), NormaliseQuality @ 868135ae; ItemClass:BuildModList (lines 3075-3080)
+//! @ 60e8e7c4
 
 use std::collections::BTreeSet;
 
@@ -12,6 +13,7 @@ use super::grammar::without_braces;
 use super::{Input, Reader, ReportedWeapon, parse_on};
 use crate::ItemError;
 use crate::catalog::without_parenthesis;
+use crate::display::hide_implicit_display;
 use crate::local::{WeaponData, augment_effects, local_data};
 use crate::model::{Affix, Item, ItemDiagnostic, LineFlag, ModLine, Rarity, Section};
 use crate::order::sort_explicit;
@@ -105,6 +107,7 @@ impl<'c> Reader<'_, 'c> {
         let quality = self.quality.or(base.quality.map(|_| 0.0));
         let mut lines = std::mem::take(&mut self.lines_read);
         self.select(&mut lines);
+        hide_implicit_display(&mut lines, input.data.displays, &base.kind);
         lines.sort_by_key(|line| line.section);
         if self.advanced_copy {
             let unique = matches!(self.rarity, Rarity::Unique | Rarity::Relic)

@@ -25,7 +25,7 @@ const BASES: &str = r#"[
 {"id":"Staff1","name":"Long Quarterstaff","req":{},"type":"Staff","subType":"Warstaff","weapon":{"AttackRateBase":1.4,"CritChanceBase":10,"PhysicalMax":10,"PhysicalMin":6,"Range":13}},
 {"id":"Wand1","name":"Bone Wand","req":{},"type":"Wand","tags":{"wand":true}},
 {"id":"Tower2","name":"Oak Tower Shield","req":{},"type":"Tower Shield","subType":"Armour","armour":{}},
-{"id":"Buckler2","name":"Oak Buckler","req":{},"type":"Buckler","subType":"Evasion","armour":{}},
+{"id":"Buckler2","name":"Oak Buckler","req":{},"type":"Buckler","subType":"Evasion","tags":{"shield":true},"armour":{}},
 {"id":"Targe2","name":"Oak Targe","req":{},"type":"Targe","subType":"Armour/Evasion","armour":{}},
 {"id":"Crest2","name":"Oak Crest Shield","req":{},"type":"Crest Shield","subType":"Armour/Energy Shield","armour":{}},
 {"id":"Staff2","name":"Oak Quarterstaff","req":{},"type":"Quarterstaff","weapon":{"AttackRateBase":1.4,"CritChanceBase":10,"PhysicalMax":10,"PhysicalMin":6,"Range":13}}
@@ -35,6 +35,7 @@ const RUNES: &str = r##"[
 {"name":"Iron Rune","slots":{"armour":{"#1":"+9 to Dexterity","bonded":{"#1":"+20 to maximum Life","statOrder":[5]},"statOrder":[30],"type":"Rune"},"helmet":{"#1":"+1.5% to Fire Resistance","statOrder":[10],"type":"Rune"}}},
 {"name":"Core of Sight","slots":{"armour":{"#1":"+5 to Intelligence","statOrder":[40],"type":"SoulCore"},"helmet":{"#1":"+7% to Cold Resistance","statOrder":[12],"type":"SoulCore"}}},
 {"name":"Probe Rune","slots":{"tower shield":{"#1":"tower shield line","type":"Rune"},"buckler":{"#1":"buckler line","type":"Rune"},"targe":{"#1":"targe line","type":"Rune"},"crest shield":{"#1":"crest shield line","type":"Rune"},"quarterstaff":{"#1":"quarterstaff line","type":"Rune"},"caster":{"#1":"caster line","type":"Rune"}}},
+{"name":"Core of Walls","slots":{"tower shield":{"#1":"walls line","type":"SoulCore"}}},
 {"name":"Core of Twins","slots":{"helmet":{"#1":"+7% to Cold Resistance","statOrder":[12],"type":"SoulCore"},"gloves":{"#1":"Cold Resistance +5%","statOrder":[12],"type":"SoulCore"}}},
 {"name":"Core of Order","slots":{"helmet":{"#1":"+7% to Cold Resistance","statOrder":[12],"type":"SoulCore"},"gloves":{"#1":"+5 to Strength","statOrder":[20],"type":"SoulCore"}}},
 {"name":"Left Rune","slots":{"helmet":{"#1":"+5 to Strength","statOrder":[20],"type":"Rune"}}},
@@ -133,6 +134,7 @@ fn with_data<T>(run: impl FnOnce(&ItemData<'_>) -> T) -> T {
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
         runes: RuneCatalog::new(&runes),
+        displays: &[],
     };
     run(&data)
 }
@@ -272,6 +274,30 @@ fn soul_cores_also_count_as_the_named_type_but_runes_do_not() {
             "This item gains bonuses from Socketed Soul Cores as though it was also a Helmet",
         ]
     );
+}
+
+#[test]
+fn an_item_gaining_bonuses_as_a_shield_counts_as_a_tower_shield_unless_it_is_a_shield() {
+    let items = "This item gains bonuses from Socketed Items as though it was a Shield";
+    let cores = "This item gains bonuses from Socketed Soul Cores as though it was also a Shield";
+    for (base, rune, line, want) in [
+        (
+            "Crimson Amulet",
+            "Probe Rune",
+            items,
+            Some("tower shield line"),
+        ),
+        ("Leather Buckler", "Probe Rune", items, Some("buckler line")),
+        ("Crimson Amulet", "Core of Walls", cores, Some("walls line")),
+        ("Oak Buckler", "Core of Walls", cores, None),
+    ] {
+        let item = parse(&format!(
+            "Rarity: Normal\n{base}\nSockets: S\nRune: {rune}\nImplicits: 0\n{line}"
+        ))
+        .unwrap();
+        let want: Vec<&str> = want.into_iter().chain([line]).collect();
+        assert_eq!(texts(&item), want, "{base}: {line}");
+    }
 }
 
 #[test]
