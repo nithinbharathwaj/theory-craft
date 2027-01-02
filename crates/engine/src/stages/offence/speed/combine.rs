@@ -2,7 +2,7 @@
 //! combined, `offence.combine_speed`.
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § other misc DPS multipliers and
-// combine hit chance and attack speed (lines 3313-3492) @ 868135ae
+// combine hit chance and attack speed (lines 3420-3586) @ 60e8e7c4
 
 use tc_core::calc::hands::{Combine, PerHand, Wielding};
 use tc_core::calc::pob_math::lua;
@@ -222,6 +222,9 @@ impl CombineSpeed<'_> {
         let stats = ctx.state().stats(actor)?;
         let (time, cooldown) = (stats.get(OutStat::Time), stats.get(OutStat::Cooldown));
         if let Some(hit_time) = skill.hit_time_override {
+            ctx.set_stat(actor, OutStat::HitTime, hit_time)?;
+            ctx.set_stat(actor, OutStat::HitSpeed, 1.0 / hit_time)
+        } else if let Some(hit_time) = skill.detonation_hit_time(ctx, actor, time)? {
             ctx.set_stat(actor, OutStat::HitTime, hit_time)?;
             ctx.set_stat(actor, OutStat::HitSpeed, 1.0 / hit_time)
         } else if let Some(time) = skill.time_override {

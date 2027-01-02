@@ -57,6 +57,7 @@ fn with_data<T>(run: impl FnOnce(&ItemData<'_>) -> T) -> T {
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
         runes: RuneCatalog::new(&[]),
+        displays: &[],
     };
     run(&data)
 }
@@ -204,6 +205,27 @@ fn a_sceptre_reads_its_spirit_from_its_base_and_local_spirit_mods() {
         encoded(&slot).len(),
         1,
         "only the quality multiplier is left"
+    );
+}
+
+#[test]
+fn a_sceptre_with_no_spirit_grants_none_and_keeps_its_spirit_mods() {
+    let none = r#"{"flags":0,"keywordFlags":0,"name":"NoSpirit","type":"FLAG","value":true}"#;
+    let flat = r#"{"flags":0,"keywordFlags":0,"name":"Spirit","type":"BASE","value":20}"#;
+    let text = "Rarity: Unique\nName\nRattling Sceptre\nImplicits: 0\nHas No Spirit\n+20 to Spirit";
+    let answers = [("Has No Spirit", none), ("+20 to Spirit", flat)];
+    let names = |slot| {
+        let slot = slot_mods(text, &answers, Some(slot));
+        let names: Vec<String> = slot.mods.iter().map(|m| m.name.to_pob()).collect();
+        (slot.spirit, names)
+    };
+    let quality = "Multiplier:QualityOnWeapon 1".to_owned();
+    assert_eq!(names(1), (None, vec!["Spirit".to_owned(), quality]));
+    let quality = "Multiplier:QualityOnWeapon 2".to_owned();
+    assert_eq!(
+        names(2),
+        (None, vec!["NoSpirit".into(), "Spirit".into(), quality]),
+        "slot 1 already took the item's spirit"
     );
 }
 
