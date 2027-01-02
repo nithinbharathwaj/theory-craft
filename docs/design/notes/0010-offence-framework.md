@@ -218,16 +218,11 @@ state (note 0011 §2: flags, cfg, data, ModList and weapons) holds neither table
 
 ## 5. Order-sensitive arithmetic
 
-- **`pairs` order in the conversion.** PoB applies the temporary conversions of a source with
-  `pairs` over string keys (`:2640–2652`), whose order changes between processes (crosscheck.md
-  §15). An entry for a skill-converted destination sets that destination's share, overwriting
-  what an earlier entry added to it, and float additions into one share can land in either
-  order. The final `mult` is recomputed from the rounded shares, so only the shares matter. The
-  matrix applies a source's entries (at most five) in every order; when the rounded shares
-  differ between orders, it keeps PoB's list order and reports the source in
-  `ConversionMatrix::order_dependent()`. M3-11 turns every reported source into the
-  `offence.conversion_order` diagnostic (`Unsupported`); the stage never uses the list-order
-  shares silently, so no result relies on an order PoB does not fix.
+- **Two ordered passes in the conversion** (`CalcOffence.lua:2664–2758` @ 60e8e7c4b). PoB
+  applies a source's global conversions "simultaneously" in two passes over `dmgTypeList`: first
+  it sets every remaining share (the unconverted `mult` and each skill-converted destination),
+  then it adds every conversion, in list order. No addition is overwritten and no result depends
+  on `pairs` order; the matrix does the same.
 - **Gain-as.** The gain table (§1) is filled in every loop B pass, so "gain as extra" mods change
   hit damage: `port-itemparse-rune-effect-sorceress-l50` gains 36% of its physical damage as
   fire, and its golden's `FireSummedMinBase` is `0.72`, twice `0.36`. Gains are not rounded, the
@@ -242,7 +237,8 @@ state (note 0011 §2: flags, cfg, data, ModList and weapons) holds neither table
 - **Unit, `ConversionMatrix`:** no conversion (`mult` 1); scaling over 100% (TestOffence: three
   40% conversions give 0.33 each, `mult` = `1 - 0.99`, bit for bit); fractional `summed`
   (`port-offence-conversion-fractional`: Physical 2 → `PhysicalSummed` 1.5, `ColdSummed` 0.5);
-  skill then global conversion; negative sums clamped; the order-dependent shape reported.
+  skill then global conversion; negative sums clamped; a global conversion adding to a skill-converted
+  share.
 - **Unit, gain:** the rune-effect golden's gained fire bit for bit;
   `offence-conversion-skill-global-ranger-l50`'s golden (a skill conversion, a global conversion
   out of its destination and a gain into it) for the shares, `mult` and every `summed` bit for
