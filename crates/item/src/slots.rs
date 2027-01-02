@@ -25,6 +25,9 @@ pub struct SlotMods {
     pub spirit: Option<f64>,
     /// The charm slots the item grants, for a base with charm slots.
     pub charm_limit: Option<f64>,
+    /// Whether the item lets its socketed Idols use their bonded mods, which these mods leave
+    /// out, and has an Idol with bonded lines.
+    pub bonded_idols: bool,
 }
 
 type Local = (&'static str, ModKind, ModFlags);
@@ -99,8 +102,11 @@ const BLOCK_LOCALS: [Local; 2] = [
     ("BlockChance", ModKind::Inc, NONE),
 ];
 
-const ITEM_LOCALS: [Local; 5] = [
-    ("SocketedIdolsUseBondedModifiers", ModKind::Flag, NONE),
+const IDOL_UNLOCK: Local = ("SocketedIdolsUseBondedModifiers", ModKind::Flag, NONE);
+
+const NO_SPIRIT: Local = ("NoSpirit", ModKind::Flag, NONE);
+
+const ITEM_LOCALS: [Local; 4] = [
     ("SocketedSoulCoreEffect", ModKind::Inc, NONE),
     ("SocketedRuneEffect", ModKind::Inc, NONE),
     ("SocketedAugmentItemEffect", ModKind::Inc, NONE),
@@ -147,17 +153,27 @@ struct Found {
     any_true: bool,
 }
 
-fn take(mods: &mut Vec<Modifier>, (name, kind, flags): Local) -> Found {
-    let name = ModName::from_pob(name);
+fn is_local(m: &Modifier, name: &ModName, (_, kind, flags): Local) -> bool {
+    m.name == *name
+        && m.kind == kind
+        && m.flags == flags
+        && m.keyword_flags == KeywordFlags::empty()
+        && m.tags
+            .first()
+            .is_none_or(|tag| slot_tag(tag).is_some_and(|(kind, _)| kind == "InSlot"))
+}
+
+fn has_flag(mods: &[Modifier], local: Local) -> bool {
+    let name = ModName::from_pob(local.0);
+    mods.iter()
+        .any(|m| is_local(m, &name, local) && !matches!(m.value, ModValue::Bool(false)))
+}
+
+fn take(mods: &mut Vec<Modifier>, local: Local) -> Found {
+    let name = ModName::from_pob(local.0);
     let mut found = Found::default();
     mods.retain(|m| {
-        let local = m.name == name
-            && m.kind == kind
-            && m.flags == flags
-            && m.keyword_flags == KeywordFlags::empty()
-            && m.tags
-                .first()
-                .is_none_or(|tag| slot_tag(tag).is_some_and(|(kind, _)| kind == "InSlot"));
+        let local = is_local(m, &name, local);
         if local {
             match &m.value {
                 ModValue::Number(value) => found.sum += value,
@@ -365,8 +381,20 @@ impl Item {
         } else {
             None
         };
-        let base_list = self.base_list(data, source)?;
-        Ok(Some(self.for_slot(base, base_list, slot, source)))
+        let (base_list, unlocks_idols) = self.base_list(data, source)?;
+        let mut mods = self.for_slot(base, base_list, slot, source);
+        mods.bonded_idols = unlocks_idols && self.has_bonded_idol_lines();
+        Ok(Some(mods))
+    }
+
+    fn has_bonded_idol_lines(&self) -> bool {
+        self.lines.iter().any(|line| {
+            line.flags.contains(&LineFlag::Bonded)
+                && !line.flags.contains(&LineFlag::Disabled)
+                && line.augment.as_deref() == Some("Idol")
+                && line.extra.is_none()
+                && !line.mods.is_empty()
+        })
     }
 
     /// The item's mods before they are split by slot, with `source` as their source.
@@ -375,7 +403,7 @@ impl Item {
     ///
     /// [`ItemError::UnscalableRuneMod`] when a rune line's mod cannot be scaled.
     pub fn base_mods(&self, data: &ItemData<'_>, source: &str) -> Result<Vec<Modifier>, ItemError> {
-        self.base_list(data, source)
+        self.base_list(data, source).map(|(mods, _)| mods)
     }
 
     /// The weapon's stats in slot `slot`; none for an item that is no weapon.
@@ -425,7 +453,11 @@ impl Item {
         })
     }
 
-    fn base_list(&self, data: &ItemData<'_>, source: &str) -> Result<Vec<Modifier>, ItemError> {
+    fn base_list(
+        &self,
+        data: &ItemData<'_>,
+        source: &str,
+    ) -> Result<(Vec<Modifier>, bool), ItemError> {
         let mut mods: Vec<Modifier> = self
             .base_lines()
             .flat_map(|line| {
@@ -442,6 +474,7 @@ impl Item {
         if NO_ENERGY_SHIELD.contains(&&*self.name) {
             mods.push(list_mod("ArmourData", "EnergyShield", 0.0));
         }
+        let unlocks_idols = take(&mut mods, IDOL_UNLOCK).any_true;
         take_all(&mut mods, &ITEM_LOCALS);
         let restricted = mods.iter().any(|m| {
             m.name == ModName::from_pob("JewelSocketRestriction")
@@ -463,7 +496,7 @@ impl Item {
             }
             take_all(&mut mods, &REQUIREMENT_LOCALS);
         }
-        Ok(mods)
+        Ok((mods, unlocks_idols))
     }
 
     fn for_slot(
@@ -501,11 +534,16 @@ impl Item {
                 Some("Quality"),
             ));
         }
-        let spirit = base.spirit.map(|spirit| {
-            let flat = spirit + take(&mut mods, ("Spirit", ModKind::Base, NONE)).sum;
-            let inc = take(&mut mods, ("Spirit", ModKind::Inc, NONE)).sum;
-            round(flat * (1.0 + inc / 100.0))
-        });
+        let spirit = match base.spirit {
+            Some(_) if slot == Some(2) && has_flag(&mods, NO_SPIRIT) => None,
+            Some(_) if take(&mut mods, NO_SPIRIT).any_true => None,
+            Some(spirit) => {
+                let flat = spirit + take(&mut mods, ("Spirit", ModKind::Base, NONE)).sum;
+                let inc = take(&mut mods, ("Spirit", ModKind::Inc, NONE)).sum;
+                Some(round(flat * (1.0 + inc / 100.0)))
+            }
+            None => None,
+        };
         let charm_limit = base
             .charm_limit
             .map(|limit| limit + take(&mut mods, ("CharmLimit", ModKind::Base, NONE)).sum);
@@ -537,6 +575,7 @@ impl Item {
             mods,
             spirit,
             charm_limit,
+            bonded_idols: false,
         }
     }
 }

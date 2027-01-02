@@ -36,6 +36,8 @@ pub enum OutFamily {
     HandOffence,
     /// The `Offence` family of `outputs.toml`.
     Offence,
+    /// The `SpeedMods` family of `outputs.toml`.
+    SpeedMods,
     /// The `OffenceSkill` family of `outputs.toml`.
     OffenceSkill,
     /// The `OffenceCosts` family of `outputs.toml`.
@@ -60,7 +62,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Charms,
         Self::Attributes,
         Self::WeaponBaseStats,
@@ -75,6 +77,7 @@ impl OutFamily {
         Self::Defences,
         Self::HandOffence,
         Self::Offence,
+        Self::SpeedMods,
         Self::OffenceSkill,
         Self::OffenceCosts,
         Self::OffenceSpeed,
@@ -105,6 +108,7 @@ impl OutFamily {
             Self::Defences => "Defences",
             Self::HandOffence => "HandOffence",
             Self::Offence => "Offence",
+            Self::SpeedMods => "SpeedMods",
             Self::OffenceSkill => "OffenceSkill",
             Self::OffenceCosts => "OffenceCosts",
             Self::OffenceSpeed => "OffenceSpeed",
@@ -122,6 +126,8 @@ impl OutFamily {
 /// A scalar stat of an actor's output, projected to `/<name>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OutStat {
+    /// PoB's `CharmLimit`, in family `Charms`.
+    CharmLimit,
     /// PoB's `EmptyCharms`, in family `Charms`.
     EmptyCharms,
     /// PoB's `Str`, in family `Attributes`.
@@ -1148,6 +1154,12 @@ pub enum OutStat {
     EnemyManaRegen,
     /// PoB's `EnemyEnergyShieldRegen`, in family `Offence`.
     EnemyEnergyShieldRegen,
+    /// PoB's `ActionSpeedMod`, in family `SpeedMods`.
+    ActionSpeedMod,
+    /// PoB's `MovementSpeedMod`, in family `SpeedMods`.
+    MovementSpeedMod,
+    /// PoB's `EffectiveMovementSpeedMod`, in family `SpeedMods`.
+    EffectiveMovementSpeedMod,
     /// PoB's `AreaOfEffectMod`, in family `OffenceSkill`.
     AreaOfEffectMod,
     /// PoB's `ArmourBreakPerHit`, in family `OffenceSkill`.
@@ -1408,7 +1420,8 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 641] = [
+    pub const ALL: [Self; 645] = [
+        Self::CharmLimit,
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1922,6 +1935,9 @@ impl OutStat {
         Self::EnemyLifeRegen,
         Self::EnemyManaRegen,
         Self::EnemyEnergyShieldRegen,
+        Self::ActionSpeedMod,
+        Self::MovementSpeedMod,
+        Self::EffectiveMovementSpeedMod,
         Self::AreaOfEffectMod,
         Self::ArmourBreakPerHit,
         Self::ActiveTrapLimit,
@@ -2056,6 +2072,7 @@ impl OutStat {
     #[must_use]
     pub const fn pob_name(self) -> &'static str {
         match self {
+            Self::CharmLimit => "CharmLimit",
             Self::EmptyCharms => "EmptyCharms",
             Self::Str => "Str",
             Self::Dex => "Dex",
@@ -2569,6 +2586,9 @@ impl OutStat {
             Self::EnemyLifeRegen => "EnemyLifeRegen",
             Self::EnemyManaRegen => "EnemyManaRegen",
             Self::EnemyEnergyShieldRegen => "EnemyEnergyShieldRegen",
+            Self::ActionSpeedMod => "ActionSpeedMod",
+            Self::MovementSpeedMod => "MovementSpeedMod",
+            Self::EffectiveMovementSpeedMod => "EffectiveMovementSpeedMod",
             Self::AreaOfEffectMod => "AreaOfEffectMod",
             Self::ArmourBreakPerHit => "ArmourBreakPerHit",
             Self::ActiveTrapLimit => "ActiveTrapLimit",
@@ -2704,6 +2724,7 @@ impl OutStat {
     #[must_use]
     pub const fn family(self) -> OutFamily {
         match self {
+            Self::CharmLimit => OutFamily::Charms,
             Self::EmptyCharms => OutFamily::Charms,
             Self::Str => OutFamily::Attributes,
             Self::Dex => OutFamily::Attributes,
@@ -3217,6 +3238,9 @@ impl OutStat {
             Self::EnemyLifeRegen => OutFamily::Offence,
             Self::EnemyManaRegen => OutFamily::Offence,
             Self::EnemyEnergyShieldRegen => OutFamily::Offence,
+            Self::ActionSpeedMod => OutFamily::SpeedMods,
+            Self::MovementSpeedMod => OutFamily::SpeedMods,
+            Self::EffectiveMovementSpeedMod => OutFamily::SpeedMods,
             Self::AreaOfEffectMod => OutFamily::OffenceSkill,
             Self::ArmourBreakPerHit => OutFamily::OffenceSkill,
             Self::ActiveTrapLimit => OutFamily::OffenceSkill,
@@ -3352,6 +3376,7 @@ impl OutStat {
     #[must_use]
     pub const fn kind(self) -> ValueKind {
         match self {
+            Self::CharmLimit => ValueKind::Number,
             Self::EmptyCharms => ValueKind::Number,
             Self::Str => ValueKind::Number,
             Self::Dex => ValueKind::Number,
@@ -3865,6 +3890,9 @@ impl OutStat {
             Self::EnemyLifeRegen => ValueKind::Number,
             Self::EnemyManaRegen => ValueKind::Number,
             Self::EnemyEnergyShieldRegen => ValueKind::Number,
+            Self::ActionSpeedMod => ValueKind::Number,
+            Self::MovementSpeedMod => ValueKind::Number,
+            Self::EffectiveMovementSpeedMod => ValueKind::Number,
             Self::AreaOfEffectMod => ValueKind::Number,
             Self::ArmourBreakPerHit => ValueKind::Number,
             Self::ActiveTrapLimit => ValueKind::Number,
@@ -4007,7 +4035,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 641] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 645] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -4016,6 +4044,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 641] = [
     ("AccuracyHitChanceUncapped", OutStat::AccuracyHitChanceUncapped),
     ("AccuracyOnWeapon 1", OutStat::AccuracyOnWeapon1),
     ("AccuracyOnWeapon 2", OutStat::AccuracyOnWeapon2),
+    ("ActionSpeedMod", OutStat::ActionSpeedMod),
     ("ActiveEarthquakeLimit", OutStat::ActiveEarthquakeLimit),
     ("ActiveMineLimit", OutStat::ActiveMineLimit),
     ("ActiveMinionLimit", OutStat::ActiveMinionLimit),
@@ -4129,6 +4158,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 641] = [
     ("ChaosStoredHitMin", OutStat::ChaosStoredHitMin),
     ("ChaosSummedMaxBase", OutStat::ChaosSummedMaxBase),
     ("ChaosSummedMinBase", OutStat::ChaosSummedMinBase),
+    ("CharmLimit", OutStat::CharmLimit),
     ("ChillChanceOnCrit", OutStat::ChillChanceOnCrit),
     ("ChillChanceOnHit", OutStat::ChillChanceOnHit),
     ("ColdCritAverage", OutStat::ColdCritAverage),
@@ -4200,6 +4230,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 641] = [
     ("EffectiveBlockChance", OutStat::EffectiveBlockChance),
     ("EffectiveBoltCount", OutStat::EffectiveBoltCount),
     ("EffectiveCooldown", OutStat::EffectiveCooldown),
+    ("EffectiveMovementSpeedMod", OutStat::EffectiveMovementSpeedMod),
     ("EffectiveProjectileBlockChance", OutStat::EffectiveProjectileBlockChance),
     ("EffectiveReloadTime", OutStat::EffectiveReloadTime),
     ("EffectiveSpellBlockChance", OutStat::EffectiveSpellBlockChance),
@@ -4479,6 +4510,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 641] = [
     ("MissingTotemColdResist", OutStat::MissingTotemColdResist),
     ("MissingTotemFireResist", OutStat::MissingTotemFireResist),
     ("MissingTotemLightningResist", OutStat::MissingTotemLightningResist),
+    ("MovementSpeedMod", OutStat::MovementSpeedMod),
     ("MovementSpeedWhileUsingSkill", OutStat::MovementSpeedWhileUsingSkill),
     ("MovementSpeedWhileUsingSkillPercent", OutStat::MovementSpeedWhileUsingSkillPercent),
     ("NecroticPoison", OutStat::NecroticPoison),
@@ -4652,7 +4684,8 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 641] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 641] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 645] = [
+    "CharmLimit",
     "EmptyCharms",
     "Str",
     "Dex",
@@ -5166,6 +5199,9 @@ pub(crate) static OUT_STAT_NAMES: [&str; 641] = [
     "EnemyLifeRegen",
     "EnemyManaRegen",
     "EnemyEnergyShieldRegen",
+    "ActionSpeedMod",
+    "MovementSpeedMod",
+    "EffectiveMovementSpeedMod",
     "AreaOfEffectMod",
     "ArmourBreakPerHit",
     "ActiveTrapLimit",

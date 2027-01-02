@@ -18,7 +18,7 @@ use tc_crosscheck::injected::checkpoint;
 use tc_data::GameData;
 use tc_engine::perform::{
     ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
-    Mitigation, PerformStages, Pools, Resistances,
+    Mitigation, PerformStages, Pools, Resistances, SpeedMods,
 };
 use tc_engine::{
     ActorRef, CalcError, InvocationId, OutFamily, Stage, StageCtx, StageId, calculate_with,
@@ -122,6 +122,7 @@ fn ours(id: &str) -> Vec<&'static str> {
     let (charges, misc_buffs, base_defences) =
         (Charges::new(), MiscBuffs::new(), BaseDefences::new());
     let (block, mitigation) = (Block::new(&DATA), Mitigation::new(&DATA));
+    let speed = SpeedMods::new(&DATA);
     let perform = PerformStages {
         keystones: &keystones,
         attributes: &probe,
@@ -134,6 +135,7 @@ fn ours(id: &str) -> Vec<&'static str> {
         block: &block,
         base_defences: &base_defences,
         mitigation: &mitigation,
+        speed: &speed,
     };
     calculate_with(&build, &DATA, source, perform, budget).unwrap();
     probe.held.into_inner().unwrap()
