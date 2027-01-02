@@ -180,10 +180,11 @@ fn golden_differences(name: &str, payload: &str) -> Vec<String> {
 }
 
 /// Each stat of `value` under `path`, a hand's table split into its stats as the golden's
-/// `/<hand>/<stat>` keys are; a tagged value such as `{"$t": "empty"}` stays whole.
+/// `/<hand>/<stat>` keys are; a tagged value such as `{"$t": "empty"}` or `{"$f": "-0"}` stays
+/// whole.
 fn flatten<'v>(path: String, value: &'v Value, out: &mut Vec<(String, &'v Value)>) {
     match value {
-        Value::Object(table) if !table.contains_key("$t") => {
+        Value::Object(table) if !table.keys().any(|key| key.starts_with('$')) => {
             for (stat, value) in table {
                 flatten(format!("{path}/{stat}"), value, out);
             }
