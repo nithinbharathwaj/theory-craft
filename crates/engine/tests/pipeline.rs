@@ -1,0 +1,414 @@
+//! `Pipeline`: the schedule production `calculate` builds after setup, for the main skill setup
+//! chose, and what a disabled main skill writes.
+
+// Tests may unwrap and panic (docs/standards/rust.md); clippy does not see helpers as tests.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use tc_build::{Build, Limits};
+use tc_core::RequestBudget;
+use tc_core::budget::{BudgetLimits, Counter};
+use tc_core::canon::{CanonKey, CanonValue};
+use tc_data::FileName;
+use tc_engine::perform::{
+    ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
+    Mitigation, PerformStages, Pools, Resistances, SpeedMods,
+};
+use tc_engine::setup::resolve;
+use tc_engine::{CalcEnv, CalcError, DiagnosticKind, Pipeline, Step, calculate, calculate_with};
+
+use common::traced::{fixture_xml, golden};
+use common::{DATA, WITCH, Xml, data_with};
+
+/// Each step after setup's last checkpoint, as its invocation id or checkpoint instance.
+fn steps_after_setup(build: &Build) -> Vec<String> {
+    let budget = &mut RequestBudget::default();
+    let resolved = resolve(build, &DATA, DATA.oracle(), budget).unwrap();
+    let env = CalcEnv::new(build, &DATA, &resolved);
+    let pipeline = Pipeline::new(build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
+    let run = pipeline.run(budget).unwrap();
+    let steps = run.schedule.steps();
+    let setup_end = steps
+        .iter()
+        .rposition(|step| {
+            matches!(step, Step::Checkpoint { instance } if instance.checkpoint.name() == "SetupModDb")
+        })
+        .unwrap();
+    steps[setup_end + 1..]
+        .iter()
+        .filter_map(|step| match step {
+            Step::Run { id, .. } => Some(id.to_string()),
+            Step::Checkpoint { instance } => Some(instance.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn fixture(id: &str) -> Build {
+    let xml = fixture_xml(id);
+    Build::from_xml(
+        xml.as_bytes(),
+        &Limits::default(),
+        &mut RequestBudget::default(),
+    )
+    .unwrap()
+}
+
+/// The ids of `stages` for `skill` with `hand` (`-` for none), each the first occurrence.
+fn ids(stages: &[&str], skill: &str, hand: &str) -> Vec<String> {
+    stages
+        .iter()
+        .map(|stage| format!("{stage}|player|{skill}|{hand}|main|1"))
+        .collect()
+}
+
+/// The perform steps for `skill`, then offence's four skill-level stages.
+fn perform_and_skill_level(skill: &str) -> Vec<String> {
+    let perform = [
+        "perform.keystones",
+        "perform.attributes",
+        "perform.keystones_after_buffs",
+        "perform.charges",
+        "perform.misc_buffs",
+        "defence.armour_items",
+        "defence.pools",
+        "defence.resists",
+        "defence.block",
+        "defence.base_defences",
+        "defence.mitigation",
+        "defence.speed",
+        "AfterDefence",
+    ];
+    let skill_level = [
+        "offence.skill_data",
+        "offence.costs",
+        "offence.conversion",
+        "offence.pass_list",
+    ];
+    [ids(&perform, skill, "-"), ids(&skill_level, skill, "-")].concat()
+}
+
+const LOOP_B: [&str; 5] = [
+    "offence.hand_buffs",
+    "offence.crit",
+    "offence.damage_effects",
+    "offence.hit_damage",
+    "offence.average_dps",
+];
+
+#[test]
+fn run_of_a_spell_pushes_one_skill_pass_after_the_perform_steps() {
+    let skill = "FireballPlayer";
+    let want = [
+        perform_and_skill_level(skill),
+        ids(
+            &["offence.hit_chance_speed", "offence.combine_speed"],
+            skill,
+            "-",
+        ),
+        ids(&LOOP_B, skill, "-"),
+        ids(&["offence.combine_dps", "AfterOffence"], skill, "-"),
+    ]
+    .concat();
+    let build = fixture("port-offence-conversion-fractional-sorceress-l50");
+    assert_eq!(steps_after_setup(&build), want);
+}
+
+#[test]
+fn run_of_a_bow_attack_pushes_a_main_hand_pass_only() {
+    let skill = "IceShotPlayer";
+    let want = [
+        perform_and_skill_level(skill),
+        ids(&["offence.hit_chance_speed"], skill, "MainHand"),
+        ids(&["offence.combine_speed"], skill, "-"),
+        ids(&LOOP_B, skill, "MainHand"),
+        ids(&["offence.combine_dps", "AfterOffence"], skill, "-"),
+    ]
+    .concat();
+    let build = fixture("port-skills-barrage-ice-shot-ranger-l50");
+    assert_eq!(steps_after_setup(&build), want);
+}
+
+#[test]
+fn run_of_a_dual_wield_attack_pushes_each_loop_main_hand_then_off_hand() {
+    let skill = "BoneshatterPlayer";
+    let want = [
+        perform_and_skill_level(skill),
+        ids(&["offence.hit_chance_speed"], skill, "MainHand"),
+        ids(&["offence.hit_chance_speed"], skill, "OffHand"),
+        ids(&["offence.combine_speed"], skill, "-"),
+        ids(&LOOP_B, skill, "MainHand"),
+        ids(&LOOP_B, skill, "OffHand"),
+        ids(&["offence.combine_dps", "AfterOffence"], skill, "-"),
+    ]
+    .concat();
+    let build = fixture("pass-dual-wield-maces-warrior-l50");
+    assert_eq!(steps_after_setup(&build), want);
+}
+
+/// A Witch whose one group, the main one, holds Boneshatter, an attack no empty hand can use.
+fn disabled_boneshatter() -> Build {
+    witch_with("BoneshatterPlayer")
+}
+
+/// A level-1 Witch whose one group, the main one, holds `skill`.
+fn witch_with(skill: &str) -> Build {
+    let skills = format!(
+        r#"<Skills><SkillSet id="1"><Skill><Gem skillId="{skill}" level="1" quality="0"/></Skill></SkillSet></Skills>"#
+    );
+    let spec = format!(r#"{WITCH} nodes="""#);
+    let mut build = Xml {
+        spec: &spec,
+        rest: &skills,
+        ..Xml::default()
+    }
+    .build();
+    build.main_socket_group = 1.0;
+    build
+}
+
+#[test]
+fn run_of_a_disabled_skill_pushes_only_skill_data_and_after_offence() {
+    let skill = "BoneshatterPlayer";
+    let want = [
+        perform_and_skill_level(skill)[..13].to_vec(),
+        ids(&["offence.skill_data", "AfterOffence"], skill, "-"),
+    ]
+    .concat();
+    assert_eq!(steps_after_setup(&disabled_boneshatter()), want);
+}
+
+#[test]
+fn calculate_of_a_disabled_skill_writes_zero_combined_dps_and_no_hand_or_dps() {
+    let budget = &mut RequestBudget::default();
+    let calculation = calculate(&disabled_boneshatter(), &DATA, DATA.oracle(), budget).unwrap();
+    let CanonValue::Object(output) = calculation.output() else {
+        panic!("{:?}", calculation.output());
+    };
+    let key = |name: &str| CanonKey::Str(name.into());
+    assert_eq!(
+        output.get(&key("CombinedDPS")),
+        Some(&CanonValue::Number(0.0))
+    );
+    for absent in ["MainHand", "OffHand", "TotalDPS"] {
+        assert!(!output.contains_key(&key(absent)), "{absent}");
+    }
+    let mechanics: Vec<_> = (calculation.diagnostics().iter())
+        .map(|diagnostic| &diagnostic.kind)
+        .collect();
+    let reservation = DiagnosticKind::Unsupported {
+        mechanic: "defence.skill_reservation",
+    };
+    assert_eq!(mechanics, [&reservation]);
+}
+
+#[test]
+fn stages_lists_setup_perform_and_offence_once_each_in_run_order() {
+    let build = disabled_boneshatter();
+    let budget = &mut RequestBudget::default();
+    let resolved = resolve(&build, &DATA, DATA.oracle(), budget).unwrap();
+    let env = CalcEnv::new(&build, &DATA, &resolved);
+    let pipeline = Pipeline::new(&build, &DATA, &resolved, &env, DATA.oracle()).unwrap();
+    let ids: Vec<&str> = pipeline.stages().map(|stage| stage.id().name()).collect();
+    assert_eq!(ids.len(), 35, "{ids:?}");
+    assert_eq!(ids[..2], ["setup.class_attributes", "setup.base_mods"]);
+    assert_eq!(
+        ids[10..25],
+        [
+            "setup.skills",
+            "perform.keystones",
+            "perform.attributes",
+            "perform.keystones_after_buffs",
+            "perform.charges",
+            "perform.misc_buffs",
+            "defence.armour_items",
+            "defence.pools",
+            "defence.resists",
+            "defence.block",
+            "defence.base_defences",
+            "defence.mitigation",
+            "defence.speed",
+            "offence.skill_data",
+            "offence.costs",
+        ]
+    );
+    assert_eq!(ids[34], "offence.combine_dps");
+}
+
+#[test]
+fn calculate_of_a_warcry_writes_its_cast_time_and_reports_its_skill_type() {
+    let id = "skills-multi-effect-warrior-l1";
+    let budget = &mut RequestBudget::default();
+    let calculation = calculate(&fixture(id), &DATA, DATA.oracle(), budget).unwrap();
+    let golden = std::fs::read(common::traced::golden().join(id).join("golden.json")).unwrap();
+    let golden: serde_json::Value = serde_json::from_slice(&golden).unwrap();
+    let want = golden["actors"]["player"]["output"]["/WarcryCastTime"].as_f64();
+    let CanonValue::Object(output) = calculation.output() else {
+        panic!("{:?}", calculation.output());
+    };
+    let got = output.get(&CanonKey::Str("WarcryCastTime".into()));
+    assert_eq!(got, want.map(CanonValue::Number).as_ref());
+    let skill_type = DiagnosticKind::Unsupported {
+        mechanic: "offence.skill_type_stats",
+    };
+    assert!(
+        calculation
+            .diagnostics()
+            .iter()
+            .any(|d| d.kind == skill_type),
+        "{:?}",
+        calculation.diagnostics()
+    );
+}
+
+#[test]
+fn calculate_answers_every_l4_build_without_an_offence_error() {
+    let mut ids: Vec<String> = std::fs::read_dir(golden())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    ids.sort_unstable();
+    assert!(ids.len() > 100, "{} fixtures", ids.len());
+    for id in ids {
+        let budget = &mut RequestBudget::default();
+        let calculation = calculate(&fixture(&id), &DATA, DATA.oracle(), budget);
+        let calculation = calculation.unwrap_or_else(|err| panic!("{id}: {err}"));
+        let failed = (calculation.diagnostics().iter())
+            .find(|diagnostic| matches!(diagnostic.kind, DiagnosticKind::Failed { .. }));
+        assert_eq!(failed, None, "{id}");
+    }
+}
+
+#[test]
+fn calculate_drops_offence_and_reports_its_error_but_keeps_setup_and_perform_outputs() {
+    let data = data_with(FileName::Enums, |record| {
+        let CanonValue::Object(enums) = record else {
+            panic!("{record:?}");
+        };
+        let Some(CanonValue::Object(types)) = enums.get_mut(&CanonKey::Str("SkillType".into()))
+        else {
+            panic!("{enums:?}");
+        };
+        let moving = types.remove(&CanonKey::Str("UsableWhileMoving".into()));
+        moving.unwrap();
+    });
+    let build = fixture("port-offence-conversion-fractional-sorceress-l50");
+    let budget = &mut RequestBudget::default();
+    let calculation = calculate(&build, &data, data.oracle(), budget).unwrap();
+    let CanonValue::Object(output) = calculation.output() else {
+        panic!("{:?}", calculation.output());
+    };
+    let key = |name: &str| CanonKey::Str(name.into());
+    for kept in ["Life", "Str", "FireResist", "MovementSpeedMod"] {
+        assert!(output.contains_key(&key(kept)), "{kept}");
+    }
+    for dropped in ["ManaCost", "HitChance", "TotalDPS", "MainHand", "Speed"] {
+        assert!(!output.contains_key(&key(dropped)), "{dropped}");
+    }
+    let failed: Vec<_> = (calculation.diagnostics().iter())
+        .filter_map(|diagnostic| match &diagnostic.kind {
+            DiagnosticKind::Failed { mechanic, message } => Some((
+                diagnostic.invocation.to_string(),
+                *mechanic,
+                message.clone(),
+            )),
+            _ => None,
+        })
+        .collect();
+    let [(invocation, mechanic, message)] = &failed[..] else {
+        panic!("{failed:?}");
+    };
+    assert_eq!(
+        invocation,
+        "offence.skill_data|player|FireballPlayer|-|main|1"
+    );
+    assert_eq!(*mechanic, "offence.error");
+    assert!(message.contains("UsableWhileMoving"), "{message}");
+    let checkpoints: Vec<String> = (calculation.captures().iter())
+        .map(|capture| capture.instance.checkpoint.name().to_owned())
+        .collect();
+    assert!(
+        checkpoints.contains(&"AfterDefence".to_owned()),
+        "{checkpoints:?}"
+    );
+    assert!(
+        !checkpoints.contains(&"AfterOffence".to_owned()),
+        "{checkpoints:?}"
+    );
+}
+
+#[test]
+fn calculate_adds_the_wolf_and_bear_form_mods_of_the_main_skill() {
+    let output = |skill: &str| {
+        let budget = &mut RequestBudget::default();
+        let calculation = calculate(&witch_with(skill), &DATA, DATA.oracle(), budget).unwrap();
+        let CanonValue::Object(output) = calculation.output() else {
+            panic!("{:?}", calculation.output());
+        };
+        let number = |name: &str| match output.get(&CanonKey::Str(name.into())) {
+            Some(CanonValue::Number(value)) => *value,
+            other => panic!("{skill} {name}: {other:?}"),
+        };
+        let unsupported = (calculation.diagnostics().iter()).any(|diagnostic| {
+            diagnostic.kind
+                == DiagnosticKind::Unsupported {
+                    mechanic: "perform.main_skill_conditions",
+                }
+        });
+        (number("MovementSpeedMod"), number("Armour"), unsupported)
+    };
+    assert_eq!(output("BoneshatterPlayer"), (1.0, 0.0, false));
+    assert_eq!(
+        output("WolfShredPlayer"),
+        (1.3, 0.0, false),
+        "30% increased movement speed"
+    );
+    assert_eq!(
+        output("BearMaulPlayer"),
+        (1.0, 20.0, false),
+        "10 armour per level, plus 10"
+    );
+}
+
+#[test]
+fn calculate_fails_when_offence_exceeds_the_budget_rather_than_reporting_it() {
+    let build = fixture("port-offence-conversion-fractional-sorceress-l50");
+    let mut perform_only = RequestBudget::default();
+    let (attributes, pools) = (Attributes::new(&DATA), Pools::new(&DATA));
+    let (resistances, block) = (Resistances::new(&DATA), Block::new(&DATA));
+    let (base_defences, mitigation) = (BaseDefences::new(), Mitigation::new(&DATA));
+    let speed = SpeedMods::new(&DATA);
+    let keystones = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::Start);
+    let after_buffs = Keystones::new(&DATA, DATA.oracle(), KeystoneMerge::AfterBuffs);
+    let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
+    let perform = PerformStages {
+        keystones: &keystones,
+        attributes: &attributes,
+        keystones_after_buffs: &after_buffs,
+        charges: &charges,
+        misc_buffs: &misc_buffs,
+        pools: &pools,
+        armour_items: &ArmourItems,
+        resistances: &resistances,
+        block: &block,
+        base_defences: &base_defences,
+        mitigation: &mitigation,
+        speed: &speed,
+    };
+    calculate_with(&build, &DATA, DATA.oracle(), perform, &mut perform_only).unwrap();
+    let limit = perform_only.used(Counter::ModEvals) + 10;
+    let mut full = RequestBudget::default();
+    calculate(&build, &DATA, DATA.oracle(), &mut full).unwrap();
+    assert!(
+        full.used(Counter::ModEvals) > limit,
+        "offence evaluates mods"
+    );
+    let budget = &mut RequestBudget::new(BudgetLimits::default().with(Counter::ModEvals, limit));
+    let result = calculate(&build, &DATA, DATA.oracle(), budget);
+    assert!(
+        matches!(&result, Err(CalcError::BudgetExceeded(exceeded)) if exceeded.counter == Counter::ModEvals),
+        "{:?}",
+        result.map(|calculation| calculation.diagnostics().to_vec())
+    );
+}

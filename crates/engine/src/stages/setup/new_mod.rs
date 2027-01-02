@@ -156,7 +156,7 @@ pub(in crate::stages) fn multiplier(name: &str) -> Multiplier {
 pub(in crate::stages) struct Multiplier(MultiplierTag);
 
 impl Multiplier {
-    pub(super) fn base(mut self, base: f64) -> Self {
+    pub(in crate::stages) fn base(mut self, base: f64) -> Self {
         self.0.base = Some(Number::Value(base));
         self
     }

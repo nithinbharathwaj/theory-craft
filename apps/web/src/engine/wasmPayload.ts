@@ -56,6 +56,7 @@ export const RawDiagnosticSchema = z.discriminatedUnion("kind", [
     problem: z.enum(["NotInSource", "NotParsed", "PartlyParsed"]),
   }),
   reported.extend({ kind: z.literal("PrunedNodes"), nodes: z.array(id) }),
+  reported.extend({ kind: z.literal("Failed"), mechanic: z.string(), message: z.string() }),
   reported.extend({ kind: z.literal("Other") }),
 ]);
 

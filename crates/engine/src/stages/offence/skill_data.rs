@@ -53,7 +53,11 @@ impl Stage for SkillStats<'_> {
     }
 
     fn writes(&self) -> &'static [OutFamily] {
-        &[OutFamily::OffenceSkill, OutFamily::Offence]
+        &[
+            OutFamily::OffenceSkill,
+            OutFamily::Offence,
+            OutFamily::CombinedDps,
+        ]
     }
 
     fn run(&self, ctx: &mut StageCtx<'_>, invocation: &InvocationId) -> Result<(), CalcError> {

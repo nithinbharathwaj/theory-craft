@@ -21,11 +21,8 @@ use tc_crosscheck::l4::{self, Applicability, Golden, Policy, Slice};
 use tc_crosscheck::records::{Actor, Assertion, ItemId, RecordKey, Status};
 use tc_crosscheck::tolerance::{Level, Tolerance};
 use tc_data::GameData;
-use tc_engine::perform::{
-    ArmourItems, Attributes, BaseDefences, Block, Charges, KeystoneMerge, Keystones, MiscBuffs,
-    Mitigation, PerformStages, Pools, Resistances, SpeedMods,
-};
-use tc_engine::{Stage, calculate_with, instances_json};
+use tc_engine::setup::resolve;
+use tc_engine::{CalcEnv, Pipeline, Stage, instances_json};
 
 use crate::calc::BuildInput;
 use crate::workspace::{Workspace, read_file};
@@ -131,7 +128,7 @@ pub fn run(workspace: &Workspace, data: &GameData, id: &str) -> Result<Diff, Cli
         .collect();
     diff.passing = passing.len();
     diff.failing = failing;
-    let ours = match our_instances(workspace, &dir, data) {
+    let (ours, writes) = match our_instances(workspace, &dir, data) {
         Ok(ours) => ours,
         Err(err) => {
             diff.notes
@@ -142,7 +139,7 @@ pub fn run(workspace: &Workspace, data: &GameData, id: &str) -> Result<Diff, Cli
     let trace = workspace.read(&format!("{dir}/trace.json"))?;
     let pob = parse_trace_captures(&trace).map_err(|err| CliError::corpus("trace.json", err))?;
     let owners = Owners {
-        writes: stage_writes(data)?,
+        writes,
         pob_writers: pob_writers(workspace)?,
     };
     let map =
@@ -299,76 +296,9 @@ fn tolerance(workspace: &Workspace) -> Result<Tolerance, CliError> {
     Tolerance::from_toml(&workspace.read_text(path)?).map_err(|err| CliError::corpus(path, err))
 }
 
-/// The M1 perform stages, in schedule order.
-fn perform_stages(data: &GameData) -> PerformStageSet<'_> {
-    PerformStageSet {
-        keystones: Keystones::new(data, mod_source(data), KeystoneMerge::Start),
-        attributes: Attributes::new(data),
-        keystones_after_buffs: Keystones::new(data, mod_source(data), KeystoneMerge::AfterBuffs),
-        charges: Charges::new(),
-        misc_buffs: MiscBuffs::new(),
-        armour_items: ArmourItems,
-        pools: Pools::new(data),
-        resistances: Resistances::new(data),
-        block: Block::new(data),
-        base_defences: BaseDefences::new(),
-        mitigation: Mitigation::new(data),
-        speed: SpeedMods::new(data),
-    }
-}
-
-/// The M1 perform stages of one calculation, which [`PerformStages`] borrows.
-struct PerformStageSet<'d> {
-    keystones: Keystones<'d>,
-    attributes: Attributes<'d>,
-    keystones_after_buffs: Keystones<'d>,
-    charges: Charges,
-    misc_buffs: MiscBuffs,
-    armour_items: ArmourItems,
-    pools: Pools<'d>,
-    resistances: Resistances<'d>,
-    block: Block<'d>,
-    base_defences: BaseDefences,
-    mitigation: Mitigation<'d>,
-    speed: SpeedMods<'d>,
-}
-
-impl PerformStageSet<'_> {
-    fn slots(&self) -> PerformStages<'_> {
-        PerformStages {
-            keystones: &self.keystones,
-            attributes: &self.attributes,
-            keystones_after_buffs: &self.keystones_after_buffs,
-            charges: &self.charges,
-            misc_buffs: &self.misc_buffs,
-            armour_items: &self.armour_items,
-            pools: &self.pools,
-            resistances: &self.resistances,
-            block: &self.block,
-            base_defences: &self.base_defences,
-            mitigation: &self.mitigation,
-            speed: &self.speed,
-        }
-    }
-}
-
-fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
-    let set = perform_stages(data);
-    let perform = set.slots();
-    let stages: [&dyn Stage; 10] = [
-        perform.attributes,
-        perform.charges,
-        perform.misc_buffs,
-        perform.armour_items,
-        perform.pools,
-        perform.resistances,
-        perform.block,
-        perform.base_defences,
-        perform.mitigation,
-        perform.speed,
-    ];
+/// The family paths each of `stages` writes, by stage.
+fn stage_writes<'p>(stages: impl Iterator<Item = &'p dyn Stage>) -> Result<StageWrites, CliError> {
     stages
-        .iter()
         .map(|stage| {
             let name: Name =
                 (stage.id().name().parse()).map_err(|err| CliError::corpus("a stage id", err))?;
@@ -378,24 +308,28 @@ fn stage_writes(data: &GameData) -> Result<StageWrites, CliError> {
         .collect()
 }
 
-/// Our checkpoint instances of the fixture, in schedule order. Every error is the candidate's.
+/// Our checkpoint instances of the fixture, in schedule order, as production `calculate` runs
+/// it, and what each stage of the run writes. Every error is the candidate's.
 fn our_instances(
     workspace: &Workspace,
     dir: &str,
     data: &GameData,
-) -> Result<Vec<Instance>, CliError> {
+) -> Result<(Vec<Instance>, StageWrites), CliError> {
     let xml = read_file(
         &workspace.path(&format!("{dir}/build.xml")),
         crate::l4::BUILD_CAP,
     )?;
-    let set = perform_stages(data);
-    let perform = set.slots();
     let budget = &mut RequestBudget::default();
     let build = BuildInput::Xml(xml).build(budget)?;
-    let calculation =
-        calculate_with(&build, data, mod_source(data), perform, budget).map_err(CliError::Calc)?;
-    let json = instances_json(calculation.captures()).map_err(CliError::Calc)?;
-    parse_instances(json.as_bytes()).map_err(|err| CliError::corpus("our instances", err))
+    let resolved = resolve(&build, data, mod_source(data), budget).map_err(CliError::Calc)?;
+    let env = CalcEnv::new(&build, data, &resolved);
+    let pipeline =
+        Pipeline::new(&build, data, &resolved, &env, mod_source(data)).map_err(CliError::Calc)?;
+    let run = pipeline.run(budget).map_err(CliError::Calc)?;
+    let json = instances_json(run.captures.as_slice()).map_err(CliError::Calc)?;
+    let instances =
+        parse_instances(json.as_bytes()).map_err(|err| CliError::corpus("our instances", err))?;
+    Ok((instances, stage_writes(pipeline.stages())?))
 }
 
 /// The typed paths of the keys of `family`: its stats, each hand's stats, or the skill DPS list.

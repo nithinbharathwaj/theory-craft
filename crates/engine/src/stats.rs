@@ -1,7 +1,7 @@
 //! Typed calculation results, per actor.
 
 use tc_core::budget::{BudgetExceeded, BudgetedMap, BudgetedVec, RequestBudget};
-use tc_core::stats::{Hand, HandStat, Label, OutStat, SkillDpsEntry};
+use tc_core::stats::{Hand, HandStat, Label, OutFamily, OutStat, SkillDpsEntry};
 
 /// One actor's calculated results: numbers, flags and labels, the hand tables and the
 /// `SkillDPS` list.
@@ -119,6 +119,23 @@ impl StatStore {
         self.add_skill_dps().push(entry, budget)
     }
 
+    /// Drops every value of `families`, and each hand table left empty.
+    pub(crate) fn drop_families(&mut self, families: &[OutFamily]) {
+        self.values
+            .retain(|stat, _| !families.contains(&stat.family()));
+        self.flags
+            .retain(|stat, _| !families.contains(&stat.family()));
+        self.labels
+            .retain(|stat, _| !families.contains(&stat.family()));
+        self.hands.retain(|_, table| {
+            table.retain(|stat, _| !families.contains(&stat.family()));
+            !table.is_empty()
+        });
+        if families.contains(&SkillDpsEntry::FAMILY) {
+            self.skill_dps = None;
+        }
+    }
+
     pub(crate) fn hands(&self) -> impl Iterator<Item = (Hand, &BudgetedMap<HandStat, f64>)> {
         self.hands.iter().map(|(hand, table)| (*hand, table))
     }
@@ -141,6 +158,26 @@ mod tests {
     use tc_core::budget::{BudgetLimits, Counter};
 
     use super::*;
+
+    #[test]
+    fn drop_families_keeps_other_families_and_drops_emptied_hand_tables() {
+        let budget = &mut RequestBudget::default();
+        let mut stats = StatStore::default();
+        stats.set(OutStat::Life, 10.0, budget).unwrap();
+        stats.set(OutStat::Accuracy, 5.0, budget).unwrap();
+        let hit = HandStat::PhysicalHitAverage;
+        stats.set_hand(Hand::MainHand, hit, 2.0, budget).unwrap();
+        stats.add_hand(Hand::OffHand, budget).unwrap();
+        stats.add_skill_dps();
+        stats.drop_families(&[
+            OutFamily::Offence,
+            OutFamily::HandOffence,
+            SkillDpsEntry::FAMILY,
+        ]);
+        assert_eq!(stats.iter().collect::<Vec<_>>(), [(OutStat::Life, 10.0)]);
+        assert_eq!(stats.hands().count(), 0);
+        assert_eq!(stats.skill_dps(), None);
+    }
 
     #[test]
     fn set_label_reserves_its_text_and_keeps_the_value() {

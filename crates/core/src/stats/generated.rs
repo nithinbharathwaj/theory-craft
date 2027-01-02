@@ -38,6 +38,8 @@ pub enum OutFamily {
     SpeedMods,
     /// The `OffenceSkill` family of `outputs.toml`.
     OffenceSkill,
+    /// The `CombinedDps` family of `outputs.toml`.
+    CombinedDps,
     /// The `OffenceCosts` family of `outputs.toml`.
     OffenceCosts,
     /// The `OffenceSpeed` family of `outputs.toml`.
@@ -60,7 +62,7 @@ pub enum OutFamily {
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -76,6 +78,7 @@ impl OutFamily {
         Self::Offence,
         Self::SpeedMods,
         Self::OffenceSkill,
+        Self::CombinedDps,
         Self::OffenceCosts,
         Self::OffenceSpeed,
         Self::OffenceHitDamage,
@@ -106,6 +109,7 @@ impl OutFamily {
             Self::Offence => "Offence",
             Self::SpeedMods => "SpeedMods",
             Self::OffenceSkill => "OffenceSkill",
+            Self::CombinedDps => "CombinedDps",
             Self::OffenceCosts => "OffenceCosts",
             Self::OffenceSpeed => "OffenceSpeed",
             Self::OffenceHitDamage => "OffenceHitDamage",
@@ -1192,6 +1196,8 @@ pub enum OutStat {
     EffectiveCooldown,
     /// PoB's `StoredUses`, in family `OffenceSkill`.
     StoredUses,
+    /// PoB's `WarcryCastTime`, in family `OffenceSkill`.
+    WarcryCastTime,
     /// PoB's `DurationMod`, in family `OffenceSkill`.
     DurationMod,
     /// PoB's `Duration`, in family `OffenceSkill`.
@@ -1224,6 +1230,8 @@ pub enum OutStat {
     ActiveEarthquakeLimit,
     /// PoB's `CorruptedBlood`, in family `OffenceSkill`.
     CorruptedBlood,
+    /// PoB's `CombinedDPS`, in family `CombinedDps`.
+    CombinedDPS,
     /// PoB's `ManaCost`, in family `OffenceCosts`.
     ManaCost,
     /// PoB's `LifeCost`, in family `OffenceCosts`.
@@ -1372,7 +1380,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 623] = [
+    pub const ALL: [Self; 625] = [
         Self::CharmLimit,
         Self::EmptyCharms,
         Self::Str,
@@ -1908,6 +1916,7 @@ impl OutStat {
         Self::IceCrystalLife,
         Self::EffectiveCooldown,
         Self::StoredUses,
+        Self::WarcryCastTime,
         Self::DurationMod,
         Self::Duration,
         Self::DurationSecondary,
@@ -1924,6 +1933,7 @@ impl OutStat {
         Self::DetonationTime,
         Self::ActiveEarthquakeLimit,
         Self::CorruptedBlood,
+        Self::CombinedDPS,
         Self::ManaCost,
         Self::LifeCost,
         Self::ESCost,
@@ -2537,6 +2547,7 @@ impl OutStat {
             Self::IceCrystalLife => "IceCrystalLife",
             Self::EffectiveCooldown => "EffectiveCooldown",
             Self::StoredUses => "StoredUses",
+            Self::WarcryCastTime => "WarcryCastTime",
             Self::DurationMod => "DurationMod",
             Self::Duration => "Duration",
             Self::DurationSecondary => "DurationSecondary",
@@ -2553,6 +2564,7 @@ impl OutStat {
             Self::DetonationTime => "DetonationTime",
             Self::ActiveEarthquakeLimit => "ActiveEarthquakeLimit",
             Self::CorruptedBlood => "CorruptedBlood",
+            Self::CombinedDPS => "CombinedDPS",
             Self::ManaCost => "ManaCost",
             Self::LifeCost => "LifeCost",
             Self::ESCost => "ESCost",
@@ -3167,6 +3179,7 @@ impl OutStat {
             Self::IceCrystalLife => OutFamily::OffenceSkill,
             Self::EffectiveCooldown => OutFamily::OffenceSkill,
             Self::StoredUses => OutFamily::OffenceSkill,
+            Self::WarcryCastTime => OutFamily::OffenceSkill,
             Self::DurationMod => OutFamily::OffenceSkill,
             Self::Duration => OutFamily::OffenceSkill,
             Self::DurationSecondary => OutFamily::OffenceSkill,
@@ -3183,6 +3196,7 @@ impl OutStat {
             Self::DetonationTime => OutFamily::OffenceSkill,
             Self::ActiveEarthquakeLimit => OutFamily::OffenceSkill,
             Self::CorruptedBlood => OutFamily::OffenceSkill,
+            Self::CombinedDPS => OutFamily::CombinedDps,
             Self::ManaCost => OutFamily::OffenceCosts,
             Self::LifeCost => OutFamily::OffenceCosts,
             Self::ESCost => OutFamily::OffenceCosts,
@@ -3797,6 +3811,7 @@ impl OutStat {
             Self::IceCrystalLife => ValueKind::Number,
             Self::EffectiveCooldown => ValueKind::Number,
             Self::StoredUses => ValueKind::Number,
+            Self::WarcryCastTime => ValueKind::Number,
             Self::DurationMod => ValueKind::Number,
             Self::Duration => ValueKind::Number,
             Self::DurationSecondary => ValueKind::Number,
@@ -3813,6 +3828,7 @@ impl OutStat {
             Self::DetonationTime => ValueKind::Number,
             Self::ActiveEarthquakeLimit => ValueKind::Number,
             Self::CorruptedBlood => ValueKind::Number,
+            Self::CombinedDPS => ValueKind::Number,
             Self::ManaCost => ValueKind::Number,
             Self::LifeCost => ValueKind::Number,
             Self::ESCost => ValueKind::Number,
@@ -3899,7 +3915,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 623] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 625] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -4043,6 +4059,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 623] = [
     ("ColdStoredHitMin", OutStat::ColdStoredHitMin),
     ("ColdSummedMaxBase", OutStat::ColdSummedMaxBase),
     ("ColdSummedMinBase", OutStat::ColdSummedMinBase),
+    ("CombinedDPS", OutStat::CombinedDPS),
     ("Cooldown", OutStat::Cooldown),
     ("CorruptedBlood", OutStat::CorruptedBlood),
     ("CrabBarriers", OutStat::CrabBarriers),
@@ -4501,6 +4518,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 623] = [
     ("TripleDamageChanceOnCrit", OutStat::TripleDamageChanceOnCrit),
     ("TripleDamageEffect", OutStat::TripleDamageEffect),
     ("TwoAdditionalProjectiles", OutStat::TwoAdditionalProjectiles),
+    ("WarcryCastTime", OutStat::WarcryCastTime),
     ("WarcryPower", OutStat::WarcryPower),
     ("Ward", OutStat::Ward),
     ("WardCost", OutStat::WardCost),
@@ -4526,7 +4544,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 623] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 623] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 625] = [
     "CharmLimit",
     "EmptyCharms",
     "Str",
@@ -5062,6 +5080,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 623] = [
     "IceCrystalLife",
     "EffectiveCooldown",
     "StoredUses",
+    "WarcryCastTime",
     "DurationMod",
     "Duration",
     "DurationSecondary",
@@ -5078,6 +5097,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 623] = [
     "DetonationTime",
     "ActiveEarthquakeLimit",
     "CorruptedBlood",
+    "CombinedDPS",
     "ManaCost",
     "LifeCost",
     "ESCost",
