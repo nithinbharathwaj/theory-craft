@@ -118,19 +118,9 @@ impl AugmentTypes {
         } else {
             None
         };
-        let kind = base.kind.to_lowercase();
-        let sub = base.sub_type.as_deref().map(str::to_lowercase);
-        let specific = match (kind.as_str(), sub.as_deref()) {
-            (_, Some("warstaff")) => "quarterstaff".to_owned(),
-            ("shield", Some("armour")) => "tower shield".to_owned(),
-            ("shield", Some("evasion")) => "buckler".to_owned(),
-            ("shield", Some("armour/evasion")) => "targe".to_owned(),
-            ("shield", Some("armour/energy shield")) => "crest shield".to_owned(),
-            _ => kind,
-        };
         Self {
             broad,
-            specific,
+            specific: base.kind.to_lowercase(),
             soul_cores,
         }
     }
@@ -147,11 +137,13 @@ impl AugmentTypes {
         self.soul_cores.iter().map(String::as_str)
     }
 
+    fn is_own_type(&self, slot_type: &str) -> bool {
+        self.broad == Some(slot_type) || self.specific == slot_type
+    }
+
     /// Whether a rune's slot of `slot_type` and augment `kind` applies to the item.
     fn takes(&self, slot_type: &str, kind: &str) -> bool {
-        self.broad == Some(slot_type)
-            || self.specific == slot_type
-            || (kind == "SoulCore" && self.soul_cores.contains(slot_type))
+        self.is_own_type(slot_type) || (kind == "SoulCore" && self.soul_cores.contains(slot_type))
     }
 }
 
@@ -230,6 +222,7 @@ fn gather(
         let slot = |key: &str| rune.slots.get(key);
         let soul_cores = soul_core_order
             .iter()
+            .filter(|kind| !types.is_own_type(kind))
             .filter_map(|kind| slot(kind))
             .filter(|slot| &*slot.kind == "SoulCore");
         let gathered = types
@@ -274,9 +267,11 @@ pub(crate) fn soul_core_order_shows(
         .filter_map(|name| catalog.by_name.get(&**name))
         .any(|rune| {
             let own = types.soul_cores.iter().filter(|kind| {
-                rune.slots
-                    .get(kind.as_str())
-                    .is_some_and(|slot| &*slot.kind == "SoulCore")
+                !types.is_own_type(kind)
+                    && rune
+                        .slots
+                        .get(kind.as_str())
+                        .is_some_and(|slot| &*slot.kind == "SoulCore")
             });
             own.count() > 1
         });
