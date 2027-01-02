@@ -23,7 +23,7 @@ use tc_engine::{
     PassEnv, PassKind, Schedule, ScheduleProblem, Scope, State,
 };
 
-use common::{DATA, WITCH, Xml, data_with};
+use common::{DATA, WITCH, Xml, data_with, data_with_each};
 
 /// Runs setup on `build` within `limits`, and gives the envs.
 fn run(build: &Build, limits: BudgetLimits) -> Result<Envs, CalcError> {
