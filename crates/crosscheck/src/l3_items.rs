@@ -529,6 +529,12 @@ fn armour_json(a: &ArmourData) -> Value {
         ("Ward", a.ward),
         ("WardBase", a.ward_base),
         ("WardPerLevel", a.ward_per_level),
+        ("EvasionFlat", a.evasion_flat),
+        ("EvasionScale", a.evasion_scale),
+        ("EnergyShieldFlat", a.energy_shield_flat),
+        ("EnergyShieldScale", a.energy_shield_scale),
+        ("WardFlat", a.ward_flat),
+        ("WardScale", a.ward_scale),
         ("BlockChance", a.block_chance),
     ];
     for (key, value) in fields {
@@ -1021,6 +1027,10 @@ mod tests {
         assert_eq!(
             (&json["BlockChance"], &json["Spirit"]),
             (&json!(25.0), &json!("x"))
+        );
+        assert_eq!(
+            (&json["EvasionFlat"], &json["WardScale"]),
+            (&json!(0.0), &json!(1.0))
         );
     }
 }
