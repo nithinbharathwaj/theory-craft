@@ -21,7 +21,8 @@ use tc_core::model::{ModValue, Modifier};
 use tc_core::{ModSource, RequestBudget, canon};
 use tc_data::{GameData, OracleModSource};
 use tc_item::{
-    AffixRange, ArmourData, DamageType, IdSet, Item, ItemData, Limits, ModLine, Section, WeaponData,
+    AffixRange, ArmourData, DamageType, IdSet, Item, ItemData, Limits, LineFlag, ModLine, Section,
+    WeaponData,
 };
 
 use crate::Error;
@@ -405,7 +406,7 @@ fn parsed_fields(item: &Item) -> Map<String, Value> {
                 Some(AffixRange::All(r)) => json!(r),
                 Some(AffixRange::PerRoll(rolls)) => json!(rolls),
             };
-            json!({"fractured": a.fractured, "modId": &*a.mod_id, "range": range})
+            json!({"fractured": a.flags.contains(&LineFlag::Fractured), "modId": &*a.mod_id, "range": range})
         });
         Value::Array(affixes.collect())
     };
