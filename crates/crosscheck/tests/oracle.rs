@@ -175,6 +175,7 @@ fn mod_source_resolves_every_tree_and_fixture_line_and_the_table_holds_no_other_
     let mut seen = BTreeSet::new();
     for node in data.nodes() {
         resolve_stats(source, &node.stats, &mut seen);
+        resolve_stats(source, &node.variant_listing, &mut seen);
         for option in node.options.iter() {
             resolve_stats(source, &option.stats, &mut seen);
         }
