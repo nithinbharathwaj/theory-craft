@@ -1,0 +1,16 @@
+# Corrupted Blood (PLAN M3-09, design note 0010 §3): the Corrupted Blood a skill inflicts, scaled
+# by the enemy's power, on the skill data stage, from the offence entry to the costs point.
+# The keys are explicit; xtask/tests/fixture_slices.rs checks them against each listed golden
+# and each exit capture.
+schema = "slice.v1"
+name = "M3-09-corrupted-blood"
+mode = ["injected"]
+fixtures = ["offence-corrupted-blood-cry-warrior-l50"]
+actors = ["player"]
+keys = ["/CorruptedBlood"]
+absent_keys = ["/Minion"]
+
+[injected]
+entry = "offence.entry"
+exit = ["offence.costs"]
+pass = "main"

@@ -84,9 +84,11 @@ nodes, before any prune.
    parent is in `nodes` and has no override, record a vote; a parent with two different votes gets
    no choice. The result does not depend on order.
 3. **Stats.** A chosen variant node's `AllocatedNode` takes the option's `stats`, `source` = the
-   node id and no keystone mod. `AllocatedNode` gains `mods: &'d [Modifier]`, the data mods of the
+   node id and no keystone mod. `AllocatedNode::mods()` gives the mods of the
    chosen stats, which the load's rule checks (`AllocateFromNodeRadius`, `AlternateClassStart`)
-   read instead of `node.mods`. A variant node with no choice keeps its own stats.
+   read instead of `node.mods`. A variant node with no choice keeps its own stats, except an
+   ascendancy one with a variant listing: the load parses the listing again and gives the node
+   those stats and mods.
 4. **Deallocation.** Each of `Load::replay`'s `REBUILDS` passes first visits the table's keys in
    order and, for each node whose requirement is not met (`is_met` false: the requirement has no
    effect, the parent is not in the graph, or its choice is absent or another effect), stores

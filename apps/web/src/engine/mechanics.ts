@@ -13,6 +13,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "defence.reserved_pool_aura": "Auras based on reserved life or mana aren't calculated yet.",
     "defence.resist_conversion": "Converting one resistance to another isn't calculated yet.",
     "defence.skill_reservation": "Reservation by skills isn't calculated yet.",
+    "items.bonded_idols":
+      "Idols that unlock the bonded modifiers of other socketed Idols aren't calculated yet.",
     "items.condition_search":
       "Modifiers that depend on which modifiers your equipped items have aren't calculated yet.",
     "items.disablers": "Items that disable other item slots aren't calculated yet.",
@@ -77,6 +79,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Buffs named after the minion a skill creates aren't calculated yet.",
     "skills.minion_list": "Spectre and Companion minions aren't calculated yet.",
     "skills.skill_data": "Some skill data set by modifiers isn't calculated yet, so it's ignored.",
+    "skills.stat_set_write_order":
+      "Some skills set one value from two gem stats, which gives results that change between Path of Building runs, so it may differ.",
     "skills.stat_map":
       "Some skill gem stats can't be turned into modifiers yet, so they're ignored.",
     "skills.support_contexts":
