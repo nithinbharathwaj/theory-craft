@@ -2,20 +2,15 @@
 //! (design note 0010 §1, §3, §4, §5).
 
 // Behaviour reference: Modules/CalcOffence.lua processDamageConversion (lines 74-107),
-// calcs.offence § conversion table (lines 2583-2664) @ 868135ae
+// calcs.offence § conversion table (lines 2664-2758) @ 60e8e7c4b
 
 use tc_core::calc::conversion::{ConversionMatrix, ConversionSums};
 use tc_core::model::ModKind;
 
 use super::mods::Mods;
 use crate::{
-    CalcError, CfgSel, DiagnosticKind, InvocationId, OffenceAt, OutFamily, SkillRef, Stage,
-    StageCtx, StageId,
+    CalcError, CfgSel, InvocationId, OffenceAt, OutFamily, SkillRef, Stage, StageCtx, StageId,
 };
-
-/// The mechanic reported when a source's shares depend on the order PoB applies its global
-/// conversions in, which changes between PoB processes.
-pub const CONVERSION_ORDER: &str = "offence.conversion_order";
 
 /// Builds the conversion table of the invocation's skill and makes it its actor's offence
 /// call's table, replacing the previous call's.
@@ -46,13 +41,7 @@ fn conversion_table(
 ) -> Result<ConversionMatrix, CalcError> {
     let mods = Mods::skill(ctx, skill)?;
     let sums = ConversionSums::query(|names| mods.sum(ctx, ModKind::Base, cfg, names))?;
-    let matrix = ConversionMatrix::new(&sums);
-    if matrix.order_dependent().next().is_some() {
-        ctx.diagnose(DiagnosticKind::Unsupported {
-            mechanic: CONVERSION_ORDER,
-        })?;
-    }
-    Ok(matrix)
+    Ok(ConversionMatrix::new(&sums))
 }
 
 #[cfg(test)]
@@ -68,7 +57,8 @@ mod tests {
     use super::*;
     use crate::stages::setup::new_mod::NewMod;
     use crate::{
-        ActorRef, OffenceCall, PassKind, SkillCalc, SkillData, SkillFlags, SkillId, State,
+        ActorRef, DiagnosticKind, OffenceCall, PassKind, SkillCalc, SkillData, SkillFlags, SkillId,
+        State,
     };
 
     /// Where a test mod goes: the skill's own mod list, or the actor's ModDb, its parent.
@@ -291,26 +281,27 @@ mod tests {
     }
 
     #[test]
-    fn order_dependent_shares_report_the_conversion_order_mechanic_once() {
-        // Physical's unconverted part and Fire's skill-converted part both write Physical's
-        // Fire share (design note 0010 §5); so do Cold's.
+    fn a_skill_conversion_and_a_global_conversion_to_its_destination_add_up_unreported() {
         let none = ModFlags::empty();
         let (mut state, skill) = state_with(
             &[
-                (On::Skill, "SkillPhysicalDamageConvertToFire", 50.0, none),
-                (On::Skill, "SkillColdDamageConvertToFire", 50.0, none),
-                (On::Actor, "PhysicalDamageConvertToFire", 50.0, none),
-                (On::Actor, "ColdDamageConvertToFire", 50.0, none),
-                (On::Actor, "FireDamageConvertToChaos", 50.0, none),
+                (On::Skill, "SkillPhysicalDamageConvertToFire", 20.0, none),
+                (On::Actor, "DamageConvertToFire", 75.0, none),
             ],
             QueryCfg::default(),
         );
         let matrix = table(&mut state, &skill).unwrap();
-        assert_eq!(
-            matrix.order_dependent().collect::<Vec<_>>(),
-            [Physical, Cold]
+        assert_shares(
+            &matrix,
+            &[
+                (Physical, Fire, 0.8),
+                (Lightning, Fire, 0.75),
+                (Cold, Fire, 0.75),
+                (Fire, Fire, 0.75),
+                (Chaos, Fire, 0.75),
+            ],
         );
-        assert_eq!(mechanics(&state), [CONVERSION_ORDER]);
+        assert_eq!(mechanics(&state), Vec::<&str>::new());
     }
 
     #[test]
