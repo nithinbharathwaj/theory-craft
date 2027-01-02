@@ -3,10 +3,11 @@
 // Behaviour reference: src/Classes/PassiveTree.lua PassiveTreeClass:ProcessStats
 // (lines 467-544) @ 0ed218c5
 
+use tc_core::budget::Counter;
 use tc_core::model::Modifier;
-use tc_core::{ModSource, ParseResult};
+use tc_core::{ModSource, ParseResult, RequestBudget};
 
-use crate::{CalcError, StageCtx};
+use crate::{CalcError, StageId};
 
 /// What the walk gives for a node's stat lines.
 #[derive(Debug, PartialEq)]
@@ -25,8 +26,8 @@ enum Line {
     Combined,
 }
 
-/// Replays `ProcessStats` over `stats` with `source`, charging an iteration before each parse
-/// and the bytes of each combined line before building it.
+/// Replays `ProcessStats` over `stats` with `source` for `stage`, charging `budget` an iteration
+/// before each parse and the bytes of each combined line before building it.
 ///
 /// Each line is split at `\n` when the walk reaches it. A line that gives no list, or leaves an
 /// unparsed part, is joined with the lines after it, one more at a time, until a combination
@@ -37,19 +38,27 @@ enum Line {
 ///
 /// [`CalcError::BudgetExceeded`]; [`CalcError::ModSource`].
 pub(super) fn walk(
-    ctx: &mut StageCtx<'_>,
+    budget: &mut RequestBudget,
     source: &dyn ModSource,
     stats: &[Box<str>],
+    stage: StageId,
 ) -> Result<Walk, CalcError> {
     let bytes = stats.iter().map(|line| line.len()).sum::<usize>();
-    ctx.reserve_bytes(bytes)?;
+    budget.reserve_bytes(bytes)?;
+    let parse = |line: &str, budget: &mut RequestBudget| {
+        budget.charge_iter(Counter::Iterations, 1)?;
+        source.parse(line, budget).map_err(|source| match source {
+            tc_core::Error::BudgetExceeded(exceeded) => CalcError::BudgetExceeded(exceeded),
+            source => CalcError::ModSource { stage, source },
+        })
+    };
     let mut sd: Vec<Box<str>> = stats.to_vec();
     let mut lines: Vec<Line> = Vec::with_capacity(sd.len());
     let mut i = 0;
     while i < sd.len() {
         split_at_newlines(&mut sd, i);
         let Some(line) = sd.get(i) else { break };
-        let mut answer = match parse(ctx, source, line)? {
+        let mut answer = match parse(line, budget)? {
             Some(answer) => answer,
             None => return Ok(Walk::NotInSource(line.clone())),
         };
@@ -58,9 +67,9 @@ pub(super) fn walk(
             for end in i.saturating_add(1)..sd.len() {
                 let parts = sd.get(i..=end).unwrap_or_default();
                 let len = parts.iter().map(|part| part.len().saturating_add(1)).sum();
-                ctx.reserve_bytes(len)?;
+                budget.reserve_bytes(len)?;
                 let comb = parts.join(" ");
-                answer = match parse(ctx, source, &comb)? {
+                answer = match parse(&comb, budget)? {
                     Some(answer) => answer,
                     None => return Ok(Walk::NotInSource(comb.into())),
                 };
@@ -93,15 +102,6 @@ fn complete(answer: &ParseResult) -> bool {
     answer.mods.is_some() && answer.extra.is_none()
 }
 
-fn parse(
-    ctx: &mut StageCtx<'_>,
-    source: &dyn ModSource,
-    line: &str,
-) -> Result<Option<ParseResult>, CalcError> {
-    ctx.charge_iter(1)?;
-    ctx.parse(source, line)
-}
-
 /// Replaces `sd[i]` by its non-empty `\n`-separated parts, as `gmatch("[^\n]+")` gives them.
 fn split_at_newlines(sd: &mut Vec<Box<str>>, i: usize) {
     let Some(line) = sd.get(i).filter(|line| line.contains('\n')) else {
@@ -119,55 +119,25 @@ fn split_at_newlines(sd: &mut Vec<Box<str>>, i: usize) {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::fs;
-    use std::num::NonZeroU32;
     use std::path::Path;
     use std::sync::Mutex;
 
     use proptest::prelude::*;
-    use tc_core::RequestBudget;
-    use tc_core::budget::{BudgetLimits, Counter};
+    use tc_core::budget::BudgetLimits;
     use tc_core::canon;
     use tc_core::model::ModName;
     use tc_data::{GameData, Manifest, NodeOptions};
-    use tc_moddb::Precision;
 
     use super::*;
-    use crate::{ActorRef, InvocationId, OutFamily, PassKind, Stage, StageId, State};
-
-    struct Probe;
-
-    impl Stage for Probe {
-        fn id(&self) -> StageId {
-            StageId::new("probe")
-        }
-
-        fn writes(&self) -> &'static [OutFamily] {
-            &[]
-        }
-
-        fn run(&self, _: &mut StageCtx<'_>, _: &InvocationId) -> Result<(), CalcError> {
-            Ok(())
-        }
-    }
 
     fn walk_with(
         source: &dyn ModSource,
         stats: &[&str],
         limits: BudgetLimits,
     ) -> Result<Walk, CalcError> {
-        let mut state = State::new(Precision::new(2).unwrap());
         let mut budget = RequestBudget::new(limits);
-        let invocation = InvocationId {
-            stage: StageId::new("probe"),
-            actor: ActorRef::Player,
-            skill: None,
-            hand: None,
-            pass: PassKind::Main,
-            occurrence: NonZeroU32::MIN,
-        };
-        let mut ctx = StageCtx::new(&mut state, &mut budget, &Probe, &invocation);
         let stats: Vec<Box<str>> = stats.iter().map(|&line| line.into()).collect();
-        walk(&mut ctx, source, &stats)
+        walk(&mut budget, source, &stats, StageId::new("probe"))
     }
 
     fn life(value: u32) -> Modifier {

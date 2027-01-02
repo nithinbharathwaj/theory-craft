@@ -58,6 +58,7 @@ fn item_data<'a>(bases: &'a [ItemBase], rules: &'a ModScalability) -> ItemData<'
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
         runes: tc_item::RuneCatalog::default(),
+        displays: &[],
     }
 }
 
@@ -178,7 +179,10 @@ fn a_crafted_rare_pads_its_affixes_to_three_each() {
         item.prefixes[1].range,
         Some(AffixRange::PerRoll(vec![0.1, 0.9]))
     );
-    assert!(item.prefixes[1].fractured);
+    assert_eq!(
+        item.prefixes[1].flags.iter().copied().collect::<Vec<_>>(),
+        [LineFlag::Fractured]
+    );
     assert_eq!(item.suffixes[0].range, Some(AffixRange::All(0.5)));
     assert_eq!(
         (item.suffixes[1].range.as_ref(), item.suffixes.len()),
@@ -285,14 +289,14 @@ fn base_variants_and_versions_select_their_lines() {
 #[test]
 fn advanced_rolls_become_ranges_and_flags_are_read() {
     let item = parse("Rarity: RARE\nX\nIron Hat\nImplicits: 0\n+15(10-20) to Strength (crafted)\n{fractured}+1(1-9) to 40(20-40) Dex").unwrap();
-    let line = &item.lines[0];
+    let line = &item.lines[1];
     assert_eq!(
         (&*line.text, line.range),
         ("+(10-20) to Strength", Some(0.5))
     );
     assert!(line.flags.contains(&LineFlag::Crafted));
     assert_eq!(
-        (&*item.lines[1].text, item.lines[1].range),
+        (&*item.lines[0].text, item.lines[0].range),
         ("+1 to 40 Dex", Some(0.5))
     );
     assert!(item.state.fractured);
@@ -432,6 +436,42 @@ fn a_header_with_flag_words_marks_its_lines_with_those_flags() {
     assert_eq!(flags_of(&item, "+5 to Strength"), [LineFlag::Mutated]);
     let state = item.state;
     assert!(state.fractured && state.desecrated && state.mutated);
+}
+
+#[test]
+fn an_enhancement_header_s_tags_keep_their_words_joined_by_underscores() {
+    // TestItemParse_spec.lua:1695 @ 60e8e7c4
+    let item = parse(&raw(
+        "{ Corrupted Enhancement - Energy Shield }\n+8(6-10)% to Fire Resistance",
+        "Arcane Raiment",
+    ))
+    .unwrap();
+    assert_eq!(item.lines[0].tags, [Box::from("energy_shield")]);
+}
+
+#[test]
+fn a_rolled_value_without_a_header_sorts_the_explicit_lines_as_an_advanced_copy() {
+    let lines = |text: &str| {
+        let item = parse(&raw(text, "Arcane Raiment")).unwrap();
+        item.lines
+            .iter()
+            .map(|line| line.text.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        lines("+10 to maximum Life\n+12(10-15) to Strength (fractured)"),
+        ["+(10-15) to Strength", "+10 to maximum Life"]
+    );
+    assert_eq!(
+        lines("+10 to maximum Life\n+12 to Strength (fractured)"),
+        ["+10 to maximum Life", "+12 to Strength"]
+    );
+}
+
+#[test]
+fn an_elided_value_marker_is_removed_from_the_line() {
+    let item = parse(&raw("+10(...) to maximum Life", "Arcane Raiment")).unwrap();
+    assert_eq!(&*item.lines[0].text, "+10 to maximum Life");
 }
 
 #[test]
@@ -583,6 +623,18 @@ fn a_granted_skill_section_holds_the_bases_skill_implicits() {
             ("+5 to maximum Life", Section::Explicit),
         ]
     );
+}
+
+#[test]
+fn a_granted_skill_section_marks_its_lines_implicit() {
+    let item = parse(
+        "Rarity: Rare\nX\nFine Belt\n--------\nGrants Skill: Level 3 Frostbolt\n--------\n+5 to Life",
+    )
+    .unwrap();
+    let frostbolt = item.lines.first().unwrap();
+    assert_eq!(&*frostbolt.text, "Grants Skill: Level 3 Frostbolt");
+    assert_eq!(frostbolt.section, Section::Implicit);
+    assert!(frostbolt.flags.contains(&LineFlag::Implicit));
 }
 
 #[test]
