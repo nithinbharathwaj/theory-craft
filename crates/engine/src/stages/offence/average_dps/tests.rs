@@ -67,6 +67,7 @@ impl Rig {
             (OutStat::HitChance, 50.0),
             (OutStat::DpsMultiplier, 2.0),
             (OutStat::Speed, 1.5),
+            (OutStat::Repeats, 1.0),
         ]);
         rig
     }
@@ -74,7 +75,9 @@ impl Rig {
     fn attack(flags: &[&str], types: &[&'static str], data: &[(&str, ModValue)]) -> Self {
         let mut all = vec!["attack", "hit"];
         all.extend_from_slice(flags);
-        Self::new(&all, types, data)
+        let mut rig = Self::new(&all, types, data);
+        rig.stats(&[(OutStat::Repeats, 1.0)]);
+        rig
     }
 
     fn averages(&mut self, averages: HitAverages) -> &mut Self {
@@ -157,6 +160,10 @@ fn a_spell_pass_averages_its_hits_by_crit_chance_and_scales_dps_by_speed() {
     assert_eq!(rig.stat(OutStat::AverageHit), Some(hit));
     assert_eq!(rig.stat(OutStat::AverageDamage), Some(hit * 0.5));
     assert_eq!(rig.stat(OutStat::TotalDPS), Some(hit * 0.5 * 1.5 * 2.0));
+    assert_eq!(rig.stat(OutStat::AverageBurstHits), None);
+    assert_eq!(rig.stat(OutStat::AverageBurstDamage), None);
+    assert_eq!(rig.show_burst(), None);
+    rig.combine().unwrap();
     assert_eq!(rig.stat(OutStat::AverageBurstHits), Some(1.0));
     assert_eq!(rig.stat(OutStat::AverageBurstDamage), Some(hit * 0.5));
     assert_eq!(rig.show_burst(), Some(false));
@@ -189,17 +196,18 @@ fn burst_counts_each_repeat_with_a_damage_seals_repeat_penalty() {
     let penalty = NewMod::new("SealRepeatPenalty", ModKind::More, -50.0);
     rig.skill_mod(penalty.build());
     rig.average(None).unwrap();
+    rig.combine().unwrap();
     assert_eq!(rig.stat(OutStat::AverageBurstHits), Some(3.0));
     let burst = rig.stat(OutStat::AverageBurstDamage);
     assert_eq!(burst, Some(7.5 + 7.5 * 2.0 * 0.5));
     assert_eq!(rig.show_burst(), Some(true));
     rig.skill_mod(flag("NoRepeatBonuses"));
-    rig.average(None).unwrap();
+    rig.combine().unwrap();
     assert_eq!(rig.stat(OutStat::AverageBurstDamage), Some(7.5 * 3.0));
 }
 
 #[test]
-fn a_hand_pass_writes_its_table_and_the_burst_on_the_actor() {
+fn a_hand_pass_writes_only_its_table() {
     let mut rig = Rig::attack(&["weapon1Attack"], &[], &[]);
     rig.averages(AVERAGES)
         .stats(&[(OutStat::Speed, 2.0)])
@@ -209,7 +217,6 @@ fn a_hand_pass_writes_its_table_and_the_burst_on_the_actor() {
                 (HandStat::CritChance, 50.0),
                 (HandStat::HitChance, 100.0),
                 (HandStat::DpsMultiplier, 1.0),
-                (HandStat::AverageBurstHits, 2.0),
             ],
         );
     rig.average(Some(Hand::MainHand)).unwrap();
@@ -220,8 +227,7 @@ fn a_hand_pass_writes_its_table_and_the_burst_on_the_actor() {
     );
     assert_eq!(rig.hand(Hand::MainHand, HandStat::TotalDPS), Some(40.0));
     assert_eq!(rig.stat(OutStat::AverageHit), None);
-    assert_eq!(rig.stat(OutStat::AverageBurstHits), Some(2.0));
-    assert_eq!(rig.stat(OutStat::AverageBurstDamage), Some(40.0));
+    assert_eq!(rig.stat(OutStat::AverageBurstDamage), None);
 }
 
 #[test]
@@ -325,7 +331,8 @@ fn combined_dual_wield_hits_add_damage_and_crit_with_either_hand() {
 #[test]
 fn a_one_hand_attack_takes_its_hands_values_and_leaves_missing_ones_unset() {
     let mut rig = Rig::attack(&["weapon2Attack"], &[], &[]);
-    rig.hand_stats(Hand::OffHand, &[(HandStat::TotalDPS, 12.0)]);
+    let stats = [(HandStat::TotalDPS, 12.0), (HandStat::AverageDamage, 6.0)];
+    rig.hand_stats(Hand::OffHand, &stats);
     rig.combine().unwrap();
     assert_eq!(rig.stat(OutStat::TotalDPS), Some(12.0));
     assert_eq!(rig.stat(OutStat::PvpTotalDPS), None);
@@ -336,7 +343,8 @@ fn a_crossbow_attack_combines_its_ammo_stats_and_shows_dps() {
     let data = [("showAverage", ModValue::Bool(true))];
     let flags = ["weapon1Attack", "showAverage"];
     let mut rig = Rig::attack(&flags, &["CrossbowSkill"], &data);
-    rig.hand_stats(Hand::MainHand, &[(HandStat::BoltCount, 3.0)]);
+    let stats = [(HandStat::BoltCount, 3.0), (HandStat::AverageDamage, 6.0)];
+    rig.hand_stats(Hand::MainHand, &stats);
     rig.combine().unwrap();
     assert_eq!(rig.stat(OutStat::BoltCount), Some(3.0));
     assert!(!rig.calc().data.truthy("showAverage"));
@@ -349,7 +357,8 @@ fn a_crossbow_grenade_keeps_its_ammo_stats_per_hand() {
     let data = [("showAverage", ModValue::Bool(true))];
     let types = ["CrossbowSkill", "Grenade"];
     let mut rig = Rig::attack(&["weapon1Attack"], &types, &data);
-    rig.hand_stats(Hand::MainHand, &[(HandStat::BoltCount, 3.0)]);
+    let stats = [(HandStat::BoltCount, 3.0), (HandStat::AverageDamage, 6.0)];
+    rig.hand_stats(Hand::MainHand, &stats);
     rig.combine().unwrap();
     assert_eq!(rig.stat(OutStat::BoltCount), None);
     assert!(rig.calc().data.truthy("showAverage"));
@@ -357,16 +366,23 @@ fn a_crossbow_grenade_keeps_its_ammo_stats_per_hand() {
 }
 
 #[test]
-fn a_spell_combines_nothing() {
+fn a_spell_combines_nothing_and_takes_its_own_burst() {
     let mut rig = Rig::spell();
+    rig.stats(&[(OutStat::AverageDamage, 4.0), (OutStat::Repeats, 2.0)]);
     rig.combine().unwrap();
     assert_eq!(rig.stat(OutStat::TotalDPS), None);
+    assert_eq!(rig.stat(OutStat::AverageBurstDamage), Some(8.0));
 }
 
 #[test]
 fn a_minion_skill_stores_its_summon_speed() {
     let mut rig = Rig::new(&["spell", "minion"], &[], &[]);
-    rig.stats(&[(OutStat::Speed, 2.0), (OutStat::DpsMultiplier, 1.5)]);
+    rig.stats(&[
+        (OutStat::Speed, 2.0),
+        (OutStat::DpsMultiplier, 1.5),
+        (OutStat::Repeats, 1.0),
+        (OutStat::AverageDamage, 1.0),
+    ]);
     let got = rig.combine();
     let per_cast = "SummonedMinionsPerCast";
     assert!(
@@ -377,4 +393,58 @@ fn a_minion_skill_stores_its_summon_speed() {
     rig.combine().unwrap();
     let speed = rig.calc().data.number("summonSpeed");
     assert_eq!(speed, Some(3.0 * 2.0 * 1.5));
+}
+
+type BurstCase<'c> = (&'c [(&'c str, ModValue)], &'c [(OutStat, f64)], f64);
+
+fn burst_hits(
+    data: &[(&str, ModValue)],
+    flags: &[&str],
+    stats: &[(OutStat, f64)],
+) -> Result<Option<f64>, CalcError> {
+    let mut rig = Rig::new(flags, &[], data);
+    rig.stats(&[(OutStat::AverageDamage, 1.0)]).stats(stats);
+    rig.combine()?;
+    Ok(rig.stat(OutStat::AverageBurstHits))
+}
+
+#[test]
+fn burst_hits_take_the_skill_data_then_repeats_then_the_held_value_then_one() {
+    let average = [("averageBurstHits", ModValue::Number(3.0))];
+    let repeats = |n| (OutStat::Repeats, n);
+    let held = (OutStat::AverageBurstHits, 5.0);
+    let cases: [BurstCase<'_>; 5] = [
+        (&average, &[repeats(2.0), held], 3.0),
+        (&average, &[], 3.0),
+        (&[], &[repeats(2.0), held], 2.0),
+        (&[], &[repeats(1.0), held], 5.0),
+        (&[], &[repeats(1.0)], 1.0),
+    ];
+    for (data, stats, want) in cases {
+        let got = burst_hits(data, &["spell"], stats).unwrap();
+        assert_eq!(got, Some(want), "{data:?} {stats:?}");
+    }
+}
+
+#[test]
+fn a_skill_hitting_with_each_weapon_doubles_its_burst_hits() {
+    let doubles = [("doubleHitsWhenDualWielding", ModValue::Bool(true))];
+    let repeats = [(OutStat::Repeats, 2.0)];
+    let both = burst_hits(&doubles, &["bothWeaponAttack"], &repeats).unwrap();
+    assert_eq!(both, Some(4.0));
+    assert_eq!(burst_hits(&doubles, &[], &repeats).unwrap(), Some(2.0));
+    let plain = burst_hits(&[], &["bothWeaponAttack"], &repeats).unwrap();
+    assert_eq!(plain, Some(2.0));
+}
+
+#[test]
+fn burst_without_repeats_or_average_damage_is_pobs_lua_error() {
+    let missing = |got: Result<Option<f64>, CalcError>| match got {
+        Err(CalcError::NotANumber { stat, .. }) => stat,
+        got => panic!("{got:?}"),
+    };
+    let mut rig = Rig::new(&["spell"], &[], &[]);
+    assert_eq!(missing(rig.combine().map(|()| None)), "Repeats");
+    rig.stats(&[(OutStat::Repeats, 1.0)]);
+    assert_eq!(missing(rig.combine().map(|()| None)), "AverageDamage");
 }

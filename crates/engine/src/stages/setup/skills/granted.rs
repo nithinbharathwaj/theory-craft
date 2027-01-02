@@ -1,5 +1,8 @@
 //! The socket groups of the skills that allocated tree nodes and equipped weapons grant.
 
+// Behaviour reference: src/Modules/ItemTools.lua applyDisplaySkill, itemLib.getDefaultSkills
+// (lines 67-118), src/Modules/CalcSetup.lua migrateLegacySlotSupports (lines 813-825),
+// calcs.initEnv (lines 1988-2101, 2138-2151) @ 60e8e7c4
 // Behaviour reference: src/Modules/CalcSetup.lua buildModListForNode § grantedSkills
 // (lines 318-331), defaultAttackSlots and getCharacterMeleeSkillClass (lines 702-717),
 // calcs.initEnv (lines 1889-2006, 2145-2166), getGrantedSkillLevel
@@ -14,7 +17,7 @@ use tc_build::{RemovedKey, SocketGroup};
 use tc_core::RequestBudget;
 use tc_core::budget::Counter;
 use tc_core::model::{ModName, ModValue, TableKey};
-use tc_data::{GameData, Gem, NodeKind, Skill};
+use tc_data::{GameData, Gem, NodeKind, Skill, SkillDisplay};
 
 use super::gems::{GemInstance, gem_for_skill, valid_level};
 use super::{
@@ -22,7 +25,7 @@ use super::{
     lua_eq, position,
 };
 use crate::CalcError;
-use crate::stages::setup::gear::{DEFAULT_ATTACK_SLOTS, slot_weapon_set};
+use crate::stages::setup::gear::{DEFAULT_ATTACK_SLOTS, Wielded, slot_weapon_set};
 
 /// What the granted groups read besides the groups.
 pub(super) struct Context<'w> {
@@ -32,8 +35,8 @@ pub(super) struct Context<'w> {
     pub(super) main: f64,
     /// The active item set's weapon set.
     pub(super) active: f64,
-    /// The main-hand and off-hand class of each weapon set's items.
-    pub(super) weapons: &'w [[&'w str; 2]; 3],
+    /// The main-hand and off-hand item of each weapon set.
+    pub(super) weapons: &'w [[Wielded<'w>; 2]; 3],
 }
 
 /// The source of the groups of default attacks.
@@ -46,7 +49,23 @@ struct Grant<'d> {
     no_supports: bool,
     source: Box<str>,
     origin: Origin<'d>,
+    /// For a default attack an item shows, where older builds saved its group.
+    legacy: Option<Legacy>,
 }
+
+/// Where older builds saved the group of a default attack an item's implicit line shows: as
+/// granted by the item, in its slot, Parry as the two-handed variant.
+struct Legacy {
+    /// The item's `modSource`.
+    source: Box<str>,
+    /// The item's slot.
+    slot: &'static str,
+    /// The skill id the group was saved with besides the attack's own, for Parry.
+    skill_id: Option<&'static str>,
+}
+
+/// The skill older builds parsed every Parry as.
+const LEGACY_PARRY: &str = "ParrySwordTwoHandPlayer";
 
 /// What grants a skill.
 #[derive(Clone, Copy)]
@@ -114,6 +133,13 @@ pub(super) fn apply<'d>(
         entry.main = true;
     }
     let mut taken: Vec<&RemovedKey> = Vec::new();
+    let slotted: Vec<(usize, Box<str>)> = entries
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| entry.group.source.is_none())
+        .filter_map(|(index, entry)| Some((index, entry.group.slot.clone()?)))
+        .collect();
+    let mut migrated = BTreeSet::new();
     let mut all = grants(allocated, unsupported);
     all.extend(default_attacks(records, cx));
     for grant in all {
@@ -130,6 +156,12 @@ pub(super) fn apply<'d>(
         let level = granted_level(&skill, gem.natural_max_level, cx.level);
         let (group, legacy) = find(&entries, &grant, &skill, level, cx.active);
         if let (Some(from), Some(into)) = (group, legacy) {
+            if entries
+                .get(into)
+                .is_some_and(|entry| entry.group.source.is_some())
+            {
+                unsupported.add("skills.legacy_default_attack");
+            }
             merge(&mut entries, from, into, budget)?;
         }
         let index = match legacy.or(group) {
@@ -148,17 +180,51 @@ pub(super) fn apply<'d>(
                 entries.len() - 1
             }
         };
+        let supports = match &grant.legacy {
+            Some(legacy) => slot_supports(&entries, &slotted, legacy.slot, &mut migrated, budget)?,
+            None => Vec::new(),
+        };
         if let Some(entry) = entries.get_mut(index) {
             entry.marked = true;
             update(
                 &mut entry.group,
                 &grant,
                 level,
+                supports,
                 records,
                 unsupported,
                 budget,
             )?;
         }
+    }
+    let new_main = keep(groups, entries, &migrated, unsupported);
+    Ok(new_main.map_or(clamped, |at| u32::try_from(at).map_or(f64::MAX, f64::from)))
+}
+
+/// Takes the groups of `entries` out of the slots their supports moved from, reports the item
+/// groups no grant took and the thorns group, and keeps in `groups` each group that did not
+/// merge and has no source or a grant: the 1-based position of the main group, if kept.
+fn keep<'d>(
+    groups: &mut Vec<Group<'d>>,
+    mut entries: Vec<Entry<'d>>,
+    migrated: &BTreeSet<usize>,
+    unsupported: &mut Unsupported,
+) -> Option<usize> {
+    for &index in migrated {
+        if let Some(entry) = entries.get_mut(index) {
+            entry.group.slot = None;
+        }
+    }
+    let item_group = |entry: &Entry<'_>| {
+        !entry.marked
+            && entry
+                .group
+                .source
+                .as_deref()
+                .is_some_and(|source| source.starts_with("Item:"))
+    };
+    if entries.iter().any(item_group) {
+        unsupported.add("skills.item_granted");
     }
     if grant_thorns(&entries) {
         unsupported.add("skills.thorns");
@@ -173,7 +239,7 @@ pub(super) fn apply<'d>(
             new_main = Some(groups.len());
         }
     }
-    Ok(new_main.map_or(clamped, |at| u32::try_from(at).map_or(f64::MAX, f64::from)))
+    new_main
 }
 
 /// The removed group cached for `grant`, unless an earlier grant took it.
@@ -182,17 +248,55 @@ fn cached<'r>(
     taken: &mut Vec<&'r RemovedKey>,
     grant: &Grant<'_>,
 ) -> Option<&'r SocketGroup> {
-    let key = RemovedKey {
-        source: grant.source.to_string(),
-        slot: grant.slot().unwrap_or_default().to_owned(),
-        skill_id: grant.skill_id.to_string(),
+    let key = |source: &str, slot: &str, skill_id: &str| RemovedKey {
+        source: source.to_owned(),
+        slot: slot.to_owned(),
+        skill_id: skill_id.to_owned(),
     };
-    let (key, saved) = removed.get_key_value(&key)?;
+    let mut keys = vec![key(
+        &grant.source,
+        grant.slot().unwrap_or_default(),
+        &grant.skill_id,
+    )];
+    if let Some(legacy) = &grant.legacy {
+        keys.push(key(&legacy.source, legacy.slot, &grant.skill_id));
+        keys.extend(
+            legacy
+                .skill_id
+                .map(|id| key(&legacy.source, legacy.slot, id)),
+        );
+    }
+    let (key, saved) = keys.iter().find_map(|key| removed.get_key_value(key))?;
     if taken.contains(&key) {
         return None;
     }
     taken.push(key);
     Some(saved)
+}
+
+/// `migrateLegacySlotSupports`: the supports of the groups the player made in `slot`, which
+/// [`apply`] then takes out of it.
+fn slot_supports<'d>(
+    entries: &[Entry<'d>],
+    slotted: &[(usize, Box<str>)],
+    slot: &str,
+    migrated: &mut BTreeSet<usize>,
+    budget: &mut RequestBudget,
+) -> Result<Vec<GemInstance<'d>>, CalcError> {
+    let mut supports = Vec::new();
+    for &(index, _) in slotted.iter().filter(|(_, saved)| &**saved == slot) {
+        let Some(entry) = entries.get(index) else {
+            continue;
+        };
+        budget.charge_iter(Counter::Iterations, entry.group.gems.len())?;
+        let gems = entry.group.gems.iter();
+        let found = gems.filter(|gem| gem.skill.as_ref().is_some_and(|skill| skill.support));
+        for gem in found {
+            migrated.insert(index);
+            supports.push(gem.clone());
+        }
+    }
+    Ok(supports)
 }
 
 /// Merges the group at `from` into the legacy group at `into`: the legacy group takes the gems
@@ -216,27 +320,34 @@ fn merge(
         return Ok(());
     };
     budget.charge_iter(Counter::Iterations, target.group.gems.len())?;
+    let gems = missing(&target.group.gems, extra);
+    target.group.gems.extend(gems);
+    target.main |= was_main;
+    Ok(())
+}
+
+/// The gems of `extra`, in order, that `socketGroupHasGem` finds neither in `held` nor earlier
+/// in `extra`.
+fn missing<'d>(held: &[GemInstance<'d>], extra: Vec<GemInstance<'d>>) -> Vec<GemInstance<'d>> {
     let new: Vec<bool> = {
-        let mut held = GemKeys::default();
-        for gem in &target.group.gems {
-            held.insert(gem);
+        let mut keys = GemKeys::default();
+        for gem in held {
+            keys.insert(gem);
         }
         extra
             .iter()
             .map(|gem| {
-                let new = !held.contains(gem);
-                held.insert(gem);
+                let new = !keys.contains(gem);
+                keys.insert(gem);
                 new
             })
             .collect()
     };
-    let gems = extra
+    extra
         .into_iter()
         .zip(new)
-        .filter_map(|(gem, new)| new.then_some(gem));
-    target.group.gems.extend(gems);
-    target.main |= was_main;
-    Ok(())
+        .filter_map(|(gem, new)| new.then_some(gem))
+        .collect()
 }
 
 /// The keys `socketGroupHasGem` matches a gem by, over the gems of a group: gem ids, skill ids,
@@ -322,6 +433,7 @@ fn grants<'d>(allocated: &[AllocatedNode<'_>], unsupported: &mut Unsupported) ->
                         no_supports: matches!(field("noSupports"), Some(ModValue::Bool(true))),
                         source: format!("Tree:{}", node.source.get()).into(),
                         origin: Origin::Node,
+                        legacy: None,
                     });
                 }
                 _ => {}
@@ -332,9 +444,9 @@ fn grants<'d>(allocated: &[AllocatedNode<'_>], unsupported: &mut Unsupported) ->
 }
 
 /// The default attacks of weapon sets 1 to `GetWeaponSetCount`, in order: for each, the gems
-/// `characterMeleeSkills` lists for its main-hand and off-hand class, each that resolves. The
-/// count is 3 when the active item set uses the third set, else 2; a third set that
-/// `AdditionalWeaponSet` adds is diagnosed by the stage.
+/// [`default_skills`] gives its main hand, in the main-hand slot, then its off hand, in the
+/// off-hand slot, each that resolves. The count is 3 when the active item set uses the third
+/// set, else 2; a third set that `AdditionalWeaponSet` adds is diagnosed by the stage.
 fn default_attacks<'d>(records: &SkillRecords<'d>, cx: &Context<'_>) -> Vec<Grant<'d>> {
     let data = records.data();
     let count = weapon_set_count(cx.active);
@@ -343,42 +455,123 @@ fn default_attacks<'d>(records: &SkillRecords<'d>, cx: &Context<'_>) -> Vec<Gran
         .zip(DEFAULT_ATTACK_SLOTS)
         .zip(cx.weapons);
     let mut grants = Vec::new();
-    for ((weapon_set, [slot, _]), [main_hand, off_hand]) in sets {
+    for ((weapon_set, slots), held) in sets {
         if weapon_set > count {
             break;
         }
-        let Some(attacks) = data.default_attacks(main_hand, off_hand) else {
-            continue;
-        };
-        let gems = attacks.gems.iter().flatten().filter_map(|id| data.gem(id));
-        grants.extend(gems.map(|gem| Grant {
-            skill_id: gem.granted_effect.clone(),
-            no_supports: false,
-            source: DEFAULT_ATTACK_SOURCE.into(),
-            origin: Origin::DefaultAttack {
-                gem,
-                slot,
-                weapon_set,
-            },
-        }));
+        let [main, off] = held;
+        for (slot, gems) in slots.into_iter().zip(default_skills(data, held)) {
+            let gems = gems.into_iter().flatten().filter_map(|id| data.gem(id));
+            grants.extend(gems.map(|gem| {
+                let shows = |item: &Wielded<'_>| {
+                    item.display
+                        .is_some_and(|(display, _)| display.gem.as_deref() == Some(&*gem.id))
+                };
+                let off_hand = shows(off);
+                let item = if off_hand {
+                    Some(off)
+                } else {
+                    shows(main).then_some(main)
+                };
+                let legacy = item
+                    .and_then(|item| item.source.clone())
+                    .map(|source| Legacy {
+                        source,
+                        slot: if off_hand { slots[1] } else { slot },
+                        skill_id: (&*gem.name == "Parry").then_some(LEGACY_PARRY),
+                    });
+                Grant {
+                    skill_id: gem.granted_effect.clone(),
+                    no_supports: false,
+                    source: DEFAULT_ATTACK_SOURCE.into(),
+                    origin: Origin::DefaultAttack {
+                        gem,
+                        slot,
+                        weapon_set,
+                    },
+                    legacy,
+                }
+            }));
+        }
     }
     grants
+}
+
+/// The class `characterMeleeSkills` lists the skills of any class under.
+const ANY_CLASS: &str = "Any";
+
+/// `getDefaultSkills` of a weapon set's main-hand and off-hand items: the gem ids of each
+/// hand's default attacks, `None` where the data has no gem. The main hand takes the skills of
+/// its class with the off hand's, else with any class; the off hand those of its class with
+/// any. The skills the items' implicit lines show then add to or take from them, and a
+/// shield's replaces the off hand's.
+fn default_skills<'d>(
+    data: &'d GameData,
+    [main, off]: &[Wielded<'d>; 2],
+) -> [Vec<Option<&'d str>>; 2] {
+    let skills = |main: &str, off: &str| {
+        data.default_attacks(main, off).map(|attacks| {
+            attacks
+                .gems
+                .iter()
+                .map(Option::as_deref)
+                .collect::<Vec<_>>()
+        })
+    };
+    let mut main_skills = skills(main.class, off.class)
+        .or_else(|| skills(main.class, ANY_CLASS))
+        .unwrap_or_default();
+    let mut off_skills = skills(ANY_CLASS, off.class).unwrap_or_default();
+    if let Some((display, disabled)) = main.display
+        && !display.off_hand_only
+    {
+        show(&mut main_skills, display, disabled);
+    }
+    if off.shield {
+        match off.display {
+            None | Some((_, true)) => off_skills.clear(),
+            Some((display, false)) => {
+                let gem = display.gem.as_deref();
+                if off_skills.first() != Some(&gem) {
+                    off_skills = vec![gem];
+                }
+            }
+        }
+    } else if let Some((display, disabled)) = off.display {
+        let gem = display.gem.as_deref();
+        if display.off_hand_only && display.from_weapon_pair && main_skills.contains(&gem) {
+            show(&mut main_skills, display, disabled);
+        } else {
+            show(&mut off_skills, display, disabled);
+        }
+    }
+    [main_skills, off_skills]
+}
+
+/// `applyDisplaySkill`: a disabled display's gem leaves `skills`, and an enabled one that no
+/// weapon pair grants joins them.
+fn show<'d>(skills: &mut Vec<Option<&'d str>>, display: &'d SkillDisplay, disabled: bool) {
+    let Some(gem) = display.gem.as_deref() else {
+        return;
+    };
+    if disabled {
+        if let Some(index) = skills.iter().position(|&id| id == Some(gem)) {
+            skills.remove(index);
+        }
+    } else if !display.from_weapon_pair {
+        skills.push(Some(gem));
+    }
 }
 
 /// Whether the third weapon set's weapons grant a default attack that only
 /// `AdditionalWeaponSet` would add, the active item set using another set.
 pub(super) fn third_set_attack(data: &GameData, cx: &Context<'_>) -> bool {
-    let [main_hand, off_hand] = cx.weapons[2];
     !lua_eq(cx.active, 3.0)
-        && data
-            .default_attacks(main_hand, off_hand)
-            .is_some_and(|attacks| {
-                attacks
-                    .gems
-                    .iter()
-                    .flatten()
-                    .any(|id| data.gem(id).is_some())
-            })
+        && default_skills(data, &cx.weapons[2])
+            .iter()
+            .flatten()
+            .flatten()
+            .any(|&id| data.gem(id).is_some())
 }
 
 /// `GetWeaponSetCount` without `AdditionalWeaponSet`: 3 when the active item set uses the
@@ -406,7 +599,7 @@ fn granted_level(skill: &Skill, max: u32, character: f64) -> f64 {
 /// The group a grant updates, the last with its first skill, source and slot, and a legacy
 /// group for it: the first group the player made for the same skill, not yet matched. For a
 /// node, the legacy group's skill is one only the tree grants, at the granted level; for a
-/// default attack, one only items grant, in every weapon set or in the attack's set when
+/// default attack, one that resolves, in every weapon set or in the attack's set when
 /// `active` is the active item set's weapon set.
 fn find(
     entries: &[Entry<'_>],
@@ -421,7 +614,17 @@ fn find(
         let Some(first) = candidate.gems.first() else {
             continue;
         };
-        if first.skill_id.as_deref() != Some(&*grant.skill_id) {
+        let first_id = first.skill_id.as_deref();
+        if let Some(saved) = &grant.legacy
+            && candidate.source.as_deref() == Some(&*saved.source)
+            && candidate.slot.as_deref() == Some(saved.slot)
+            && (saved.skill_id.is_some_and(|id| first_id == Some(id))
+                || first_id == Some(&*grant.skill_id))
+        {
+            legacy = legacy.or(Some(index));
+            continue;
+        }
+        if first_id != Some(&*grant.skill_id) {
             continue;
         }
         if candidate.source.as_deref() == Some(&*grant.source)
@@ -440,7 +643,7 @@ fn find(
                 Origin::DefaultAttack { weapon_set, .. } => {
                     let in_set = in_all_sets(candidate, active)
                         || lua_eq(candidate.weapon_set(active), weapon_set);
-                    in_set && own.is_some_and(|own| own.from_item)
+                    in_set && own.is_some()
                 }
             };
             if takes_over {
@@ -467,6 +670,7 @@ fn update<'d>(
     group: &mut Group<'d>,
     grant: &Grant<'_>,
     level: f64,
+    supports: Vec<GemInstance<'d>>,
     records: &mut SkillRecords<'d>,
     unsupported: &mut Unsupported,
     budget: &mut RequestBudget,
@@ -492,6 +696,9 @@ fn update<'d>(
         first.from_tree = matches!(grant.origin, Origin::Node);
         first.from_item = !first.from_tree;
     }
+    budget.charge_iter(Counter::Iterations, supports.len())?;
+    let supports = missing(&group.gems, supports);
+    group.gems.extend(supports);
     for gem in &mut group.gems {
         let level = gem.level;
         gem.process(records, Some(level), unsupported, budget)?;

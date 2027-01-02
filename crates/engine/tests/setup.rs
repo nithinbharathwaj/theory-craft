@@ -23,7 +23,7 @@ use tc_engine::{
     PassEnv, PassKind, Schedule, ScheduleProblem, Scope, State,
 };
 
-use common::{DATA, WITCH, Xml, data_with, data_with_each};
+use common::{DATA, WITCH, Xml, data_with};
 
 /// Runs setup on `build` within `limits`, and gives the envs.
 fn run(build: &Build, limits: BudgetLimits) -> Result<Envs, CalcError> {
@@ -139,15 +139,9 @@ fn notable_count(name: &str, value: u32) -> String {
 }
 
 #[test]
-fn setup_counts_allocated_notables_on_tree_1_0() {
-    let [all, _] = smith_notable_counts(&DATA);
+fn setup_counts_allocated_notables_and_those_that_apply_to_armour() {
+    let [all, armour] = smith_notable_counts(&DATA);
     assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
-}
-
-#[test]
-fn setup_counts_allocated_notables_that_apply_to_armour_on_tree_1_0() {
-    let [_, armour] = smith_notable_counts(&DATA);
-    // Tree 1_0 marks the Smith of Kitava notables 110 and 8525 `applyToArmour`.
     assert_eq!(
         armour,
         Some(notable_count("Multiplier:AllocatedConnectedNotable", 2))
