@@ -378,11 +378,7 @@ diverging = [
 [[check]]
 name = "offence.per_second_costs"
 owner = "crates/engine/tests/offence_per_second_costs.rs"
-diverging = [
-  { id = "pass-dual-wield-maces-warrior-l50", catch_up = ["C14"], reason = "loop A attack time adds additionalAttackTime (CalcOffence.lua:3113-3125), so the speed costs per second read differs" },
-  { id = "port-attacks-dual-wield-double-warrior-l50", catch_up = ["C14"], reason = "loop A attack time adds additionalAttackTime (CalcOffence.lua:3113-3125), so the speed costs per second read differs" },
-  { id = "port-skills-barrage-spiral-volley-ranger-l50", catch_up = ["C14"], reason = "loop A attack time adds additionalAttackTime (CalcOffence.lua:3113-3125), so the speed costs per second read differs" },
-]
+diverging = []
 
 [[check]]
 name = "offence.costs"
