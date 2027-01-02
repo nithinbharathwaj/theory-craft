@@ -62,13 +62,17 @@ pub enum OutFamily {
     OffenceDamageEffects,
     /// The `OffenceDps` family of `outputs.toml`.
     OffenceDps,
+    /// The `OffenceAilments` family of `outputs.toml`.
+    OffenceAilments,
+    /// The `TriggerPlagueBearer` family of `outputs.toml`.
+    TriggerPlagueBearer,
     /// The `SkillDps` family of `outputs.toml`.
     SkillDps,
 }
 
 impl OutFamily {
     /// Every family, in declaration order.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 30] = [
         Self::Charms,
         Self::Attributes,
         Self::Warcry,
@@ -96,6 +100,8 @@ impl OutFamily {
         Self::OffenceHandBuffs,
         Self::OffenceDamageEffects,
         Self::OffenceDps,
+        Self::OffenceAilments,
+        Self::TriggerPlagueBearer,
         Self::SkillDps,
     ];
 
@@ -130,6 +136,8 @@ impl OutFamily {
             Self::OffenceHandBuffs => "OffenceHandBuffs",
             Self::OffenceDamageEffects => "OffenceDamageEffects",
             Self::OffenceDps => "OffenceDps",
+            Self::OffenceAilments => "OffenceAilments",
+            Self::TriggerPlagueBearer => "TriggerPlagueBearer",
             Self::SkillDps => "SkillDps",
         }
     }
@@ -312,6 +320,8 @@ pub enum OutStat {
     FullLifePercentage,
     /// PoB's `LowestOfMaximumLifeAndMaximumMana`, in family `Pools`.
     LowestOfMaximumLifeAndMaximumMana,
+    /// PoB's `LifeBeforeChaosInoculation`, in family `Pools`.
+    LifeBeforeChaosInoculation,
     /// PoB's `LifeHasOverride`, in family `Pools`.
     LifeHasOverride,
     /// PoB's `ManaHasOverride`, in family `Pools`.
@@ -1438,8 +1448,6 @@ pub enum OutStat {
     DpsMultiplier,
     /// PoB's `Repeats`, in family `Offence`.
     Repeats,
-    /// PoB's `AverageBurstHits`, in family `Offence`.
-    AverageBurstHits,
     /// PoB's `Speed`, in family `Offence`.
     Speed,
     /// PoB's `CastRate`, in family `Offence`.
@@ -1514,6 +1522,10 @@ pub enum OutStat {
     TripleDamageChanceOnCrit,
     /// PoB's `TripleDamageEffect`, in family `Offence`.
     TripleDamageEffect,
+    /// PoB's `AftershockChance`, in family `Offence`.
+    AftershockChance,
+    /// PoB's `AftershockEffect`, in family `Offence`.
+    AftershockEffect,
     /// PoB's `BleedChanceOnHit`, in family `Offence`.
     BleedChanceOnHit,
     /// PoB's `BleedChanceOnCrit`, in family `Offence`.
@@ -1524,6 +1536,8 @@ pub enum OutStat {
     PoisonChanceOnCrit,
     /// PoB's `ChaosPoisonChance`, in family `Offence`.
     ChaosPoisonChance,
+    /// PoB's `PoisonDPSUnmitigated`, in family `Offence`.
+    PoisonDPSUnmitigated,
     /// PoB's `IgniteChance`, in family `Offence`.
     IgniteChance,
     /// PoB's `IgniteDPS`, in family `Offence`.
@@ -1700,6 +1714,10 @@ pub enum OutStat {
     AuraDurationUptime,
     /// PoB's `DetonationTime`, in family `OffenceSkill`.
     DetonationTime,
+    /// PoB's `ActiveEarthquakeLimit`, in family `OffenceSkill`.
+    ActiveEarthquakeLimit,
+    /// PoB's `CorruptedBlood`, in family `OffenceSkill`.
+    CorruptedBlood,
     /// PoB's `ManaCost`, in family `OffenceCosts`.
     ManaCost,
     /// PoB's `LifeCost`, in family `OffenceCosts`.
@@ -1714,6 +1732,8 @@ pub enum OutStat {
     RageCost,
     /// PoB's `ManaPercentCost`, in family `OffenceCosts`.
     ManaPercentCost,
+    /// PoB's `ESPercentCost`, in family `OffenceCosts`.
+    ESPercentCost,
     /// PoB's `LifePercentCost`, in family `OffenceCosts`.
     LifePercentCost,
     /// PoB's `WardPercentCost`, in family `OffenceCosts`.
@@ -1756,6 +1776,8 @@ pub enum OutStat {
     RageHasCost,
     /// PoB's `ManaPercentHasCost`, in family `OffenceCosts`.
     ManaPercentHasCost,
+    /// PoB's `ESPercentHasCost`, in family `OffenceCosts`.
+    ESPercentHasCost,
     /// PoB's `LifePercentHasCost`, in family `OffenceCosts`.
     LifePercentHasCost,
     /// PoB's `WardPercentHasCost`, in family `OffenceCosts`.
@@ -1824,15 +1846,27 @@ pub enum OutStat {
     CullPercent,
     /// PoB's `CullMultiplier`, in family `OffenceDamageEffects`.
     CullMultiplier,
+    /// PoB's `AverageBurstHits`, in family `OffenceDps`.
+    AverageBurstHits,
     /// PoB's `AverageBurstDamage`, in family `OffenceDps`.
     AverageBurstDamage,
     /// PoB's `ShowBurst`, in family `OffenceDps`.
     ShowBurst,
+    /// PoB's `GasCloudPoison`, in family `OffenceAilments`.
+    GasCloudPoison,
+    /// PoB's `NecroticPoison`, in family `OffenceAilments`.
+    NecroticPoison,
+    /// PoB's `PlagueBearerStored`, in family `TriggerPlagueBearer`.
+    PlagueBearerStored,
+    /// PoB's `PlagueBearerStorage`, in family `TriggerPlagueBearer`.
+    PlagueBearerStorage,
+    /// PoB's `PlagueBearerChargeTime`, in family `TriggerPlagueBearer`.
+    PlagueBearerChargeTime,
 }
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 845] = [
+    pub const ALL: [Self; 858] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1920,6 +1954,7 @@ impl OutStat {
         Self::LowLifePercentage,
         Self::FullLifePercentage,
         Self::LowestOfMaximumLifeAndMaximumMana,
+        Self::LifeBeforeChaosInoculation,
         Self::LifeHasOverride,
         Self::ManaHasOverride,
         Self::SpiritHasOverride,
@@ -2483,7 +2518,6 @@ impl OutStat {
         Self::ChaosEffMult,
         Self::DpsMultiplier,
         Self::Repeats,
-        Self::AverageBurstHits,
         Self::Speed,
         Self::CastRate,
         Self::Time,
@@ -2521,11 +2555,14 @@ impl OutStat {
         Self::TripleDamageChance,
         Self::TripleDamageChanceOnCrit,
         Self::TripleDamageEffect,
+        Self::AftershockChance,
+        Self::AftershockEffect,
         Self::BleedChanceOnHit,
         Self::BleedChanceOnCrit,
         Self::PoisonChanceOnHit,
         Self::PoisonChanceOnCrit,
         Self::ChaosPoisonChance,
+        Self::PoisonDPSUnmitigated,
         Self::IgniteChance,
         Self::IgniteDPS,
         Self::IgniteChanceOnHit,
@@ -2614,6 +2651,8 @@ impl OutStat {
         Self::DurationTertiaryUptime,
         Self::AuraDurationUptime,
         Self::DetonationTime,
+        Self::ActiveEarthquakeLimit,
+        Self::CorruptedBlood,
         Self::ManaCost,
         Self::LifeCost,
         Self::ESCost,
@@ -2621,6 +2660,7 @@ impl OutStat {
         Self::SoulCost,
         Self::RageCost,
         Self::ManaPercentCost,
+        Self::ESPercentCost,
         Self::LifePercentCost,
         Self::WardPercentCost,
         Self::ManaPerSecondCost,
@@ -2642,6 +2682,7 @@ impl OutStat {
         Self::SoulHasCost,
         Self::RageHasCost,
         Self::ManaPercentHasCost,
+        Self::ESPercentHasCost,
         Self::LifePercentHasCost,
         Self::WardPercentHasCost,
         Self::ManaPerSecondHasCost,
@@ -2676,8 +2717,14 @@ impl OutStat {
         Self::TriggerOverlaps,
         Self::CullPercent,
         Self::CullMultiplier,
+        Self::AverageBurstHits,
         Self::AverageBurstDamage,
         Self::ShowBurst,
+        Self::GasCloudPoison,
+        Self::NecroticPoison,
+        Self::PlagueBearerStored,
+        Self::PlagueBearerStorage,
+        Self::PlagueBearerChargeTime,
     ];
 
     /// PoB's output key: the projection table.
@@ -2771,6 +2818,7 @@ impl OutStat {
             Self::LowLifePercentage => "LowLifePercentage",
             Self::FullLifePercentage => "FullLifePercentage",
             Self::LowestOfMaximumLifeAndMaximumMana => "LowestOfMaximumLifeAndMaximumMana",
+            Self::LifeBeforeChaosInoculation => "LifeBeforeChaosInoculation",
             Self::LifeHasOverride => "LifeHasOverride",
             Self::ManaHasOverride => "ManaHasOverride",
             Self::SpiritHasOverride => "SpiritHasOverride",
@@ -3334,7 +3382,6 @@ impl OutStat {
             Self::ChaosEffMult => "ChaosEffMult",
             Self::DpsMultiplier => "DpsMultiplier",
             Self::Repeats => "Repeats",
-            Self::AverageBurstHits => "AverageBurstHits",
             Self::Speed => "Speed",
             Self::CastRate => "CastRate",
             Self::Time => "Time",
@@ -3372,11 +3419,14 @@ impl OutStat {
             Self::TripleDamageChance => "TripleDamageChance",
             Self::TripleDamageChanceOnCrit => "TripleDamageChanceOnCrit",
             Self::TripleDamageEffect => "TripleDamageEffect",
+            Self::AftershockChance => "AftershockChance",
+            Self::AftershockEffect => "AftershockEffect",
             Self::BleedChanceOnHit => "BleedChanceOnHit",
             Self::BleedChanceOnCrit => "BleedChanceOnCrit",
             Self::PoisonChanceOnHit => "PoisonChanceOnHit",
             Self::PoisonChanceOnCrit => "PoisonChanceOnCrit",
             Self::ChaosPoisonChance => "ChaosPoisonChance",
+            Self::PoisonDPSUnmitigated => "PoisonDPSUnmitigated",
             Self::IgniteChance => "IgniteChance",
             Self::IgniteDPS => "IgniteDPS",
             Self::IgniteChanceOnHit => "IgniteChanceOnHit",
@@ -3465,6 +3515,8 @@ impl OutStat {
             Self::DurationTertiaryUptime => "DurationTertiaryUptime",
             Self::AuraDurationUptime => "AuraDurationUptime",
             Self::DetonationTime => "DetonationTime",
+            Self::ActiveEarthquakeLimit => "ActiveEarthquakeLimit",
+            Self::CorruptedBlood => "CorruptedBlood",
             Self::ManaCost => "ManaCost",
             Self::LifeCost => "LifeCost",
             Self::ESCost => "ESCost",
@@ -3472,6 +3524,7 @@ impl OutStat {
             Self::SoulCost => "SoulCost",
             Self::RageCost => "RageCost",
             Self::ManaPercentCost => "ManaPercentCost",
+            Self::ESPercentCost => "ESPercentCost",
             Self::LifePercentCost => "LifePercentCost",
             Self::WardPercentCost => "WardPercentCost",
             Self::ManaPerSecondCost => "ManaPerSecondCost",
@@ -3493,6 +3546,7 @@ impl OutStat {
             Self::SoulHasCost => "SoulHasCost",
             Self::RageHasCost => "RageHasCost",
             Self::ManaPercentHasCost => "ManaPercentHasCost",
+            Self::ESPercentHasCost => "ESPercentHasCost",
             Self::LifePercentHasCost => "LifePercentHasCost",
             Self::WardPercentHasCost => "WardPercentHasCost",
             Self::ManaPerSecondHasCost => "ManaPerSecondHasCost",
@@ -3527,8 +3581,14 @@ impl OutStat {
             Self::TriggerOverlaps => "TriggerOverlaps",
             Self::CullPercent => "CullPercent",
             Self::CullMultiplier => "CullMultiplier",
+            Self::AverageBurstHits => "AverageBurstHits",
             Self::AverageBurstDamage => "AverageBurstDamage",
             Self::ShowBurst => "ShowBurst",
+            Self::GasCloudPoison => "GasCloudPoison",
+            Self::NecroticPoison => "NecroticPoison",
+            Self::PlagueBearerStored => "PlagueBearerStored",
+            Self::PlagueBearerStorage => "PlagueBearerStorage",
+            Self::PlagueBearerChargeTime => "PlagueBearerChargeTime",
         }
     }
 
@@ -3623,6 +3683,7 @@ impl OutStat {
             Self::LowLifePercentage => OutFamily::Pools,
             Self::FullLifePercentage => OutFamily::Pools,
             Self::LowestOfMaximumLifeAndMaximumMana => OutFamily::Pools,
+            Self::LifeBeforeChaosInoculation => OutFamily::Pools,
             Self::LifeHasOverride => OutFamily::Pools,
             Self::ManaHasOverride => OutFamily::Pools,
             Self::SpiritHasOverride => OutFamily::Pools,
@@ -4186,7 +4247,6 @@ impl OutStat {
             Self::ChaosEffMult => OutFamily::Offence,
             Self::DpsMultiplier => OutFamily::Offence,
             Self::Repeats => OutFamily::Offence,
-            Self::AverageBurstHits => OutFamily::Offence,
             Self::Speed => OutFamily::Offence,
             Self::CastRate => OutFamily::Offence,
             Self::Time => OutFamily::Offence,
@@ -4224,11 +4284,14 @@ impl OutStat {
             Self::TripleDamageChance => OutFamily::Offence,
             Self::TripleDamageChanceOnCrit => OutFamily::Offence,
             Self::TripleDamageEffect => OutFamily::Offence,
+            Self::AftershockChance => OutFamily::Offence,
+            Self::AftershockEffect => OutFamily::Offence,
             Self::BleedChanceOnHit => OutFamily::Offence,
             Self::BleedChanceOnCrit => OutFamily::Offence,
             Self::PoisonChanceOnHit => OutFamily::Offence,
             Self::PoisonChanceOnCrit => OutFamily::Offence,
             Self::ChaosPoisonChance => OutFamily::Offence,
+            Self::PoisonDPSUnmitigated => OutFamily::Offence,
             Self::IgniteChance => OutFamily::Offence,
             Self::IgniteDPS => OutFamily::Offence,
             Self::IgniteChanceOnHit => OutFamily::Offence,
@@ -4317,6 +4380,8 @@ impl OutStat {
             Self::DurationTertiaryUptime => OutFamily::OffenceSkill,
             Self::AuraDurationUptime => OutFamily::OffenceSkill,
             Self::DetonationTime => OutFamily::OffenceSkill,
+            Self::ActiveEarthquakeLimit => OutFamily::OffenceSkill,
+            Self::CorruptedBlood => OutFamily::OffenceSkill,
             Self::ManaCost => OutFamily::OffenceCosts,
             Self::LifeCost => OutFamily::OffenceCosts,
             Self::ESCost => OutFamily::OffenceCosts,
@@ -4324,6 +4389,7 @@ impl OutStat {
             Self::SoulCost => OutFamily::OffenceCosts,
             Self::RageCost => OutFamily::OffenceCosts,
             Self::ManaPercentCost => OutFamily::OffenceCosts,
+            Self::ESPercentCost => OutFamily::OffenceCosts,
             Self::LifePercentCost => OutFamily::OffenceCosts,
             Self::WardPercentCost => OutFamily::OffenceCosts,
             Self::ManaPerSecondCost => OutFamily::OffenceCosts,
@@ -4345,6 +4411,7 @@ impl OutStat {
             Self::SoulHasCost => OutFamily::OffenceCosts,
             Self::RageHasCost => OutFamily::OffenceCosts,
             Self::ManaPercentHasCost => OutFamily::OffenceCosts,
+            Self::ESPercentHasCost => OutFamily::OffenceCosts,
             Self::LifePercentHasCost => OutFamily::OffenceCosts,
             Self::WardPercentHasCost => OutFamily::OffenceCosts,
             Self::ManaPerSecondHasCost => OutFamily::OffenceCosts,
@@ -4379,8 +4446,14 @@ impl OutStat {
             Self::TriggerOverlaps => OutFamily::OffenceDamageEffects,
             Self::CullPercent => OutFamily::OffenceDamageEffects,
             Self::CullMultiplier => OutFamily::OffenceDamageEffects,
+            Self::AverageBurstHits => OutFamily::OffenceDps,
             Self::AverageBurstDamage => OutFamily::OffenceDps,
             Self::ShowBurst => OutFamily::OffenceDps,
+            Self::GasCloudPoison => OutFamily::OffenceAilments,
+            Self::NecroticPoison => OutFamily::OffenceAilments,
+            Self::PlagueBearerStored => OutFamily::TriggerPlagueBearer,
+            Self::PlagueBearerStorage => OutFamily::TriggerPlagueBearer,
+            Self::PlagueBearerChargeTime => OutFamily::TriggerPlagueBearer,
         }
     }
 
@@ -4475,6 +4548,7 @@ impl OutStat {
             Self::LowLifePercentage => ValueKind::Number,
             Self::FullLifePercentage => ValueKind::Number,
             Self::LowestOfMaximumLifeAndMaximumMana => ValueKind::Number,
+            Self::LifeBeforeChaosInoculation => ValueKind::Number,
             Self::LifeHasOverride => ValueKind::Bool,
             Self::ManaHasOverride => ValueKind::Bool,
             Self::SpiritHasOverride => ValueKind::Bool,
@@ -5038,7 +5112,6 @@ impl OutStat {
             Self::ChaosEffMult => ValueKind::Number,
             Self::DpsMultiplier => ValueKind::Number,
             Self::Repeats => ValueKind::Number,
-            Self::AverageBurstHits => ValueKind::Number,
             Self::Speed => ValueKind::Number,
             Self::CastRate => ValueKind::Number,
             Self::Time => ValueKind::Number,
@@ -5076,11 +5149,14 @@ impl OutStat {
             Self::TripleDamageChance => ValueKind::Number,
             Self::TripleDamageChanceOnCrit => ValueKind::Number,
             Self::TripleDamageEffect => ValueKind::Number,
+            Self::AftershockChance => ValueKind::Number,
+            Self::AftershockEffect => ValueKind::Number,
             Self::BleedChanceOnHit => ValueKind::Number,
             Self::BleedChanceOnCrit => ValueKind::Number,
             Self::PoisonChanceOnHit => ValueKind::Number,
             Self::PoisonChanceOnCrit => ValueKind::Number,
             Self::ChaosPoisonChance => ValueKind::Number,
+            Self::PoisonDPSUnmitigated => ValueKind::Number,
             Self::IgniteChance => ValueKind::Number,
             Self::IgniteDPS => ValueKind::Number,
             Self::IgniteChanceOnHit => ValueKind::Number,
@@ -5169,6 +5245,8 @@ impl OutStat {
             Self::DurationTertiaryUptime => ValueKind::Number,
             Self::AuraDurationUptime => ValueKind::Number,
             Self::DetonationTime => ValueKind::Number,
+            Self::ActiveEarthquakeLimit => ValueKind::Number,
+            Self::CorruptedBlood => ValueKind::Number,
             Self::ManaCost => ValueKind::Number,
             Self::LifeCost => ValueKind::Number,
             Self::ESCost => ValueKind::Number,
@@ -5176,6 +5254,7 @@ impl OutStat {
             Self::SoulCost => ValueKind::Number,
             Self::RageCost => ValueKind::Number,
             Self::ManaPercentCost => ValueKind::Number,
+            Self::ESPercentCost => ValueKind::Number,
             Self::LifePercentCost => ValueKind::Number,
             Self::WardPercentCost => ValueKind::Number,
             Self::ManaPerSecondCost => ValueKind::Number,
@@ -5197,6 +5276,7 @@ impl OutStat {
             Self::SoulHasCost => ValueKind::Bool,
             Self::RageHasCost => ValueKind::Bool,
             Self::ManaPercentHasCost => ValueKind::Bool,
+            Self::ESPercentHasCost => ValueKind::Bool,
             Self::LifePercentHasCost => ValueKind::Bool,
             Self::WardPercentHasCost => ValueKind::Bool,
             Self::ManaPerSecondHasCost => ValueKind::Bool,
@@ -5231,8 +5311,14 @@ impl OutStat {
             Self::TriggerOverlaps => ValueKind::Number,
             Self::CullPercent => ValueKind::Number,
             Self::CullMultiplier => ValueKind::Number,
+            Self::AverageBurstHits => ValueKind::Number,
             Self::AverageBurstDamage => ValueKind::Number,
             Self::ShowBurst => ValueKind::Bool,
+            Self::GasCloudPoison => ValueKind::Bool,
+            Self::NecroticPoison => ValueKind::Bool,
+            Self::PlagueBearerStored => ValueKind::Number,
+            Self::PlagueBearerStorage => ValueKind::Number,
+            Self::PlagueBearerChargeTime => ValueKind::Number,
         }
     }
 
@@ -5247,19 +5333,22 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-static OUT_STAT_BY_NAME: [(&str, OutStat); 845] = [
+static OUT_STAT_BY_NAME: [(&str, OutStat); 858] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
     ("Accuracy", OutStat::Accuracy),
     ("AccuracyHitChance", OutStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", OutStat::AccuracyHitChanceUncapped),
+    ("ActiveEarthquakeLimit", OutStat::ActiveEarthquakeLimit),
     ("ActiveMineLimit", OutStat::ActiveMineLimit),
     ("ActiveMinionLimit", OutStat::ActiveMinionLimit),
     ("ActiveTrapLimit", OutStat::ActiveTrapLimit),
     ("AfflictionCharges", OutStat::AfflictionCharges),
     ("AfflictionChargesMax", OutStat::AfflictionChargesMax),
     ("AfflictionChargesMin", OutStat::AfflictionChargesMin),
+    ("AftershockChance", OutStat::AftershockChance),
+    ("AftershockEffect", OutStat::AftershockEffect),
     ("AilmentWarcryEffect", OutStat::AilmentWarcryEffect),
     ("AlliedEnergyShield", OutStat::AlliedEnergyShield),
     ("AncestralCallCooldown", OutStat::AncestralCallCooldown),
@@ -5460,6 +5549,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 845] = [
     ("ConfiguredEvadeChance", OutStat::ConfiguredEvadeChance),
     ("ConfiguredNotHitChance", OutStat::ConfiguredNotHitChance),
     ("Cooldown", OutStat::Cooldown),
+    ("CorruptedBlood", OutStat::CorruptedBlood),
     ("CrabBarriers", OutStat::CrabBarriers),
     ("CrabBarriersMax", OutStat::CrabBarriersMax),
     ("CritBifurcates", OutStat::CritBifurcates),
@@ -5496,6 +5586,8 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 845] = [
     ("ESHasCost", OutStat::ESHasCost),
     ("ESPerSecondCost", OutStat::ESPerSecondCost),
     ("ESPerSecondHasCost", OutStat::ESPerSecondHasCost),
+    ("ESPercentCost", OutStat::ESPercentCost),
+    ("ESPercentHasCost", OutStat::ESPercentHasCost),
     ("ESPercentPerSecondCost", OutStat::ESPercentPerSecondCost),
     ("ESPercentPerSecondHasCost", OutStat::ESPercentPerSecondHasCost),
     ("EffectiveAttackDodgeChance", OutStat::EffectiveAttackDodgeChance),
@@ -5641,6 +5733,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 845] = [
     ("FrostShieldDamageMitigation", OutStat::FrostShieldDamageMitigation),
     ("FrostShieldLife", OutStat::FrostShieldLife),
     ("FullLifePercentage", OutStat::FullLifePercentage),
+    ("GasCloudPoison", OutStat::GasCloudPoison),
     ("Gear:Armour", OutStat::GearArmour),
     ("Gear:EnergyShield", OutStat::GearEnergyShield),
     ("Gear:Evasion", OutStat::GearEvasion),
@@ -5678,6 +5771,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 845] = [
     ("KnockbackChanceOnCrit", OutStat::KnockbackChanceOnCrit),
     ("KnockbackChanceOnHit", OutStat::KnockbackChanceOnHit),
     ("Life", OutStat::Life),
+    ("LifeBeforeChaosInoculation", OutStat::LifeBeforeChaosInoculation),
     ("LifeBelowHalfLossLostOverTime", OutStat::LifeBelowHalfLossLostOverTime),
     ("LifeCancellableReservation", OutStat::LifeCancellableReservation),
     ("LifeCost", OutStat::LifeCost),
@@ -5850,6 +5944,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 845] = [
     ("MissingTotemLightningResist", OutStat::MissingTotemLightningResist),
     ("MovementSpeedWhileUsingSkill", OutStat::MovementSpeedWhileUsingSkill),
     ("MovementSpeedWhileUsingSkillPercent", OutStat::MovementSpeedWhileUsingSkillPercent),
+    ("NecroticPoison", OutStat::NecroticPoison),
     ("NumberOfDamagingHits", OutStat::NumberOfDamagingHits),
     ("NumberOfMitigatedDamagingHits", OutStat::NumberOfMitigatedDamagingHits),
     ("OffensiveWarcryEffect", OutStat::OffensiveWarcryEffect),
@@ -5906,8 +6001,12 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 845] = [
     ("PhysicaltakenFlat", OutStat::PhysicaltakenFlat),
     ("PierceCount", OutStat::PierceCount),
     ("PiercedCount", OutStat::PiercedCount),
+    ("PlagueBearerChargeTime", OutStat::PlagueBearerChargeTime),
+    ("PlagueBearerStorage", OutStat::PlagueBearerStorage),
+    ("PlagueBearerStored", OutStat::PlagueBearerStored),
     ("PoisonChanceOnCrit", OutStat::PoisonChanceOnCrit),
     ("PoisonChanceOnHit", OutStat::PoisonChanceOnHit),
+    ("PoisonDPSUnmitigated", OutStat::PoisonDPSUnmitigated),
     ("PowerCharges", OutStat::PowerCharges),
     ("PowerChargesDuration", OutStat::PowerChargesDuration),
     ("PowerChargesMax", OutStat::PowerChargesMax),
@@ -6096,7 +6195,7 @@ static OUT_STAT_BY_NAME: [(&str, OutStat); 845] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 845] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 858] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -6184,6 +6283,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 845] = [
     "LowLifePercentage",
     "FullLifePercentage",
     "LowestOfMaximumLifeAndMaximumMana",
+    "LifeBeforeChaosInoculation",
     "LifeHasOverride",
     "ManaHasOverride",
     "SpiritHasOverride",
@@ -6747,7 +6847,6 @@ pub(crate) static OUT_STAT_NAMES: [&str; 845] = [
     "ChaosEffMult",
     "DpsMultiplier",
     "Repeats",
-    "AverageBurstHits",
     "Speed",
     "CastRate",
     "Time",
@@ -6785,11 +6884,14 @@ pub(crate) static OUT_STAT_NAMES: [&str; 845] = [
     "TripleDamageChance",
     "TripleDamageChanceOnCrit",
     "TripleDamageEffect",
+    "AftershockChance",
+    "AftershockEffect",
     "BleedChanceOnHit",
     "BleedChanceOnCrit",
     "PoisonChanceOnHit",
     "PoisonChanceOnCrit",
     "ChaosPoisonChance",
+    "PoisonDPSUnmitigated",
     "IgniteChance",
     "IgniteDPS",
     "IgniteChanceOnHit",
@@ -6878,6 +6980,8 @@ pub(crate) static OUT_STAT_NAMES: [&str; 845] = [
     "DurationTertiaryUptime",
     "AuraDurationUptime",
     "DetonationTime",
+    "ActiveEarthquakeLimit",
+    "CorruptedBlood",
     "ManaCost",
     "LifeCost",
     "ESCost",
@@ -6885,6 +6989,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 845] = [
     "SoulCost",
     "RageCost",
     "ManaPercentCost",
+    "ESPercentCost",
     "LifePercentCost",
     "WardPercentCost",
     "ManaPerSecondCost",
@@ -6906,6 +7011,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 845] = [
     "SoulHasCost",
     "RageHasCost",
     "ManaPercentHasCost",
+    "ESPercentHasCost",
     "LifePercentHasCost",
     "WardPercentHasCost",
     "ManaPerSecondHasCost",
@@ -6940,8 +7046,14 @@ pub(crate) static OUT_STAT_NAMES: [&str; 845] = [
     "TriggerOverlaps",
     "CullPercent",
     "CullMultiplier",
+    "AverageBurstHits",
     "AverageBurstDamage",
     "ShowBurst",
+    "GasCloudPoison",
+    "NecroticPoison",
+    "PlagueBearerStored",
+    "PlagueBearerStorage",
+    "PlagueBearerChargeTime",
 ];
 
 /// A scalar stat of a hand table, projected to `/<hand>/<name>`.
@@ -7315,8 +7427,6 @@ pub enum HandStat {
     DpsMultiplier,
     /// PoB's `Repeats`, in family `HandOffence`.
     Repeats,
-    /// PoB's `AverageBurstHits`, in family `HandOffence`.
-    AverageBurstHits,
     /// PoB's `Speed`, in family `HandOffence`.
     Speed,
     /// PoB's `CastRate`, in family `HandOffence`.
@@ -7391,6 +7501,10 @@ pub enum HandStat {
     TripleDamageChanceOnCrit,
     /// PoB's `TripleDamageEffect`, in family `HandOffence`.
     TripleDamageEffect,
+    /// PoB's `AftershockChance`, in family `HandOffence`.
+    AftershockChance,
+    /// PoB's `AftershockEffect`, in family `HandOffence`.
+    AftershockEffect,
     /// PoB's `BleedChanceOnHit`, in family `HandOffence`.
     BleedChanceOnHit,
     /// PoB's `BleedChanceOnCrit`, in family `HandOffence`.
@@ -7401,6 +7515,8 @@ pub enum HandStat {
     PoisonChanceOnCrit,
     /// PoB's `ChaosPoisonChance`, in family `HandOffence`.
     ChaosPoisonChance,
+    /// PoB's `PoisonDPSUnmitigated`, in family `HandOffence`.
+    PoisonDPSUnmitigated,
     /// PoB's `IgniteChance`, in family `HandOffence`.
     IgniteChance,
     /// PoB's `IgniteDPS`, in family `HandOffence`.
@@ -7473,7 +7589,7 @@ pub enum HandStat {
 
 impl HandStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 261] = [
+    pub const ALL: [Self; 263] = [
         Self::PhysicalCritAverage,
         Self::LightningCritAverage,
         Self::ColdCritAverage,
@@ -7658,7 +7774,6 @@ impl HandStat {
         Self::ChaosEffMult,
         Self::DpsMultiplier,
         Self::Repeats,
-        Self::AverageBurstHits,
         Self::Speed,
         Self::CastRate,
         Self::Time,
@@ -7696,11 +7811,14 @@ impl HandStat {
         Self::TripleDamageChance,
         Self::TripleDamageChanceOnCrit,
         Self::TripleDamageEffect,
+        Self::AftershockChance,
+        Self::AftershockEffect,
         Self::BleedChanceOnHit,
         Self::BleedChanceOnCrit,
         Self::PoisonChanceOnHit,
         Self::PoisonChanceOnCrit,
         Self::ChaosPoisonChance,
+        Self::PoisonDPSUnmitigated,
         Self::IgniteChance,
         Self::IgniteDPS,
         Self::IgniteChanceOnHit,
@@ -7925,7 +8043,6 @@ impl HandStat {
             Self::ChaosEffMult => "ChaosEffMult",
             Self::DpsMultiplier => "DpsMultiplier",
             Self::Repeats => "Repeats",
-            Self::AverageBurstHits => "AverageBurstHits",
             Self::Speed => "Speed",
             Self::CastRate => "CastRate",
             Self::Time => "Time",
@@ -7963,11 +8080,14 @@ impl HandStat {
             Self::TripleDamageChance => "TripleDamageChance",
             Self::TripleDamageChanceOnCrit => "TripleDamageChanceOnCrit",
             Self::TripleDamageEffect => "TripleDamageEffect",
+            Self::AftershockChance => "AftershockChance",
+            Self::AftershockEffect => "AftershockEffect",
             Self::BleedChanceOnHit => "BleedChanceOnHit",
             Self::BleedChanceOnCrit => "BleedChanceOnCrit",
             Self::PoisonChanceOnHit => "PoisonChanceOnHit",
             Self::PoisonChanceOnCrit => "PoisonChanceOnCrit",
             Self::ChaosPoisonChance => "ChaosPoisonChance",
+            Self::PoisonDPSUnmitigated => "PoisonDPSUnmitigated",
             Self::IgniteChance => "IgniteChance",
             Self::IgniteDPS => "IgniteDPS",
             Self::IgniteChanceOnHit => "IgniteChanceOnHit",
@@ -8193,7 +8313,6 @@ impl HandStat {
             Self::ChaosEffMult => OutFamily::HandOffence,
             Self::DpsMultiplier => OutFamily::HandOffence,
             Self::Repeats => OutFamily::HandOffence,
-            Self::AverageBurstHits => OutFamily::HandOffence,
             Self::Speed => OutFamily::HandOffence,
             Self::CastRate => OutFamily::HandOffence,
             Self::Time => OutFamily::HandOffence,
@@ -8231,11 +8350,14 @@ impl HandStat {
             Self::TripleDamageChance => OutFamily::HandOffence,
             Self::TripleDamageChanceOnCrit => OutFamily::HandOffence,
             Self::TripleDamageEffect => OutFamily::HandOffence,
+            Self::AftershockChance => OutFamily::HandOffence,
+            Self::AftershockEffect => OutFamily::HandOffence,
             Self::BleedChanceOnHit => OutFamily::HandOffence,
             Self::BleedChanceOnCrit => OutFamily::HandOffence,
             Self::PoisonChanceOnHit => OutFamily::HandOffence,
             Self::PoisonChanceOnCrit => OutFamily::HandOffence,
             Self::ChaosPoisonChance => OutFamily::HandOffence,
+            Self::PoisonDPSUnmitigated => OutFamily::HandOffence,
             Self::IgniteChance => OutFamily::HandOffence,
             Self::IgniteDPS => OutFamily::HandOffence,
             Self::IgniteChanceOnHit => OutFamily::HandOffence,
@@ -8461,7 +8583,6 @@ impl HandStat {
             Self::ChaosEffMult => ValueKind::Number,
             Self::DpsMultiplier => ValueKind::Number,
             Self::Repeats => ValueKind::Number,
-            Self::AverageBurstHits => ValueKind::Number,
             Self::Speed => ValueKind::Number,
             Self::CastRate => ValueKind::Number,
             Self::Time => ValueKind::Number,
@@ -8499,11 +8620,14 @@ impl HandStat {
             Self::TripleDamageChance => ValueKind::Number,
             Self::TripleDamageChanceOnCrit => ValueKind::Number,
             Self::TripleDamageEffect => ValueKind::Number,
+            Self::AftershockChance => ValueKind::Number,
+            Self::AftershockEffect => ValueKind::Number,
             Self::BleedChanceOnHit => ValueKind::Number,
             Self::BleedChanceOnCrit => ValueKind::Number,
             Self::PoisonChanceOnHit => ValueKind::Number,
             Self::PoisonChanceOnCrit => ValueKind::Number,
             Self::ChaosPoisonChance => ValueKind::Number,
+            Self::PoisonDPSUnmitigated => ValueKind::Number,
             Self::IgniteChance => ValueKind::Number,
             Self::IgniteDPS => ValueKind::Number,
             Self::IgniteChanceOnHit => ValueKind::Number,
@@ -8552,14 +8676,15 @@ impl HandStat {
 }
 
 /// Every `HandStat` by its PoB output key, in byte order.
-static HAND_STAT_BY_NAME: [(&str, HandStat); 261] = [
+static HAND_STAT_BY_NAME: [(&str, HandStat); 263] = [
     ("Accuracy", HandStat::Accuracy),
     ("AccuracyHitChance", HandStat::AccuracyHitChance),
     ("AccuracyHitChanceUncapped", HandStat::AccuracyHitChanceUncapped),
+    ("AftershockChance", HandStat::AftershockChance),
+    ("AftershockEffect", HandStat::AftershockEffect),
     ("AncestralCallDamageEffect", HandStat::AncestralCallDamageEffect),
     ("AncestralEmpowermentCombinedDamageEffect", HandStat::AncestralEmpowermentCombinedDamageEffect),
     ("AncestralEmpowermentDamageEffect", HandStat::AncestralEmpowermentDamageEffect),
-    ("AverageBurstHits", HandStat::AverageBurstHits),
     ("AverageDamage", HandStat::AverageDamage),
     ("AverageHit", HandStat::AverageHit),
     ("BleedChanceOnCrit", HandStat::BleedChanceOnCrit),
@@ -8782,6 +8907,7 @@ static HAND_STAT_BY_NAME: [(&str, HandStat); 261] = [
     ("PhysicalSummedMinBase", HandStat::PhysicalSummedMinBase),
     ("PoisonChanceOnCrit", HandStat::PoisonChanceOnCrit),
     ("PoisonChanceOnHit", HandStat::PoisonChanceOnHit),
+    ("PoisonDPSUnmitigated", HandStat::PoisonDPSUnmitigated),
     ("PreBifurcateCritChance", HandStat::PreBifurcateCritChance),
     ("PreEffectiveCritChance", HandStat::PreEffectiveCritChance),
     ("PreEffectiveCritMultiplier", HandStat::PreEffectiveCritMultiplier),

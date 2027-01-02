@@ -2,7 +2,7 @@
 //! 0003 §2.
 
 // Behaviour reference: src/Modules/CalcSetup.lua calcs.initModDB (lines 26-111), calcs.initEnv
-// (lines 968-985, 1044-1046) @ 868135ae
+// (lines 968-985, 1044-1046) @ 868135ae, § Condition:Poisoned @ 60e8e7c4b
 
 use tc_core::model::{ActorLink, ModFlags, ModKind, VarId};
 
@@ -130,7 +130,8 @@ impl BaseMods<'_> {
             inc("MovementSpeed", -30.0).tag(condition("Maimed")),
             inc("Evasion", -15.0).tag(condition("Maimed")),
             inc("MovementSpeed", -30.0).tag(condition("Hindered")),
-            NewMod::base("AilmentThreshold", 50.0).tag(percent_stat("Life", 1.0)),
+            NewMod::base("AilmentThreshold", 50.0)
+                .tag(percent_stat("LifeBeforeChaosInoculation", 1.0)),
             NewMod::base("PoiseThreshold", 50.0).tag(percent_stat("Life", 1.0)),
             inc("DamageTaken", 10.0).tag(condition("Intimidated")),
             inc("DamageTaken", 10.0).tags([not_condition("Intimidated"), party("Intimidated")]),
@@ -157,7 +158,7 @@ impl BaseMods<'_> {
                 .tags([raw(&[("type", text("IgnoreCond"))]), condition("Ignited")]),
             NewMod::flag("Condition:Poisoned").tags([
                 raw(&[("type", text("IgnoreCond"))]),
-                multiplier_threshold("PoisonStack", 1.0),
+                multiplier_threshold("PoisonStacks", 1.0),
             ]),
             NewMod::base("ShockBase", game("BaseShockMagnitude")?)
                 .tag(actor_condition(ActorLink::Enemy, &["Shocked"])),

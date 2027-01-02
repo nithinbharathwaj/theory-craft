@@ -83,7 +83,7 @@ pub(super) fn set_weapons<'d>(
     let hands = Hands {
         weapons: [view(&main, data), view(&off, data)],
         main_hand_weapon: main_item.is_some_and(|held| held.base.weapon.is_some()),
-        shield: off_item.is_some_and(|held| &*held.base.kind == "Shield"),
+        shield: off_item.is_some_and(|held| held.base.is_shield()),
     };
     ctx.set_weapon(actor, Hand::MainHand, main)?;
     ctx.set_weapon(actor, Hand::OffHand, off)?;
