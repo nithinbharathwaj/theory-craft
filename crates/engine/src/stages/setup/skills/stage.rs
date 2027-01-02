@@ -22,8 +22,8 @@ use crate::stages::setup::Setup;
 use crate::stages::setup::gear::Gear;
 use crate::stages::setup::new_mod::NewMod;
 use crate::{
-    ActorRef, CalcError, DiagnosticKind, EffectState, InvocationId, OutFamily, Stage, StageCtx,
-    StageId, SupportState,
+    ActorRef, CalcError, DiagnosticKind, EffectState, InvocationId, OutFamily, SkillRef, Stage,
+    StageCtx, StageId, SupportState,
 };
 
 /// The damage stats a thorns mod adds to.
@@ -114,7 +114,7 @@ impl Stage for SkillsStage<'_> {
         let hands = set_weapons(ctx, actor, self.data, class, held, &mut unsupported)?;
         let distance = enemy_distance(self.config, self.data.config_defaults());
         let builder = Builder::new(ctx, actor, self.data, hands, distance)?;
-        record_effects(
+        let recorded = record_effects(
             ctx,
             self.data,
             skills,
@@ -122,10 +122,16 @@ impl Stage for SkillsStage<'_> {
             &builder,
             &mut unsupported,
         )?;
-        if skills.main_skill().is_none() {
-            let skill = builder.default_skill(ctx, &mut unsupported)?;
-            ctx.set_default_skill(skill)?;
-        }
+        let main = match recorded {
+            Some(main) => main,
+            None => {
+                let skill = builder.default_skill(ctx, &mut unsupported)?;
+                let main = skill.mod_list.clone();
+                ctx.set_default_skill(skill)?;
+                main
+            }
+        };
+        ctx.set_main_skill(actor, main)?;
         for mechanic in unsupported.0 {
             ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
         }
@@ -198,7 +204,8 @@ fn global_mod(property: &GemProperty, modifier: &Modifier) -> Modifier {
 }
 
 /// Records each active effect with gem properties applied to it, and its group's best supports
-/// with gem properties applied and their levels validated.
+/// with gem properties applied and their levels validated. Returns the main skill's ref, if the
+/// skill setup has a main skill.
 fn record_effects(
     ctx: &mut StageCtx<'_>,
     data: &GameData,
@@ -206,7 +213,7 @@ fn record_effects(
     properties: &Properties,
     builder: &Builder<'_>,
     unsupported: &mut Unsupported,
-) -> Result<(), CalcError> {
+) -> Result<Option<SkillRef>, CalcError> {
     let (supports, effects) = (skills.supports(), skills.effects());
     let work = supports.len().saturating_add(effects.len());
     ctx.charge_iter(work.saturating_mul(properties.list.len()))?;
@@ -239,6 +246,7 @@ fn record_effects(
     let inheriting = effects.iter().filter(|e| e.from_support_gem).count();
     ctx.charge_iter(inheriting.saturating_mul(effects.len()))?;
     let inherited = inherited_levels(skills, effects, &prepared);
+    let mut main = None;
     for (index, (effect, prepared)) in effects.iter().zip(&prepared).enumerate() {
         let group_supports = (prepared.list.iter())
             .filter_map(|&support| {
@@ -259,6 +267,9 @@ fn record_effects(
         built.inherited = inherited.is_some();
         let support_skills: Vec<Taken<'_>> = prepared.taken.iter().map(|(_, t)| *t).collect();
         let skill = builder.build(ctx, built, &support_skills, unsupported)?;
+        if skills.main_skill == Some(index) {
+            main = Some(skill.mod_list.clone());
+        }
         ctx.push_effect(EffectState {
             effect: index,
             level: grade.level,
@@ -268,7 +279,7 @@ fn record_effects(
             skill,
         })?;
     }
-    Ok(())
+    Ok(main)
 }
 
 /// Each active effect of `skills` with gem properties applied, with its group's applied supports

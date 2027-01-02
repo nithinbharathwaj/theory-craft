@@ -96,6 +96,12 @@ function toDiagnostic(raw: RawDiagnostic): Diagnostic {
         severity: "warning",
         message: mechanicMessage(raw.mechanic),
       };
+    case "Failed":
+      return {
+        code: "unsupported-mechanic",
+        severity: "error",
+        message: mechanicMessage(raw.mechanic),
+      };
     case "ModLine":
       return unparsedMod(raw);
     case "PrunedNodes": {

@@ -308,6 +308,12 @@ numbers = [
   "DetonationTime", "ActiveEarthquakeLimit", "CorruptedBlood",
 ]
 
+# Behaviour reference: CalcOffence.lua calcs.offence § a disabled skill (lines 692-696) @ 868135ae
+[[family]]
+name = "CombinedDps"
+scope = "actor"
+numbers = ["CombinedDPS"]
+
 # Behaviour reference: CalcOffence.lua calcs.offence § costs (lines 2344-2582) @ 868135ae; the
 # ESPercent cost (lines 2405-2426) @ 60e8e7c4b
 [[family]]
@@ -357,6 +363,14 @@ flags = ["ExertedAttackUptimeRatioCalculated"]
 name = "OffenceDamageEffects"
 scope = "actor"
 numbers = ["TriggerOverlaps", "CullPercent", "CullMultiplier"]
+
+# Behaviour reference: CalcOffence.lua calcs.offence § cost per second of skills with an upfront
+# cost (lines 6569-6610) @ 868135ae; its other per-second costs are in OffenceCosts
+[[family]]
+name = "OffencePerSecondCosts"
+scope = "actor"
+numbers = ["SoulPerSecondCost", "RagePerSecondCost", "WardPercentPerSecondCost"]
+flags = ["SoulPerSecondHasCost", "RagePerSecondHasCost", "WardPercentPerSecondHasCost"]
 
 # Behaviour reference: CalcOffence.lua calcs.offence § burst damage after the combine
 # (lines 5185-5193) @ 60e8e7c4b
