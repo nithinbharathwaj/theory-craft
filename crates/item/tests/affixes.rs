@@ -5,6 +5,8 @@
 // Tests may unwrap (docs/standards/rust.md); clippy does not see helpers as tests.
 #![allow(clippy::unwrap_used)]
 
+use std::collections::BTreeSet;
+
 use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{ItemBase, ItemMod, ModScalability};
@@ -14,7 +16,7 @@ use tc_item::{
 };
 
 const BASES: &str = r#"[
-{"id":"Gloves1","name":"Suede Bracers","req":{},"type":"Gloves","tags":{"gloves":true,"default":true}}
+{"id":"Gloves1","name":"Suede Bracers","req":{},"type":"Gloves","subType":"Evasion","tags":{"gloves":true,"default":true}}
 ]"#;
 
 const MODS: &str = r##"[
@@ -25,6 +27,7 @@ const MODS: &str = r##"[
 {"id":"Life2","mod":{"#1":"+(20-29) to maximum Life","affix":"Hale","type":"Prefix","statOrder":[10],"weightKey":["default"],"weightVal":[1]},"set":"Item"},
 {"id":"GlovesStout","mod":{"#1":"+(10-19) to maximum Life","affix":"Stout","type":"Prefix","statOrder":[10],"weightKey":["default"],"weightVal":[1]},"set":"Item"},
 {"id":"HandWrapsStout","mod":{"#1":"+(40-49) to maximum Mana","affix":"Stout","type":"Prefix","statOrder":[11],"weightKey":["default"],"weightVal":[1]},"set":"Item"},
+{"id":"EvasionGlovesLife","mod":{"#1":"+(10-19) to maximum Life","affix":"Hale","type":"Prefix","statOrder":[10],"weightKey":["default"],"weightVal":[1]},"set":"GlovesEvasion"},
 {"id":"Conquest","mod":{"#1":"+(8-10) to Strength","affix":"of the Conquest","type":"Suffix","statOrder":[5],"weightKey":["default"],"weightVal":[0]},"set":"Item"}
 ]"##;
 
@@ -73,11 +76,11 @@ fn parse_named(name: &str, head: &str, lines: &str) -> Item {
     tc_item::parse(&text, &data, &Any, &Limits::default(), budget).unwrap()
 }
 
-fn affix(id: &str, range: AffixRange, fractured: bool) -> Affix {
+fn affix(id: &str, range: AffixRange, flags: &[LineFlag]) -> Affix {
     Affix {
         mod_id: id.into(),
         range: Some(range),
-        fractured,
+        flags: flags.iter().copied().collect(),
     }
 }
 
@@ -85,7 +88,7 @@ fn empty() -> Affix {
     Affix {
         mod_id: "None".into(),
         range: None,
-        fractured: false,
+        flags: BTreeSet::new(),
     }
 }
 
@@ -100,7 +103,7 @@ fn a_header_s_affix_takes_the_next_line_at_its_rolls() {
     assert_eq!(
         item.prefixes,
         [
-            affix("Life1", AffixRange::All(0.222), false),
+            affix("Life1", AffixRange::All(0.222), &[]),
             empty(),
             empty()
         ]
@@ -108,7 +111,7 @@ fn a_header_s_affix_takes_the_next_line_at_its_rolls() {
     assert_eq!(
         item.suffixes,
         [
-            affix("Dexterity2", AffixRange::All(1.0), true),
+            affix("Dexterity2", AffixRange::All(1.0), &[LineFlag::Fractured]),
             empty(),
             empty()
         ]
@@ -147,6 +150,50 @@ fn only_the_first_line_after_a_header_resolves_its_affix() {
 }
 
 #[test]
+fn an_affix_s_later_lines_add_their_rolls_to_its_range() {
+    let item = parse(
+        "",
+        "{ Prefix Modifier \"Hale\" }\n+12(10-19) to maximum Life\n+46(42-47) to maximum Mana",
+    );
+    assert_eq!(
+        item.prefixes[0].range,
+        Some(AffixRange::PerRoll(vec![0.222_222, 0.8]))
+    );
+    let unrolled = parse(
+        "",
+        "{ Prefix Modifier \"Hale\" }\n+12 to maximum Life\n+46(42-47) to maximum Mana",
+    );
+    assert_eq!(unrolled.prefixes[0].range, Some(AffixRange::All(0.8)));
+}
+
+#[test]
+fn an_affix_s_range_stops_growing_at_a_separator_or_the_next_header() {
+    for between in ["--------", "{ Suffix Modifier \"of Nowhere\" }"] {
+        let item = parse(
+            "",
+            &format!(
+                "{{ Prefix Modifier \"Hale\" }}\n+12(10-19) to maximum Life\n{between}\n\
+                 +46(42-47) to maximum Mana"
+            ),
+        );
+        assert_eq!(
+            item.prefixes[0].range,
+            Some(AffixRange::All(0.222)),
+            "{between}"
+        );
+    }
+}
+
+#[test]
+fn a_base_s_affix_pool_is_its_type_s_set_whatever_its_sub_type() {
+    let item = parse(
+        "",
+        "{ Prefix Modifier \"Hale\" }\n+12(10-19) to maximum Life",
+    );
+    assert_eq!(&*item.prefixes[0].mod_id, "Life1");
+}
+
+#[test]
 fn an_affix_the_base_does_not_spawn_is_used_when_none_does() {
     let item = parse(
         "",
@@ -154,7 +201,7 @@ fn an_affix_the_base_does_not_spawn_is_used_when_none_does() {
     );
     assert_eq!(
         item.suffixes[0],
-        affix("Conquest", AffixRange::All(0.5), false)
+        affix("Conquest", AffixRange::All(0.5), &[])
     );
 }
 
