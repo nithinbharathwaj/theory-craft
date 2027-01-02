@@ -1,17 +1,17 @@
 //! The skill's durations, their uptime against its cooldown, and its detonation time.
 
-// Behaviour reference: Modules/CalcOffence.lua calcs.offence § Skill duration, Skill uptime
-// (lines 2145-2327) @ 868135ae
+// Behaviour reference: Modules/CalcOffence.lua calcs.offence § Skill duration, Skill uptime,
+// detonation and Corrupted Blood (lines 2171-2403) @ 60e8e7c4b
 
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::skill_time::{Duration, Recovery, round_up_to_tick, uptime};
 
-use super::{Run, mod_names};
+use super::{Run, SKILL_TYPE, lua_number, mod_names, unsupported};
 use crate::{ActorRef, CalcError, OutStat, StageCtx};
 
 /// One of the skill's durations: its skill data base, the mod names added to that base, its
-/// modifier's names besides `Duration` and `DamagingAilmentDuration`, the skill data that makes
-/// it a debuff, whether `MineDuration` can scale it, and its output.
+/// modifier's names besides `Duration`, the skill data that makes it a debuff, whether
+/// `MineDuration` can scale it, and its output.
 struct Kind {
     base: &'static str,
     added: &'static [&'static str],
@@ -62,7 +62,7 @@ const KINDS: [Kind; 4] = [
     },
 ];
 
-/// The primary duration's modifier names besides `Duration` and `DamagingAilmentDuration`.
+/// The primary duration's modifier names besides `Duration`.
 const PRIMARY: &[&str] = &["PrimaryDuration"];
 
 /// Runs the durations, the uptimes against `cooldown` and the detonation time.
@@ -118,21 +118,20 @@ pub(super) fn run(
     if !run.has_type(ctx, "Vaal")? {
         skill_uptime(run, ctx, cooldown.unwrap_or(0.0), &uptimes)?;
     }
-    detonation(run, ctx)
+    detonation(run, ctx)?;
+    corrupted_blood(run, ctx)
 }
 
-/// `calcLib.mod` of `Duration`, `names`, `DamagingAilmentDuration` and, when `mine`,
-/// `MineDuration`.
+/// `calcLib.mod` of `Duration`, `names` and, when `mine`, `MineDuration`.
 fn duration_mod(
     run: &Run<'_>,
     ctx: &mut StageCtx<'_>,
     names: &[&str],
     mine: bool,
 ) -> Result<f64, CalcError> {
-    let mut all = Vec::with_capacity(names.len() + 3);
+    let mut all = Vec::with_capacity(names.len() + 2);
     all.push("Duration");
     all.extend_from_slice(names);
-    all.push("DamagingAilmentDuration");
     if mine {
         all.push("MineDuration");
     }
@@ -151,12 +150,10 @@ fn soul_prevention(
     else {
         return Ok(());
     };
-    let scaled = if run.truthy(ctx, "skillEffectAppliesToSoulGainPrevention")? {
-        "Duration"
-    } else {
-        "DamagingAilmentDuration"
-    };
-    let mut names = vec!["SoulGainPreventionDuration", scaled];
+    let mut names = vec!["SoulGainPreventionDuration"];
+    if run.truthy(ctx, "skillEffectAppliesToSoulGainPrevention")? {
+        names.push("Duration");
+    }
     if mine {
         names.push("MineDuration");
     }
@@ -203,5 +200,34 @@ fn detonation(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
     }
     let base = run.sum(ctx, &["DetonationTime"])?;
     let (increased, more) = run.mods(ctx, &["DetonationTime"])?;
-    run.set(ctx, OutStat::DetonationTime, base * increased * more)
+    run.set(ctx, OutStat::DetonationTime, base * increased * more)?;
+    if run.truthy(ctx, "hitRateLimitedByDetonation")? {
+        let limit = run.sum(ctx, &["ActiveEarthquakeLimit"])? + run.sum(ctx, &["SkillLimit"])?;
+        run.set(ctx, OutStat::ActiveEarthquakeLimit, lua::floor(limit))?;
+    }
+    Ok(())
+}
+
+fn corrupted_blood(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
+    let base = run.sum(ctx, &["CorruptedBlood"])?;
+    let Some(base) = Some(base).filter(|base| *base > 0.0) else {
+        return Ok(());
+    };
+    let (increased, more) = run.mods(ctx, &["CorruptedBlood"])?;
+    let mut blood = base * increased * more;
+    if run.flag(ctx, "CorruptedBloodMultiplyByMonsterPower")? {
+        let Some(power) = monster_power(run, ctx)? else {
+            return unsupported(ctx, SKILL_TYPE);
+        };
+        blood *= power;
+    }
+    run.set(ctx, OutStat::CorruptedBlood, blood)
+}
+
+fn monster_power(run: &Run<'_>, ctx: &mut StageCtx<'_>) -> Result<Option<f64>, CalcError> {
+    let names = mod_names(&["MonsterPower"]);
+    match run.list.override_value(ctx, run.cfg(), &names)? {
+        Some(value) => Ok(lua_number(&value)),
+        None => run.sum(ctx, &["MonsterPower"]).map(Some),
+    }
 }
