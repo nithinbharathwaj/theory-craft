@@ -213,6 +213,67 @@ fn misc_buffs_wither_and_broken_armour_debuff_the_enemy() {
 }
 
 #[test]
+fn misc_buffs_wither_from_the_player_adds_the_hit_damage_taken_its_flags_name() {
+    let stacks =
+        |limit: u32| format!(r#"{{"limit":{limit},"type":"Multiplier","var":"WitheredStack"}}"#);
+    let cases = [
+        (
+            "both flags, the enemy's stack limit",
+            vec![
+                flag("WitheredAddsChaosHitDamageTaken"),
+                flag("WitheredAddsFireHitDamageTaken"),
+            ],
+            vec![number("WitheredStacksFromYou", "OVERRIDE", 15.0)],
+            [
+                vec![format!("INC 7 Withered flags=4 {}", stacks(15))],
+                vec![format!("INC 7 Withered flags=4 {}", stacks(15))],
+            ],
+        ),
+        (
+            "the fire flag alone, the default limit",
+            vec![flag("WitheredAddsFireHitDamageTaken")],
+            vec![],
+            [
+                vec![],
+                vec![format!("INC 7 Withered flags=4 {}", stacks(10))],
+            ],
+        ),
+        ("no flag", vec![], vec![], [vec![], vec![]]),
+    ];
+    for (case, flags, enemy, want) in cases {
+        let mut player = vec![
+            modifier("WitherEffectStack", "MAX", "6", ""),
+            modifier("WitherPlayerEffectStack", "MAX", "7", ""),
+        ];
+        player.extend(flags);
+        let state = run_with(player, enemy, true);
+        let got = ["ChaosDamageTaken", "FireDamageTaken"].map(|name| added(&state, ENEMY, name));
+        assert_eq!(got, want, "{case}");
+    }
+}
+
+#[test]
+fn misc_buffs_wither_without_a_player_effect_adds_no_hit_damage_taken() {
+    let state = run(vec![
+        modifier("WitherEffectStack", "MAX", "6", ""),
+        flag("WitheredAddsChaosHitDamageTaken"),
+        flag("WitheredAddsFireHitDamageTaken"),
+    ]);
+    let got = ["ChaosDamageTaken", "FireDamageTaken"].map(|name| added(&state, ENEMY, name));
+    assert_eq!(got, [Vec::<String>::new(), vec![]]);
+}
+
+#[test]
+fn misc_buffs_bloodwell_reports_flasks_unsupported_and_adds_no_gain() {
+    let state = run(vec![flag("Bloodwell")]);
+    assert_eq!(unsupported(&state), ["items.flasks"]);
+    assert_eq!(
+        added(&state, PLAYER, "DamageGainAsPhysical"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
 fn misc_buffs_blind_freeze_and_leech_at_full_life_apply_to_the_actor() {
     let state = run(vec![
         flag("Blind"),
@@ -353,6 +414,22 @@ fn misc_buffs_adrenaline_convergence_and_chaotic_might_floor_their_scaled_effect
     assert_eq!(elemental, ["MORE 33 Convergence flags=0"]);
     let chaos = added(&state, PLAYER, "PhysicalDamageGainAsChaos");
     assert_eq!(chaos, ["BASE 33 Chaotic Might flags=0"]);
+}
+
+#[test]
+fn misc_buffs_mysticism_adds_more_spell_damage_floored_and_the_energy_shield_cost_flag() {
+    let state = run(vec![
+        flag("Mysticism"),
+        number("BuffEffectOnSelf", "INC", 10.0),
+        number("MysticismEffect", "INC", 20.0),
+    ]);
+    // floor(15 * 1.3) = floor(19.5).
+    assert_eq!(
+        added(&state, PLAYER, "Damage"),
+        ["MORE 19 Mysticism flags=2"]
+    );
+    let flag = added(&state, PLAYER, "SpellCostESInsteadOfMana");
+    assert_eq!(flag, ["FLAG true Mysticism flags=0"]);
 }
 
 #[test]
