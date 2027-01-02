@@ -13,8 +13,8 @@ use tc_core::model::{
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_data::{ItemBase, ModScalability, Rune};
 use tc_item::{
-    AffixCatalog, ArmourData, BaseCatalog, HighPrecision, Item, ItemData, Limits, StatOrder,
-    WeaponDamage, WeaponData,
+    AffixCatalog, ArmourData, BaseCatalog, Defence, HighPrecision, Item, ItemData, Limits,
+    StatOrder, WeaponDamage, WeaponData,
 };
 
 const BASES: &str = r#"[
@@ -22,7 +22,9 @@ const BASES: &str = r#"[
 {"id":"Hood1","name":"Silk Hood","req":{},"type":"Helmet","quality":20,"armour":{"EnergyShield":15}},
 {"id":"Hat1","name":"Iron Hat","req":{},"type":"Helmet","quality":20,"armour":{"Armour":100}},
 {"id":"Bow1","name":"Light Crossbow","req":{},"type":"Crossbow","quality":20,"weapon":{"AttackRateBase":1.6,"CritChanceBase":5,"PhysicalMax":10,"PhysicalMin":6,"Range":120,"ReloadTimeBase":0.8}},
-{"id":"Shield1","name":"Tower Shield","req":{},"type":"Shield","quality":20,"armour":{"Armour":50,"BlockChance":25}}
+{"id":"Shield1","name":"Tower Shield","req":{},"type":"Shield","quality":20,"armour":{"Armour":50,"BlockChance":25}},
+{"id":"FourGlovesDexIntAscendancy","name":"Fists of Stone","req":{},"type":"Gloves","quality":20,"armour":{}},
+{"id":"FourGlovesDexIntAscendancyVerisium","name":"Runeforged Fists of Stone","req":{},"type":"Gloves","quality":20,"armour":{}}
 ]"#;
 
 const RUNES: &str = r##"[
@@ -78,6 +80,7 @@ fn parse(base: &str, lines: &str, answers: Vec<(&'static str, Modifier)>) -> Ite
         stat_order: StatOrder::default(),
         affixes: AffixCatalog::default(),
         runes: tc_item::RuneCatalog::new(&runes),
+        displays: &[],
     };
     let source = Table(answers.into_iter().collect());
     let text = format!("Rarity: Rare\nName\n{base}\nQuality: 20\nImplicits: 0\n{lines}");
@@ -240,7 +243,20 @@ fn a_defence_rounds_as_pob_multiplies_it() {
         "125% increased Energy Shield",
         vec![("125% increased Energy Shield", inc("EnergyShield", 125.0))],
     );
-    assert_eq!(item.armour.unwrap().energy_shield, Some(41.0));
+    assert_eq!(item.armour.unwrap().energy_shield, Some(40.0));
+    let answers = vec![
+        ("a", base("Evasion", 5.0)),
+        ("b", inc("Evasion", 125.0)),
+        ("c", base("Ward", 5.0)),
+        ("d", inc("Ward", 125.0)),
+    ];
+    let armour = parse("Fists of Stone", "a\nb\nc\nd", answers)
+        .armour
+        .unwrap();
+    assert_eq!((armour.evasion, armour.ward), (Some(13.0), Some(13.0)));
+    let answers = vec![("a", base("Armour", -85.0)), ("b", inc("Armour", 125.0))];
+    let item = parse("Iron Hat", "a\nb", answers);
+    assert_eq!(item.armour.unwrap().armour, Some(41.0));
 }
 
 fn armour_answers(effect: &'static str, name: &str) -> Vec<(&'static str, Modifier)> {
@@ -501,7 +517,7 @@ fn a_data_mod_sets_the_stat_its_pob_key_names() {
         BTreeMap::from([("PhysicalSpeed".into(), ModValue::Number(7.0))])
     );
     #[rustfmt::skip]
-    let defences: [(&str, Stat<ArmourData>); 11] = [
+    let defences: [(&str, Stat<ArmourData>); 17] = [
         ("ArmourBase", |a| a.armour_base), ("Armour", |a| a.armour),
         ("EvasionBase", |a| a.evasion_base), ("Evasion", |a| a.evasion),
         ("EnergyShieldBase", |a| a.energy_shield_base), ("EnergyShield", |a| a.energy_shield),
@@ -509,9 +525,156 @@ fn a_data_mod_sets_the_stat_its_pob_key_names() {
         ("EvasionPerLevel", |a| a.evasion_per_level),
         ("EnergyShieldPerLevel", |a| a.energy_shield_per_level),
         ("WardPerLevel", |a| a.ward_per_level),
+        ("EvasionFlat", |a| a.evasion_flat), ("EvasionScale", |a| a.evasion_scale),
+        ("EnergyShieldFlat", |a| a.energy_shield_flat),
+        ("EnergyShieldScale", |a| a.energy_shield_scale),
+        ("WardFlat", |a| a.ward_flat), ("WardScale", |a| a.ward_scale),
     ];
     for (key, stat) in defences {
         let data = set("Iron Hat", "ArmourData", key).armour.unwrap();
         assert_eq!((stat(&data), data.extra.len()), (Some(7.0), 0), "{key}");
     }
+}
+
+const EVASION_PER_2: &str = "Has +3 to Evasion Rating per 2 player levels";
+const ENERGY_SHIELD_PER_2: &str = "Has +1 to maximum Energy Shield per 2 player levels";
+
+fn base(name: &str, value: f64) -> Modifier {
+    modifier(name, ModKind::Base, value, ModFlags::empty())
+}
+
+/// The defences `kinds` of `armour` at character `level`.
+fn defences<const N: usize>(
+    armour: &ArmourData,
+    kinds: [Defence; N],
+    level: f64,
+) -> [Option<f64>; N] {
+    kinds.map(|kind| armour.defence(kind, level))
+}
+
+fn fists_of_stone(extra: &str, answers: Vec<(&'static str, Modifier)>) -> ArmourData {
+    let mut answers = answers;
+    answers.extend([
+        (EVASION_PER_2, base("EvasionPerLevel", 1.5)),
+        (ENERGY_SHIELD_PER_2, base("EnergyShieldPerLevel", 0.5)),
+    ]);
+    let lines = format!("{EVASION_PER_2}\n{ENERGY_SHIELD_PER_2}{extra}");
+    parse("Fists of Stone", &lines, answers).armour.unwrap()
+}
+
+#[test]
+fn a_per_level_defence_floors_its_level_part_before_quality_scales_it() {
+    const EVASION: &str = "Has +2 to Evasion Rating per 2 player levels";
+    const WARD: &str = "Has +1 to maximum Runic Ward per 2 player levels";
+    const ENERGY_SHIELD: &str = "+10 to maximum Energy Shield";
+    let lines = format!("{EVASION}\n{ENERGY_SHIELD_PER_2}\n{WARD}\n{ENERGY_SHIELD}");
+    let answers = vec![
+        (EVASION, base("EvasionPerLevel", 1.0)),
+        (ENERGY_SHIELD_PER_2, base("EnergyShieldPerLevel", 0.5)),
+        (WARD, base("WardPerLevel", 0.5)),
+        (ENERGY_SHIELD, base("EnergyShield", 10.0)),
+    ];
+    let armour = parse("Runeforged Fists of Stone", &lines, answers)
+        .armour
+        .unwrap();
+    let kinds = [Defence::Evasion, Defence::EnergyShield, Defence::Ward];
+    assert_eq!(
+        defences(&armour, kinds, 91.0),
+        [Some(109.0), Some(66.0), Some(54.0)]
+    );
+    let per_level = [
+        armour.evasion_per_level,
+        armour.energy_shield_per_level,
+        armour.ward_per_level,
+    ];
+    assert_eq!(per_level, [Some(1.0), Some(0.5), Some(0.5)]);
+}
+
+#[test]
+fn a_per_level_defence_adds_its_level_part_to_the_flat_value_before_increases() {
+    let armour = fists_of_stone(
+        "\n+20 to Evasion Rating\n40% increased Evasion and Energy Shield",
+        vec![
+            ("+20 to Evasion Rating", base("Evasion", 20.0)),
+            (
+                "40% increased Evasion and Energy Shield",
+                inc("EvasionAndEnergyShield", 40.0),
+            ),
+        ],
+    );
+    let kinds = [Defence::Evasion, Defence::EnergyShield];
+    assert_eq!(defences(&armour, kinds, 91.0), [Some(262.0), Some(76.0)]);
+    assert_eq!(defences(&armour, kinds, 1.0), [Some(35.0), Some(0.0)]);
+}
+
+#[test]
+fn a_per_level_defence_on_alternate_quality_is_not_scaled_by_quality() {
+    let armour = fists_of_stone(
+        "\nalternate quality",
+        vec![("alternate quality", base("AlternateQualityArmour", 1.0))],
+    );
+    let kinds = [Defence::Evasion, Defence::EnergyShield];
+    assert_eq!(defences(&armour, kinds, 91.0), [Some(136.0), Some(45.0)]);
+}
+
+#[test]
+fn an_armour_data_mod_replaces_the_per_level_part_of_its_defence() {
+    let armour = fists_of_stone(
+        "\nHas no Energy Shield",
+        vec![(
+            "Has no Energy Shield",
+            data_mod("ArmourData", "EnergyShield", Some(0.0)),
+        )],
+    );
+    let kinds = [Defence::Evasion, Defence::EnergyShield];
+    assert_eq!(defences(&armour, kinds, 91.0), [Some(163.0), Some(0.0)]);
+    assert_eq!(armour.energy_shield_per_level, None);
+}
+
+#[test]
+fn a_per_level_defence_without_a_flat_value_is_none() {
+    let armour = fists_of_stone(
+        "\nx",
+        vec![("x", data_mod("ArmourData", "EvasionFlat", None))],
+    );
+    let kinds = [Defence::Evasion, Defence::EnergyShield];
+    assert_eq!(defences(&armour, kinds, 91.0), [None, Some(54.0)]);
+}
+
+#[test]
+fn a_defence_without_a_per_level_part_is_its_scaled_value_at_any_level() {
+    let hat = parse("Iron Hat", "", Vec::new()).armour.unwrap();
+    assert_eq!(hat.defence(Defence::Armour, 91.0), Some(120.0));
+    let hood = parse(
+        "Silk Hood",
+        "x",
+        vec![("x", data_mod("ArmourData", "EnergyShieldFlat", None))],
+    )
+    .armour
+    .unwrap();
+    assert_eq!(hood.defence(Defence::EnergyShield, 91.0), Some(18.0));
+}
+
+#[test]
+fn armour_data_mods_apply_in_line_order() {
+    let armour = parse(
+        "Silk Hood",
+        "a\nb",
+        vec![
+            (
+                "a",
+                data_mod("ArmourData", "EnergyShieldPerLevel", Some(7.0)),
+            ),
+            ("b", data_mod("ArmourData", "EnergyShield", Some(5.0))),
+        ],
+    )
+    .armour
+    .unwrap();
+    assert_eq!(
+        (
+            armour.energy_shield_per_level,
+            armour.defence(Defence::EnergyShield, 91.0)
+        ),
+        (None, Some(5.0))
+    );
 }
