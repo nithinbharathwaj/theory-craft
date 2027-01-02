@@ -67,7 +67,7 @@ diverging = [
   { id = 'port-ailments-fulminating-concoction-ranger-l50', catch_up = ["C7", "C14"], reason = "Fulminating Concoction replaces the unarmed attack with its own crit chance (CalcActiveSkill.lua:568-575, CalcOffence.lua:2789-2791)" },
   { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
 ]
-counts = { passed = 123, blocked = 5 }
+counts = { passed = 132, blocked = 5 }
 
 # Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
 # the stage cannot read yet.
@@ -104,6 +104,7 @@ name = "offence.speed"
 owner = "crates/engine/tests/offence_speed.rs"
 diverging = [
   { id = 'offence-fakehit-ignite-incinerate-sorceress-l50 player|IncineratePlayer|main|1: loop A /ChannelSpeed, loop A /ChannelTime, combine A at offence.hand_buffs /ChannelSpeed, combine A at offence.hand_buffs /ChannelTime', catch_up = ["C14"], reason = "loop A writes a channelled skill's ChannelTime and ChannelSpeed (CalcOffence.lua:3231-3239)" },
+  { id = 'offence-fakehit-leech-incinerate-sorceress-l50 player|IncineratePlayer|main|1: loop A /ChannelSpeed, loop A /ChannelTime, combine A at offence.hand_buffs /ChannelSpeed, combine A at offence.hand_buffs /ChannelTime', catch_up = ["C14"], reason = "loop A writes a channelled skill's ChannelTime and ChannelSpeed (CalcOffence.lua:3231-3239)" },
   { id = 'offence-shield-charge-targe-warrior-l50 player|ShieldChargePlayer|main|1: loop A /OffHand/ChannelSpeed, loop A /OffHand/ChannelTime, loop A /OffHand/HitSpeed, loop A /OffHand/HitTime, combine A at offence.hand_buffs /ChannelSpeed, combine A at offence.hand_buffs /ChannelTime, combine A at offence.hand_buffs /HitSpeed, combine A at offence.hand_buffs /HitTime, combine A at offence.hand_buffs /OffHand/ChannelSpeed, combine A at offence.hand_buffs /OffHand/ChannelTime, combine A at offence.hand_buffs /OffHand/HitSpeed, combine A at offence.hand_buffs /OffHand/HitTime', catch_up = ["C14"], reason = "loop A writes a channelled skill's ChannelTime and ChannelSpeed (CalcOffence.lua:3231-3239) and its HitTime and HitSpeed (CalcOffence.lua:3406-3413)" },
   { id = "port-attacks-eviscerate-burst-mercenary-l50 player|EvisceratePlayer|main|1: loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, loop A /OffHand/CastRate, loop A /OffHand/Speed, loop A /OffHand/Time, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /OffHand/CastRate, combine A at offence.hand_buffs /OffHand/Speed, combine A at offence.hand_buffs /OffHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", catch_up = ["C14"], reason = "loop A attack time adds the skill's attackSpeedFinal to its attackSpeedMultiplier (CalcOffence.lua:3112-3116)" },
   { id = "port-attacks-integrated-efficiency-speed-mercenary-l50 player|FallingThunderPlayer|skill|1: loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
@@ -128,7 +129,7 @@ diverging = [
 name = "modparser.oracle_lines"
 owner = "crates/modparser/src/driver.rs"
 diverging = []
-counts = { answered = 4268, cache_rounded = 1 }
+counts = { answered = 4270, cache_rounded = 1 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
@@ -220,7 +221,7 @@ diverging = [
   { id = 'TriggeredCorruptingCryPlayer: data: ours SkillData({"inheritsGemLevel": Bool(true)}), PoB SkillData({"ignoresTickRate": Bool(false), "inheritsGemLevel": Bool(true), "triggerRate": Number(0.12470382840753211), "triggerSourceUUID": Str("InfernalCry_NO_SLOT_1_1_WS1"), "triggered": Bool(true)})', items = ["offence-corrupted-blood-cry-warrior-l50"], reason = "the trigger rate and source a triggered skill's data holds (CalcTriggers.lua), which we do not calculate" },
   { id = 'port-ailments-radiant-grief-radiance-witch-l50 RadiancePlayer: not set up', catch_up = ["skills.item_granted"], reason = "Radiant Grief grants Radiance; skills granted by items are not modelled, so it is not set up" },
 ]
-counts = { checked = 71 }
+counts = { checked = 76 }
 
 # Each node or option whose walked mods differ from the oracle's, as
 # `node <node> <option>: <the mod names that differ>`.
@@ -260,28 +261,28 @@ diverging = []
 [[check]]
 name = "offence.costs"
 owner = "crates/engine/tests/offence_costs.rs"
-counts = { passed = 115 }
+counts = { passed = 124 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.
 [[check]]
 name = "offence.damage_effects"
 owner = "crates/engine/tests/offence_damage_effects.rs"
-counts = { "M3-15-damage-effects-main-hand" = 36, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 6, "M3-15-damage-effects-skill" = 33 }
+counts = { "M3-15-damage-effects-main-hand" = 40, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 6, "M3-15-damage-effects-skill" = 34 }
 
 # Each entry instance whose hit damage differs, as `<slice> <fixture> <entry>: <why>`, and how many
 # match in each slice.
 [[check]]
 name = "offence.hit_damage"
 owner = "crates/engine/tests/offence_hit_damage.rs"
-counts = { "M3-12-main-hand" = 36, "M3-12-minion" = 1, "M3-12-off-hand" = 7, "M3-12-skill" = 33 }
+counts = { "M3-12-main-hand" = 40, "M3-12-minion" = 1, "M3-12-off-hand" = 7, "M3-12-skill" = 34 }
 
 # Each entry instance whose hand buffs differ, as `<slice> <fixture> <entry>: <why>`, and how many
 # match in each slice.
 [[check]]
 name = "offence.hand_buffs"
 owner = "crates/engine/tests/offence_hand_buffs.rs"
-counts = { "M3-15-hand-buffs-main-hand" = 36, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-off-hand" = 6, "M3-15-hand-buffs-skill" = 33 }
+counts = { "M3-15-hand-buffs-main-hand" = 40, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-off-hand" = 6, "M3-15-hand-buffs-skill" = 34 }
 
 # Each entry instance whose average or combined DPS differs, as `<slice> <fixture> <entry>: <why>`,
 # and how many match in each slice.
@@ -289,7 +290,7 @@ counts = { "M3-15-hand-buffs-main-hand" = 36, "M3-15-hand-buffs-minion" = 1, "M3
 name = "offence.average_dps"
 owner = "crates/engine/tests/offence_average_dps.rs"
 diverging = []
-counts = { "M3-15-main-hand" = 29, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 6, "M3-15-minion" = 1, "M3-15-off-hand" = 6, "M3-15-skill" = 33, "M3-15-skill-dual-wield" = 3 }
+counts = { "M3-15-main-hand" = 33, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 6, "M3-15-minion" = 1, "M3-15-off-hand" = 6, "M3-15-skill" = 34, "M3-15-skill-dual-wield" = 3 }
 
 # Each traced skill with items whose hand or mod flags differ from PoB's or that we do not set
 # up, as `<fixture> <skill>: <differences>`, and how many skills it checks.
@@ -299,7 +300,7 @@ owner = "crates/engine/tests/weapons.rs"
 diverging = [
   { id = 'port-ailments-radiant-grief-radiance-witch-l50 RadiancePlayer: ["not set up"]', catch_up = ["skills.item_granted"], reason = "Radiant Grief grants Radiance; skills granted by items are not modelled, so it is not set up" },
 ]
-counts = { checked = 41 }
+counts = { checked = 45 }
 
 # Each path a golden writes under a declared table that is not declared.
 [[check]]
