@@ -26,7 +26,7 @@ fn weapons(state: &State) -> [Option<WeaponSource>; 2] {
 #[test]
 fn weapons_after_setup_match_every_traced_offence_entry() {
     let fixtures = traced_fixtures();
-    assert_eq!(fixtures.len(), 67, "{fixtures:?}");
+    assert_eq!(fixtures.len(), 71, "{fixtures:?}");
     let mut failures = Vec::new();
     for id in &fixtures {
         let envs = run_setup_xml(&fixture_xml(id));
