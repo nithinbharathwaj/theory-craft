@@ -65,7 +65,7 @@ owner = "crates/engine/tests/offence_crit.rs"
 diverging = [
   { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
 ]
-counts = { passed = 94, blocked = 2 }
+counts = { passed = 108, blocked = 2 }
 
 # Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
 # the stage cannot read yet.
@@ -115,7 +115,7 @@ diverging = [
 name = "modparser.oracle_lines"
 owner = "crates/modparser/src/driver.rs"
 diverging = []
-counts = { answered = 4246, cache_rounded = 1 }
+counts = { answered = 4250, cache_rounded = 1 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
@@ -205,7 +205,7 @@ owner = "crates/engine/tests/skills.rs"
 diverging = [
   { id = 'TriggeredCorruptingCryPlayer: data: ours SkillData({"inheritsGemLevel": Bool(true)}), PoB SkillData({"ignoresTickRate": Bool(false), "inheritsGemLevel": Bool(true), "triggerRate": Number(0.12470382840753211), "triggerSourceUUID": Str("InfernalCry_NO_SLOT_1_1_WS1"), "triggered": Bool(true)})', items = ["offence-corrupted-blood-cry-warrior-l50"], reason = "the trigger rate and source a triggered skill's data holds (CalcTriggers.lua), which we do not calculate" },
 ]
-counts = { checked = 53 }
+counts = { checked = 61 }
 
 # Each node or option whose walked mods differ from the oracle's, as
 # `node <node> <option>: <the mod names that differ>`.
@@ -248,7 +248,7 @@ diverging = [
 [[check]]
 name = "offence.costs"
 owner = "crates/engine/tests/offence_costs.rs"
-counts = { passed = 88 }
+counts = { passed = 97 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.
@@ -284,7 +284,7 @@ counts = { "M3-15-main-hand" = 24, "M3-15-main-hand-bifurcated" = 2, "M3-15-main
 [[check]]
 name = "weapons.flags"
 owner = "crates/engine/tests/weapons.rs"
-counts = { checked = 31 }
+counts = { checked = 38 }
 
 # Each path a golden writes under a declared table that is not declared.
 [[check]]
