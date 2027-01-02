@@ -1,5 +1,7 @@
 // Behaviour reference: CalcPerform.lua doActorMisc (lines 784-1070), applyEnemyModifiers
 // (lines 765-782) @ 868135ae; Mysticism (lines 867-871) @ 60e8e7c4b
+// Behaviour reference: CalcPerform.lua doActorMisc § Bloodwell (lines 876-881), Wither
+// (lines 928-942) @ 60e8e7c4b
 
 use tc_core::calc::pob_math::lua;
 use tc_core::model::{ActorLink, ModFlags, ModKind, ModName, TagKind, VarId};
@@ -14,7 +16,7 @@ use crate::{
 
 const ID: StageId = StageId::new("perform.misc_buffs");
 
-const READS: [&str; 52] = [
+const READS: [&str; 55] = [
     "MinimumRage",
     "MinimumFortification",
     "Fortified",
@@ -28,6 +30,7 @@ const READS: [&str; 52] = [
     "Mysticism",
     "MysticismEffect",
     "ChaoticMight",
+    "Bloodwell",
     "Adrenaline",
     "Convergence",
     "HerEmbrace",
@@ -36,7 +39,9 @@ const READS: [&str; 52] = [
     "NightbladeSupportedElusiveEffect",
     "ElusiveEffectMinThreshold",
     "WitherEffectStack",
-    "WitherChaosHitEffectStack",
+    "WitherPlayerEffectStack",
+    "WitheredAddsChaosHitDamageTaken",
+    "WitheredAddsFireHitDamageTaken",
     "IncisionEffect",
     "WitherEffectOnSelf",
     "FullyBrokenArmourEffect",
@@ -256,6 +261,10 @@ fn self_buffs(ctx: &mut StageCtx<'_>, db: Db) -> Result<(), CalcError> {
         let might = grant(actor, "Chaotic Might");
         might.add(ctx, "PhysicalDamageGainAsChaos", ModKind::Base, effect)?;
     }
+    if db.flag(ctx, "Bloodwell")? {
+        let mechanic = "items.flasks";
+        ctx.diagnose(DiagnosticKind::Unsupported { mechanic })?;
+    }
     if db.flag(ctx, "Adrenaline")? {
         let scale = buff_scale(ctx, db)?;
         let adrenaline = grant(actor, "Adrenaline");
@@ -352,13 +361,18 @@ fn wither(ctx: &mut StageCtx<'_>, db: Db, enemy: Db) -> Result<(), CalcError> {
     let wither = grant(enemy.actor, "Withered");
     let taken = NewMod::new("DamageTakenOverTime", ModKind::Inc, effect);
     wither.add_mod(ctx, taken.tag(withered(10.0)))?;
-    if let Some(effect) = db.max(ctx, "WitherChaosHitEffectStack")? {
-        let limit = enemy.override_number(ctx, "WitheredStacksFromYou")?;
-        let taken = NewMod::new("ChaosDamageTaken", ModKind::Inc, effect);
-        let taken = taken
-            .flags(ModFlags::HIT)
-            .tag(withered(limit.unwrap_or(10.0)));
-        wither.add_mod(ctx, taken)?;
+    let Some(effect) = db.max(ctx, "WitherPlayerEffectStack")? else {
+        return Ok(());
+    };
+    let limit = enemy.override_number(ctx, "WitheredStacksFromYou")?;
+    for (flag, name) in [
+        ("WitheredAddsChaosHitDamageTaken", "ChaosDamageTaken"),
+        ("WitheredAddsFireHitDamageTaken", "FireDamageTaken"),
+    ] {
+        if db.flag(ctx, flag)? {
+            let taken = NewMod::new(name, ModKind::Inc, effect).flags(ModFlags::HIT);
+            wither.add_mod(ctx, taken.tag(withered(limit.unwrap_or(10.0))))?;
+        }
     }
     Ok(())
 }

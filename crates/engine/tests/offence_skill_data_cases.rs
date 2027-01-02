@@ -483,6 +483,33 @@ fn a_mod_reading_a_flask_output_is_reported() {
 }
 
 #[test]
+fn stored_uses_add_cooldown_uses_but_not_the_skill_limit() {
+    let ran = run(Case {
+        data: &[("storedUses", number(1.0))],
+        mods: vec![
+            modifier("AdditionalCooldownUses", "BASE", "2"),
+            modifier("SkillLimit", "BASE", "4"),
+        ],
+        ..Case::default()
+    });
+    assert_eq!(ran.get(OutStat::StoredUses), Some(3.0));
+}
+
+#[test]
+fn a_cooldown_stays_ticked_with_a_skill_limit_and_unticked_with_another_use() {
+    let cooldown = |extra: &str| {
+        run(Case {
+            data: &[("cooldown", number(1.0)), ("storedUses", number(1.0))],
+            mods: vec![modifier(extra, "BASE", "1")],
+            ..Case::default()
+        })
+        .get(OutStat::Cooldown)
+    };
+    assert_eq!(cooldown("SkillLimit"), Some(ticked(1.0)));
+    assert_eq!(cooldown("AdditionalCooldownUses"), Some(1.0));
+}
+
+#[test]
 fn durations_do_not_scale_with_damaging_ailment_duration() {
     let ran = run(Case {
         data: &[
