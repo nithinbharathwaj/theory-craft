@@ -1190,6 +1190,8 @@ pub enum OutStat {
     EffectiveCooldown,
     /// PoB's `StoredUses`, in family `OffenceSkill`.
     StoredUses,
+    /// PoB's `WarcryCastTime`, in family `OffenceSkill`.
+    WarcryCastTime,
     /// PoB's `DurationMod`, in family `OffenceSkill`.
     DurationMod,
     /// PoB's `Duration`, in family `OffenceSkill`.
@@ -1370,7 +1372,7 @@ pub enum OutStat {
 
 impl OutStat {
     /// Every stat, in declaration order.
-    pub const ALL: [Self; 622] = [
+    pub const ALL: [Self; 623] = [
         Self::EmptyCharms,
         Self::Str,
         Self::Dex,
@@ -1905,6 +1907,7 @@ impl OutStat {
         Self::IceCrystalLife,
         Self::EffectiveCooldown,
         Self::StoredUses,
+        Self::WarcryCastTime,
         Self::DurationMod,
         Self::Duration,
         Self::DurationSecondary,
@@ -2533,6 +2536,7 @@ impl OutStat {
             Self::IceCrystalLife => "IceCrystalLife",
             Self::EffectiveCooldown => "EffectiveCooldown",
             Self::StoredUses => "StoredUses",
+            Self::WarcryCastTime => "WarcryCastTime",
             Self::DurationMod => "DurationMod",
             Self::Duration => "Duration",
             Self::DurationSecondary => "DurationSecondary",
@@ -3162,6 +3166,7 @@ impl OutStat {
             Self::IceCrystalLife => OutFamily::OffenceSkill,
             Self::EffectiveCooldown => OutFamily::OffenceSkill,
             Self::StoredUses => OutFamily::OffenceSkill,
+            Self::WarcryCastTime => OutFamily::OffenceSkill,
             Self::DurationMod => OutFamily::OffenceSkill,
             Self::Duration => OutFamily::OffenceSkill,
             Self::DurationSecondary => OutFamily::OffenceSkill,
@@ -3791,6 +3796,7 @@ impl OutStat {
             Self::IceCrystalLife => ValueKind::Number,
             Self::EffectiveCooldown => ValueKind::Number,
             Self::StoredUses => ValueKind::Number,
+            Self::WarcryCastTime => ValueKind::Number,
             Self::DurationMod => ValueKind::Number,
             Self::Duration => ValueKind::Number,
             Self::DurationSecondary => ValueKind::Number,
@@ -3893,7 +3899,7 @@ impl OutStat {
 }
 
 /// Every `OutStat` by its PoB output key, in byte order.
-const OUT_STAT_BY_NAME: [(&str, OutStat); 622] = [
+const OUT_STAT_BY_NAME: [(&str, OutStat); 623] = [
     ("AbsorptionCharges", OutStat::AbsorptionCharges),
     ("AbsorptionChargesMax", OutStat::AbsorptionChargesMax),
     ("AbsorptionChargesMin", OutStat::AbsorptionChargesMin),
@@ -4494,6 +4500,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 622] = [
     ("TripleDamageChanceOnCrit", OutStat::TripleDamageChanceOnCrit),
     ("TripleDamageEffect", OutStat::TripleDamageEffect),
     ("TwoAdditionalProjectiles", OutStat::TwoAdditionalProjectiles),
+    ("WarcryCastTime", OutStat::WarcryCastTime),
     ("WarcryPower", OutStat::WarcryPower),
     ("Ward", OutStat::Ward),
     ("WardCost", OutStat::WardCost),
@@ -4519,7 +4526,7 @@ const OUT_STAT_BY_NAME: [(&str, OutStat); 622] = [
 ];
 
 /// PoB's output key of every `OutStat`, in declaration order.
-pub(crate) static OUT_STAT_NAMES: [&str; 622] = [
+pub(crate) static OUT_STAT_NAMES: [&str; 623] = [
     "EmptyCharms",
     "Str",
     "Dex",
@@ -5054,6 +5061,7 @@ pub(crate) static OUT_STAT_NAMES: [&str; 622] = [
     "IceCrystalLife",
     "EffectiveCooldown",
     "StoredUses",
+    "WarcryCastTime",
     "DurationMod",
     "Duration",
     "DurationSecondary",
