@@ -34,9 +34,9 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Fist of War, Ancestral Call and other Ancestral Boost effects aren't calculated yet.",
     "offence.armour_break_below_zero":
       "Breaking enemy armour below zero to its lowest value isn't calculated yet.",
-    "offence.attack_time":
-      "Skills that add to or replace their weapon's attack time aren't calculated yet.",
     "offence.corpse_explosion": "Corpse and enemy explosion damage isn't calculated yet.",
+    "offence.detonation_limit":
+      "The hit rate of skills limited by how many of their patches can detonate at once isn't calculated yet.",
     "offence.disabled_skill": "Disabled skills aren't calculated yet.",
     "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
     "offence.pvp": "PvP damage scaling isn't calculated yet.",
@@ -77,6 +77,8 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
       "Buffs named after the minion a skill creates aren't calculated yet.",
     "skills.minion_list": "Spectre and Companion minions aren't calculated yet.",
     "skills.skill_data": "Some skill data set by modifiers isn't calculated yet, so it's ignored.",
+    "skills.stat_set_write_order":
+      "Some skills set one value from two gem stats, which gives results that change between Path of Building runs, so it may differ.",
     "skills.stat_map":
       "Some skill gem stats can't be turned into modifiers yet, so they're ignored.",
     "skills.support_contexts":
