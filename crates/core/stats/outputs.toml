@@ -301,7 +301,7 @@ numbers = [
   "AreaOfEffectRadiusSecondary", "AreaOfEffectRadiusSecondaryMetres",
   "AuraEffectMod", "SpiritReservedMod", "CurseEffectMod", "CurseDelayBase", "CurseDelay",
   "MarkEffectMod", "PerfectTiming", "LinkEffectMod", "IceCrystalLife",
-  "EffectiveCooldown", "StoredUses",
+  "EffectiveCooldown", "StoredUses", "WarcryCastTime",
   "DurationMod", "Duration", "DurationSecondary", "DurationTertiary", "AuraDuration",
   "ReserveDuration", "SoulGainPreventionDuration", "TotemDurationMod", "TotemDuration",
   "DurationUptime", "DurationSecondaryUptime", "DurationTertiaryUptime", "AuraDurationUptime",

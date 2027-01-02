@@ -159,10 +159,14 @@ fn golden_differences(name: &str, payload: &str) -> Vec<String> {
     let golden: Value = serde_json::from_str(&golden).unwrap();
     let golden = &golden["actors"]["player"]["output"];
     let ours: Value = serde_json::from_str(payload).unwrap();
-    let Value::Object(ours) = &ours["output"] else {
+    let Value::Object(output) = &ours["output"] else {
         panic!("{name} holds no output");
     };
-    (ours.iter())
+    let mut ours = Vec::new();
+    for (stat, value) in output {
+        flatten(stat.clone(), value, &mut ours);
+    }
+    (ours.into_iter())
         .filter_map(|(stat, value)| {
             let pob = golden.get(format!("/{stat}"));
             let same = match (value.as_f64(), pob.and_then(Value::as_f64)) {
@@ -173,6 +177,19 @@ fn golden_differences(name: &str, payload: &str) -> Vec<String> {
             (!same).then(|| format!("{name} output/{stat} golden={} ours={value}", shown()))
         })
         .collect()
+}
+
+/// Each stat of `value` under `path`, a hand's table split into its stats as the golden's
+/// `/<hand>/<stat>` keys are; a tagged value such as `{"$t": "empty"}` stays whole.
+fn flatten<'v>(path: String, value: &'v Value, out: &mut Vec<(String, &'v Value)>) {
+    match value {
+        Value::Object(table) if !table.contains_key("$t") => {
+            for (stat, value) in table {
+                flatten(format!("{path}/{stat}"), value, out);
+            }
+        }
+        _ => out.push((path, value)),
+    }
 }
 
 #[test]
