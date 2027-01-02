@@ -30,7 +30,7 @@ use tc_data::{GameData, ModScalability, SkillDisplay};
 
 pub use affixes::AffixCatalog;
 pub use catalog::BaseCatalog;
-pub use local::{ArmourData, DamageType, WeaponDamage, WeaponData};
+pub use local::{ArmourData, DamageType, Defence, WeaponDamage, WeaponData};
 pub use model::{
     Affix, AffixRange, Catalyst, IdSet, Item, ItemDiagnostic, ItemState, LineFlag, LineSelection,
     ModLine, Rarity, Section, Variants,
