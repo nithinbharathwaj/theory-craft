@@ -87,10 +87,10 @@ fn hand_and_mod_flags_match_every_traced_skill_with_items() {
         let state = envs.main();
         for checkpoint in player_entries(&id) {
             let traced = checkpoint.skill.unwrap();
-            let Some(ours) = skill(state, traced.id.as_str()) else {
-                continue;
-            };
-            let found = flag_differences(ours, &traced.calc.unwrap());
+            let found = skill(state, traced.id.as_str()).map_or_else(
+                || vec!["not set up".to_owned()],
+                |ours| flag_differences(ours, &traced.calc.unwrap()),
+            );
             if !found.is_empty() {
                 failures.push(format!("{id} {}: {found:?}", traced.id.as_str()));
             }
@@ -180,7 +180,7 @@ fn witch(lines: &str, skill: &str, hands: [Option<&str>; 2]) -> Envs {
 const CLUB: &str = "Rarity: NORMAL\nWooden Club\nWooden Club\nImplicits: 0";
 const SHIELD: &str = "Rarity: NORMAL\nGolden Shield\nGolden Shield\nImplicits: 0";
 /// PoB's weapon type of a quarterstaff, which Hollow Palm attacks as.
-const QUARTERSTAFF: &str = "Staff";
+const QUARTERSTAFF: &str = "Quarterstaff";
 
 fn club_with(line: &str) -> String {
     format!("Rarity: MAGIC\nClub\nWooden Club\nImplicits: 0\n{line}")
@@ -303,8 +303,9 @@ fn a_shield_in_the_off_hand_is_no_weapon() {
 /// Why Shield Charge is disabled with a club in the main hand and `off_hand` in the other.
 fn shield_charge_disabled(off_hand: Option<&str>) -> Option<DisableReason> {
     let envs = witch("", "ShieldChargePlayer", [Some(CLUB), off_hand]);
-    let [charge] = envs.main().effects() else {
-        panic!("one effect");
+    // The gem's effect comes first; the hands' default attacks follow it.
+    let [charge, ..] = envs.main().effects() else {
+        panic!("the gem's effect");
     };
     charge.skill.disabled
 }
@@ -332,14 +333,16 @@ fn an_off_hand_weapon_with_a_line_that_keeps_to_one_slot_is_reported() {
 fn a_grenade_thrown_with_the_main_hand_needs_a_weapon_there() {
     let grenade = "ExplosiveGrenadePlayer";
     let envs = witch("grenades main hand", grenade, [Some(CLUB), None]);
-    let [thrown] = envs.main().effects() else {
-        panic!("one effect");
+    // The gem's effect comes first; the hands' default attacks follow it.
+    let [thrown, ..] = envs.main().effects() else {
+        panic!("the gem's effect");
     };
     assert_eq!(thrown.skill.disabled, None);
     assert!(thrown.skill.flags.contains("weapon1Attack"));
     let envs = witch("grenades main hand", grenade, [None, None]);
-    let [thrown] = envs.main().effects() else {
-        panic!("one effect");
+    // The gem's effect comes first; the hands' default attacks follow it.
+    let [thrown, ..] = envs.main().effects() else {
+        panic!("the gem's effect");
     };
     assert_eq!(thrown.skill.disabled, Some(DisableReason::MainHand));
 }

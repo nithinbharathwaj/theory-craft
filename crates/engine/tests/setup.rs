@@ -23,7 +23,7 @@ use tc_engine::{
     LineProblem, PassEnv, PassKind, Schedule, ScheduleProblem, Scope, State,
 };
 
-use common::{DATA, WITCH, Xml, data_with, data_with_each};
+use common::{DATA, WITCH, Xml, data_with};
 
 /// Runs setup on `build` within `limits`, and gives the envs.
 fn run(build: &Build, limits: BudgetLimits) -> Result<Envs, CalcError> {
@@ -139,37 +139,8 @@ fn notable_count(name: &str, value: u32) -> String {
 }
 
 #[test]
-fn setup_counts_allocated_notables_on_tree_1_0() {
-    let [all, _] = smith_notable_counts(&DATA);
-    assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
-}
-
-tc_crosscheck::at_pin!(setup_counts_no_allocated_notable_that_applies_to_armour_on_tree_1_0);
-fn setup_counts_no_allocated_notable_that_applies_to_armour_on_tree_1_0() {
-    let [_, armour] = smith_notable_counts(&DATA);
-    // Tree 1_0 marks no node `applyToArmour`, so PoB adds no connected-notable count.
-    assert_eq!(armour, None);
-}
-
-#[test]
-fn setup_counts_allocated_notables_that_apply_to_armour() {
-    let data = data_with_each(FileName::Nodes, |node| {
-        let CanonValue::Object(fields) = node else {
-            panic!("{node:?}");
-        };
-        let id = fields.get(&CanonKey::Str("id".into()));
-        if !matches!(id, Some(CanonValue::Number(id)) if [110.0, 8525.0].contains(id)) {
-            return;
-        }
-        let Some(CanonValue::Object(tree)) = fields.get_mut(&CanonKey::Str("tree".into())) else {
-            panic!("{fields:?}");
-        };
-        tree.insert(
-            CanonKey::Str("applyToArmour".into()),
-            CanonValue::Bool(true),
-        );
-    });
-    let [all, armour] = smith_notable_counts(&data);
+fn setup_counts_allocated_notables_and_those_that_apply_to_armour() {
+    let [all, armour] = smith_notable_counts(&DATA);
     assert_eq!(all, Some(notable_count("Multiplier:AllocatedNotable", 3)));
     assert_eq!(
         armour,

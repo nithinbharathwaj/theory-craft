@@ -2,13 +2,15 @@
 //! (design note 0010 §1, stage `offence.costs`).
 //!
 //! PoB walks its resources twice, in `costs.order`. The first pass builds each base cost and moves
-//! costs between resources (mana to life or energy shield, mana and life to ward, souls to rage);
-//! the second scales each base cost by the increases, the More multipliers and the cost
-//! efficiency, rounding after each step. The two passes and their order are part of the result,
-//! so [`costs`] is one block; the stage queries the sums it takes.
+//! costs between resources (mana to life or energy shield, mana and life to ward, souls to rage;
+//! Mysticism moves a spell's whole mana cost to energy shield). The second scales each base cost by
+//! the increases, the More multipliers and the cost efficiency, rounding after each step. The two
+//! passes and their order are part of the result, so [`costs`] is one block; the stage queries the
+//! sums it takes.
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § calculate costs (lines 2344-2546);
-// Data/Costs.lua (each resource's Divisor) @ 868135ae
+// Data/Costs.lua (each resource's Divisor) @ 868135ae; costs.order with ESPercent (lines
+// 2406-2426) and the energy shield Mysticism takes (lines 2485-2502) @ 60e8e7c4b
 
 use std::ops::{Index, IndexMut};
 
@@ -32,24 +34,26 @@ pub enum Resource {
     Rage,
     /// `ManaPercent`.
     ManaPercent,
+    /// `ESPercent`.
+    EsPercent,
     /// `LifePercent`.
     LifePercent,
     /// `WardPercent`.
     WardPercent,
     /// `ManaPerMinute`.
     ManaPerMinute,
+    /// `ESPerMinute`.
+    EsPerMinute,
     /// `LifePerMinute`.
     LifePerMinute,
     /// `WardPerMinute`.
     WardPerMinute,
     /// `ManaPercentPerMinute`.
     ManaPercentPerMinute,
-    /// `LifePercentPerMinute`.
-    LifePercentPerMinute,
-    /// `ESPerMinute`.
-    EsPerMinute,
     /// `ESPercentPerMinute`.
     EsPercentPerMinute,
+    /// `LifePercentPerMinute`.
+    LifePercentPerMinute,
 }
 
 /// What a cost is paid from, PoB's `type`.
@@ -71,7 +75,7 @@ pub enum CostPool {
 
 impl Resource {
     /// Every resource, in PoB's `costs.order`.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Mana,
         Self::Life,
         Self::Es,
@@ -79,15 +83,16 @@ impl Resource {
         Self::Soul,
         Self::Rage,
         Self::ManaPercent,
+        Self::EsPercent,
         Self::LifePercent,
         Self::WardPercent,
         Self::ManaPerMinute,
+        Self::EsPerMinute,
         Self::LifePerMinute,
         Self::WardPerMinute,
         Self::ManaPercentPerMinute,
-        Self::LifePercentPerMinute,
-        Self::EsPerMinute,
         Self::EsPercentPerMinute,
+        Self::LifePercentPerMinute,
     ];
 
     /// The resource's name in PoB's cost tables and mod names, such as `ESPerMinute`.
@@ -101,6 +106,7 @@ impl Resource {
             Self::Soul => "Soul",
             Self::Rage => "Rage",
             Self::ManaPercent => "ManaPercent",
+            Self::EsPercent => "ESPercent",
             Self::LifePercent => "LifePercent",
             Self::WardPercent => "WardPercent",
             Self::ManaPerMinute => "ManaPerMinute",
@@ -123,7 +129,9 @@ impl Resource {
             Self::Life | Self::LifePercent | Self::LifePerMinute | Self::LifePercentPerMinute => {
                 CostPool::Life
             }
-            Self::Es | Self::EsPerMinute | Self::EsPercentPerMinute => CostPool::Es,
+            Self::Es | Self::EsPercent | Self::EsPerMinute | Self::EsPercentPerMinute => {
+                CostPool::Es
+            }
             Self::Ward | Self::WardPercent | Self::WardPerMinute => CostPool::Ward,
             Self::Soul => CostPool::Soul,
             Self::Rage => CostPool::Rage,
@@ -151,6 +159,7 @@ impl Resource {
         matches!(
             self,
             Self::ManaPercent
+                | Self::EsPercent
                 | Self::LifePercent
                 | Self::WardPercent
                 | Self::ManaPercentPerMinute
@@ -176,7 +185,7 @@ impl Resource {
     pub const fn mana(self) -> Self {
         match self {
             Self::Life | Self::Es => Self::Mana,
-            Self::LifePercent => Self::ManaPercent,
+            Self::LifePercent | Self::EsPercent => Self::ManaPercent,
             Self::LifePerMinute | Self::EsPerMinute => Self::ManaPerMinute,
             Self::LifePercentPerMinute | Self::EsPercentPerMinute => Self::ManaPercentPerMinute,
             other => other,
@@ -191,7 +200,7 @@ impl Resource {
 
 /// One `T` per [`Resource`], iterated in PoB's `costs.order`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct ResourceMap<T>([T; 16]);
+pub struct ResourceMap<T>([T; 17]);
 
 impl<T> ResourceMap<T> {
     /// The map holding `value(resource)` for each resource, calling `value` in PoB's order.
@@ -210,10 +219,10 @@ impl<T> Index<Resource> for ResourceMap<T> {
 
     #[expect(
         clippy::indexing_slicing,
-        reason = "a resource's position is below 16, the array's length"
+        reason = "a resource's position is below 17, the array's length"
     )]
     fn index(&self, resource: Resource) -> &T {
-        // INVARIANT: `Resource` has 16 variants, so its position is at most 15.
+        // INVARIANT: `Resource` has 17 variants, so its position is at most 16.
         &self.0[resource.position()]
     }
 }
@@ -221,10 +230,10 @@ impl<T> Index<Resource> for ResourceMap<T> {
 impl<T> IndexMut<Resource> for ResourceMap<T> {
     #[expect(
         clippy::indexing_slicing,
-        reason = "a resource's position is below 16, the array's length"
+        reason = "a resource's position is below 17, the array's length"
     )]
     fn index_mut(&mut self, resource: Resource) -> &mut T {
-        // INVARIANT: `Resource` has 16 variants, so its position is at most 15.
+        // INVARIANT: `Resource` has 17 variants, so its position is at most 16.
         &mut self.0[resource.position()]
     }
 }
@@ -240,7 +249,8 @@ pub struct ResourceSums {
     pub cost_base: f64,
     /// `<r>Cost` and `Cost` BASE; read for an upfront resource only.
     pub total: f64,
-    /// `<r>Cost` BASE alone; read for an upfront mana resource when life pays for mana.
+    /// `<r>Cost` BASE alone; read for an upfront mana resource when life or energy shield pays
+    /// for mana.
     pub own_total: f64,
     /// `calcLib.mod` of `<type>CostEfficiency` and `CostEfficiency`.
     pub efficiency: f64,
@@ -285,6 +295,9 @@ pub struct CostSums {
     pub ward_of_mana: f64,
     /// `CostLifeInsteadOfMana`.
     pub life_instead_of_mana: bool,
+    /// `SpellCostESInsteadOfMana` (Mysticism), set only for a spell: energy shield resources take
+    /// the cost of their mana resources, leaving mana none, in `costs.order`.
+    pub es_instead_of_mana: bool,
     /// `CostRageInsteadOfSouls`.
     pub rage_instead_of_souls: bool,
     /// Each resource's own sums.
@@ -303,6 +316,7 @@ impl Default for CostSums {
             ward_of_life: 0.0,
             ward_of_mana: 0.0,
             life_instead_of_mana: false,
+            es_instead_of_mana: false,
             rage_instead_of_souls: false,
             resources: ResourceMap::default(),
         }
@@ -329,7 +343,7 @@ pub struct Cost {
     /// `<r>Cost`.
     pub cost: f64,
     /// `<r>CostRaw`, the cost before its rounding, for a resource with a raw base: mana, and
-    /// every mana resource whose cost life pays instead.
+    /// every mana resource whose cost life or energy shield pays instead.
     pub raw: Option<f64>,
 }
 
@@ -400,6 +414,7 @@ fn base_costs(sums: &CostSums, reserved: Option<ReservedMana>) -> ResourceMap<Ba
         entry.raw = entry.raw.map(|_| final_raw);
         match resource.pool() {
             CostPool::Life => life_from_mana(&mut bases, resource, sums, final_raw, mult),
+            CostPool::Es if sums.es_instead_of_mana => take_mana(&mut bases, resource, sums),
             CostPool::Es if sums.additional_es > 0.0 => {
                 let mana = bases[resource.mana()];
                 let entry = &mut bases[resource];
@@ -431,23 +446,8 @@ fn life_from_mana(
     let from = life.mana();
     let mana = bases[from];
     let mana_total = sums.resources[from].own_total;
-    let upfront = life.is_upfront();
     if sums.life_instead_of_mana {
-        let entry = &mut bases[life];
-        entry.base += mana.base;
-        entry.no_mult += mana.no_mult;
-        entry.final_base += mana.final_base;
-        if upfront {
-            entry.total += max(0.0, mana_total);
-        }
-        let mana = &mut bases[from];
-        if upfront {
-            mana.total -= mana_total;
-        }
-        mana.base = 0.0;
-        mana.raw = Some(0.0);
-        mana.final_base = 0.0;
-        mana.no_mult = 0.0;
+        take_mana(bases, life, sums);
     } else if sums.additional_life > 0.0 || sums.hybrid_life > 0.0 {
         let entry = &mut bases[life];
         entry.base = mana.base;
@@ -456,10 +456,33 @@ fn life_from_mana(
                 + round(mana.final_base * sums.hybrid_life)
                 + floor(entry.base * mult) * sums.additional_life,
         );
-        if upfront && sums.hybrid_life > 0.0 {
+        if life.is_upfront() && sums.hybrid_life > 0.0 {
             entry.total += round(max(0.0, mana_total) * sums.hybrid_life);
         }
     }
+}
+
+/// `to` takes the whole cost of its mana resource, which then costs nothing.
+fn take_mana(bases: &mut ResourceMap<Base>, to: Resource, sums: &CostSums) {
+    let from = to.mana();
+    let mana = bases[from];
+    let mana_total = sums.resources[from].own_total;
+    let upfront = to.is_upfront();
+    let entry = &mut bases[to];
+    entry.base += mana.base;
+    entry.no_mult += mana.no_mult;
+    entry.final_base += mana.final_base;
+    if upfront {
+        entry.total += max(0.0, mana_total);
+    }
+    let mana = &mut bases[from];
+    if upfront {
+        mana.total -= mana_total;
+    }
+    mana.base = 0.0;
+    mana.raw = Some(0.0);
+    mana.final_base = 0.0;
+    mana.no_mult = 0.0;
 }
 
 /// The ward cost's rounded shares of the final mana and life base costs.
