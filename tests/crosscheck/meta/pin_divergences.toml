@@ -381,10 +381,7 @@ diverging = [
 [[check]]
 name = "pipeline.enemy_total_dps"
 owner = "crates/engine/tests/pipeline.rs"
-diverging = [
-  { id = "port-attacks-dual-wield-alternating-warrior-l50: ours Some(372.91800000000006), PoB Some(308.19669421487606)", catch_up = ["C14"], reason = "loop A attack time adds additionalAttackTime (CalcOffence.lua:3113-3125, CalcActiveSkill.lua:900-901), which our speed does not yet" },
-  { id = "port-attacks-dual-wield-double-warrior-l50: ours Some(692.3000000000001), PoB Some(424.72392638036814)", catch_up = ["C14"], reason = "loop A attack time adds additionalAttackTime (CalcOffence.lua:3113-3125, CalcActiveSkill.lua:900-901), which our speed does not yet" },
-]
+diverging = []
 
 [[check]]
 name = "offence.costs"
