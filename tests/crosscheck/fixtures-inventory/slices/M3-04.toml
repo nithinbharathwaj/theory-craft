@@ -8,6 +8,9 @@ name = "M3-04"
 mode = ["parser"]
 fixtures = [
   "offence-caster-staff-sorceress-l50", "offence-conversion-skill-global-ranger-l50",
+  "offence-corrupted-blood-cry-warrior-l50", "offence-corrupted-blood-infernal-cry-warrior-l50",
+  "offence-detonation-base-limit-earthquake-warrior-l50",
+  "offence-detonation-limit-earthquake-warrior-l50",
   "offence-fakehit-ignite-incinerate-sorceress-l50",
   "offence-fakehit-leech-incinerate-sorceress-l50", "offence-mysticism-spark-sorceress-l50",
   "offence-quarterstaff-default-monk-l50", "offence-shield-charge-targe-warrior-l50",

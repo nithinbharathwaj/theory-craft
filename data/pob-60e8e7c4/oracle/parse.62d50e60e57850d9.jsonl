@@ -345,6 +345,7 @@
 {"line":"10 to 20 Added Fire Damage with Spears","mods":[{"flags":268435460,"keywordFlags":0,"name":"FireMin","type":"BASE","value":10},{"flags":268435460,"keywordFlags":0,"name":"FireMax","type":"BASE","value":20}],"origin":"forms"}
 {"line":"10 to 20 Additional Cold Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ColdMin","type":"BASE","value":10},{"flags":0,"keywordFlags":0,"name":"ColdMax","type":"BASE","value":20}],"origin":"forms"}
 {"extra":" to build an additional Combo  ","line":"10% Chance to build an additional Combo on Hit","mods":{"$t":"empty"},"origin":"tree"}
+{"line":"10% Global chance to Blind Enemies on Hit","mods":[{"flags":0,"keywordFlags":0,"name":"BlindChance","type":"BASE","value":10}],"origin":"bindings"}
 {"extra":"% Surpassing Chance to create an additional Fissure ","line":"10% Surpassing Chance to create an additional Fissure","mods":{"$t":"empty"},"origin":"tree"}
 {"line":"10% Surpassing chance for Shapeshift Slam Skills you use yourself to cause an Aftershock","mods":[{"#1":{"skillType":93,"type":"SkillType"},"#2":{"skillType":157,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AftershockChance","type":"BASE","value":10}],"origin":"tree"}
 {"line":"10% Surpassing chance for Slam Skills you use yourself to cause an Aftershock","mods":[{"#1":{"skillType":93,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AftershockChance","type":"BASE","value":10}],"origin":"tree"}
@@ -593,6 +594,7 @@
 {"line":"100% increased effect of Socketed Augment Items","mods":[{"flags":0,"keywordFlags":0,"name":"SocketedAugmentItemEffect","type":"INC","value":100}],"origin":"fixture"}
 {"line":"100% more Maximum Rage","mods":[{"flags":0,"keywordFlags":0,"name":"MaximumRage","type":"MORE","value":100}],"origin":"tree"}
 {"line":"100% of Elemental Damage is taken from Mana before Life","mods":[{"flags":0,"keywordFlags":0,"name":"LightningDamageTakenFromManaBeforeLife","type":"BASE","value":100},{"flags":0,"keywordFlags":0,"name":"ColdDamageTakenFromManaBeforeLife","type":"BASE","value":100},{"flags":0,"keywordFlags":0,"name":"FireDamageTakenFromManaBeforeLife","type":"BASE","value":100}],"origin":"tree"}
+{"line":"100% reduced Area of Effect","mods":[{"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":-100}],"origin":"fixture"}
 {"line":"100% reduced critical hit chance","mods":[{"flags":0,"keywordFlags":0,"name":"CritChance","type":"INC","value":-100}],"origin":"fixture"}
 {"line":"100% reduced physical damage","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamage","type":"INC","value":-100}],"origin":"fixture"}
 {"line":"11% increased Chaos Damage","mods":[{"flags":0,"keywordFlags":0,"name":"ChaosDamage","type":"INC","value":11}],"origin":"tree"}
@@ -1253,7 +1255,6 @@
 {"extra":" to revive a random Permanent  whenever you use a Command Skill 25% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill ","line":"25% Chance to revive a random Permanent Minion whenever you use a Command Skill 25% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill","mods":{"$t":"empty"},"origin":"tree"}
 {"line":"25% Life Recovery from Flasks also applies to Runic Ward","mods":[{"flags":0,"keywordFlags":0,"name":"LifeFlaskRecoveryAppliesToWard","type":"BASE","value":25}],"origin":"bindings"}
 {"extra":"% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill ","line":"25% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill","mods":{"$t":"empty"},"origin":"tree"}
-{"line":"25% Surpassing chance for Slam Skills you use yourself to cause an Aftershock","mods":[{"#1":{"skillType":93,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AftershockChance","type":"BASE","value":25}],"origin":"fixture"}
 {"extra":"% Surpassing chance to extract an additional Impale ","line":"25% Surpassing chance to extract an additional Impale","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":"  to Maim on Hit  ","line":"25% chance for Attacks to Maim on Hit against Poisoned Enemies","mods":{"$t":"empty"},"origin":"tree"}
 {"extra":"  to Maim on Hit  25% increased  ","line":"25% chance for Attacks to Maim on Hit against Poisoned Enemies 25% increased Magnitude of Poison you inflict","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Poisoned"},"flags":1,"keywordFlags":2097152,"name":"AilmentMagnitude","type":"BASE","value":25}],"origin":"tree"}
@@ -2151,7 +2152,6 @@
 {"line":"8% reduced Area of Effect","mods":[{"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":-8}],"origin":"tree"}
 {"line":"8% reduced Skill Effect Duration","mods":[{"flags":0,"keywordFlags":0,"name":"Duration","type":"INC","value":-8}],"origin":"tree"}
 {"line":"8% reduced Slowing Potency of Debuffs on You","mods":[{"flags":0,"keywordFlags":0,"name":"SlowEffectOnSelf","type":"INC","value":-8}],"origin":"tree"}
-{"line":"80% Surpassing chance for Slam Skills you use yourself to cause an Aftershock","mods":[{"#1":{"skillType":93,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AftershockChance","type":"BASE","value":80}],"origin":"fixture"}
 {"line":"80% increased Armour and Evasion Rating when on Low Life","mods":[{"#1":{"type":"Condition","var":"LowLife"},"flags":0,"keywordFlags":0,"name":"ArmourAndEvasion","type":"INC","value":80}],"origin":"tree"}
 {"line":"80% increased Armour from Equipped Body Armour","mods":[{"#1":{"slotName":"Body Armour","type":"SlotName"},"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":80}],"origin":"tree"}
 {"line":"80% increased Flammability Magnitude","mods":[{"flags":0,"keywordFlags":0,"name":"EnemyIgniteChance","type":"INC","value":80}],"origin":"tree"}
@@ -2266,6 +2266,7 @@
 {"line":"Allies in your Presence have 6% increased Attack Speed","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAura","type":"LIST","value":{"mod":{"flags":1,"keywordFlags":0,"name":"Speed","type":"INC","value":6},"onlyAllies":true}}],"origin":"tree"}
 {"line":"Allies in your Presence have 6% increased Cast Speed","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraAura","type":"LIST","value":{"mod":{"flags":16,"keywordFlags":0,"name":"Speed","type":"INC","value":6},"onlyAllies":true}}],"origin":"tree"}
 {"line":"Allocates 2 Sinister Jewel sockets","mods":[{"flags":0,"keywordFlags":0,"name":"GrantedPassive","type":"LIST","value":{"count":2,"type":"SinisterJewelSockets"}}],"origin":"bindings"}
+{"line":"Also grants 107 Guard","mods":[{"flags":0,"keywordFlags":0,"name":"GuardAbsorbRate","type":"BASE","value":100},{"flags":0,"keywordFlags":0,"name":"GuardAbsorbLimit","type":"MAX","value":107}],"origin":"bindings"}
 {"extra":"Ambushing Hits inflict Corrupted Blood equal to 30% of Damage ","line":"Ambushing Hits inflict Corrupted Blood equal to 30% of Damage","origin":"tree"}
 {"extra":"Ambushing Hits inflict Corrupted Blood equal to 30% of Damage +5 to Maximum Darkness ","line":"Ambushing Hits inflict Corrupted Blood equal to 30% of Damage +5 to Maximum Darkness","origin":"tree"}
 {"line":"Ancestral Warrior Totem totem grants 10% increased Attack Speed","mods":[{"#1":{"includeTransfigured":true,"skillName":"Ancestral Warrior Totem","type":"SkillName"},"flags":0,"keywordFlags":0,"name":"ExtraSkillMod","type":"LIST","value":{"mod":{"#1":{"effectType":"Buff","type":"GlobalEffect"},"flags":1,"keywordFlags":0,"name":"Speed","type":"INC","value":10}}}],"origin":"forms"}
@@ -2922,7 +2923,6 @@
 {"line":"Gain 1% of Cold damage as Extra Fire damage per 1% Chill Magnitude on enemy","mods":[{"#1":{"actor":"enemy","div":1,"type":"Multiplier","var":"ChillEffect"},"flags":0,"keywordFlags":0,"name":"ColdDamageGainAsFire","type":"BASE","value":1}],"origin":"bindings"}
 {"line":"Gain 10 Energy Shield when you Block","mods":[{"flags":0,"keywordFlags":0,"name":"EnergyShieldOnBlock","type":"BASE","value":10}],"origin":"tree"}
 {"line":"Gain 10 Life on dealing an Opening Blow","mods":[{"#1":{"type":"Condition","var":"OpeningBlow"},"flags":4,"keywordFlags":0,"name":"LifeOnHit","type":"BASE","value":10}],"origin":"tree"}
-{"line":"Gain 10 Life per Enemy Hit","mods":[{"flags":4,"keywordFlags":0,"name":"LifeOnHit","type":"BASE","value":10}],"origin":"fixture"}
 {"line":"Gain 10 Life per Enemy Hit with Attacks","mods":[{"flags":4,"keywordFlags":65536,"name":"LifeOnHit","type":"BASE","value":10}],"origin":"fixture"}
 {"line":"Gain 10 Life per Ignited Enemy Killed","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Ignited"},"flags":0,"keywordFlags":0,"name":"LifeOnKill","type":"BASE","value":10}],"origin":"bindings"}
 {"line":"Gain 10% of Damage as Extra Cold Damage while you have a Totem","mods":[{"#1":{"type":"Condition","var":"HaveTotem"},"flags":0,"keywordFlags":0,"name":"DamageGainAsCold","type":"BASE","value":10}],"origin":"tree"}
@@ -3117,6 +3117,7 @@
 {"line":"Grants Skill: Blood Reservoir","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"LeechBearerPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Blood of the Arena","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"WeaponmasterBloodLossReservationPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Bloodstalker","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"BloodstalkerPlayer"}}],"origin":"tree"}
+{"line":"Grants Skill: Burning Inscription","origin":"bindings"}
 {"line":"Grants Skill: Cadigan's Masterwork","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CadigansMasterworkPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Called Shots","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MetaDeadeyeMarksPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Conductive Runes","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ConductiveRunesPlayer"}}],"origin":"tree"}
@@ -3156,6 +3157,8 @@
 {"line":"Grants Skill: Kelari's Judgement","origin":"tree"}
 {"line":"Grants Skill: Kelari's Malediction","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CorpseBeetlesPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Kelari, the Tainted Sands","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"SummonSandDjinnPlayer"}}],"origin":"tree"}
+{"line":"Grants Skill: Level 1 Bone Shrapnel","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"TriggeredBoneShrapnelOnPinPlayer"}}],"origin":"bindings"}
+{"line":"Grants Skill: Level 11 Load Graven Stakes","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":11,"skillId":"GravenStakesAmmoPlayer"}}],"origin":"bindings"}
 {"line":"Grants Skill: Level 20 Malice","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":20,"skillId":"MalicePlayer"}}],"origin":"bindings"}
 {"line":"Grants Skill: Level 20 Radiance","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":20,"skillId":"RadiancePlayer"}}],"origin":"fixture"}
 {"line":"Grants Skill: Leylines","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"LeylinesPlayer"}}],"origin":"tree"}
@@ -3239,6 +3242,8 @@
 {"extra":"Hits taken while Sprinting only cause 35% Heavy Stun buildup Movement Speed bonus from Sprinting is halved ","line":"Hits taken while Sprinting only cause 35% Heavy Stun buildup Movement Speed bonus from Sprinting is halved","origin":"tree"}
 {"line":"Hits that Heavy Stun Enemies have Culling Strike","mods":[{"#1":{"type":"Condition","var":"AlwaysHeavyStunning"},"flags":0,"keywordFlags":0,"name":"CanCull","type":"FLAG","value":1}],"origin":"tree"}
 {"line":"Hits that deal Elemental Damage remove Exposure to those Elements and inflict Exposure to other Elements Exposure inflicted this way applies -25% to Resistances","mods":[{"flags":0,"keywordFlags":0,"name":"ElementalEquilibrium","type":"FLAG","value":true},{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"type":"Condition","varList":["HitByColdDamage","HitByLightningDamage"]},"flags":0,"keywordFlags":0,"name":"FireExposure","type":"BASE","value":-25}}},{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"type":"Condition","varList":["HitByFireDamage","HitByLightningDamage"]},"flags":0,"keywordFlags":0,"name":"ColdExposure","type":"BASE","value":-25}}},{"flags":0,"keywordFlags":0,"name":"EnemyModifier","type":"LIST","value":{"mod":{"#1":{"type":"Condition","varList":["HitByFireDamage","HitByColdDamage"]},"flags":0,"keywordFlags":0,"name":"LightningExposure","type":"BASE","value":-25}}}],"origin":"bindings"}
+{"line":"Hits treat Burning Enemy Monster Elemental Resistance values as inverted","origin":"bindings"}
+{"line":"Hits treat Frozen Enemy Monster Elemental Resistance values as inverted","mods":[{"#1":{"actor":"enemy","type":"ActorCondition","var":"Frozen"},"flags":0,"keywordFlags":0,"name":"HitsInvertEleResChance","type":"CHANCE","value":100}],"origin":"bindings"}
 {"extra":"Hits with Empowered Attacks Impale ","line":"Hits with Empowered Attacks Impale","origin":"tree"}
 {"extra":"Hits with Empowered Attacks Impale Ambushing Hits inflict Corrupted Blood equal to 30% of Damage ","line":"Hits with Empowered Attacks Impale Ambushing Hits inflict Corrupted Blood equal to 30% of Damage","origin":"tree"}
 {"extra":"Hits with Empowered Attacks Impale Ambushing Hits inflict Corrupted Blood equal to 30% of Damage +5 to Maximum Darkness ","line":"Hits with Empowered Attacks Impale Ambushing Hits inflict Corrupted Blood equal to 30% of Damage +5 to Maximum Darkness","origin":"tree"}
@@ -3340,8 +3345,6 @@
 {"extra":"Kaom's Lesson 30% increased Armour, Evasion and Energy Shield Rakiata's Lesson +15% of Armour also applies to Elemental Damage Gain Deflection Rating equal to 12% of Evasion Rating 12% faster start of Energy Shield Recharge ","line":"Kaom's Lesson 30% increased Armour, Evasion and Energy Shield Rakiata's Lesson +15% of Armour also applies to Elemental Damage Gain Deflection Rating equal to 12% of Evasion Rating 12% faster start of Energy Shield Recharge","origin":"tree"}
 {"line":"Knocks Back Enemies if you get a Critical Hit with a Quarterstaff","mods":[{"#1":{"type":"Condition","var":"CriticalStrike"},"flags":536870912,"keywordFlags":0,"name":"EnemyKnockbackChance","type":"BASE","value":100}],"origin":"tree"}
 {"line":"Leech 30% faster","mods":[{"flags":0,"keywordFlags":0,"name":"LifeLeechRate","type":"INC","value":30},{"flags":0,"keywordFlags":0,"name":"ManaLeechRate","type":"INC","value":30},{"flags":0,"keywordFlags":0,"name":"EnergyShieldLeechRate","type":"INC","value":30}],"origin":"bindings"}
-{"line":"Leech 5% of Fire Damage as Life","mods":[{"flags":0,"keywordFlags":0,"name":"FireDamageLifeLeech","type":"BASE","value":5}],"origin":"fixture"}
-{"line":"Leech 5% of Fire Damage as Mana","mods":[{"flags":0,"keywordFlags":0,"name":"FireDamageManaLeech","type":"BASE","value":5}],"origin":"fixture"}
 {"line":"Leech 5% of Physical Damage as Energy Shield","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageEnergyShieldLeech","type":"BASE","value":5}],"origin":"fixture"}
 {"line":"Leech 5% of Physical Damage as Life","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageLifeLeech","type":"BASE","value":5}],"origin":"fixture"}
 {"line":"Leech 5% of Physical Damage as Mana","mods":[{"flags":0,"keywordFlags":0,"name":"PhysicalDamageManaLeech","type":"BASE","value":5}],"origin":"fixture"}
@@ -3912,7 +3915,6 @@
 {"extra":"Skills which require Glory generate 3 Glory every 2 seconds Crusade of Justice 15% more Damage while a single Rare or Unique enemy is in your Presence 15% less Damage taken while Surrounded Crusade of Faith 15% more Damage while Surrounded ","line":"Skills which require Glory generate 3 Glory every 2 seconds Crusade of Justice 15% more Damage while a single Rare or Unique enemy is in your Presence 15% less Damage taken while Surrounded Crusade of Faith 15% more Damage while Surrounded","origin":"tree"}
 {"extra":"Skills which require Glory generate 3 Glory every 2 seconds Crusade of Justice 15% more Damage while a single Rare or Unique enemy is in your Presence 15% less Damage taken while Surrounded Crusade of Faith 15% more Damage while Surrounded 15% less Damage taken while a single Rare or Unique enemy is in your Presence ","line":"Skills which require Glory generate 3 Glory every 2 seconds Crusade of Justice 15% more Damage while a single Rare or Unique enemy is in your Presence 15% less Damage taken while Surrounded Crusade of Faith 15% more Damage while Surrounded 15% less Damage taken while a single Rare or Unique enemy is in your Presence","origin":"tree"}
 {"line":"Slam Skills have 8% increased Area of Effect","mods":[{"#1":{"skillType":93,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":8}],"origin":"tree"}
-{"line":"Slam Skills you use yourself cause an additional Aftershock","mods":[{"#1":{"skillType":93,"type":"SkillType"},"flags":0,"keywordFlags":0,"name":"AftershockChance","type":"BASE","value":100}],"origin":"fixture"}
 {"extra":"Slam Skills you use yourself have 30% increased Aftershock Area of Effect ","line":"Slam Skills you use yourself have 30% increased Aftershock Area of Effect","origin":"tree"}
 {"extra":"Slams have 25% chance to cause an additional Aftershock ","line":"Slams have 25% chance to cause an additional Aftershock","origin":"tree"}
 {"extra":"Slumborn Cunning ","line":"Slumborn Cunning","origin":"tree"}

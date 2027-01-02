@@ -107,6 +107,8 @@ pub struct ActiveSkill {
     pub mod_list: SkillRef,
     /// The effects the skill applies, in the order their first mods were in its mod list.
     pub buffs: Box<[SkillBuff]>,
+    /// The ailment the skill inflicts without a hit, PoB's `fakeHitAilment`.
+    pub fake_hit_ailment: Option<Box<str>>,
 }
 
 impl ActiveSkill {
@@ -126,6 +128,7 @@ impl ActiveSkill {
             })
             .sum();
         buffs
+            + self.fake_hit_ailment.as_deref().map_or(0, str::len)
             + self.id.len()
             + std::mem::size_of_val(&*self.types)
             + std::mem::size_of_val(&*self.supports)

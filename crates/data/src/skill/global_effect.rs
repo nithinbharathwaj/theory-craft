@@ -32,7 +32,7 @@ pub(super) fn inherits_global_effect(stat_sets: &[StatSet], global: &StatMap) ->
 fn maps_to_global_effect(mapping: &StatMapping) -> bool {
     mapping.parts.iter().any(|part| match part {
         MapPart::Mod(template) => template.tags.iter().any(is_global_effect),
-        MapPart::Group { .. } | MapPart::Invalid { .. } => false,
+        MapPart::Group { .. } | MapPart::FlagGroup { .. } | MapPart::Invalid { .. } => false,
     })
 }
 

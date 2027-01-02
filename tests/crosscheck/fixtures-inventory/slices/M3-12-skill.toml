@@ -9,6 +9,7 @@ schema = "slice.v1"
 name = "M3-12-skill"
 mode = ["injected"]
 fixtures = [
+  "offence-corrupted-blood-cry-warrior-l50", "offence-corrupted-blood-infernal-cry-warrior-l50",
   "offence-fakehit-ignite-incinerate-sorceress-l50",
   "offence-fakehit-leech-incinerate-sorceress-l50", "offence-mysticism-spark-sorceress-l50",
   "pass-fulldps-two-skills-sorceress-l50", "pass-minion-enemy-witch-l50",
