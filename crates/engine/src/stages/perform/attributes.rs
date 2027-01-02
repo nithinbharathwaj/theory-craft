@@ -103,6 +103,7 @@ impl Stage for Attributes<'_> {
         let db = Db::of(ctx, invocation)?;
         warcry::warcry_power(ctx, db)?;
         enemy_modifiers::apply(ctx, db)?;
+        enemy_modifiers::abyssal_wasting(ctx, db)?;
         charms::charm_slots(ctx, db)?;
         unmodelled::report_reads(ctx, db, &READS)?;
         let undecided = conditions::before_attributes(ctx, db)?;

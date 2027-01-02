@@ -54,7 +54,7 @@ the later stages that read what the others would add carry the diagnostics for t
 - **Loadout.** M1 equips nothing (setup reports `items`), so the main hand is PoB's unarmed data
   (`type = "None"`) and there is no off hand or gloves: exactly the three conditions of §2.1.
 - **Main skill (`mode_combat`, read from the `Combat` condition).** `AttackedRecently`,
-  `HitRecently` and 16 more come from the main skill's flags and types, which skill setup (M3-04)
+  `HitRecently` and 17 more (`UsedGlorySkillInPast20Sec` among them) come from the main skill's flags and types, which skill setup (M3-04)
   models. The ailment conditions (`CanInflictScorch`, `…Brittle`, `…Sap`) and the exposure
   conditions (`mode_effective`, `CanApply…Exposure` with their `FLAG` mods) are set when the
   actor's own mods decide them; otherwise they depend on the main skill's cfg or mod lists.
@@ -65,6 +65,10 @@ the later stages that read what the others would add carry the diagnostics for t
   mod nested in a value is applied to an actor its consumer chooses, so any such tag in it
   counts. No M1 fixture has such a tag,
   so the slice stays diagnostic-free. The scan charges a `ModEvals` per mod before reading it.
+- **Abyssal Wasting** (`CalcPerform.lua:1493-1504` @ 60e8e7c4b). PoB sets the conditions named by
+  the player's `AbyssalWastingImpliesCondition` mods when the enemy is `AbyssalWasted` under the
+  main skill's cfg. That needs skill setup, so a player with such a mod whose enemy has any
+  `AbyssalWasted` mod reports `perform.main_skill_conditions`, and no condition is set.
 - **Shrines and `Gigantic`** add mods the stage does not model: any of their flags reports
   `perform.shrines`.
 
