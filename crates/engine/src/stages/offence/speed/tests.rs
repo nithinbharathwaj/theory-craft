@@ -356,8 +356,11 @@ fn trauma_adds_the_sustainable_stacks_and_counts_them_as_the_stacks() {
     // One hit per second that always lands, each stack lasting 4 s, sustains 4 stacks.
     let mut rig = Rig::new("BoneshatterPlayer", &ATTACK, &[]);
     let duration = modifier("TraumaDuration", ModKind::Base, 4.0, &[]);
+    // 60e8e7c4b no longer scales the trauma duration by this: the 4 stacks must not change.
+    let ailment = modifier("DamagingAilmentDuration", ModKind::Inc, 50.0, &[]);
     rig.skill_mod(flag("HasTrauma"))
         .skill_mod(duration)
+        .skill_mod(ailment)
         .skill_mod(modifier("Accuracy", ModKind::Base, 1000.0, &[]))
         .hands(AttackHands::MainHand, [1.0, 1.0]);
     let id = rig.state.actor_id(PLAYER).unwrap();
@@ -585,4 +588,21 @@ fn skill_attack_time_scales_the_base_time_only_when_positive() {
     assert_eq!(speed, 1.0 / ((1.0 + 0.5) * 2.0));
     let speed = main_hand_speed(&[], &[added, removed], rate(1.0));
     assert_eq!(speed, 1.0 / (1.0 + 0.5));
+}
+
+#[test]
+fn an_additional_attack_time_is_reported_unless_zero() {
+    for (time, want) in [(0.0, &[][..]), (0.45, &["offence.attack_time"][..])] {
+        let data = [("additionalAttackTime", number(time))];
+        let mut rig = Rig::new("BoneshatterPlayer", &ATTACK, &data);
+        rig.weapons(AttackHands::MainHand, [rate(1.2), WeaponSource::default()]);
+        rig.run(&stage(), Some(Hand::MainHand)).unwrap();
+        let mechanics: Vec<_> = (rig.state.diagnostics().iter())
+            .filter_map(|diagnostic| match diagnostic.kind {
+                crate::DiagnosticKind::Unsupported { mechanic } => Some(mechanic),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(mechanics, want, "{time}");
+    }
 }

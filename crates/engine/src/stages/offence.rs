@@ -30,7 +30,9 @@ use tc_data::GameData;
 
 use crate::{CalcEnv, CalcError, CheckpointId, Hand, Schedule, Scope, SkillFlags, Stage};
 
-pub use self::conversion::{CONVERSION_ORDER, Conversion};
+pub use self::conversion::Conversion;
+
+const ATTACK_TIME_CHANGE: &str = "offence.attack_time";
 
 /// The checkpoint after offence, per actor: PoB's `calcs.offence` exit.
 pub const AFTER_OFFENCE: CheckpointId = CheckpointId::new("AfterOffence");
