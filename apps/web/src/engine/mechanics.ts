@@ -40,7 +40,11 @@ export const MECHANIC_MESSAGES: ReadonlyMap<string, string> = new Map(
     "offence.detonation_limit":
       "The hit rate of skills limited by how many of their patches can detonate at once isn't calculated yet.",
     "offence.disabled_skill": "Disabled skills aren't calculated yet.",
+    "offence.error":
+      "The skill's damage couldn't be calculated, so its offence results are left out.",
     "offence.minion_data": "Minion limits and permanent minion durations aren't calculated yet.",
+    "offence.per_second_cost_rate":
+      "Costs per second of traps, mines, totems and fully unleashed seals aren't calculated yet.",
     "offence.pvp": "PvP damage scaling isn't calculated yet.",
     "offence.skill_mod_conversion":
       "Some effects that convert or add to a skill's modifiers aren't calculated yet.",

@@ -7,14 +7,11 @@ use tc_core::canon::CanonValue;
 use tc_core::{ModSource, RequestBudget};
 use tc_data::GameData;
 
-use crate::perform::{
-    ArmourItems, Attributes, BaseDefences, Block, Charges, DEFAULT_MAIN_SKILL, KeystoneMerge,
-    Keystones, MiscBuffs, Mitigation, PerformStages, Pools, Resistances, SpeedMods,
-};
-use crate::setup::{SetupStages, new_state, resolve};
+use crate::perform::PerformStages;
+use crate::pipeline::{MainPass, main_skill};
+use crate::setup::{SetupStages, resolve};
 use crate::{
-    ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, PassKind, Schedule, SkillId,
-    State,
+    ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, Pipeline, SkillFlags, State,
 };
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
@@ -23,9 +20,28 @@ pub struct Calculation {
     output: CanonValue,
     captures: BudgetedVec<Capture>,
     envs: Envs,
+    main_skill_flags: SkillFlags,
 }
 
 impl Calculation {
+    fn of(
+        envs: Envs,
+        captures: BudgetedVec<Capture>,
+        budget: &mut RequestBudget,
+    ) -> Result<Self, CalcError> {
+        let state = envs.get(PassEnv::Main);
+        let output = state.stats(ActorRef::Player)?.project(budget)?;
+        let flags = &state.skill_calc(&main_skill(state)?)?.flags;
+        budget.reserve_bytes(flags.heap_bytes())?;
+        let main_skill_flags = flags.clone();
+        Ok(Self {
+            output,
+            captures,
+            envs,
+            main_skill_flags,
+        })
+    }
+
     /// The player's output table after the last step, in the nested canon form of
     /// [`StatStore::project`](crate::StatStore::project).
     #[must_use]
@@ -46,50 +62,42 @@ impl Calculation {
         self.envs.get(PassEnv::Main).diagnostics()
     }
 
+    /// The player's main skill's flags, PoB's `skillFlags`, as the pass left them: offence's
+    /// changes (`showAverage`, `notAverage` and the rest) included.
+    #[must_use]
+    pub fn main_skill_flags(&self) -> &SkillFlags {
+        &self.main_skill_flags
+    }
+
     pub(crate) fn state(&self) -> &State {
         self.envs.get(PassEnv::Main)
     }
 }
 
-/// Calculates `build` on `data`, with mod lines parsed by `source`: setup and the M1 perform
-/// stages in one main pass, as [`calculate_with`] runs them.
+/// Calculates `build` on `data`, with mod lines parsed by `source`: one main pass of setup, then,
+/// for the main skill setup chose, the perform stages and the player's offence, capturing each
+/// checkpoint, and projects the player's output.
 ///
 /// # Errors
 ///
-/// As [`calculate_with`].
+/// As [`calculate_with`]; [`CalcError::MissingData`] when the data lacks a constant an offence
+/// stage reads.
 pub fn calculate(
     build: &Build,
     data: &GameData,
     source: &dyn ModSource,
     budget: &mut RequestBudget,
 ) -> Result<Calculation, CalcError> {
-    let (attributes, pools) = (Attributes::new(data), Pools::new(data));
-    let (resistances, block) = (Resistances::new(data), Block::new(data));
-    let (base_defences, mitigation) = (BaseDefences::new(), Mitigation::new(data));
-    let speed = SpeedMods::new(data);
-    let keystones = Keystones::new(data, source, KeystoneMerge::Start);
-    let keystones_after_buffs = Keystones::new(data, source, KeystoneMerge::AfterBuffs);
-    let (charges, misc_buffs) = (Charges::new(), MiscBuffs::new());
-    let perform = PerformStages {
-        keystones: &keystones,
-        attributes: &attributes,
-        keystones_after_buffs: &keystones_after_buffs,
-        charges: &charges,
-        misc_buffs: &misc_buffs,
-        pools: &pools,
-        armour_items: &ArmourItems,
-        resistances: &resistances,
-        block: &block,
-        base_defences: &base_defences,
-        mitigation: &mitigation,
-        speed: &speed,
-    };
-    calculate_with(build, data, source, perform, budget)
+    let resolved = resolve(build, data, source, budget)?;
+    let env = CalcEnv::new(build, data, &resolved);
+    let pipeline = Pipeline::new(build, data, &resolved, &env, source)?;
+    let run = pipeline.run(budget)?;
+    Calculation::of(run.envs, run.captures, budget)
 }
 
 /// Calculates `build` on `data` with `perform` in the perform slots: resolves the build, then runs
-/// one main pass of the setup steps and `perform`'s steps for the main skill, capturing
-/// each checkpoint, and projects the player's output.
+/// one main pass of the setup steps and `perform`'s steps for the main skill setup chose,
+/// capturing each checkpoint, and projects the player's output.
 ///
 /// # Errors
 ///
@@ -105,24 +113,12 @@ pub fn calculate_with(
     let resolved = resolve(build, data, source, budget)?;
     let env = CalcEnv::new(build, data, &resolved);
     let setup = SetupStages::new(build, data, &resolved, &env, source);
-    let mut state = new_state(data, budget)?;
-    let main_skill = resolved.skills().main_skill();
-    let skill = SkillId::new(main_skill.map_or(DEFAULT_MAIN_SKILL, |effect| &effect.skill.id))?;
-    let main = state.add_skill(ActorRef::Player, skill, budget)?;
-    let mut schedule = Schedule::new();
-    schedule.begin_pass(PassKind::Main, PassEnv::Main, budget)?;
-    setup.push(&mut schedule, budget)?;
-    perform.push(&mut schedule, &main, budget)?;
-    schedule.end_pass(budget)?;
-    let mut envs = Envs::new(state);
-    let captures = schedule.run_captured(&mut envs, budget)?;
-    let output = envs
-        .get(PassEnv::Main)
-        .stats(ActorRef::Player)?
-        .project(budget)?;
-    Ok(Calculation {
-        output,
-        captures,
-        envs,
-    })
+    let mut pass = MainPass::begin(&setup, data, budget)?;
+    let main = main_skill(pass.state())?;
+    pass.run(
+        |schedule, budget| perform.push(schedule, &main, budget),
+        budget,
+    )?;
+    let run = pass.finish(budget)?;
+    Calculation::of(run.envs, run.captures, budget)
 }

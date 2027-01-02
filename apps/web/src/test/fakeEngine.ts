@@ -11,6 +11,7 @@ export const ENGINE_INFO: EngineInfo = { kind: "wasm", pobCommit: "0ed218c5", tr
 export const CALC_RESULT: CalcResult = {
   output: { Life: 100 },
   diagnostics: [],
+  skillFlags: [],
   timings: { totalMs: 1 },
 };
 

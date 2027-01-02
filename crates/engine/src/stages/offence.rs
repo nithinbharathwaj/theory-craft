@@ -19,6 +19,7 @@ pub mod hand_buffs;
 pub mod hit_damage;
 pub(crate) mod mods;
 pub mod pass_list;
+pub mod per_second_costs;
 pub mod skill_data;
 pub mod speed;
 
@@ -186,6 +187,8 @@ pub struct OffenceStages<'s> {
     pub average_dps: &'s dyn Stage,
     /// The crit, damage and DPS of both hands combined (`offence.combine_dps`).
     pub combine_dps: &'s dyn Stage,
+    /// The cost per second of each upfront cost (`offence.per_second_costs`).
+    pub per_second_costs: &'s dyn Stage,
 }
 
 impl<'s> OffenceStages<'s> {
@@ -227,10 +230,27 @@ impl<'s> OffenceStages<'s> {
             }
         }
         schedule.invoke(self.combine_dps, scope.clone(), budget)?;
+        schedule.invoke(self.per_second_costs, scope.clone(), budget)?;
         schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
     }
 
-    fn in_order(&self) -> [&'s dyn Stage; 12] {
+    /// Appends offence for a disabled skill to the open pass of `schedule`: only the skill data
+    /// stage, which stops at the disabled skill, then [`AFTER_OFFENCE`].
+    ///
+    /// # Errors
+    ///
+    /// As [`push`](Self::push).
+    pub fn push_disabled(
+        &self,
+        schedule: &mut Schedule<'s>,
+        scope: &Scope,
+        budget: &mut RequestBudget,
+    ) -> Result<(), CalcError> {
+        schedule.invoke(self.skill_data, scope.clone(), budget)?;
+        schedule.checkpoint(AFTER_OFFENCE, scope.clone(), budget)
+    }
+
+    pub(crate) fn in_order(&self) -> [&'s dyn Stage; 13] {
         [
             self.skill_data,
             self.costs,
@@ -244,6 +264,7 @@ impl<'s> OffenceStages<'s> {
             self.hit_damage,
             self.average_dps,
             self.combine_dps,
+            self.per_second_costs,
         ]
     }
 }
@@ -263,6 +284,7 @@ pub struct Offence<'d> {
     hit_damage: hit_damage::HitDamage<'d>,
     average_dps: average_dps::AverageDps,
     combine_dps: average_dps::CombineDps<'d>,
+    per_second_costs: per_second_costs::PerSecondCosts,
 }
 
 impl<'d> Offence<'d> {
@@ -286,6 +308,7 @@ impl<'d> Offence<'d> {
             hit_damage: hit_damage::HitDamage::new(data, mode, config.hit_damage)?,
             average_dps: average_dps::AverageDps::new(config.pvp),
             combine_dps: average_dps::CombineDps::new(data),
+            per_second_costs: per_second_costs::PerSecondCosts,
         })
     }
 
@@ -305,6 +328,7 @@ impl<'d> Offence<'d> {
             hit_damage: &self.hit_damage,
             average_dps: &self.average_dps,
             combine_dps: &self.combine_dps,
+            per_second_costs: &self.per_second_costs,
         }
     }
 }
@@ -323,7 +347,7 @@ mod tests {
     use crate::test_data::DATA;
 
     #[test]
-    fn offence_lends_the_twelve_stages_in_schedule_order() {
+    fn offence_lends_the_thirteen_stages_in_schedule_order() {
         let env = CalcEnv {
             buffs: BuffMode::Effective,
             class_id: 1,
@@ -345,6 +369,7 @@ mod tests {
             "offence.hit_damage",
             "offence.average_dps",
             "offence.combine_dps",
+            "offence.per_second_costs",
         ];
         assert_eq!(ids, want);
     }

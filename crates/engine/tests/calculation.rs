@@ -93,6 +93,80 @@ fn calculate_with_projects_the_player_output_after_the_perform_stages() {
     assert_eq!(result.diagnostics(), []);
 }
 
+fn fireball() -> tc_build::Build {
+    let mut build = witch(concat!(
+        r#"<Skills><SkillSet id="1"><Skill>"#,
+        r#"<Gem skillId="FireballPlayer" level="1" quality="0"/></Skill></SkillSet></Skills>"#,
+    ));
+    build.main_socket_group = 1.0;
+    build
+}
+
+fn flag_names(result: &tc_engine::Calculation) -> Vec<&str> {
+    result.main_skill_flags().iter().collect()
+}
+
+#[test]
+fn calculation_main_skill_flags_hold_the_flags_offence_sets() {
+    let budget = &mut RequestBudget::default();
+    let result = calculate(&fireball(), &DATA, DATA.oracle(), budget).unwrap();
+    let flags = flag_names(&result);
+    assert!(flags.contains(&"selfCast"), "{flags:?}");
+    assert!(
+        flags.contains(&"showAverage") != flags.contains(&"notAverage"),
+        "{flags:?}"
+    );
+    assert!(flags.is_sorted(), "{flags:?}");
+}
+
+#[test]
+fn calculate_with_main_skill_flags_are_the_skill_calc_flags_before_offence_sets_any() {
+    let stubs = [
+        Stub("perform.keystones", None),
+        Stub("perform.attributes", None),
+        Stub("perform.keystones_after_buffs", None),
+        Stub("perform.charges", None),
+        Stub("perform.misc_buffs", None),
+        Stub("defence.pools", None),
+        Stub("defence.armour_items", None),
+        Stub("defence.resists", None),
+        Stub("defence.block", None),
+        Stub("defence.base_defences", None),
+        Stub("defence.mitigation", None),
+        Stub("defence.speed", None),
+    ];
+    let perform = PerformStages {
+        keystones: &stubs[0],
+        attributes: &stubs[1],
+        keystones_after_buffs: &stubs[2],
+        charges: &stubs[3],
+        misc_buffs: &stubs[4],
+        pools: &stubs[5],
+        armour_items: &stubs[6],
+        resistances: &stubs[7],
+        block: &stubs[8],
+        base_defences: &stubs[9],
+        mitigation: &stubs[10],
+        speed: &stubs[11],
+    };
+    let budget = &mut RequestBudget::default();
+    let result = calculate_with(&fireball(), &DATA, DATA.oracle(), perform, budget).unwrap();
+    let flags = flag_names(&result);
+    assert!(flags.contains(&"selfCast"), "{flags:?}");
+    assert!(
+        !flags.contains(&"showAverage") && !flags.contains(&"notAverage"),
+        "{flags:?}"
+    );
+}
+
+#[test]
+fn calculation_main_skill_flags_without_skills_are_the_default_attacks() {
+    let budget = &mut RequestBudget::default();
+    let result = calculate(&witch(""), &DATA, DATA.oracle(), budget).unwrap();
+    let flags = flag_names(&result);
+    assert!(flags.contains(&"weapon1Attack"), "{flags:?}");
+}
+
 #[test]
 fn calculate_line_not_in_the_source_is_a_diagnostic_of_the_result() {
     let config = concat!(

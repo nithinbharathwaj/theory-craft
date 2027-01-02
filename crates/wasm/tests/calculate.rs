@@ -66,9 +66,29 @@ fn calculate_line_not_in_the_source_writes_a_mod_line_diagnostic() {
     let diagnostics = concat!(
         r#","diagnostics":[{"kind":"ModLine","origin":{"kind":"Custom","block":0},"#,
         r#""line":"unknown","problem":"NotInSource","#,
-        r#""invocation":"setup.custom_mods|player|-|-|main|1"}]}"#,
+        r#""invocation":"setup.custom_mods|player|-|-|main|1"}],"skillFlags":"#,
     );
-    assert!(reply.ends_with(diagnostics), "{reply}");
+    assert!(reply.contains(diagnostics), "{reply}");
+}
+
+#[test]
+fn calculate_writes_the_main_skills_flags_after_the_diagnostics() {
+    let xml = concat!(
+        r#"<PathOfBuilding2><Build level="1" targetVersion="0_1" mainSocketGroup="1"/>"#,
+        r#"<Tree activeSpec="1"><Spec treeVersion="1_0" classInternalId="1" "#,
+        r#"ascendancyInternalId="" nodes=""/></Tree><Skills><SkillSet id="1"><Skill>"#,
+        r#"<Gem skillId="FireballPlayer" level="1" quality="0"/></Skill></SkillSet></Skills>"#,
+        r#"</PathOfBuilding2>"#,
+    );
+    let result: Value = serde_json::from_str(&json(BuildInput::Xml(xml))).unwrap();
+    let flags: Vec<&str> = result["skillFlags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|flag| flag.as_str().unwrap())
+        .collect();
+    assert!(flags.contains(&"selfCast"), "{flags:?}");
+    assert!(flags.is_sorted(), "{flags:?}");
 }
 
 #[test]
