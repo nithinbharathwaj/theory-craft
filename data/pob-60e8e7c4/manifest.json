@@ -1,0 +1,180 @@
+{
+  "schema": "tc-data.v1",
+  "pob_commit": "60e8e7c4b761f12421c6b883e17cf6fa7a94ab65",
+  "pob_image": "ghcr.io/pathofbuildingcommunity/pathofbuilding-tests@sha256:171dc3da232b8c874882e4ae3b3aa4a6e130a6c9450a31904b312435a6bf5daf",
+  "tree_version": "1_0",
+  "counts": {
+    "classes": 10,
+    "nodes": 5459,
+    "bases": 1937,
+    "uniques": 507,
+    "rares": 118,
+    "item_mods": 10632,
+    "runes": 319,
+    "skills": 1845,
+    "gems": 1246,
+    "skill_stat_map": 1065,
+    "minions": 642,
+    "functions": 2298,
+    "config_options": 672
+  },
+  "files": [
+    {
+      "name": "constants",
+      "path": "constants.5c5f987d064ee806.json",
+      "records": 1,
+      "sha256": "5c5f987d064ee806d3612a73c1fccce487700bc9fd2f0da090c33cd9ea358a93"
+    },
+    {
+      "name": "enums",
+      "path": "enums.616f1daf1ee5fdf3.json",
+      "records": 1,
+      "sha256": "616f1daf1ee5fdf30d1d61b43fbd2594b84e95668d823ea27584bc6f47a1dacb"
+    },
+    {
+      "name": "classes",
+      "path": "classes.2f4b8dbac8dedfd1.json",
+      "records": 1,
+      "sha256": "2f4b8dbac8dedfd196b2a425a1f83a05c4720abe4a6a5ed7e3a8e7740bb85d8f"
+    },
+    {
+      "name": "high_precision_mods",
+      "path": "high_precision_mods.f877bd7e3c13fc0d.json",
+      "records": 1,
+      "sha256": "f877bd7e3c13fc0d58f35976e24a7917423c4e642fbe44aed5284dd8b177c9b4"
+    },
+    {
+      "name": "tree",
+      "path": "tree.01eec90cbeaed91a.json",
+      "records": 1,
+      "sha256": "01eec90cbeaed91a501bb4f05c4d1f59d4866cfe730fa40f69c09f17836ead3b"
+    },
+    {
+      "name": "config_defaults",
+      "path": "config_defaults.01027a35aa3f70a3.json",
+      "records": 1,
+      "sha256": "01027a35aa3f70a3187b50c134e65a79c7da71cc9f9423e3ea28e89a456d9609"
+    },
+    {
+      "name": "config_options",
+      "path": "config_options.4a4c2567bb852031.jsonl",
+      "records": 672,
+      "sha256": "4a4c2567bb8520319742da34f43dfe365612b0bd429de1e902934bc06cb836b4"
+    },
+    {
+      "name": "nodes",
+      "path": "nodes.4efb71fbd9a37b99.jsonl",
+      "records": 5459,
+      "sha256": "4efb71fbd9a37b993cb9d68ebd657dc68b11e8fe53d2a08c138559ff8961c6d1"
+    },
+    {
+      "name": "oracle_parse",
+      "path": "oracle/parse.cd5cf074e33def86.jsonl",
+      "records": 4295,
+      "sha256": "cd5cf074e33def86c4c45dd48a8236f7a7d6d367e547b04fceebef82683728bc"
+    },
+    {
+      "name": "bases",
+      "path": "bases.e1a475236881bf4d.jsonl",
+      "records": 1937,
+      "sha256": "e1a475236881bf4dac1cdb25ffcf307fb9be27d777254ebdc226e5f0ed127d0d"
+    },
+    {
+      "name": "uniques",
+      "path": "uniques.5febaaaa46871c7f.jsonl",
+      "records": 507,
+      "sha256": "5febaaaa46871c7fca93cdbf491a8942df47c3d8b8b2bf4f65d4b5fe31b42133"
+    },
+    {
+      "name": "rares",
+      "path": "rares.68cda488a356e3c1.jsonl",
+      "records": 118,
+      "sha256": "68cda488a356e3c111e9286bdfb6dca863b88009cc7968b363a85bc78dd21329"
+    },
+    {
+      "name": "item_mods",
+      "path": "item_mods.ad60b3625b378336.jsonl",
+      "records": 10632,
+      "sha256": "ad60b3625b37833673ee8f6427c31a7e5c2861567ea59af4c68950c590f34554"
+    },
+    {
+      "name": "runes",
+      "path": "runes.a6cf6db82bda3881.jsonl",
+      "records": 319,
+      "sha256": "a6cf6db82bda3881cff153d8420e4f0faa2620cf18608e37cee4143f555879f0"
+    },
+    {
+      "name": "skills",
+      "path": "skills.9b9583bae15419a4.jsonl",
+      "records": 1845,
+      "sha256": "9b9583bae15419a424eaba56d5d6e31965b5e95dc4a3ede974fae4778a456201"
+    },
+    {
+      "name": "gems",
+      "path": "gems.ea78e8cb91b931c2.jsonl",
+      "records": 1246,
+      "sha256": "ea78e8cb91b931c2025b4411d4a689c272996434f118466b2e39db6a1bc5250b"
+    },
+    {
+      "name": "skill_stat_map",
+      "path": "skill_stat_map.c5b968e449a271bc.jsonl",
+      "records": 1065,
+      "sha256": "c5b968e449a271bcd79f96aa8290bd4fdabf364051d9f052979812212af8371c"
+    },
+    {
+      "name": "minions",
+      "path": "minions.7e26e904e7f39472.jsonl",
+      "records": 642,
+      "sha256": "7e26e904e7f394725fa6f4c2772be7499199829bb34a48b9196c8c718b9950e5"
+    },
+    {
+      "name": "functions",
+      "path": "functions.881fb44f66232c43.jsonl",
+      "records": 2298,
+      "sha256": "881fb44f66232c435fd0739cb7875e6084c0872f2cf60a2d34efd2c9406ebe58"
+    }
+  ],
+  "parser": {
+    "counts": {
+      "baseCostTypes": 34,
+      "costTypes": 34,
+      "degenTypes": 34,
+      "dmgTypes": 5,
+      "flagTypes": 26,
+      "formList": 96,
+      "jewelFuncList": 125,
+      "modFlagList": 213,
+      "modNameList": 792,
+      "modTagList": 725,
+      "penTypes": 6,
+      "preFlagList": 219,
+      "preSkillNameList": 1864,
+      "regenTypes": 34,
+      "skillNameList": 437,
+      "specialModList": 2740,
+      "statusToEffectMap": 13,
+      "suffixTypes": 41,
+      "unsupportedModList": 1
+    },
+    "files": [
+      {
+        "name": "parser_patterns",
+        "path": "parser/patterns.f1d791963e4ffd0e.jsonl",
+        "records": 7439,
+        "sha256": "f1d791963e4ffd0e49a58a37c5272bceadba6d041a3560727ba488804148f1c0"
+      },
+      {
+        "name": "parser_locals",
+        "path": "parser/locals.edb01421a07a16ca.json",
+        "records": 1,
+        "sha256": "edb01421a07a16ca26314665045bbe1688c407d8aa8c738af6233311d55ce652"
+      },
+      {
+        "name": "parser_globals",
+        "path": "parser/globals.f700c2a64ebbbb97.json",
+        "records": 1,
+        "sha256": "f700c2a64ebbbb9764ca841770476863df9641255765a708ae09329e9f2d3469"
+      }
+    ]
+  }
+}
