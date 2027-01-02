@@ -59,6 +59,6 @@ fn calc_env_from_build_xml_equals_the_traced_env_on_every_trace_v2_fixture() {
             failures.push(format!("{name}:\n  ours {ours:?}\n  pob  {pob:?}"));
         }
     }
-    assert_eq!(compared, 49);
+    assert_eq!(compared, 53);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

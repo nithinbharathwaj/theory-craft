@@ -1,15 +1,15 @@
 //! The "Projectiles" to "Defences" sections of `specialModList`
 //! (design note 0007 §7.4, M2-22).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 4938, 4943, 4945, 4950, 4951,
-// 4955, 4958, 4970, 4971, 5001, 5013, 5017, 5021, 5023, 5024, 5025, 5030, 5036, 5039, 5095, 5097,
-// 5098, 5100, 5110, 5111, 5115, 5117, 5118, 5121, 5125, 5139, 5150, 5163, 5164, 5168, 5170, 5174,
-// 5178, 5193, 5245, 5369, 5372, 5383, 5395, 5456, 5472, 5473, 5474, 5475, 5477) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 5082, 5087, 5089, 5094, 5095,
+// 5099, 5102, 5115, 5116, 5146, 5158, 5162, 5166, 5168, 5169, 5170, 5175, 5181, 5184, 5240, 5242,
+// 5243, 5245, 5255, 5256, 5260, 5262, 5263, 5266, 5270, 5284, 5295, 5308, 5309, 5313, 5315, 5319,
+// 5323, 5338, 5396, 5525, 5532, 5543, 5555, 5620, 5634, 5635, 5636, 5637, 5639) @ 60e8e7c4
 
 use tc_core::ParseResult;
 use tc_core::model::{KeywordFlags, ModFlags};
 
-use super::combinators::Field::{Arg, Bool, List, Num, Str, Upper};
+use super::combinators::Field::{Arg, Bool, ConditionVar, List, Num, Str, Upper};
 use super::combinators::Source::{Cap, First};
 use super::combinators::{Mods, flag, lit, num, skill_type, stat, stat_upper, table, while_};
 use super::{Arg as Param, Args, Binding, HandlerCx, HandlerError, SpecialHandler};
@@ -110,14 +110,8 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^add (%d+)%% of maximum energy shield to your (%a+) threshold$",
-        "6a3ae8c9e7ed393e",
-        &Mods([stat_upper("", Cap(2), "Threshold")
-            .base(lit(1.0))
-            .tag(table(&[
-                ("type", Str("PercentStat")),
-                ("stat", Str("EnergyShield")),
-                ("percent", Arg(First)),
-            ]))]),
+        "a406418f19401f6a",
+        &energy_shield_threshold,
     ),
     Binding::special(
         "^gain additional stun threshold equal to (%d+)%% of (i?t?e?m? ?)armour on equipped armour items$",
@@ -147,7 +141,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^stun threshold is based on (%d+)%% of your energy shield instead of life$",
-        "3ff1f4c085cdd349",
+        "44dd8f90eb6ccd5e",
         &Mods([
             flag("StunThresholdBasedOnEnergyShieldInsteadOfLife"),
             stat("StunThresholdEnergyShieldPercent").base(num()),
@@ -396,17 +390,17 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^damage taken recouped as (%a+) is also recouped as energy shield$",
-        "0250e20908c74f4f",
+        "a92cc8f4115807d0",
         &Mods([stat_upper("Add", Cap(1), "RecoupToEnergyShieldRecoup").flag()]),
     ),
     Binding::special(
         "^enemies you (%a+) cannot recharge energy shield$",
-        "e7eb304c97b79331",
+        "11621cee077f4734",
         &Mods([(flag("NoEnergyShieldRecharge")).inside_with(
             "EnemyModifier",
             &[table(&[
                 ("type", Str("Condition")),
-                ("var", Upper("", Cap(1), "")),
+                ("var", ConditionVar(Cap(1))),
             ])],
         )]),
     ),
@@ -452,6 +446,25 @@ pub(super) const BINDINGS: &[Binding] = &[
             ]))]),
     ),
 ];
+
+/// `function(num, _, statType)`: `{ mod("FreezeThreshold", "BASE", 1, { type = "PercentStat", stat
+/// = "EnergyShield", percent = num }) }` for `freeze`, else `{ mod(firstToUpper(statType) ..
+/// "ThresholdFromEnergyShield", "BASE", num) }`.
+fn energy_shield_threshold(
+    args: &Args<'_>,
+    cx: &mut HandlerCx<'_>,
+) -> Result<ParseResult, HandlerError> {
+    if args.cap(2) == Param::Text(b"freeze") {
+        Mods([stat("FreezeThreshold").base(lit(1.0)).tag(table(&[
+            ("type", Str("PercentStat")),
+            ("stat", Str("EnergyShield")),
+            ("percent", Arg(First)),
+        ]))])
+        .apply(args, cx)
+    } else {
+        Mods([stat_upper("", Cap(2), "ThresholdFromEnergyShield").base(num())]).apply(args, cx)
+    }
+}
 
 /// `function(num, _, side)`: `{ mod("EffectOfBonusesFromRing" .. (side == "left" and " 1" or
 /// " 2"), "INC", num) }`.
