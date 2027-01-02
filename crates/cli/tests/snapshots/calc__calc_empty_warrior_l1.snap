@@ -94,6 +94,7 @@ expression: stdout(&out)
 /InspirationChargesMax = 5
 /Int = 7
 /Life = 58
+/LifeBeforeChaosInoculation = 58
 /LifeCancellableReservation = 100
 /LifeHasOverride = false
 /LifeOnBlock = 0
@@ -156,16 +157,14 @@ expression: stdout(&out)
 /SpellEvasion = 7
 /SpellProjectileBlockChance = 0
 /SpellProjectileEvasion = 7
-/Spirit = 1
+/Spirit = 0
 /SpiritCancellableReservation = 100
 /SpiritCharges = 0
 /SpiritChargesMax = 0
 /SpiritHasOverride = false
 /SpiritReserved = 0
-/SpiritReservedPercent = 0
 /SpiritUncancellableReservation = 0
-/SpiritUnreserved = 1
-/SpiritUnreservedPercent = 100
+/SpiritUnreserved = 0
 /Str = 15
 /SurroundedRadius = 30
 /SurroundedRadiusMetres = 3
