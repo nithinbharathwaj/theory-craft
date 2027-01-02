@@ -92,7 +92,8 @@ impl TreeGeometry {
 
     /// Every edge PoB draws, ascending by `from`, then `to`.
     ///
-    /// PoB draws none from or to an image-only node, a class start, or a node of another
+    /// PoB draws none from or to an image-only node, a class start, a node that hides its
+    /// connections, or a node of another
     /// ascendancy (or of the main tree when one end is in an ascendancy), nor from a node to
     /// itself or to a node the tree does not have, and this has none either; nor does it have
     /// one from or to a node with no position.
@@ -147,9 +148,13 @@ impl TreeGeometry {
     }
 }
 
+// Behaviour reference: Classes/PassiveTreeView.lua PassiveTreeViewClass:Draw § renderConnector
+// (lines 811-817) @ 60e8e7c4b
 /// Whether PoB draws a connector between `a` and `b`.
 fn draws_between(a: &Node, b: &Node) -> bool {
-    let shown = |node: &Node| !matches!(node.kind, NodeKind::ImageOnly | NodeKind::ClassStart);
+    let shown = |node: &Node| {
+        !node.hides_connections && !matches!(node.kind, NodeKind::ImageOnly | NodeKind::ClassStart)
+    };
     shown(a) && shown(b) && a.id != b.id && a.ascendancy == b.ascendancy
 }
 
@@ -554,7 +559,7 @@ mod tests {
             format!(r#"{},"connections":[{}]"#, at(1, 1, 0), list.join(","))
         };
         let records = [
-            record(1, "Normal", &to(&[1, 2, 3, 4, 5, 6, 8])),
+            record(1, "Normal", &to(&[1, 2, 3, 4, 5, 6, 7, 8])),
             record(2, "OnlyImage", &at(1, 1, 1)),
             record(3, "ClassStart", &at(1, 1, 1)),
             record(
@@ -564,6 +569,11 @@ mod tests {
             ),
             record(5, "Normal", &at(9, 1, 1)),
             record(6, "Normal", &at(1, 1, 1)),
+            record(
+                7,
+                "Notable",
+                &format!(r#","isHideConnection":true{}"#, at(1, 1, 1)),
+            ),
         ];
         let geometry = geometry(TREE, &records).unwrap();
         let ends: Vec<_> = geometry.edges().iter().map(|e| (e.from, e.to)).collect();

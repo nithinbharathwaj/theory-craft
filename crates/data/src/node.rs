@@ -134,6 +134,8 @@ pub struct Node {
     /// `isMultipleChoiceOption`: allocating it deallocates the other allocated options.
     /// Build ops therefore refuse it (design note 0019 §3).
     pub multiple_choice_option: bool,
+    /// Whether PoB draws no connector to or from the node, the tree's `isHideConnection`.
+    pub hides_connections: bool,
     /// The nodes whose deallocation deallocates this one, the tree's `unlockConstraint.nodes`,
     /// in the tree's order.
     pub unlock_constraint: Box<[NodeId]>,
@@ -233,6 +235,7 @@ impl Node {
             linked: at.field("linkedId")?.list(|id| id.u32().map(NodeId))?,
             free_allocate: flag("isFreeAllocate")?,
             multiple_choice_option: flag("isMultipleChoiceOption")?,
+            hides_connections: flag("isHideConnection")?,
             unlock_constraint: match tree.opt_field("unlockConstraint")? {
                 Some(constraint) => constraint.field("nodes")?.list(|id| id.u32().map(NodeId))?,
                 None => Box::default(),
@@ -458,15 +461,17 @@ mod tests {
             linked: Box::new([NodeId::new(1), NodeId::new(2)]),
             free_allocate: false,
             multiple_choice_option: false,
+            hides_connections: false,
             unlock_constraint: Box::default(),
             variant_requirement: None,
         };
         assert_eq!(node, want);
-        let tree = r#"{"isFreeAllocate":true,"isMultipleChoiceOption":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
+        let tree = r#"{"isFreeAllocate":true,"isHideConnection":true,"isMultipleChoiceOption":true,"name":"Iron Reflexes","unlockConstraint":{"ascendancy":"Oracle","nodes":[9,4]}}"#;
         let text = record("").replace(r#"{"name":"Iron Reflexes"}"#, tree);
         let node = read(&text).unwrap();
         assert!(node.free_allocate);
         assert!(node.multiple_choice_option);
+        assert!(node.hides_connections);
         assert_eq!(*node.unlock_constraint, [NodeId::new(9), NodeId::new(4)]);
     }
 
