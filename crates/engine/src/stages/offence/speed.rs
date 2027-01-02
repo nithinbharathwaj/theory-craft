@@ -455,7 +455,11 @@ impl SkillInputs {
         let Some(detonation) = detonation.filter(|&time| time > 0.0) else {
             return Ok(None);
         };
-        let Some(limit) = actor_number(ctx, actor, "ActiveEarthquakeLimit")? else {
+        let limit = ctx
+            .state()
+            .stats(actor)?
+            .get(OutStat::ActiveEarthquakeLimit);
+        let Some(limit) = limit else {
             ctx.diagnose(DiagnosticKind::Unsupported {
                 mechanic: DETONATION_LIMIT,
             })?;
