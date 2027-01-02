@@ -31,7 +31,8 @@ pub(super) fn set_support_level(data: &mut SkillData, level: &SkillLevel) {
 
 /// Sets what the skill's own level gives, with the fields of its stat set's level in place of
 /// the skill level's: `CritChance`, cleared without one, then `attackTime`,
-/// `attackSpeedMultiplier`, `cooldown` and `storedUses` where the level has them.
+/// `attackSpeedMultiplier`, `additionalAttackTime`, `cooldown` and `storedUses` where the level
+/// has them.
 pub(super) fn set_level(data: &mut SkillData, level: &SkillLevel, stat_set: Option<&StatSetLevel>) {
     match stat_set.and_then(|s| s.crit_chance).or(level.crit_chance) {
         Some(chance) => set_number(data, "CritChance", chance),
@@ -40,6 +41,7 @@ pub(super) fn set_level(data: &mut SkillData, level: &SkillLevel, stat_set: Opti
     for (key, value) in [
         ("attackTime", level.attack_time),
         ("attackSpeedMultiplier", level.attack_speed_multiplier),
+        ("additionalAttackTime", level.additional_attack_time),
         ("cooldown", level.cooldown),
         ("storedUses", level.stored_uses),
     ] {
@@ -79,7 +81,7 @@ pub(super) fn set_listed(
     }
 }
 
-fn set_number(data: &mut SkillData, key: &str, value: f64) {
+pub(super) fn set_number(data: &mut SkillData, key: &str, value: f64) {
     let set = data.set(key, ModValue::Number(value));
     debug_assert!(set.is_ok(), "a number is skill data");
 }
