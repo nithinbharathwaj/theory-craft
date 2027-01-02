@@ -31,6 +31,11 @@ impl SkillFlags {
         }
     }
 
+    /// The bytes the flags hold on the heap.
+    pub(crate) fn heap_bytes(&self) -> usize {
+        self.iter().map(|name| name.len() + 32).sum()
+    }
+
     /// Clears the flag `name`.
     pub(crate) fn unset(&mut self, name: &str) {
         self.0.remove(name);
@@ -114,7 +119,7 @@ pub struct ActiveSkill {
 impl ActiveSkill {
     /// The bytes the record holds on the heap.
     pub(crate) fn heap_bytes(&self) -> usize {
-        let flags: usize = self.flags.iter().map(|name| name.len() + 32).sum();
+        let flags = self.flags.heap_bytes();
         let buffs: usize = (self.buffs.iter())
             .map(|buff| {
                 let mods = buff

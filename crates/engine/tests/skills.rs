@@ -914,19 +914,21 @@ fn skill_setup_granted_group_takes_no_player_group_at_another_level() {
     assert_eq!(setup.skills().groups()[0].source, None);
 }
 
-tc_crosscheck::at_pin!(skill_setup_granted_group_takes_no_player_group_of_a_gem_skill);
-fn skill_setup_granted_group_takes_no_player_group_of_a_gem_skill() {
+#[test]
+fn skill_setup_granted_group_takes_the_players_group_of_its_tree_skill_at_the_granted_level() {
     let level = granted_level("BrinerotConduitPlayer");
     let brinerot =
         format!(r#"<Skill><Gem skillId="BrinerotConduitPlayer" level="{level}"/></Skill>"#);
     let setup = setup(&brinerot_with(&brinerot, "1"));
-    let groups = vec![vec!["BrinerotConduitPlayer".to_owned()]; 2];
     assert_eq!(
         (
             group_skills(&setup),
             setup.skills().groups()[0].source.as_deref()
         ),
-        (groups, None)
+        (
+            vec![vec!["BrinerotConduitPlayer".to_owned()]],
+            Some("Tree:635")
+        )
     );
 }
 
@@ -1007,6 +1009,22 @@ fn skill_setup_effect_level_adds_corruption_and_reads_the_stat_set() {
         (7.0, 7.0, 2.0)
     );
     assert_eq!((arc.level, arc.stat_set), (1.0, 1.0));
+}
+
+#[test]
+fn skill_setup_effect_stat_set_falls_back_to_the_first_when_the_skill_has_none_there() {
+    for (index, want) in [("3", 3.0), ("4", 1.0), ("0", 1.0), ("1.5", 1.0)] {
+        let group = format!(
+            r#"<Skill><Gem skillId="FireballPlayer" level="1" quality="0">
+            <StatSetIndex grantedEffect="FireballPlayer" index="{index}"/></Gem></Skill>"#
+        );
+        let build = witch(&group, "1", "");
+        let setup = setup(&build);
+        let [fireball] = setup.skills().effects() else {
+            panic!("one effect");
+        };
+        assert_eq!(fireball.stat_set, want, "index {index}");
+    }
 }
 
 #[test]

@@ -33,7 +33,7 @@ impl Stage for Stub {
     }
 }
 
-const STUBS: [Stub; 12] = [
+const STUBS: [Stub; 13] = [
     Stub("offence.skill_data"),
     Stub("offence.costs"),
     Stub("offence.conversion"),
@@ -46,9 +46,10 @@ const STUBS: [Stub; 12] = [
     Stub("offence.hit_damage"),
     Stub("offence.average_dps"),
     Stub("offence.combine_dps"),
+    Stub("offence.per_second_costs"),
 ];
 
-fn stages(stubs: &[Stub; 12]) -> OffenceStages<'_> {
+fn stages(stubs: &[Stub; 13]) -> OffenceStages<'_> {
     OffenceStages {
         skill_data: &stubs[0],
         costs: &stubs[1],
@@ -62,6 +63,7 @@ fn stages(stubs: &[Stub; 12]) -> OffenceStages<'_> {
         hit_damage: &stubs[9],
         average_dps: &stubs[10],
         combine_dps: &stubs[11],
+        per_second_costs: &stubs[12],
     }
 }
 
@@ -120,6 +122,7 @@ fn dual_wield_runs_each_loop_hand_by_hand_between_skill_level_stages() {
         "offence.hit_damage|player|BoneshatterPlayer|OffHand|main|1",
         "offence.average_dps|player|BoneshatterPlayer|OffHand|main|1",
         "offence.combine_dps|player|BoneshatterPlayer|-|main|1",
+        "offence.per_second_costs|player|BoneshatterPlayer|-|main|1",
         "AfterOffence|player|BoneshatterPlayer|-|main|1",
     ];
     assert_eq!(keys, want);
@@ -141,6 +144,7 @@ fn a_spell_runs_each_loop_once_with_no_hand() {
         "offence.hit_damage|player|FireballPlayer|-|main|1",
         "offence.average_dps|player|FireballPlayer|-|main|1",
         "offence.combine_dps|player|FireballPlayer|-|main|1",
+        "offence.per_second_costs|player|FireballPlayer|-|main|1",
         "AfterOffence|player|FireballPlayer|-|main|1",
     ];
     assert_eq!(keys, want);
@@ -162,6 +166,7 @@ fn an_attack_no_hand_can_use_skips_the_loops() {
             "offence.pass_list",
             "offence.combine_speed",
             "offence.combine_dps",
+            "offence.per_second_costs",
             "AfterOffence",
         ]
     );

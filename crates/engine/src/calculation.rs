@@ -10,7 +10,9 @@ use tc_data::GameData;
 use crate::perform::PerformStages;
 use crate::pipeline::{MainPass, main_skill};
 use crate::setup::{SetupStages, resolve};
-use crate::{ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, Pipeline, State};
+use crate::{
+    ActorRef, CalcEnv, CalcError, Capture, Diagnostic, Envs, PassEnv, Pipeline, SkillFlags, State,
+};
 
 /// A finished calculation: the player's output and the diagnostics the stages reported.
 #[derive(Debug)]
@@ -18,6 +20,7 @@ pub struct Calculation {
     output: CanonValue,
     captures: BudgetedVec<Capture>,
     envs: Envs,
+    main_skill_flags: SkillFlags,
 }
 
 impl Calculation {
@@ -26,14 +29,16 @@ impl Calculation {
         captures: BudgetedVec<Capture>,
         budget: &mut RequestBudget,
     ) -> Result<Self, CalcError> {
-        let output = envs
-            .get(PassEnv::Main)
-            .stats(ActorRef::Player)?
-            .project(budget)?;
+        let state = envs.get(PassEnv::Main);
+        let output = state.stats(ActorRef::Player)?.project(budget)?;
+        let flags = &state.skill_calc(&main_skill(state)?)?.flags;
+        budget.reserve_bytes(flags.heap_bytes())?;
+        let main_skill_flags = flags.clone();
         Ok(Self {
             output,
             captures,
             envs,
+            main_skill_flags,
         })
     }
 
@@ -55,6 +60,13 @@ impl Calculation {
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
         self.envs.get(PassEnv::Main).diagnostics()
+    }
+
+    /// The player's main skill's flags, PoB's `skillFlags`, as the pass left them: offence's
+    /// changes (`showAverage`, `notAverage` and the rest) included.
+    #[must_use]
+    pub fn main_skill_flags(&self) -> &SkillFlags {
+        &self.main_skill_flags
     }
 
     pub(crate) fn state(&self) -> &State {

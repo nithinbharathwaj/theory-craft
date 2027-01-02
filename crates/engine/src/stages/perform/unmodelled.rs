@@ -438,7 +438,8 @@ pub(super) fn reads_in_own_tags(
 
 /// Whether `name` is an output of [`OUTPUTS`], which a step before `calcs.defence` writes.
 pub(super) fn is_output(name: &str) -> bool {
-    matches(name, &OUTPUTS)
+    let modelled = OutStat::from_pob(name).is_some_and(|stat| stat.family() == OutFamily::Charms);
+    !modelled && matches(name, &OUTPUTS)
 }
 
 /// The stat names among `names`, as [`report_reads`] takes them.

@@ -44,6 +44,7 @@ const RAW_CALCULATION = {
       invocation: "setup",
     },
   ],
+  skillFlags: ["hit", "spell"],
 };
 const RAW_BREAKDOWN = [
   { term: "Value", kind: "Base", value: 200, source: "Custom:A", sourceName: null, tags: [] },
@@ -493,6 +494,7 @@ describe("createWasmEngine", () => {
             source: "Config · Custom modifiers",
           },
         ],
+        skillFlags: ["hit", "spell"],
         timings: { totalMs: 4 },
       },
     });
@@ -521,7 +523,10 @@ describe("createWasmEngine", () => {
 
   it.each<[string, unknown]>([
     ["an unknown top-level field", { ...RAW_CALCULATION, extra: 1 }],
-    ["a stat of the wrong type", { output: { Life: true }, diagnostics: [] }],
+    ["a stat of the wrong type", { output: { Life: true }, diagnostics: [], skillFlags: [] }],
+    ["skill flags that are not a list", { ...RAW_CALCULATION, skillFlags: "hit" }],
+    ["null skill flags", { ...RAW_CALCULATION, skillFlags: null }],
+    ["no skill flags", { output: RAW_CALCULATION.output, diagnostics: [] }],
   ])("calculate reports a result with %s as a violation", async (_, answer) => {
     const { impl, calculator } = setup();
     calculator.answer = () => answer;
