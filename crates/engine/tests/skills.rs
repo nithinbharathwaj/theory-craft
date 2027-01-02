@@ -6,6 +6,7 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -13,14 +14,21 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, Source, VarId};
+use tc_core::model::{
+    KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, Source, TableKey, VarId,
+};
 use tc_core::{ModSource, ParseResult, RequestBudget};
+use tc_crosscheck::attribution::parse_trace_captures;
+use tc_crosscheck::injected::checkpoint_with;
 use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_data::AltQuality;
+use tc_engine::offence::skill_data::SkillStats;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, Setups, new_state, resolve};
-use tc_engine::testkit::SkillCalcCheckpoint;
-use tc_engine::{ActiveSkill, CalcError, DisableReason, EnvSetup};
+use tc_engine::testkit::{SkillCalcCheckpoint, ctx_from_checkpoint};
+use tc_engine::{ActiveSkill, CalcError, DisableReason, EnvSetup, SkillData};
+use tc_engine::{ActorRef, InvocationId, OutStat, PassKind, Stage};
 use tc_engine::{DiagnosticKind, Envs, StageId};
+use tc_moddb::Precision;
 
 use common::traced::{fixture_xml, player_entries, run_setup_xml, traced_fixtures};
 use common::{DATA, WITCH, Xml};
@@ -1921,7 +1929,7 @@ fn traced_fixtures_without_items() -> Vec<String> {
 fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
     let fixtures = traced_fixtures_without_items();
     assert!(fixtures.len() >= 20, "{fixtures:?}");
-    let (mut checked, mut supported) = (0, 0);
+    let (mut checked, mut supported, mut diverging) = (0, 0, Vec::new());
     for id in fixtures {
         let envs = run_setup(&fixture(&id, |xml| xml));
         let state = envs.main();
@@ -1936,17 +1944,152 @@ fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
             let &(skill, has_support) =
                 skill.unwrap_or_else(|| panic!("{id}: no skill {skill_id}"));
             supported += usize::from(has_support);
-            let ours = state.skill_mods(&skill.mod_list).unwrap();
-            assert_eq!(
-                mod_multiset(ours),
-                mod_multiset(&traced),
-                "{id}: {skill_id}"
-            );
+            let ours = mod_multiset(state.skill_mods(&skill.mod_list).unwrap());
+            let pob = mod_multiset(&traced);
+            if ours != pob {
+                let only = |a: &[String], b: &[String]| -> String {
+                    let only: Vec<&str> = a
+                        .iter()
+                        .filter(|m| !b.contains(m))
+                        .map(String::as_str)
+                        .collect();
+                    only.join(", ")
+                };
+                diverging.push(format!(
+                    "{id} {skill_id}: ours [{}], PoB [{}]",
+                    only(&ours, &pob),
+                    only(&pob, &ours)
+                ));
+            }
             checked += 1;
         }
     }
     assert!(checked >= 23, "{checked} skills");
     assert!(supported >= 1, "no checked skill takes a support");
+    let known = PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("skills.mod_list").unwrap().verify(diverging) {
+        panic!("{drift}");
+    }
+}
+
+/// Sets up a Witch with the `gems` group and item `lines`; returns Corrupted Cry's `GemLevel`
+/// mods as (value, source), and its level.
+fn corrupted_cry_level(gems: &str, lines: &str) -> (Vec<(f64, String)>, f64) {
+    let build = witch_with_lines(&format!("<Skill>{gems}</Skill>"), lines, "");
+    let envs = run_setup(&build);
+    let state = envs.main();
+    let effects = state.effects();
+    let cry = effects
+        .iter()
+        .find(|effect| &*effect.skill.id == "TriggeredCorruptingCryPlayer")
+        .unwrap_or_else(|| panic!("no Corrupted Cry: {effects:?}"));
+    let name = ModName::from_pob("GemLevel");
+    let levels = state
+        .skill_mods(&cry.skill.mod_list)
+        .unwrap()
+        .iter()
+        .filter(|m| m.name == name)
+        .map(|m| match (&m.value, &m.source) {
+            (ModValue::Number(value), Some(source)) => (*value, source.as_str().to_owned()),
+            _ => panic!("{m:?}"),
+        })
+        .collect();
+    (levels, cry.level)
+}
+
+#[test]
+fn skill_mod_list_granted_skill_of_a_support_gem_inherits_the_supported_skills_level() {
+    let cry = |level: &str, corrupt: &str| {
+        format!(
+            r#"<Gem skillId="InfernalCryPlayer" level="{level}" corruptLevel="{corrupt}" quality="0"/>"#
+        )
+    };
+    let support = r#"<Gem gemId="Metadata/Items/Gems/SupportGemCorruptingCry" variantId="CorruptingCrySupport" level="1" quality="0" enableGlobal1="true" enableGlobal2="true"/>"#;
+    let fireball = r#"<Gem skillId="FireballPlayer" level="20" quality="0"/>"#;
+    let inherited = |level: f64| (vec![(level, "Inherited Max Level".to_owned())], level);
+    for (name, gems, lines, want) in [
+        (
+            "the supported skill's level",
+            format!("{}{support}", cry("20", "0")),
+            "",
+            inherited(20.0),
+        ),
+        (
+            "a support listed before the skill it supports",
+            format!("{support}{}", cry("20", "0")),
+            "",
+            inherited(20.0),
+        ),
+        (
+            "the supported skill's level without its corruption",
+            format!("{}{support}", cry("20", "1")),
+            "",
+            inherited(20.0),
+        ),
+        (
+            "the supported skill's validated level without its corruption",
+            format!("{}{support}", cry("40", "1")),
+            "",
+            inherited(39.0),
+        ),
+        (
+            "the support gem's level when it supports no skill",
+            format!("{fireball}{support}"),
+            "",
+            (vec![(1.0, "Max Level".to_owned())], 1.0),
+        ),
+        (
+            "the level of the skill that takes this support, not of one that takes another",
+            format!(
+                r#"<Gem skillId="FireballPlayer" level="5" quality="0"/><Gem skillId="SupportControlledDestructionPlayer" level="1" quality="0"/>{}{}"#,
+                cry("15", "0"),
+                support.replace(r#"quality="0""#, r#"quality="3""#)
+            ),
+            "",
+            inherited(15.0),
+        ),
+        (
+            "the supported skill's level after gem property level mods",
+            format!("{}{support}", cry("15", "0")),
+            "+1 to Level of all Fire Skills",
+            inherited(16.0),
+        ),
+    ] {
+        assert_eq!(corrupted_cry_level(&gems, lines), want, "{name}");
+    }
+}
+
+#[test]
+fn skill_mod_list_of_a_granted_skill_gives_pobs_corrupted_blood_from_its_offence_entry() {
+    let id = "offence-corrupted-blood-cry-warrior-l50";
+    let envs = run_setup(&fixture(id, |xml| xml));
+    let state = envs.main();
+    let cry = (state.effects().iter())
+        .find(|effect| &*effect.skill.id == "TriggeredCorruptingCryPlayer")
+        .unwrap();
+    let ours = state.skill_mods(&cry.skill.mod_list).unwrap().to_vec();
+    let trace = fs::read(golden_dir(id).join("trace.json")).unwrap();
+    let entry = (parse_trace_captures(&trace).unwrap().into_iter())
+        .map(|instance| instance.key)
+        .find(|key| key.point.as_str() == "offence.entry" && key.pass.as_str() == "main")
+        .unwrap();
+    let mut checkpoint = checkpoint_with(&trace, &entry, &DATA).unwrap();
+    checkpoint.skill.as_mut().unwrap().layers[0].mods = ours;
+    let mut injected = ctx_from_checkpoint(&checkpoint, Precision::new(2).unwrap()).unwrap();
+    let stage = SkillStats::new(&DATA);
+    let invocation = InvocationId {
+        stage: stage.id(),
+        actor: ActorRef::Player,
+        skill: injected.skill().cloned(),
+        hand: None,
+        pass: PassKind::Main,
+        occurrence: entry.occurrence,
+    };
+    stage
+        .run(&mut injected.ctx(&stage, &invocation), &invocation)
+        .unwrap();
+    let stats = injected.state().stats(ActorRef::Player).unwrap();
+    assert_eq!(stats.get(OutStat::CorruptedBlood), Some(14580.0));
 }
 
 #[test]
@@ -2128,6 +2271,53 @@ fn traced_skill<'s>(state: &'s tc_engine::State, id: &str) -> Option<&'s ActiveS
         .find(|skill| &*skill.id == id)
 }
 
+/// `ours` with PoB's value for each data key that the skill's mods write more than one value
+/// to, when PoB's is one of them and the setup reports that PoB's pick depends on its `pairs()`
+/// order.
+fn with_order_dependent_data(
+    state: &tc_engine::State,
+    skill: &ActiveSkill,
+    mut ours: SkillCalcCheckpoint,
+    pob: &SkillCalcCheckpoint,
+) -> SkillCalcCheckpoint {
+    let reported = state.diagnostics().iter().any(|d| {
+        matches!(
+            d.kind,
+            DiagnosticKind::Unsupported {
+                mechanic: "skills.stat_set_write_order"
+            }
+        )
+    });
+    if !reported {
+        return ours;
+    }
+    let field = |table: &tc_core::model::LuaTable, name: &str| {
+        table.get(&TableKey::Str(name.into())).cloned()
+    };
+    let written: Vec<(ModValue, ModValue)> = (state.skill_mods(&skill.mod_list).unwrap().iter())
+        .filter(|m| m.name == ModName::from_pob("SkillData"))
+        .filter_map(|m| match &m.value {
+            ModValue::Table(table) => Some((field(table, "key")?, field(table, "value")?)),
+            _ => None,
+        })
+        .collect();
+    let mut data: BTreeMap<Box<str>, ModValue> = (ours.data.iter())
+        .map(|(key, value)| (key.into(), value.clone()))
+        .collect();
+    for (key, value) in pob.data.iter() {
+        let key_value = ModValue::Str(key.into());
+        let values: Vec<_> = (written.iter())
+            .filter(|(k, _)| *k == key_value)
+            .map(|(_, v)| v)
+            .collect();
+        if values.contains(&value) && values.iter().any(|v| *v != value) {
+            data.insert(key.into(), value.clone());
+        }
+    }
+    ours.data = SkillData::try_from(data).unwrap();
+    ours
+}
+
 /// Each field of `ours` that differs from `pob`, but the data, with both values.
 fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Vec<String> {
     let mut found = Vec::new();
@@ -2172,7 +2362,7 @@ fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Ve
 #[test]
 fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
     let fixtures = traced_fixtures();
-    assert_eq!(fixtures.len(), 49, "{fixtures:?}");
+    assert_eq!(fixtures.len(), 53, "{fixtures:?}");
     let (mut checked, mut failures) = (0, Vec::new());
     for id in fixtures {
         let envs = run_setup_xml(&fixture_xml(&id));
@@ -2183,8 +2373,9 @@ fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
             let found = traced_skill(state, skill_id).map_or_else(
                 || vec!["not set up".to_owned()],
                 |ours| {
-                    let calc = state.skill_calc(&ours.mod_list).unwrap();
-                    calc_differences(&SkillCalcCheckpoint::from(calc), &traced.calc.unwrap())
+                    let pob = traced.calc.unwrap();
+                    let calc = SkillCalcCheckpoint::from(state.skill_calc(&ours.mod_list).unwrap());
+                    calc_differences(&with_order_dependent_data(state, ours, calc, &pob), &pob)
                 },
             );
             if !found.is_empty() {

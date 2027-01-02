@@ -548,6 +548,11 @@ impl<'a> StageCtx<'a> {
         read(self.state.full_dps(), self.budget)
     }
 
+    /// The stage this context runs.
+    pub(crate) fn stage(&self) -> StageId {
+        self.stage
+    }
+
     /// The request's budget, for a library call that meters its own work and memory.
     pub(crate) fn budget(&mut self) -> &mut RequestBudget {
         self.budget

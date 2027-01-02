@@ -3,6 +3,7 @@
 
 // Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 571-628),
 // hasExposureSource (lines 388-399) @ 868135ae
+// Behaviour reference: CalcPerform.lua doActorAttribsConditions (lines 587-595) @ 60e8e7c4b
 
 use std::slice;
 
@@ -20,12 +21,13 @@ use crate::{CalcError, DiagnosticKind, SkillRef, StageCtx};
 
 /// The conditions PoB sets from the main skill's flags and types (`AttackedRecently` when it is
 /// an attack, and so on), which stay undecided when the actor has no main skill.
-const MAIN_SKILL_CONDITIONS: [&str; 18] = [
+const MAIN_SKILL_CONDITIONS: [&str; 19] = [
     "AttackedRecently",
     "CastSpellRecently",
     "UsedMovementSkillRecently",
     "UsedMinionSkillRecently",
     "UsedVaalSkillRecently",
+    "UsedGlorySkillInPast20Sec",
     "Channelling",
     "Shapeshifted",
     "BearForm",
