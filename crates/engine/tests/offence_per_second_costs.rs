@@ -42,7 +42,7 @@ fn same(got: Option<&CanonValue>, want: &serde_json::Value) -> bool {
 #[test]
 fn costs_per_second_match_every_golden_where_the_speed_matches() {
     let ids = traced_fixtures();
-    assert_eq!(ids.len(), 49);
+    assert_eq!(ids.len(), 53);
     let mut mismatched = Vec::new();
     let mut checked = 0;
     for id in &ids {
@@ -82,5 +82,6 @@ fn costs_per_second_match_every_golden_where_the_speed_matches() {
     {
         panic!("{drift}");
     }
-    assert_eq!(checked, 49 * 14);
+    // offence-corrupted-blood-cry-warrior-l50's golden has no costs per second.
+    assert_eq!(checked, 52 * 14);
 }
