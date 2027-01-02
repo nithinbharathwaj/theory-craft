@@ -65,7 +65,7 @@ tests = [
   { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_self_unallocated_entry_by_key_is_its_function", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: ItselfUnallocated, stage: Entry, entry: \"grants all bonuses of unallocated small passive skills in radius\", site: \"Modules/ModParser.lua:7519\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: ItselfUnallocated, stage: Entry, entry: \"grants all bonuses of unallocated small passive skills in radius\", site: \"Modules/ModParser.lua:7337\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
   { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_threshold_entry_by_key_is_its_uncalled_closure", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Entry, entry: \"with 40 total intelligence and dexterity in radius, prismatic skills deal 50% less fire damage\", site: \"Modules/ModParser.lua:7540\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Entry, entry: \"with 40 total intelligence and dexterity in radius, prismatic skills deal 50% less fire damage\", site: \"Modules/ModParser.lua:7358\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
   { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_threshold_closure_by_call_holds_the_captures_pob_passed", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: None\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Called { captures: [Some(\"5\"), None, None, None, None] }, entry: \"with at least 40 intelligence in radius, fireball has %+(%d+)%% chance to inflict scorch\", site: \"Modules/ModParser.lua:7358\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "xtask/src/mechanics/check.rs::committed_mapping_unmapped_entries_only_go_down", catch_up = ["mechanics"], fails_with = "2925 unmapped entries, above the ceiling of 2883; map the new entries (`cargo xtask mechanics check` lists them)", reason = "PoB 0.28.1 adds 42 unmapped mechanics; each catch-up maps its own, the ceiling stays" },
+  { id = "xtask/src/mechanics/check.rs::committed_mapping_unmapped_entries_only_go_down", catch_up = ["mechanics"], fails_with = "2936 unmapped entries, above the ceiling of 2883; map the new entries (`cargo xtask mechanics check` lists them)", reason = "PoB 0.28.1 adds 42 unmapped mechanics; each catch-up maps its own, the ceiling stays" },
 ]
 
 # Fixtures whose crit captures cannot match yet, and the captures that match or are blocked.
@@ -125,14 +125,10 @@ diverging = [
 name = "modparser.oracle_lines"
 owner = "crates/modparser/src/driver.rs"
 diverging = [
-  { id = "changed 444 sha256=841e5628d4cd0ffd", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 444 bindings" },
+  { id = "changed 45 sha256=65671d41e64aeea3", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 45 bindings" },
   { id = "stale 5 sha256=686d51c59f99d66d", catch_up = ["C19"], reason = "the radius jewel bindings name jewelFuncList entries ModParser.lua 0.28.1 no longer has (ModParser.lua:7295-7632)" },
-  { id = "wrong: Banners also grant +.5% to Fire Resistance", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
-  { id = "wrong: Banners also grant +2 Life Regeneration per second", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
-  { id = "wrong: Banners also grant +25% to all Elemental Resistances for affected targets", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
-  { id = "wrong: Banners also grant 10% increased Damage", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
 ]
-counts = { answered = 3465, cache_rounded = 0 }
+counts = { answered = 4088, cache_rounded = 1 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
@@ -157,12 +153,7 @@ owner = "crates/wasm/tests/samples.rs"
 [[check]]
 name = "wasm.parser_parity"
 owner = "crates/wasm/tests/calculate.rs"
-diverging = [
-  { id = 'diagnostics golden=[] ours=[{"invocation":"setup.custom_mods|player|-|-|main|1","kind":"ModLine","line":"10% increased maximum Energy Shield","origin":{"block":0,"kind":"Custom"},"problem":"NotInSource"}]', catch_up = ["C19"], reason = 'our parser leaves the custom line "10% increased maximum Energy Shield" of custom-defences-monk-l50 unanswered while 402 special functions of ModParser.lua 0.28.1 are unbound' },
-  { id = "output/EnergyShield golden=44 ours=40", catch_up = ["C19"], reason = "follows the unanswered line" },
-  { id = "output/EnergyShieldRecoveryCap golden=44 ours=40", catch_up = ["C19"], reason = "follows the unanswered line" },
-  { id = "output/MaximumEnergyShield golden=44 ours=40", catch_up = ["C19"], reason = "follows the unanswered line" },
-]
+diverging = []
 
 # Each `setup-mods` difference of the M1-17, M1-31 and M2-30 fixtures and tree-charms-shaman-l90,
 # as `<fixture> <actor> <layer> <mod name>`.
@@ -195,7 +186,9 @@ owner = "crates/engine/tests/gear.rs"
 name = "modparser.shared_helpers"
 owner = "crates/modparser/src/driver.rs"
 diverging = [
-  { id = "changed 444, grants changed true, stale 5", catch_up = ["C19"], reason = "444 special functions of ModParser.lua 0.28.1 are not bound yet, and 5 name jewelFuncList entries it no longer has", items = ["local:firstToUpper:", "local:grantedExtraSkill:", "local:mod:"] },
+  { id = "local:firstToUpper: changed 117, grants changed true, stale 5", catch_up = ["C19"], reason = "45 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 5 name functions it no longer has" },
+  { id = "local:grantedExtraSkill: changed 45, grants changed true, stale 5", catch_up = ["C19"], reason = "45 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 5 name functions it no longer has" },
+  { id = "local:mod: changed 375, grants changed true, stale 5", catch_up = ["C19"], reason = "45 bindings are not rebound yet to the functions ModParser.lua 0.28.1 changed, and 5 name functions it no longer has" },
 ]
 
 # Each golden whose main skill is not ours, as `<fixture> golden=<skill> ours=<skill>`.
