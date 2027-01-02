@@ -445,7 +445,9 @@ fn calculate_reports_an_offence_error_in_a_full_dps_round_and_keeps_the_main_off
         else {
             panic!("{enums:?}");
         };
-        types.remove(&CanonKey::Str("Spell".into())).unwrap();
+        types
+            .remove(&CanonKey::Str("ProjectileNumber".into()))
+            .unwrap();
     });
     let spark = r#"<Skill enabled="true" includeInFullDPS="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="nil" set1="true" set2="true" set3="true"><Gem corruptLevel="0" corrupted="false" count="1" enableGlobal1="true" enableGlobal2="true" enabled="true" gemId="Metadata/Items/Gems/SkillGemSpark" level="1" nameSpec="Spark" quality="0" skillId="SparkPlayer" variantId="Spark"/></Skill>"#;
     let id = "pass-dual-wield-maces-warrior-l50";
