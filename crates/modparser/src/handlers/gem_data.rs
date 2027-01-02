@@ -1,6 +1,6 @@
 //! The `data.skills` and `data.gems` records PoB's parser functions read, by id.
 
-// Behaviour reference: Modules/Data.lua, the gem loop (lines 1029-1070) @ 868135ae
+// Behaviour reference: Modules/Data.lua setupGem (line 1052) @ 60e8e7c4
 
 use std::collections::BTreeMap;
 
@@ -11,6 +11,7 @@ pub(crate) struct SkillRecord {
     pub(crate) id: Box<str>,
     pub(crate) name: Box<str>,
     pub(crate) support: bool,
+    pub(crate) base_type_name: Option<Box<str>>,
 }
 
 impl From<Skill> for SkillRecord {
@@ -19,6 +20,7 @@ impl From<Skill> for SkillRecord {
             id: skill.id,
             name: skill.name,
             support: skill.support,
+            base_type_name: skill.base_type_name,
         }
     }
 }
@@ -29,6 +31,7 @@ pub(crate) struct GemRecord {
     pub(crate) name: Box<str>,
     pub(crate) granted_effect: Box<str>,
     pub(crate) additional_granted_effects: Box<[Box<str>]>,
+    pub(crate) secondary_effect_name: Option<Box<str>>,
 }
 
 impl From<&Gem> for GemRecord {
@@ -38,6 +41,7 @@ impl From<&Gem> for GemRecord {
             name: gem.name.clone(),
             granted_effect: gem.granted_effect.clone(),
             additional_granted_effects: gem.additional_granted_effects.clone(),
+            secondary_effect_name: gem.secondary_effect_name.clone(),
         }
     }
 }
@@ -103,12 +107,14 @@ mod tests {
             id: id.into(),
             name: "Command: {0} ".into(),
             support: false,
+            base_type_name: None,
         };
         let gem = GemRecord {
             id: "Gems/Banner".into(),
             name: "Banner".into(),
             granted_effect: "Banner".into(),
             additional_granted_effects: Box::from([Box::from("BannerCommand")]),
+            secondary_effect_name: None,
         };
         let skills = [skill("Banner"), skill("BannerCommand")];
         let data = GemData::from_records(&skills, &[gem]);
