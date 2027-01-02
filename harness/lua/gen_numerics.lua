@@ -446,7 +446,7 @@ local tostring_spec = numeric("tostring", tostring, shown, FLOAT_EDGES, 1, 2)
 -- The numeric conversions PoB's literal formats use (numerics_inventory.toml [[format]]), with
 -- the values each is given: %X formats bytes and 32-bit words, %d finite numbers below
 -- 2^63 in magnitude (C leaves larger ones undefined), the rest any finite shown number.
-local FORMATS = { "%d", "%.f", "%.0f", "%.1f", "%.2f", "%.3f", "%.4f", "%g", "%02X", "%08X" }
+local FORMATS = { "%d", "%.f", "%.0f", "%.1f", "%.2f", "%.3f", "%.4f", "%g", "%+g", "%02X", "%08X" }
 local FORMAT_CASES = 1500
 
 -- Whether `x` is in the domain of conversion `spec`: finite, and below 2^63 in magnitude for %d.

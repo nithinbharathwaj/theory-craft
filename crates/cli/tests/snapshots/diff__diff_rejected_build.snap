@@ -2,7 +2,7 @@
 source: crates/cli/tests/diff.rs
 expression: report
 ---
-fixture empty-warrior-l1: 0 records pass, 107 do not
+fixture empty-warrior-l1: 0 records pass, 108 do not
   ERROR player /Armour
   ERROR player /ArmourDefense
   ERROR player /CappingES
@@ -39,6 +39,7 @@ fixture empty-warrior-l1: 0 records pass, 107 do not
   ERROR player /Gear:Ward
   ERROR player /Int
   ERROR player /Life
+  ERROR player /LifeBeforeChaosInoculation
   ERROR player /LifeCancellableReservation
   ERROR player /LifeConvertToEnergyShield
   ERROR player /LifeHasOverride
