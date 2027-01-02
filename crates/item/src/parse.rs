@@ -248,6 +248,7 @@ struct Reader<'k, 'c> {
     rune_catalog: &'k RuneCatalog<'c>,
     /// The affixes the last affix header named, until a mod line takes one.
     pending: Vec<Candidate<'c>>,
+    open_affix: Option<lines::OpenAffix>,
     rolls: Rolls<'k>,
     lines: &'k [String],
     at: usize,
@@ -330,6 +331,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             affixes: &data.affixes,
             rune_catalog: &data.runes,
             pending: Vec::new(),
+            open_affix: None,
             rolls,
             lines,
             at: 0,
@@ -517,6 +519,7 @@ impl<'k, 'c> Reader<'k, 'c> {
             match line {
                 _ if take(&mut self.flask_buffs, line) || take(&mut self.charm_buffs, line) => {}
                 SEPARATOR => {
+                    self.open_affix = None;
                     self.line_prefix.clear();
                     self.line_postfix = "";
                     self.check_section = true;
@@ -541,6 +544,7 @@ impl<'k, 'c> Reader<'k, 'c> {
                 _ if line.starts_with("{ ") => {
                     self.advanced_copy = true;
                     self.state.crafted = true;
+                    self.open_affix = None;
                     let header = advanced::header(line, self.base.is_some());
                     self.line_prefix.clear();
                     if let (Some(affix), Some(base)) = (header.affix, self.base) {
