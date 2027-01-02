@@ -450,14 +450,40 @@ fn mechanics(state: &State) -> Vec<&'static str> {
         .collect()
 }
 
+const REPLACES_UNARMED: &[&str] = &["attack", "replaceUnarmed", "weapon1Attack"];
+
 #[test]
-fn an_attack_that_replaces_its_unarmed_weapon_is_reported() {
-    let (state, _) = ran(Setup::attack(&[
-        "attack",
-        "replaceUnarmed",
-        "weapon1Attack",
-    ]));
-    assert_eq!(mechanics(&state), ["offence.attack_time"]);
-    let (state, _) = ran(Setup::attack(MAIN));
+fn an_attack_that_replaces_its_unarmed_weapon_has_only_its_own_attack_rate() {
+    let mut setup = Setup::attack(REPLACES_UNARMED);
+    setup.weapons[0] = Some(WeaponSource::unarmed(DATA.unarmed_weapon(WARRIOR).unwrap()));
+    setup.data = vec![(ATTACK_TIME, ModValue::Number(800.0))];
+    let (state, _) = ran(setup);
+    let own = WeaponSource {
+        attack_rate: Some(1.25),
+        ..WeaponSource::default()
+    };
+    assert_eq!(source(&state, Hand::MainHand), &own);
     assert!(mechanics(&state).is_empty());
+}
+
+#[test]
+fn an_attack_that_keeps_its_unarmed_weapon_copies_it_despite_an_attack_time() {
+    let unarmed = WeaponSource::unarmed(DATA.unarmed_weapon(WARRIOR).unwrap());
+    let mut setup = Setup::attack(MAIN);
+    setup.weapons[0] = Some(unarmed.clone());
+    setup.data = vec![(ATTACK_TIME, ModValue::Number(800.0))];
+    let (state, _) = ran(setup);
+    assert_eq!(source(&state, Hand::MainHand), &unarmed);
+}
+
+#[test]
+fn an_attack_that_replaces_its_unarmed_weapon_without_an_attack_time_is_pobs_lua_error() {
+    let (_, _, result) = Setup::attack(REPLACES_UNARMED).run();
+    assert!(matches!(
+        result,
+        Err(CalcError::NotANumber {
+            stat: ATTACK_TIME,
+            ..
+        })
+    ));
 }

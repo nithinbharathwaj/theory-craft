@@ -1,7 +1,9 @@
 //! The pass list and each hand's source, `offence.pass_list` (M3-14; CalcOffence.lua lines 2666-2750).
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § configure damage passes
-// (lines 2666-2750); Modules/CalcPerform.lua mergeKeystones (lines 346-357) @ 868135ae
+// (lines 2666-2750); Modules/CalcPerform.lua mergeKeystones (lines 346-357) @ 868135ae;
+// Modules/CalcOffence.lua calcs.offence § configure damage passes (lines 2773-2774) @ 60e8e7c4,
+// for the main hand of a concoction.
 
 use std::collections::BTreeMap;
 
@@ -14,8 +16,8 @@ use super::{AttackHands, PassList};
 use crate::ids::by_hand_mut;
 use crate::weapon::HitRange;
 use crate::{
-    ActorRef, CalcError, CfgSel, DiagnosticKind, Hand, InvocationId, OffenceAt, OutFamily, OutStat,
-    SkillData, Stage, StageCtx, StageId, WeaponSource,
+    ActorRef, CalcError, CfgSel, Hand, InvocationId, OffenceAt, OutFamily, OutStat, SkillData,
+    Stage, StageCtx, StageId, WeaponSource,
 };
 
 const ID: StageId = StageId::new("offence.pass_list");
@@ -25,6 +27,7 @@ const UNARMED_TYPE: &str = "None";
 const CRIT_CHANCE: &str = "CritChance";
 const ATTACK_TIME: &str = "attackTime";
 const FACEBREAKER: &str = "FacebreakerItemDamage";
+const REPLACE_UNARMED: &str = "replaceUnarmed";
 
 /// The `skillData` pairs that set an off hand's damage range of one type.
 const OFF_HAND_RANGES: [(DamageType, &str, &str); 3] = [
@@ -91,11 +94,6 @@ impl Stage for ConfigurePasses<'_> {
         let PassList::Attack(hands) = passes else {
             return ctx.set_passes(at.actor, &at.skill, passes, [None, None]);
         };
-        if ctx.skill_calc(&at.skill)?.flags.contains("replaceUnarmed") {
-            ctx.diagnose(DiagnosticKind::Unsupported {
-                mechanic: super::ATTACK_TIME_CHANGE,
-            })?;
-        }
         for &hand in passes.tables() {
             ctx.add_hand(at.actor, hand)?;
         }
@@ -135,11 +133,14 @@ impl ConfigurePasses<'_> {
         let data = &calc.data;
         let mut sources = [None, None];
         for &hand in hands.hands() {
-            let weapon = ctx.weapon(at.actor, hand)?;
-            let mut source = weapon.cloned().ok_or(CalcError::NoPassSource { hand })?;
-            if calc.flags.contains("unarmed") {
-                source = self.unarmed()?;
-            }
+            let mut source = if hand == Hand::MainHand && calc.flags.contains(REPLACE_UNARMED) {
+                own_attack_time(data)?
+            } else if calc.flags.contains("unarmed") {
+                self.unarmed()?
+            } else {
+                let weapon = ctx.weapon(at.actor, hand)?;
+                weapon.cloned().ok_or(CalcError::NoPassSource { hand })?
+            };
             if hand == Hand::MainHand && self.facebreaker(ctx, at, &source.extra)? {
                 use_facebreaker_damage(&mut source)?;
             }
@@ -232,6 +233,19 @@ fn off_hand_overrides(data: &SkillData, source: &mut WeaponSource) -> Result<(),
         source.attack_rate = Some(1000.0 / number(time, ATTACK_TIME)?);
     }
     Ok(())
+}
+
+/// `{ AttackRate = 1000 / skillData.attackTime }`, the main hand of a skill that replaces the
+/// unarmed attack with its own attack time.
+fn own_attack_time(data: &SkillData) -> Result<WeaponSource, CalcError> {
+    let time = data.get(ATTACK_TIME).ok_or(CalcError::NotANumber {
+        stage: ID,
+        stat: ATTACK_TIME,
+    })?;
+    Ok(WeaponSource {
+        attack_rate: Some(1000.0 / number(time, ATTACK_TIME)?),
+        ..WeaponSource::default()
+    })
 }
 
 /// `skillData[key]` when Lua treats it as true.
