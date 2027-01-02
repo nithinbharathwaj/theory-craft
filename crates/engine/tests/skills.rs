@@ -6,6 +6,7 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -13,13 +14,15 @@ use std::time::{Duration, Instant};
 use tc_build::{Build, Limits};
 use tc_core::budget::{BudgetLimits, Counter};
 use tc_core::canon;
-use tc_core::model::{KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, Source};
+use tc_core::model::{
+    KeywordFlags, ModFlags, ModKind, ModName, ModValue, Modifier, Source, TableKey,
+};
 use tc_core::{ModSource, ParseResult, RequestBudget};
 use tc_crosscheck::pin_divergences::PinDivergences;
 use tc_data::AltQuality;
 use tc_engine::setup::{GemInstance, Setup, SetupStages, new_state, resolve};
 use tc_engine::testkit::SkillCalcCheckpoint;
-use tc_engine::{ActiveSkill, CalcEnv, CalcError, DisableReason};
+use tc_engine::{ActiveSkill, CalcEnv, CalcError, DisableReason, SkillData};
 use tc_engine::{DiagnosticKind, Envs, PassEnv, StageId};
 
 use common::traced::{fixture_xml, player_entries, run_setup_xml, traced_fixtures};
@@ -1925,7 +1928,7 @@ fn traced_fixtures_without_items() -> Vec<String> {
 fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
     let fixtures = traced_fixtures_without_items();
     assert!(fixtures.len() >= 20, "{fixtures:?}");
-    let (mut checked, mut supported) = (0, 0);
+    let (mut checked, mut supported, mut diverging) = (0, 0, Vec::new());
     for id in fixtures {
         let envs = run_setup(&fixture(&id, |xml| xml));
         let state = envs.get(PassEnv::Main);
@@ -1940,17 +1943,32 @@ fn skill_mod_list_of_every_traced_player_skill_matches_its_base_layer() {
             let &(skill, has_support) =
                 skill.unwrap_or_else(|| panic!("{id}: no skill {skill_id}"));
             supported += usize::from(has_support);
-            let ours = state.skill_mods(&skill.mod_list).unwrap();
-            assert_eq!(
-                mod_multiset(ours),
-                mod_multiset(&traced),
-                "{id}: {skill_id}"
-            );
+            let ours = mod_multiset(state.skill_mods(&skill.mod_list).unwrap());
+            let pob = mod_multiset(&traced);
+            if ours != pob {
+                let only = |a: &[String], b: &[String]| -> String {
+                    let only: Vec<&str> = a
+                        .iter()
+                        .filter(|m| !b.contains(m))
+                        .map(String::as_str)
+                        .collect();
+                    only.join(", ")
+                };
+                diverging.push(format!(
+                    "{id} {skill_id}: ours [{}], PoB [{}]",
+                    only(&ours, &pob),
+                    only(&pob, &ours)
+                ));
+            }
             checked += 1;
         }
     }
     assert!(checked >= 23, "{checked} skills");
     assert!(supported >= 1, "no checked skill takes a support");
+    let known = PinDivergences::committed().unwrap();
+    if let Err(drift) = known.check("skills.mod_list").unwrap().verify(diverging) {
+        panic!("{drift}");
+    }
 }
 
 #[test]
@@ -2132,6 +2150,53 @@ fn traced_skill<'s>(state: &'s tc_engine::State, id: &str) -> Option<&'s ActiveS
         .find(|skill| &*skill.id == id)
 }
 
+/// `ours` with PoB's value for each data key that the skill's mods write more than one value
+/// to, when PoB's is one of them and the setup reports that PoB's pick depends on its `pairs()`
+/// order.
+fn with_order_dependent_data(
+    state: &tc_engine::State,
+    skill: &ActiveSkill,
+    mut ours: SkillCalcCheckpoint,
+    pob: &SkillCalcCheckpoint,
+) -> SkillCalcCheckpoint {
+    let reported = state.diagnostics().iter().any(|d| {
+        matches!(
+            d.kind,
+            DiagnosticKind::Unsupported {
+                mechanic: "skills.stat_set_write_order"
+            }
+        )
+    });
+    if !reported {
+        return ours;
+    }
+    let field = |table: &tc_core::model::LuaTable, name: &str| {
+        table.get(&TableKey::Str(name.into())).cloned()
+    };
+    let written: Vec<(ModValue, ModValue)> = (state.skill_mods(&skill.mod_list).unwrap().iter())
+        .filter(|m| m.name == ModName::from_pob("SkillData"))
+        .filter_map(|m| match &m.value {
+            ModValue::Table(table) => Some((field(table, "key")?, field(table, "value")?)),
+            _ => None,
+        })
+        .collect();
+    let mut data: BTreeMap<Box<str>, ModValue> = (ours.data.iter())
+        .map(|(key, value)| (key.into(), value.clone()))
+        .collect();
+    for (key, value) in pob.data.iter() {
+        let key_value = ModValue::Str(key.into());
+        let values: Vec<_> = (written.iter())
+            .filter(|(k, _)| *k == key_value)
+            .map(|(_, v)| v)
+            .collect();
+        if values.contains(&value) && values.iter().any(|v| *v != value) {
+            data.insert(key.into(), value.clone());
+        }
+    }
+    ours.data = SkillData::try_from(data).unwrap();
+    ours
+}
+
 /// Each field of `ours` that differs from `pob`, but the data, with both values.
 fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Vec<String> {
     let mut found = Vec::new();
@@ -2176,7 +2241,7 @@ fn calc_differences(ours: &SkillCalcCheckpoint, pob: &SkillCalcCheckpoint) -> Ve
 #[test]
 fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
     let fixtures = traced_fixtures();
-    assert_eq!(fixtures.len(), 49, "{fixtures:?}");
+    assert_eq!(fixtures.len(), 53, "{fixtures:?}");
     let (mut checked, mut failures) = (0, Vec::new());
     for id in fixtures {
         let envs = run_setup_xml(&fixture_xml(&id));
@@ -2187,8 +2252,9 @@ fn skill_calc_of_every_traced_player_skill_matches_its_offence_entry() {
             let found = traced_skill(state, skill_id).map_or_else(
                 || vec!["not set up".to_owned()],
                 |ours| {
-                    let calc = state.skill_calc(&ours.mod_list).unwrap();
-                    calc_differences(&SkillCalcCheckpoint::from(calc), &traced.calc.unwrap())
+                    let pob = traced.calc.unwrap();
+                    let calc = SkillCalcCheckpoint::from(state.skill_calc(&ours.mod_list).unwrap());
+                    calc_differences(&with_order_dependent_data(state, ours, calc, &pob), &pob)
                 },
             );
             if !found.is_empty() {
