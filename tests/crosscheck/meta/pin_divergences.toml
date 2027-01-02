@@ -53,23 +53,9 @@ schema = "pin-divergences.v1"
 pob_commit = "60e8e7c4b761f12421c6b883e17cf6fa7a94ab65"
 
 tests = [
-  { id = "crates/cli/tests/diff.rs::tc_diff_matching_fixture_reports_no_divergence_and_succeeds", catch_up = ["C11"], fails_with = "assertion `left == right` failed: \n  left: (Some(3), \"fixture empty-warrior-l1: 104 records pass, 3 do not\\n  FAIL player /Spirit\\n  FAIL player /SpiritUnreserved\\n  FAIL player setup-mods\\nfirst divergence: none\\ncandidate stages at a coupled boundary: ours AfterDefence|player|MeleeUnarmedPlayer|-|main|1, PoB defence.exit|player|MeleeUnarmedPlayer|-|main|1\\n  stages: perform.keystones, perform.attributes, perform.keystones_after_buffs, perform.charges, perform.misc_buffs, defence.armour_items, defence.pools, defence.resists, defence.block, defence.base_defences, defence.mitigation\\n  /Spirit FAIL: PoB 0, ours 1\\n    PoB writers: Modules/CalcPerform.lua:1671, Modules/CalcDefence.lua:101\\n  /SpiritUnreserved FAIL: PoB 0, ours 1\\n    PoB writers: Modules/CalcDefence.lua:369\\n\")\n right: (Some(0), \"fixture empty-warrior-l1: 109 records pass, 0 do not\\nfirst divergence: none\\n\")", reason = "empty-warrior-l1 diverges on /Spirit and /SpiritUnreserved (CalcDefence.lua:100-101, 369) and its setup mods (C1)" },
-  { id = "crates/crosscheck/tests/l1_parser.rs::score_passes_each_grouped_line_overall_and_in_its_form", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: (Tally { pass: 2, divergence: 0, unanswered: 1, errored: 0, wrong: 0 }, Some(Tally { pass: 1, divergence: 0, unanswered: 1, errored: 0, wrong: 0 }))\n right: (Tally { pass: 3, divergence: 0, unanswered: 0, errored: 0, wrong: 0 }, Some(Tally { pass: 2, divergence: 0, unanswered: 0, errored: 0, wrong: 0 }))", reason = '"Grants Skill: Level 20 Malice" goes through grantedExtraSkill (ModParser.lua:2281, 3795), which the parser does not answer yet' },
-  { id = "crates/crosscheck/tests/parser_coverage.rs::render_committed_report_is_current", catch_up = ["C19"], fails_with = 'called `Result::unwrap()` on an `Err` value: Invalid { field: "stale handler", value: "parser:jewelFuncList/(?d+)?? increased effect of non?-keystone passive skills in radius/func" }', reason = "the non-keystone radius jewel handler is bound to the old jewelFuncList entry (ModParser.lua:7450-7632 moved and changed)" },
   { id = "crates/engine/tests/resolve.rs::resolve_with_an_alternate_class_start_variant_reports_it_unsupported", catch_up = ["C2"], fails_with = "assertion `left == right` failed\n  left: []\n right: [\"tree.alternate_class_start\"]", reason = "the class start of PoB 0.28.1 (PassiveSpec.lua:784-799)" },
-  { id = "crates/engine/tests/setup.rs::setup_counts_no_allocated_notable_that_applies_to_armour_on_tree_1_0", catch_up = ["C2"], fails_with = "assertion `left == right` failed\n  left: Some(\"[{\\\"flags\\\":0,\\\"keywordFlags\\\":0,\\\"name\\\":\\\"Multiplier:AllocatedConnectedNotable\\\",\\\"type\\\":\\\"BASE\\\",\\\"value\\\":2}]\")\n right: None", reason = "the 0.28.1 tree marks Smith body armour nodes, so a connected-notable count applies (CalcSetup.lua:1195)" },
-  { id = "crates/engine/tests/skills.rs::active_skill_without_a_shield_is_disabled_with_only_the_disable_flag", catch_up = ["C7"], fails_with = "assertion `left == right` failed\n  left: [(\"FortifyingCryPlayer\", Some(MainHand), [\"disable\"]), (\"FortifyingCryShockwavePlayer\", Some(RequiresShield), [\"disable\"])]\n right: [(\"FortifyingCryPlayer\", Some(RequiresShield), [\"disable\"]), (\"FortifyingCryShockwavePlayer\", Some(RequiresShield), [\"disable\"])]", reason = "RequiresShield and shield attacks disable a skill without a shield (CalcActiveSkill.lua:523)" },
   { id = "crates/engine/tests/skills.rs::skill_setup_granted_group_takes_no_player_group_of_a_gem_skill", catch_up = ["C6"], fails_with = "assertion `left == right` failed\n  left: ([[\"BrinerotConduitPlayer\"]], Some(\"Tree:635\"))\n right: ([[\"BrinerotConduitPlayer\"], [\"BrinerotConduitPlayer\"]], None)", reason = "the granted BrinerotConduitPlayer group of PoB 0.28.1 (CalcSetup.lua:249-250)" },
-  { id = "crates/modparser/src/handlers/coverage.rs::functions_of_the_committed_tables_are_every_special_fragment_and_called_jewel_function", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: {\"M2-10 fragments\": 169, \"M2-23 remaining\": 1384, \"M5-20 radius_jewels\": 24}\n right: {\"M2-10 fragments\": 168, \"M2-23 remaining\": 1385, \"M5-20 radius_jewels\": 24}", reason = "ModParser.lua 0.28.1 adds a special fragment" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_in_radius_closure_holds_the_captures_pob_passed", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: None\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Other, stage: Called { captures: [Some(\"small\"), Some(\"2% increased flask effect duration\"), None, None, None] }, entry: \"^(%w+) passive skills in radius also grant (.*)$\", site: \"Modules/ModParser.lua:7456\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_in_radius_effect_closure_holds_the_captures_pob_passed", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: None\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Other, stage: Called { captures: [Some(\"20\"), None, None, None, None] }, entry: \"(%d+)%% increased effect of small passive skills in radius$\", site: \"Modules/ModParser.lua:7456\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_other_entry_by_key_is_its_uncalled_wrapper", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Other, stage: Entry, entry: \"notable passive skills in radius grant nothing\", site: \"Modules/ModParser.lua:7632\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Other, stage: Entry, entry: \"notable passive skills in radius grant nothing\", site: \"Modules/ModParser.lua:7450\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_self_entry_by_key_is_its_per_stat_closure", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Itself, stage: Entry, entry: \"1% increased evasion rating per 3 dexterity allocated in radius\", site: \"Modules/ModParser.lua:7477\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Itself, stage: Entry, entry: \"1% increased evasion rating per 3 dexterity allocated in radius\", site: \"Modules/ModParser.lua:7295\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_self_unallocated_entry_by_key_is_its_function", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: ItselfUnallocated, stage: Entry, entry: \"grants all bonuses of unallocated small passive skills in radius\", site: \"Modules/ModParser.lua:7519\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: ItselfUnallocated, stage: Entry, entry: \"grants all bonuses of unallocated small passive skills in radius\", site: \"Modules/ModParser.lua:7337\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_threshold_entry_by_key_is_its_uncalled_closure", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Entry, entry: \"with 40 total intelligence and dexterity in radius, prismatic skills deal 50% less fire damage\", site: \"Modules/ModParser.lua:7540\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Entry, entry: \"with 40 total intelligence and dexterity in radius, prismatic skills deal 50% less fire damage\", site: \"Modules/ModParser.lua:7358\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "crates/modparser/src/handlers/radius_jewels.rs::jewel_threshold_closure_by_call_holds_the_captures_pob_passed", catch_up = ["C19"], fails_with = "assertion `left == right` failed\n  left: None\n right: Some(ParseResult { mods: Some([Modifier { name: Stat(StatId(\"JewelFunc\")), kind: List, value: JewelFunc(JewelFunc { kind: Threshold, stage: Called { captures: [Some(\"5\"), None, None, None, None] }, entry: \"with at least 40 intelligence in radius, fireball has %+(%d+)%% chance to inflict scorch\", site: \"Modules/ModParser.lua:7358\" }), flags: ModFlags(0x0), keyword_flags: KeywordFlags(0x0), source: None, tags: [], hidden_tags: HiddenTags(None), source_slot: None }]), extra: None })", reason = "the jewel functions moved (ModParser.lua:7295-7632)" },
-  { id = "xtask/src/mechanics/check.rs::committed_mapping_unmapped_entries_only_go_down", catch_up = ["mechanics"], fails_with = "2925 unmapped entries, above the ceiling of 2883; map the new entries (`cargo xtask mechanics check` lists them)", reason = "PoB 0.28.1 adds 42 unmapped mechanics; each catch-up maps its own, the ceiling stays" },
-  { id = "xtask/src/stages.rs::committed_stages_file_is_at_the_pin", catch_up = ["C7"], fails_with = "assertion `left == right` failed\n  left: Some(\"868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9\")\n right: Some(\"60e8e7c4b761f12421c6b883e17cf6fa7a94ab65\")", reason = "stages scan stops at the raw output access of the fakeHitAilment loop (CalcActiveSkill.lua:614), so stages.static.toml stays at 868135ae" },
+  { id = "xtask/src/mechanics/check.rs::committed_mapping_unmapped_entries_only_go_down", catch_up = ["mechanics"], fails_with = "2936 unmapped entries, above the ceiling of 2883; map the new entries (`cargo xtask mechanics check` lists them)", reason = "PoB 0.28.1 adds 42 unmapped mechanics; each catch-up maps its own, the ceiling stays" },
 ]
 
 # Fixtures whose crit captures cannot match yet, and the captures that match or are blocked.
@@ -79,7 +65,7 @@ owner = "crates/engine/tests/offence_crit.rs"
 diverging = [
   { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
 ]
-counts = { passed = 98, blocked = 2 }
+counts = { passed = 94, blocked = 2 }
 
 # Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
 # the stage cannot read yet.
@@ -87,6 +73,12 @@ counts = { passed = 98, blocked = 2 }
 name = "offence.skill_data"
 owner = "crates/engine/tests/offence_skill_data.rs"
 diverging = [
+  { id = 'offence-corrupted-blood-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|skill|1: Unsupported offence.skill_type_stats', count = 2, reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
+  { id = 'offence-corrupted-blood-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|skill|1: /WarcryCastTime: Missing', reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
+  { id = 'offence-corrupted-blood-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|skill|1: /WarcryEffectMod: Missing', reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
+  { id = 'offence-corrupted-blood-infernal-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|main|1: Unsupported offence.skill_type_stats', count = 2, reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
+  { id = 'offence-corrupted-blood-infernal-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|main|1: /WarcryCastTime: Missing', reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
+  { id = 'offence-corrupted-blood-infernal-cry-warrior-l50 offence.entry|player|InfernalCryPlayer|-|main|1: /WarcryEffectMod: Missing', reason = "the warcry stats of a warcry skill (CalcOffence.lua:1800-1805, 2150)" },
   { id = 'pass-minion-enemy-witch-l50 offence.entry|player|RaiseZombiePlayer|-|main|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
   { id = 'pass-minion-enemy-witch-l50 offence.entry|player|RaiseZombiePlayer|-|main|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
   { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|fulldps|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
@@ -114,11 +106,6 @@ diverging = [
   { id = "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|fulldps|1: loop A /ChannelSpeed, loop A /ChannelTime, loop A /HitSpeed, loop A /HitTime, combine A at offence.hand_buffs /ChannelSpeed, combine A at offence.hand_buffs /ChannelTime, combine A at offence.hand_buffs /HitSpeed, combine A at offence.hand_buffs /HitTime", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
   { id = "port-offence-armour-break-fulldps-witch-l50 player|BonestormPlayer|main|1: loop A /ChannelSpeed, loop A /ChannelTime, loop A /HitSpeed, loop A /HitTime, combine A at offence.hand_buffs /ChannelSpeed, combine A at offence.hand_buffs /ChannelTime, combine A at offence.hand_buffs /HitSpeed, combine A at offence.hand_buffs /HitTime", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
   { id = "port-skills-flicker-strike-power-charges-monk-l50 player|FlickerStrikePlayer|main|1: loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", reason = "the call reads skill data state the offence.entry prelude does not build yet" },
-  { id = "pass-dual-wield-maces-warrior-l50 player|BoneshatterPlayer|fulldps|1: loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, loop A /OffHand/CastRate, loop A /OffHand/Speed, loop A /OffHand/Time, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /OffHand/CastRate, combine A at offence.hand_buffs /OffHand/Speed, combine A at offence.hand_buffs /OffHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", catch_up = ["C14"], reason = "loop A attack time adds additionalAttackTime and attackSpeedFinal (CalcOffence.lua:3113-3125)" },
-  { id = "pass-dual-wield-maces-warrior-l50 player|BoneshatterPlayer|main|1: loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, loop A /OffHand/CastRate, loop A /OffHand/Speed, loop A /OffHand/Time, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /OffHand/CastRate, combine A at offence.hand_buffs /OffHand/Speed, combine A at offence.hand_buffs /OffHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", catch_up = ["C14"], reason = "loop A attack time adds additionalAttackTime and attackSpeedFinal (CalcOffence.lua:3113-3125)" },
-  { id = "port-attacks-dual-wield-alternating-warrior-l50 player|ArmourBreakerPlayer|main|1: loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, loop A /OffHand/CastRate, loop A /OffHand/Speed, loop A /OffHand/Time, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /OffHand/CastRate, combine A at offence.hand_buffs /OffHand/Speed, combine A at offence.hand_buffs /OffHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", catch_up = ["C14"], reason = "loop A attack time adds additionalAttackTime and attackSpeedFinal (CalcOffence.lua:3113-3125)" },
-  { id = "port-attacks-dual-wield-double-warrior-l50 player|BoneshatterPlayer|main|1: loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, loop A /OffHand/CastRate, loop A /OffHand/Speed, loop A /OffHand/Time, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /OffHand/CastRate, combine A at offence.hand_buffs /OffHand/Speed, combine A at offence.hand_buffs /OffHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", catch_up = ["C14"], reason = "loop A attack time adds additionalAttackTime and attackSpeedFinal (CalcOffence.lua:3113-3125)" },
-  { id = "port-skills-barrage-spiral-volley-ranger-l50 player|SpiralVolleyPlayer|main|1: loop A /MainHand/CastRate, loop A /MainHand/Speed, loop A /MainHand/Time, combine A at offence.hand_buffs /MainHand/CastRate, combine A at offence.hand_buffs /MainHand/Speed, combine A at offence.hand_buffs /MainHand/Time, combine A at offence.hand_buffs /Speed, combine A at offence.hand_buffs /Time", catch_up = ["C14"], reason = "loop A attack time adds additionalAttackTime and attackSpeedFinal (CalcOffence.lua:3113-3125)" },
 ]
 
 # Of the committed oracle lines, those the parser answers, and those it answers only as ModCache
@@ -127,147 +114,80 @@ diverging = [
 [[check]]
 name = "modparser.oracle_lines"
 owner = "crates/modparser/src/driver.rs"
-diverging = [
-  { id = "changed 444 sha256=841e5628d4cd0ffd", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 444 bindings" },
-  { id = "stale 5 sha256=686d51c59f99d66d", catch_up = ["C19"], reason = "the radius jewel bindings name jewelFuncList entries ModParser.lua 0.28.1 no longer has (ModParser.lua:7295-7632)" },
-  { id = "wrong: Banners also grant +.5% to Fire Resistance", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
-  { id = "wrong: Banners also grant +2 Life Regeneration per second", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
-  { id = "wrong: Banners also grant +25% to all Elemental Resistances for affected targets", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
-  { id = "wrong: Banners also grant 10% increased Damage", catch_up = ["C19"], reason = "banner addToAura mods now carry Condition BannerPlanted (ModParser.lua:7235)" },
-]
-counts = { answered = 3468, cache_rounded = 0 }
+diverging = []
+counts = { answered = 4246, cache_rounded = 1 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
 [[check]]
 name = "l4.oracle"
 owner = "crates/cli/tests/l4_oracle.rs"
-diverging = [
-  { id = "setup-mods: FAIL", count = 127, catch_up = ["C1", "C11", "C2"], reason = "AilmentThreshold reads LifeBeforeChaosInoculation (CalcSetup.lua:70), Condition:Poisoned PoisonStacks (CalcSetup.lua:81), Soul Eater gives Speed 1 and WarcrySpeed (CalcSetup.lua:1018-1020), quest rewards as tree nodes (CalcSetup.lua:394/401)" },
-  { id = "/Spirit: FAIL", count = 78, catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)" },
-  { id = "/SpiritUnreserved: FAIL", count = 76, catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)" },
-]
+diverging = []
 
 # Each failing M1 slice key, as `<fixture> <slice> <key>: <verdict>`.
 [[check]]
 name = "wasm.m1_slices"
 owner = "crates/wasm/tests/m1_slices.rs"
-diverging = [
-  { id = 'M1-19 TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-19 TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-23 TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-23"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-23 TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-23"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-23-smoke TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-23-smoke"], except = ["tree-charms-shaman-l90"] } },
-  { id = 'M1-23-smoke TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-23-smoke"], except = ["tree-charms-shaman-l90"] } },
-]
 
 # The committed API samples that are no longer the payload the API writes, and each output stat
 # of a result sample that is not its golden's, as `<sample> output/<stat> golden=<PoB's> ours=<ours>`.
 [[check]]
 name = "wasm.samples"
 owner = "crates/wasm/tests/samples.rs"
-diverging = [
-  { id = "output/Spirit golden=0 ours=1", catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = ["result-clean.json", "result-mod-line.json", "result-pruned-nodes.json"] },
-  { id = "output/SpiritUnreserved golden=0 ours=1", catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = ["result-clean.json", "result-mod-line.json", "result-pruned-nodes.json"] },
-  { id = "output/SpiritReservedPercent golden=absent ours=0", catch_up = ["C11"], reason = "PoB writes the reserved percent only of a pool above 0 (CalcDefence.lua:372-374)", items = ["result-clean.json", "result-mod-line.json", "result-pruned-nodes.json"] },
-  { id = "output/SpiritUnreservedPercent golden=absent ours=100", catch_up = ["C11"], reason = "PoB writes the unreserved percent only of a pool above 0 (CalcDefence.lua:372-374)", items = ["result-clean.json", "result-mod-line.json", "result-pruned-nodes.json"] },
-]
 
 # The result fields, as `<field> golden=<oracle's> ours=<parser's>` with `output/<stat>` for an
 # output stat, our parser's answers change from the oracle's.
 [[check]]
 name = "wasm.parser_parity"
 owner = "crates/wasm/tests/calculate.rs"
-diverging = [
-  { id = 'diagnostics golden=[] ours=[{"invocation":"setup.custom_mods|player|-|-|main|1","kind":"ModLine","line":"10% increased maximum Energy Shield","origin":{"block":0,"kind":"Custom"},"problem":"NotInSource"}]', catch_up = ["C19"], reason = 'our parser leaves the custom line "10% increased maximum Energy Shield" of custom-defences-monk-l50 unanswered while 402 special functions of ModParser.lua 0.28.1 are unbound' },
-  { id = "output/EnergyShield golden=44 ours=40", catch_up = ["C19"], reason = "follows the unanswered line" },
-  { id = "output/EnergyShieldRecoveryCap golden=44 ours=40", catch_up = ["C19"], reason = "follows the unanswered line" },
-  { id = "output/MaximumEnergyShield golden=44 ours=40", catch_up = ["C19"], reason = "follows the unanswered line" },
-]
+diverging = []
 
 # Each `setup-mods` difference of the M1-17, M1-31 and M2-30 fixtures and tree-charms-shaman-l90,
 # as `<fixture> <actor> <layer> <mod name>`.
 [[check]]
 name = "setup.mods"
 owner = "crates/crosscheck/tests/setup_mods.rs"
-diverging = [
-  { id = "enemy 0 AilmentThreshold", catch_up = ["C11"], reason = "AilmentThreshold is a percent of LifeBeforeChaosInoculation (CalcSetup.lua:70)", items = { slices = ["M1-17", "M1-31", "M2-30"] } },
-  { id = "enemy 0 Condition:Poisoned", catch_up = ["C1"], reason = "Condition:Poisoned's threshold reads PoisonStacks (CalcSetup.lua:81)", items = { slices = ["M1-17", "M1-31", "M2-30"] } },
-  { id = "player 0 AilmentThreshold", catch_up = ["C11"], reason = "AilmentThreshold is a percent of LifeBeforeChaosInoculation (CalcSetup.lua:70)", items = { slices = ["M1-17", "M1-31", "M2-30"] } },
-  { id = "player 0 Condition:Poisoned", catch_up = ["C1"], reason = "Condition:Poisoned's threshold reads PoisonStacks (CalcSetup.lua:81)", items = { slices = ["M1-17", "M1-31", "M2-30"] } },
-  { id = "player 0 Speed", catch_up = ["C1"], reason = "Soul Eater gives Speed 1 to attacks and casts (CalcSetup.lua:1018-1019)", items = { slices = ["M1-17", "M1-31", "M2-30"] } },
-  { id = "player 0 WarcrySpeed", catch_up = ["C1"], reason = "Soul Eater gives WarcrySpeed 1 (CalcSetup.lua:1020)", items = { slices = ["M1-17", "M1-31", "M2-30"] } },
-  { id = "enemy 0 AilmentThreshold", catch_up = ["C11"], reason = "AilmentThreshold is a percent of LifeBeforeChaosInoculation (CalcSetup.lua:70)", items = ["tree-charms-shaman-l90"] },
-  { id = "enemy 0 Condition:Poisoned", catch_up = ["C1"], reason = "Condition:Poisoned's threshold reads PoisonStacks (CalcSetup.lua:81)", items = ["tree-charms-shaman-l90"] },
-  { id = "player 0 AilmentThreshold", catch_up = ["C11"], reason = "AilmentThreshold is a percent of LifeBeforeChaosInoculation (CalcSetup.lua:70)", items = ["tree-charms-shaman-l90"] },
-  { id = "player 0 Condition:Poisoned", catch_up = ["C1"], reason = "Condition:Poisoned's threshold reads PoisonStacks (CalcSetup.lua:81)", items = ["tree-charms-shaman-l90"] },
-  { id = "player 0 Speed", catch_up = ["C1"], reason = "Soul Eater gives Speed 1 to attacks and casts (CalcSetup.lua:1018-1019)", items = ["tree-charms-shaman-l90"] },
-  { id = "player 0 WarcrySpeed", catch_up = ["C1"], reason = "Soul Eater gives WarcrySpeed 1 (CalcSetup.lua:1020)", items = ["tree-charms-shaman-l90"] },
-]
+diverging = []
 
 # Each failing M1-19 key or diagnostic, as `<fixture> <slice> <key>: <verdict>`.
 [[check]]
 name = "m1.pools"
 owner = "crates/crosscheck/tests/m1_slices.rs"
-diverging = [
-  { id = 'M1-19 TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-19 TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-]
 
 # Each M1 perform key or diagnostic that differs from PoB's defence.exit, as
 # `<fixture> <slice> <key>: <verdict>`.
 [[check]]
 name = "m1.defence_exit"
 owner = "crates/crosscheck/tests/m1_slices.rs"
-diverging = [
-  { id = 'M1-19 TypedPath("/Spirit"): Fail', catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-  { id = 'M1-19 TypedPath("/SpiritUnreserved"): Fail', catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)", items = { slices = ["M1-19"], except = ["custom-mana-spirit-druid-l50", "tree-charms-shaman-l90"] } },
-]
+diverging = []
 
 # Each off-hand case whose item is equipped otherwise than PoB equips it, as
 # `<main hand base> + <off-hand rarity> <base>: equipped=<ours>`.
 [[check]]
 name = "gear.off_hand"
 owner = "crates/engine/tests/gear.rs"
-diverging = [
-  { id = "Wrapped Quarterstaff + RARE Twig Focus: equipped=false", catch_up = ["C3"], reason = "the off-hand rules of the new shield and quarterstaff types (ItemsTab.lua:2817 IsItemValidForSlot)" },
-]
 
 # Each shared parser helper whose changed source changes not exactly the bindings reaching it, as
 # `<helper>: changed <n>, grants changed <bool>, stale <n>`.
 [[check]]
 name = "modparser.shared_helpers"
 owner = "crates/modparser/src/driver.rs"
-diverging = [
-  { id = "changed 444, grants changed true, stale 5", catch_up = ["C19"], reason = "444 special functions of ModParser.lua 0.28.1 are not bound yet, and 5 name jewelFuncList entries it no longer has", items = ["local:firstToUpper:", "local:grantedExtraSkill:", "local:mod:"] },
-]
+diverging = []
 
 # Each golden whose main skill is not ours, as `<fixture> golden=<skill> ours=<skill>`.
 [[check]]
 name = "skills.main_group"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
-  { id = "golden=Melee1HMacePlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = ["loadout-mace-tower-shield-warrior-l50"] },
-  { id = "golden=Melee2HMacePlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = ["port-itemmods-jarngreipr-melee-weapon-warrior-l50"] },
-  { id = "golden=MeleeBowPlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = [
-    "port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50",
-    "port-attacks-heavy-bow-crit-chance-ranger-l50",
-    "port-attacks-heavy-bow-crit-damage-ranger-l50",
-    "port-attacks-inevitable-crit-bifurcated-ranger-l50",
-    "port-attacks-inevitable-crit-ranger-l50",
-    "port-attacks-inevitable-crit-zero-chance-ranger-l50", "port-itemmods-ironbound-ranger-l90",
-  ] },
-  { id = "golden=MeleeQuarterstaffPlayer ours=FallingThunderPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = [
-    "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
-    "port-attacks-integrated-efficiency-damage-mercenary-l50",
-    "port-attacks-integrated-efficiency-speed-mercenary-l50",
-  ] },
-  { id = "golden=MeleeQuarterstaffPlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = [
-    "port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50",
-    "port-itemparse-attribute-converted-monk-l90", "port-skills-culmination-combo-cap-monk-l50",
-  ] },
   { id = "golden=RedbladeForgePlayer ours=MeleeUnarmedPlayer", catch_up = ["C6"], reason = "the tree grants RedbladeForgePlayer, PoB's main skill there (CalcSetup.lua:249-250)", items = ["tree-variant-conflict-duelist-l50"] },
-  { id = "golden=ShieldBlockPlayer ours=MeleeUnarmedPlayer", catch_up = ["C5"], reason = "PoB's main skill is the weapon's default attack, which we do not grant yet (CalcSetup.lua:1984-2003)", items = ["custom-mitigation-warrior-l50", "gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50", "gear-spell-block-warrior-l50"] },
+]
+
+# Each traced player skill whose skill ModList differs from its base layer, as
+# `<fixture> <skill>: ours [<mods only ours has>], PoB [<mods only PoB has>]`.
+[[check]]
+name = "skills.mod_list"
+owner = "crates/engine/tests/skills.rs"
+diverging = [
 ]
 
 # Each golden build whose saved default attack slots are not ours, as
@@ -275,29 +195,7 @@ diverging = [
 [[check]]
 name = "skills.default_attacks"
 owner = "crates/engine/tests/skills.rs"
-diverging = [
-  { id = 'golden=["Weapon 1"] ours=[]', catch_up = ["C5"], reason = "PoB 0.28.1 grants each weapon set's default attacks from its items (CalcSetup.lua:1984-2003, itemLib.getDefaultSkills)", items = [
-    "loadout-weapon-set-two-witch-l50", "offence-conversion-skill-global-ranger-l50",
-    "port-attacks-crit-damage-ranger-l50",
-    "port-attacks-crit-damage-static-ranger-l50", "port-attacks-drillneck-pierce-ranger-l50",
-    "port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50",
-    "port-attacks-heavy-bow-crit-chance-ranger-l50",
-    "port-attacks-heavy-bow-crit-damage-ranger-l50",
-    "port-attacks-inevitable-crit-bifurcated-ranger-l50",
-    "port-attacks-inevitable-crit-ranger-l50",
-    "port-attacks-inevitable-crit-zero-chance-ranger-l50",
-    "port-attacks-integrated-efficiency-crit-chance-mercenary-l50",
-    "port-attacks-integrated-efficiency-damage-mercenary-l50",
-    "port-attacks-integrated-efficiency-speed-mercenary-l50",
-    "port-attacks-local-crit-spell-base-monk-l50", "port-attacks-local-crit-spell-local-monk-l50",
-    "port-itemmods-ironbound-ranger-l90", "port-itemmods-jarngreipr-melee-weapon-warrior-l50",
-    "port-itemparse-attribute-converted-monk-l90", "port-skills-barrage-ice-shot-ranger-l50",
-    "port-skills-barrage-spiral-volley-ranger-l50", "port-skills-culmination-combo-cap-monk-l50",
-    "port-skills-flicker-strike-power-charges-monk-l50",
-  ] },
-  { id = 'golden=["Weapon 1", "Weapon 2"] ours=[]', catch_up = ["C5"], reason = "PoB 0.28.1 grants each weapon set's default attacks from its items (CalcSetup.lua:1984-2003, itemLib.getDefaultSkills)", items = ["loadout-mace-tower-shield-warrior-l50"] },
-  { id = 'golden=["Weapon 2"] ours=[]', catch_up = ["C5"], reason = "PoB 0.28.1 grants each weapon set's default attacks from its items (CalcSetup.lua:1984-2003, itemLib.getDefaultSkills)", items = ["custom-mitigation-warrior-l50", "gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50", "gear-spell-block-warrior-l50"] },
-]
+diverging = []
 
 # Each traced player skill whose skill calc differs from PoB's or that we do not set up, as
 # `<fixture> <skill>: <differences>`, and how many skills it checks.
@@ -305,14 +203,9 @@ diverging = [
 name = "skills.calc"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
-  { id = 'BoneshatterPlayer: data: ours SkillData({"doubleHitsWhenDualWielding": Number(1.0)}), PoB SkillData({"additionalAttackTime": Number(0.45), "doubleHitsWhenDualWielding": Number(1.0)})', items = ["pass-dual-wield-maces-warrior-l50", "port-attacks-dual-wield-double-warrior-l50"], catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
-  { id = 'port-attacks-dual-wield-alternating-warrior-l50 ArmourBreakerPlayer: data: ours SkillData({}), PoB SkillData({"additionalAttackTime": Number(0.15)})', catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
-  { id = 'port-skills-barrage-spiral-volley-ranger-l50 SpiralVolleyPlayer: data: ours SkillData({"extraBaseProjectiles": Number(24.0), "radius": Number(60.0)}), PoB SkillData({"additionalAttackTime": Number(0.4), "extraBaseProjectiles": Number(24.0), "radius": Number(60.0)})', catch_up = ["C7"], reason = "PoB 0.28.1 sets skillData.additionalAttackTime from the skill level (CalcActiveSkill.lua:900-901)" },
-  { id = "Melee1HMacePlayer: not set up", items = ["loadout-mace-tower-shield-warrior-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
-  { id = "MeleeBowPlayer: not set up", items = ["port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50", "port-attacks-heavy-bow-crit-chance-ranger-l50", "port-attacks-heavy-bow-crit-damage-ranger-l50", "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50", "port-attacks-inevitable-crit-zero-chance-ranger-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
-  { id = "MeleeQuarterstaffPlayer: not set up", items = ["port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50", "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", "port-attacks-integrated-efficiency-damage-mercenary-l50", "port-attacks-integrated-efficiency-speed-mercenary-l50", "port-skills-culmination-combo-cap-monk-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
+  { id = 'TriggeredCorruptingCryPlayer: data: ours SkillData({"inheritsGemLevel": Bool(true)}), PoB SkillData({"ignoresTickRate": Bool(false), "inheritsGemLevel": Bool(true), "triggerRate": Number(0.12470382840753211), "triggerSourceUUID": Str("InfernalCry_NO_SLOT_1_1_WS1"), "triggered": Bool(true)})', items = ["offence-corrupted-blood-cry-warrior-l50"], reason = "the trigger rate and source a triggered skill's data holds (CalcTriggers.lua), which we do not calculate" },
 ]
-counts = { checked = 57 }
+counts = { checked = 53 }
 
 # Each node or option whose walked mods differ from the oracle's, as
 # `node <node> <option>: <the mod names that differ>`.
@@ -355,58 +248,43 @@ diverging = [
 [[check]]
 name = "offence.costs"
 owner = "crates/engine/tests/offence_costs.rs"
-diverging = [
-  { id = 'offence.costs|minion|MinionMeleeStep|-|fulldps|1 (pass-minion-fulldps-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
-  { id = 'offence.costs|minion|MinionMeleeStep|-|main|1 (pass-minion-enemy-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
-  { id = 'offence.costs|minion|MinionMeleeStep|-|skill|1 (pass-minion-fulldps-witch-l50): TypedPath("/ESCost"): Present, TypedPath("/ESHasCost"): Present, TypedPath("/ESPerSecondCost"): Present, TypedPath("/ESPerSecondHasCost"): Present, TypedPath("/ESPercentPerSecondCost"): Present, TypedPath("/ESPercentPerSecondHasCost"): Present, TypedPath("/LifeCost"): Present, TypedPath("/LifeHasCost"): Present, TypedPath("/LifePerSecondCost"): Present, TypedPath("/LifePerSecondHasCost"): Present, TypedPath("/LifePercentCost"): Present, TypedPath("/LifePercentHasCost"): Present, TypedPath("/LifePercentPerSecondCost"): Present, TypedPath("/LifePercentPerSecondHasCost"): Present, TypedPath("/ManaCost"): Present, TypedPath("/ManaCostRaw"): Present, TypedPath("/ManaHasCost"): Present, TypedPath("/ManaPerSecondCost"): Present, TypedPath("/ManaPerSecondHasCost"): Present, TypedPath("/ManaPercentCost"): Present, TypedPath("/ManaPercentHasCost"): Present, TypedPath("/ManaPercentPerSecondCost"): Present, TypedPath("/ManaPercentPerSecondHasCost"): Present, TypedPath("/RageCost"): Present, TypedPath("/RageHasCost"): Present, TypedPath("/SoulCost"): Present, TypedPath("/SoulHasCost"): Present, TypedPath("/WardCost"): Present, TypedPath("/WardHasCost"): Present, TypedPath("/WardPerSecondCost"): Present, TypedPath("/WardPerSecondHasCost"): Present, TypedPath("/WardPercentCost"): Present, TypedPath("/WardPercentHasCost"): Present', catch_up = ["C13"], reason = "a skill without a base cost table writes no cost keys (CalcOffence.lua:2428-2430, `if not HasNoCost and baseCosts and next(baseCosts)`)" },
-]
-counts = { passed = 84 }
+counts = { passed = 88 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.
 [[check]]
 name = "offence.damage_effects"
 owner = "crates/engine/tests/offence_damage_effects.rs"
-counts = { "M3-15-damage-effects-main-hand" = 25, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 3, "M3-15-damage-effects-skill" = 23 }
+counts = { "M3-15-damage-effects-main-hand" = 27, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 3, "M3-15-damage-effects-skill" = 25 }
 
 # Each entry instance whose hit damage differs, as `<slice> <fixture> <entry>: <why>`, and how many
 # match in each slice.
 [[check]]
 name = "offence.hit_damage"
 owner = "crates/engine/tests/offence_hit_damage.rs"
-counts = { "M3-12-main-hand" = 25, "M3-12-minion" = 1, "M3-12-off-hand" = 3, "M3-12-skill" = 23 }
+counts = { "M3-12-main-hand" = 27, "M3-12-minion" = 1, "M3-12-off-hand" = 3, "M3-12-skill" = 25 }
 
 # Each entry instance whose hand buffs differ, as `<slice> <fixture> <entry>: <why>`, and how many
 # match in each slice.
 [[check]]
 name = "offence.hand_buffs"
 owner = "crates/engine/tests/offence_hand_buffs.rs"
-counts = { "M3-15-hand-buffs-main-hand" = 25, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-off-hand" = 3, "M3-15-hand-buffs-skill" = 23 }
+counts = { "M3-15-hand-buffs-main-hand" = 27, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-off-hand" = 3, "M3-15-hand-buffs-skill" = 25 }
 
 # Each entry instance whose average or combined DPS differs, as `<slice> <fixture> <entry>: <why>`,
 # and how many match in each slice.
 [[check]]
 name = "offence.average_dps"
 owner = "crates/engine/tests/offence_average_dps.rs"
-diverging = [
-  { id = "M3-15-main-hand port-skills-flicker-strike-power-charges-monk-l50 offence.average_dps|player|FlickerStrikePlayer|MainHand|main|1: /AverageBurstDamage: Fail, ours Some(Number(43.014824841550535)), PoB Some(Number(215.07412420775267)); /AverageBurstHits: Fail, ours Some(Number(1.0)), PoB Some(Number(5.0)); /ShowBurst: Fail, ours Some(Bool(false)), PoB Some(Bool(true))", catch_up = ["C15"], reason = "PoB 0.28.1 writes the burst outputs once, after the hands are combined (CalcOffence.lua:5185-5193)" },
-  { id = "M3-15-off-hand pass-dual-wield-maces-warrior-l50 offence.average_dps|player|BoneshatterPlayer|OffHand|main|1: /AverageBurstDamage: Fail, ours Some(Number(4.950264375000001)), PoB Some(Number(5.814596250000001)); /AverageBurstHits: Fail, ours Some(Number(1.0)), PoB Some(Number(2.0)); /ShowBurst: Fail, ours Some(Bool(false)), PoB Some(Bool(true))", catch_up = ["C15"], reason = "PoB 0.28.1 writes the burst outputs once, after the hands are combined (CalcOffence.lua:5185-5193)" },
-  { id = "M3-15-off-hand port-attacks-dual-wield-alternating-warrior-l50 offence.average_dps|player|ArmourBreakerPlayer|OffHand|main|1: /AverageBurstDamage: Fail, ours Some(Number(54.5)), PoB Some(Number(204.89999999999998))", catch_up = ["C15"], reason = "PoB 0.28.1 writes the burst outputs once, after the hands are combined (CalcOffence.lua:5185-5193)" },
-  { id = "M3-15-off-hand port-attacks-dual-wield-double-warrior-l50 offence.average_dps|player|BoneshatterPlayer|OffHand|main|1: /AverageBurstDamage: Fail, ours Some(Number(65.5)), PoB Some(Number(494.5)); /AverageBurstHits: Fail, ours Some(Number(1.0)), PoB Some(Number(2.0)); /ShowBurst: Fail, ours Some(Bool(false)), PoB Some(Bool(true))", catch_up = ["C15"], reason = "PoB 0.28.1 writes the burst outputs once, after the hands are combined (CalcOffence.lua:5185-5193)" },
-]
-counts = { "M3-15-main-hand" = 21, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-skill" = 23, "M3-15-skill-dual-wield" = 3 }
+diverging = []
+counts = { "M3-15-main-hand" = 24, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 3, "M3-15-minion" = 1, "M3-15-off-hand" = 3, "M3-15-skill" = 25, "M3-15-skill-dual-wield" = 3 }
 
 # Each traced skill with items whose hand or mod flags differ from PoB's or that we do not set
 # up, as `<fixture> <skill>: <differences>`, and how many skills it checks.
 [[check]]
 name = "weapons.flags"
 owner = "crates/engine/tests/weapons.rs"
-diverging = [
-  { id = 'Melee1HMacePlayer: ["not set up"]', items = ["loadout-mace-tower-shield-warrior-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
-  { id = 'MeleeBowPlayer: ["not set up"]', items = ["port-attacks-crit-damage-ranger-l50", "port-attacks-crit-damage-static-ranger-l50", "port-attacks-heavy-bow-crit-chance-ranger-l50", "port-attacks-heavy-bow-crit-damage-ranger-l50", "port-attacks-inevitable-crit-bifurcated-ranger-l50", "port-attacks-inevitable-crit-ranger-l50", "port-attacks-inevitable-crit-zero-chance-ranger-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
-  { id = 'MeleeQuarterstaffPlayer: ["not set up"]', items = ["port-attacks-garukhan-bifurcated-monk-l50", "port-attacks-garukhan-normal-monk-l50", "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", "port-attacks-integrated-efficiency-damage-mercenary-l50", "port-attacks-integrated-efficiency-speed-mercenary-l50", "port-skills-culmination-combo-cap-monk-l50"], catch_up = ["C5"], reason = "PoB 0.28.1 adds a default attack for the main hand's weapon that we do not set up (ItemTools.lua:86, CalcSetup.lua:1991)" },
-]
-counts = { checked = 36 }
+counts = { checked = 31 }
 
 # Each path a golden writes under a declared table that is not declared.
 [[check]]
@@ -417,6 +295,7 @@ owner = "crates/engine/tests/projection.rs"
 [[check]]
 name = "projection.prefixes"
 owner = "xtask/tests/projection.rs"
+diverging = []
 
 # The paths of each declared table the projection gets wrong, as `<fixture>: /<table>: ` and the
 # digest of their `<fixture>: <path>: ours <v>, PoB <v>` lines, and each declared table it leaves
@@ -443,12 +322,6 @@ diverging = [
 [[check]]
 name = "cli.calc"
 owner = "crates/cli/tests/calc.rs"
-diverging = [
-  { id = "/Spirit golden=0 ours=1", catch_up = ["C11"], reason = "Spirit's minimum is 0 (CalcDefence.lua:100-101)" },
-  { id = "/SpiritReservedPercent golden=null ours=0", catch_up = ["C11"], reason = "PoB writes the Spirit percentages only when Spirit is above 0 (CalcDefence.lua:372-374)" },
-  { id = "/SpiritUnreserved golden=0 ours=1", catch_up = ["C11"], reason = "follows /Spirit (CalcDefence.lua:369)" },
-  { id = "/SpiritUnreservedPercent golden=null ours=100", catch_up = ["C11"], reason = "PoB writes the Spirit percentages only when Spirit is above 0 (CalcDefence.lua:372-374)" },
-]
 
 # Each committed file measured at a PoB commit other than the lock's, as `<path> <pob_commit>` with
 # the path from tests/crosscheck/.
@@ -457,16 +330,4 @@ name = "pin.stamps"
 owner = "crates/crosscheck/tests/pin_divergences.rs"
 diverging = [
   { id = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", catch_up = ["pb-gen-l3-split"], reason = "gen_l3 cannot write the corpus at 0.28.1 (items.jsonl exceeds the 64 MiB frame cap), so the L3 baseline stays measured at 868135ae", items = ["acceptance/l3-items.toml"] },
-  { id = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", catch_up = ["C11"], reason = "numerics-scan inventories `%+g` (CalcDefence.lua:2033), which has no conversion yet", items = ["meta/numerics_inventory.toml"] },
-  { id = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", catch_up = ["C19"], reason = "the parser handlers are bound to the 868135ae functions of ModParser.lua", items = [
-    "meta/parser_handlers/ailments.toml", "meta/parser_handlers/ascendancy_a.toml",
-    "meta/parser_handlers/ascendancy_b.toml", "meta/parser_handlers/ascendancy_c.toml",
-    "meta/parser_handlers/bleed_poison_deflection.toml", "meta/parser_handlers/buffs.toml",
-    "meta/parser_handlers/explode_keystones.toml",
-    "meta/parser_handlers/extra_skill_conversion_crit.toml", "meta/parser_handlers/fragments.toml",
-    "meta/parser_handlers/item_skill.toml", "meta/parser_handlers/masteries.toml",
-    "meta/parser_handlers/projectiles_defences.toml", "meta/parser_handlers/radius_jewels.toml",
-    "meta/parser_handlers/remaining.toml", "meta/parser_handlers/traps_minions.toml",
-  ] },
-  { id = "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9", catch_up = ["C7"], reason = "stages scan stops at the raw output access of the fakeHitAilment loop (CalcActiveSkill.lua:614)", items = ["meta/stages.static.toml"] },
 ]

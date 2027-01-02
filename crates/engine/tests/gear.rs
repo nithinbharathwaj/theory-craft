@@ -19,8 +19,9 @@ use tc_engine::{
 
 use common::{DATA, WITCH, Xml};
 
-/// Answers `+<n> to maximum Life`, `+<n>% to <element> Resistance`, `+<n>% to all Elemental
-/// Resistances`, `Allocates <name>` and the amulet bonus line.
+/// Answers `+<n> to maximum Life`, `+<n> to Spirit`, `+<n> to Spirit in Combat`,
+/// `+<n>% to <element> Resistance`, `+<n>% to all Elemental Resistances`, `Allocates <name>`
+/// and the amulet bonus line.
 struct Lines;
 
 impl ModSource for Lines {
@@ -45,6 +46,20 @@ impl ModSource for Lines {
             .filter(number)
         {
             base("Life", n)
+        } else if let Some(n) = line
+            .strip_prefix('+')
+            .and_then(|rest| rest.strip_suffix(" to Spirit"))
+            .filter(number)
+        {
+            base("Spirit", n)
+        } else if let Some(n) = line
+            .strip_prefix('+')
+            .and_then(|rest| rest.strip_suffix(" to Spirit in Combat"))
+            .filter(number)
+        {
+            format!(
+                r##"{{"#1":{{"type":"Condition","var":"Combat"}},"flags":0,"keywordFlags":0,"name":"Spirit","type":"BASE","value":{n}}}"##
+            )
         } else if let Some((n, "all Elemental Resistances")) = resist {
             base("ElementalResist", n)
         } else if let Some((n, element)) =
@@ -167,7 +182,7 @@ fn life(source: &str, slot: &str, value: u32) -> String {
 }
 
 #[test]
-fn items_add_charm_slots_before_their_mods_and_set_rarity_conditions_per_slot() {
+fn items_add_charm_slots_and_set_rarity_conditions_per_slot() {
     let ring = rare("Blood Loop", "Ruby Ring", "+10 to maximum Life");
     let belt = rare("Grip Clasp", "Rawhide Belt", "+20 to maximum Life");
     let build = build(
@@ -204,6 +219,50 @@ fn items_add_charm_slots_before_their_mods_and_set_rarity_conditions_per_slot() 
         );
     }
     assert!(state.diagnostics().is_empty());
+}
+
+#[test]
+fn items_add_their_charm_slots_and_spirit_after_their_mods_item_by_item() {
+    let sceptre = rare("Soul Torc", "Rattling Sceptre", "+30 to Spirit in Combat");
+    let helmet = rare("Grave Song", "Golden Visage", "+30 to Spirit");
+    let build = build(
+        &[(1, &sceptre), (2, &helmet)],
+        &[("Weapon 1", 1), ("Helmet", 2)],
+        "",
+        "",
+    );
+    let envs = set_up(&build);
+    let got: Vec<(bool, String)> = item_mods(envs.get(PassEnv::Main), "Spirit")
+        .iter()
+        .map(|m| {
+            let value = m.rsplit_once("\"value\":").unwrap().1.trim_end_matches('}');
+            (m.contains("Soul Torc"), value.to_owned())
+        })
+        .collect();
+    let want = [(true, "30"), (true, "100"), (false, "30")].map(|(s, v)| (s, v.to_owned()));
+    assert_eq!(got, want);
+}
+
+#[test]
+fn equipped_items_count_once_per_mod_tag_of_their_active_implicit_and_explicit_lines() {
+    let ring = concat!(
+        "Rarity: RARE\nBlood Loop\nRuby Ring\nVariant: One\nVariant: Two\nSelected Variant: 1\n",
+        "Implicits: 1\n{tags:mana}+5 to maximum Life\n{tags:life}+5 to maximum Life\n",
+        "{tags:life,fire}+10% to Fire Resistance\n{variant:2}{tags:cold}+10% to Cold Resistance",
+    );
+    let belt = rare(
+        "Grip Clasp",
+        "Rawhide Belt",
+        "{enchant}{tags:cold}+10% to Cold Resistance\n{tags:life}+20 to maximum Life",
+    );
+    let items = [(1, ring), (2, belt.as_str())];
+    let envs = set_up(&build(&items, &[("Ring 1", 1), ("Belt", 2)], "", ""));
+    let state = envs.get(PassEnv::Main);
+    let got = ["life", "fire", "mana", "cold"].map(|tag| {
+        let var = VarId::from_pob(&format!("AffinityItem{tag}"));
+        state.multiplier(ActorRef::Player, &var).unwrap()
+    });
+    assert_eq!(got, [2.0, 1.0, 1.0, 0.0]);
 }
 
 #[test]
@@ -318,10 +377,10 @@ fn flasks_socketed_jewels_and_saved_ranges_unlike_the_text_are_reported() {
 
 #[test]
 fn the_third_weapon_set_equips_its_weapons_when_active() {
-    let bow = rare("B", "Crude Bow", "+10 to maximum Life");
+    let wand = rare("B", "Withered Wand", "+10 to maximum Life");
     let slots = [("Weapon 1", 1), ("Weapon 1 Set 3", 1)];
     for (set, want) in [("weaponSet=\"3\"", 1), ("weaponSet=\"2\"", 0)] {
-        let envs = set_up(&build_in(&[(1, &bow)], &slots[1..], "", "", set));
+        let envs = set_up(&build_in(&[(1, &wand)], &slots[1..], "", "", set));
         let mods = item_mods(envs.get(PassEnv::Main), "Life");
         assert_eq!(mods.len(), want, "{set}");
         assert!(
@@ -330,7 +389,7 @@ fn the_third_weapon_set_equips_its_weapons_when_active() {
         );
     }
     let envs = set_up(&build_in(
-        &[(1, &bow)],
+        &[(1, &wand)],
         &slots[..1],
         "",
         "",
@@ -438,7 +497,7 @@ fn equipped_items_set_the_counts_and_conditions_pob_sets() {
     }
 }
 
-/// `IsItemValidForSlot`'s off-hand branches at load (ItemsTab.lua:2712-2738).
+/// `IsItemValidForSlot`'s off-hand branches at load (ItemsTab.lua:2877-2904 @ 60e8e7c4).
 #[test]
 fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
     let cases = [
@@ -455,8 +514,9 @@ fn an_off_hand_is_equipped_only_beside_a_main_hand_that_allows_it() {
             false,
         ),
         (Some("Changeling Talisman"), "RARE", "Twig Focus", false),
-        (Some("Wrapped Quarterstaff"), "RARE", "Twig Focus", true),
-        (Some("Wrapped Quarterstaff"), "RARE", "Golden Shield", false),
+        (Some("Ashen Staff"), "RARE", "Twig Focus", true),
+        (Some("Ashen Staff"), "RARE", "Golden Shield", false),
+        (Some("Wrapped Quarterstaff"), "RARE", "Twig Focus", false),
         (Some("Splitting Greataxe"), "RARE", "Golden Shield", true),
         (Some("Corroded Longsword"), "RARE", "Felled Greatclub", true),
         (Some("Felled Greatclub"), "RARE", "Shortsword", true),

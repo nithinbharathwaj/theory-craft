@@ -1,8 +1,8 @@
 //! The "Bleed" to "Suppression / deflection" sections of `specialModList`
 //! (design note 0007 §7.4, M2-19).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 4147, 4166, 4229, 4254, 4255,
-// 4256) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 4283, 4305, 4369, 4394, 4395,
+// 4396) @ 60e8e7c4
 
 use super::Binding;
 use super::combinators::Source::Cap;
@@ -16,7 +16,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%a+) damage also contributes to bleeding magnitude$",
-        "fabaf830c431ae0e",
+        "f3680e3535f148be",
         &Mods([stat_upper("", Cap(1), "CanBleed").flag()]),
     ),
     Binding::special(
