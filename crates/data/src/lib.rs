@@ -20,6 +20,7 @@
 #![deny(clippy::indexing_slicing)]
 
 mod ailment;
+mod charm;
 mod class;
 mod config;
 mod config_option;
