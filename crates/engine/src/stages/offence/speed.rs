@@ -1,9 +1,9 @@
 //! Hit chance, accuracy and speed per pass, then combined, `offence.hit_chance_speed` and
-//! `offence.combine_speed` (M3-14; CalcOffence.lua lines 2840-3492).
+//! `offence.combine_speed` (M3-14; CalcOffence.lua lines 2936-3586).
 
 // Behaviour reference: Modules/CalcOffence.lua calcs.offence § calculate how often you hit
-// (lines 2844-3312); Modules/Data.lua data.misc AccuracyFalloffStart, MaxAccuracyRangePenalty
-// (lines 266-268) @ 868135ae
+// (lines 2936-3420); Modules/Data.lua data.misc AccuracyFalloffStart, MaxAccuracyRangePenalty
+// (lines 266-268) @ 60e8e7c4
 
 mod combine;
 
@@ -15,8 +15,9 @@ use tc_core::calc::hit_chance::{
 use tc_core::calc::pob_math::lua;
 use tc_core::calc::scaler::Scaler;
 use tc_core::calc::speed::{
-    BaseTime, Crossbow, HitLimit, Trauma, channel_time, cooldown_capped, hit_speed, hit_time,
-    hit_time_override, tick_capped, time_of, trigger_time, use_rate,
+    BaseTime, Crossbow, HitLimit, Trauma, channel_time, charge_capped, cooldown_capped,
+    detonation_hit_time, hit_speed, hit_time, hit_time_override, tick_capped, time_of,
+    trigger_time, use_rate,
 };
 use tc_core::model::{ActorLink, ModKind, ModName, ModValue, SkillTypeId, VarId};
 use tc_data::GameData;
@@ -37,6 +38,7 @@ use crate::{
 const TRAUMA_SOURCE: &str = "Maximum Sustainable Trauma Stacks";
 const SHOW_AVERAGE: &str = "showAverage";
 const HIT_TIME_OVERRIDE: &str = "hitTimeOverride";
+const DETONATION_LIMIT: &str = "offence.detonation_limit";
 
 /// Hit chance, accuracy and speed of one pass, `offence.hit_chance_speed`.
 #[derive(Debug)]
@@ -77,6 +79,7 @@ impl Stage for HitChanceSpeed<'_> {
         let hit_chance = self.hit_chance(ctx, &pass, accuracy.vs_enemy)?;
         pass.compare_with_life(ctx, accuracy.rating)?;
         self.speed(ctx, &pass, hit_chance)?;
+        pass.plague_bearer_limit(ctx)?;
         pass.hit_time(ctx)
     }
 }
@@ -312,6 +315,7 @@ impl HitChanceSpeed<'_> {
         if cooldown.is_some() && skill.self_cast
             || skill.max_hit_rate.is_some()
             || skill.hit_time_override.is_some()
+            || skill.hit_rate_limited_by_detonation
         {
             ctx.set_skill_flag(&pass.at.skill, "notAverage", true)?;
             ctx.set_skill_flag(&pass.at.skill, SHOW_AVERAGE, false)?;
@@ -369,11 +373,13 @@ pub(super) struct SkillInputs {
     triggered_on_death: bool,
     cast_time_overrides_attack_time: bool,
     combines_hits: bool,
+    hit_rate_limited_by_detonation: bool,
     cast_time_override: Option<f64>,
     time_override: Option<f64>,
     trigger_time: Option<f64>,
     trigger_rate: Option<f64>,
     attack_speed_multiplier: Option<f64>,
+    attack_speed_final: Option<f64>,
     additional_attack_time: Option<f64>,
     channel_time_multiplier: Option<f64>,
     channel_time_override: Option<f64>,
@@ -406,11 +412,13 @@ impl SkillInputs {
             triggered_on_death: truthy("triggeredOnDeath"),
             cast_time_overrides_attack_time: truthy("castTimeOverridesAttackTime"),
             combines_hits: truthy("combinesHitsWhenDualWielding"),
+            hit_rate_limited_by_detonation: truthy("hitRateLimitedByDetonation"),
             cast_time_override: number("castTimeOverride"),
             time_override: number("timeOverride"),
             trigger_time: number("triggerTime"),
             trigger_rate: number("triggerRate"),
             attack_speed_multiplier: number("attackSpeedMultiplier"),
+            attack_speed_final: number("attackSpeedFinal"),
             additional_attack_time: number("additionalAttackTime"),
             channel_time_multiplier: number("channelTimeMultiplier"),
             channel_time_override: number("channelTimeOverride"),
@@ -429,6 +437,31 @@ impl SkillInputs {
             (true, false) => Wielding::Dual,
             (true, true) => Wielding::DualCombined,
         }
+    }
+
+    fn detonation_hit_time(
+        self,
+        ctx: &mut StageCtx<'_>,
+        actor: ActorRef,
+        time: Option<f64>,
+    ) -> Result<Option<f64>, CalcError> {
+        if !self.hit_rate_limited_by_detonation || self.triggered_on_death {
+            return Ok(None);
+        }
+        let Some(time) = time else {
+            return Ok(None);
+        };
+        let detonation = ctx.state().stats(actor)?.get(OutStat::DetonationTime);
+        let Some(detonation) = detonation.filter(|&time| time > 0.0) else {
+            return Ok(None);
+        };
+        let Some(limit) = actor_number(ctx, actor, "ActiveEarthquakeLimit")? else {
+            ctx.diagnose(DiagnosticKind::Unsupported {
+                mechanic: DETONATION_LIMIT,
+            })?;
+            return Ok(None);
+        };
+        Ok((limit > 0.0).then(|| detonation_hit_time(time, detonation, limit)))
     }
 
     fn channel_time(self, multiplier: f64, speed: f64) -> f64 {
@@ -547,6 +580,9 @@ impl Pass {
         let source = ctx.pass_source(&self.at)?;
         let (attack_rate, attack_speed_inc) = (source.attack_rate(), source.attack_speed_inc());
         if self.skill.cast_time_overrides_attack_time {
+            if let Some(time) = self.skill.cast_time_override {
+                return Ok(time);
+            }
             let cast_time = cast_time.ok_or_else(|| self.missing("castTime"))?;
             let attack_speed_inc = attack_speed_inc.unwrap_or(0.0);
             return Ok(BaseTime::CastTimeOverride {
@@ -555,22 +591,15 @@ impl Pass {
             }
             .seconds());
         }
-        if self
-            .skill
-            .additional_attack_time
-            .is_some_and(|time| time != 0.0)
-        {
-            ctx.diagnose(DiagnosticKind::Unsupported {
-                mechanic: super::ATTACK_TIME_CHANGE,
-            })?;
-        }
         let skill_cfg = CfgSel::Skill(&self.at.skill);
         let skill_attack_time = names(["SkillAttackTime"]);
         let skill_attack_time = self.mods.modifier(ctx, skill_cfg, &skill_attack_time)?;
         let added = self.mods.sum(ctx, ModKind::Base, cfg, &speed)?;
         Ok(BaseTime::Weapon {
             attack_rate,
-            rate_multiplier: self.skill.attack_speed_multiplier,
+            rate_multiplier: self.skill.attack_speed_multiplier.unwrap_or(0.0)
+                + self.skill.attack_speed_final.unwrap_or(0.0),
+            additional_time: self.skill.additional_attack_time.unwrap_or(0.0),
             added,
             skill_attack_time,
         }
@@ -585,7 +614,7 @@ impl Pass {
         let (cfg, skill_cfg) = (self.at.cfg(), CfgSel::Skill(&self.at.skill));
         let mods = self.mods;
         let duration = mods.sum(ctx, ModKind::Base, cfg, &names(["TraumaDuration"]))?;
-        let duration_names = names(["Duration", "DamagingAilmentDuration"]);
+        let duration_names = names(["Duration"]);
         let duration = duration * mods.modifier(ctx, skill_cfg, &duration_names)?;
         let extra_per_hit = mods.sum(ctx, ModKind::Base, cfg, &names(["ExtraTrauma"]))?;
         let per_stack = names(["SpeedPerTrauma"]);
@@ -671,7 +700,7 @@ impl Pass {
             self.put(ctx, stat, value)?;
         }
         let reloaded = [
-            ("Multiplier:BoltsReloadedPastSixSeconds", 6.0),
+            ("Multiplier:BoltsReloadedPastFourSeconds", 4.0),
             ("Multiplier:BoltsReloadedPastEightSeconds", 8.0),
         ];
         let mut config = QueryCfg::table();
@@ -695,8 +724,21 @@ impl Pass {
         Ok(cycle.speed)
     }
 
+    fn plague_bearer_limit(&self, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
+        if pass_number(ctx, &self.at, "PlagueBearerStored")?.is_none() {
+            return Ok(());
+        }
+        let speed = ctx.pass_stat(&self.at, HandStat::Speed)?;
+        let speed = speed.ok_or_else(|| self.missing("Speed"))?;
+        let charge_time = pass_number(ctx, &self.at, "PlagueBearerChargeTime")?;
+        let speed = charge_capped(speed, charge_time);
+        let time = if speed > 0.0 { 1.0 / speed } else { 0.0 };
+        self.put_time(ctx, time, speed)
+    }
+
     fn hit_time(&self, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
         let skill = &self.skill;
+        let time = ctx.pass_stat(&self.at, HandStat::Time)?;
         let fixed = hit_time_override(skill.hit_time_override, skill.max_hit_rate);
         if let Some(time) = fixed
             && (!skill.triggered_on_death || skill.max_hit_rate.is_some())
@@ -714,9 +756,12 @@ impl Pass {
                 let duration = duration.ok_or_else(|| self.missing("Duration"))?;
                 self.put(ctx, HandStat::BrandTicks, lua::floor(duration * speed))?;
             }
+        } else if let Some(time) = skill.detonation_hit_time(ctx, self.at.actor, time)? {
+            self.put(ctx, HandStat::HitTime, time)?;
+            self.put(ctx, HandStat::HitSpeed, 1.0 / time)?;
         } else if let Some(multiplier) = skill.hit_time_multiplier
             && !skill.triggered_on_death
-            && let Some(time) = ctx.pass_stat(&self.at, HandStat::Time)?
+            && let Some(time) = time
         {
             let minimum = skill.min_channel_time.filter(|_| skill.channel_release);
             let time = hit_time(time, multiplier, minimum);

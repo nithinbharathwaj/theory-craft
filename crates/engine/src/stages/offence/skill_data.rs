@@ -24,7 +24,7 @@ const ID: StageId = StageId::new("offence.skill_data");
 /// A mod conversion or skill-specific step of the prelude the stage does not calculate.
 const CONVERSION: &str = "offence.skill_mod_conversion";
 /// A skill type's stats the stage does not calculate: traps, mines, totems, brands, warcries,
-/// corpses, remnants, hazards and crossbow ammunition.
+/// corpses, remnants, hazards, crossbow ammunition, detonation limits and Corrupted Blood.
 const SKILL_TYPE: &str = "offence.skill_type_stats";
 /// A summoning skill's minion limit and permanent duration, which read minion data the game
 /// data does not hold.
