@@ -9,8 +9,9 @@ name = "M3-12-main-hand"
 mode = ["injected"]
 fixtures = [
   "offence-caster-staff-sorceress-l50", "offence-conversion-skill-global-ranger-l50",
-  "offence-quarterstaff-default-monk-l50", "pass-dual-wield-maces-warrior-l50",
-  "port-ailments-bleeding-concoction-aggravated-ranger-l50",
+  "offence-detonation-base-limit-earthquake-warrior-l50",
+  "offence-detonation-limit-earthquake-warrior-l50", "offence-quarterstaff-default-monk-l50",
+  "pass-dual-wield-maces-warrior-l50", "port-ailments-bleeding-concoction-aggravated-ranger-l50",
   "port-ailments-fulminating-concoction-ranger-l50",
   "port-attacks-accuracy-long-distance-warrior-l50", "port-attacks-crit-damage-ranger-l50",
   "port-attacks-crit-damage-static-ranger-l50", "port-attacks-drillneck-pierce-ranger-l50",

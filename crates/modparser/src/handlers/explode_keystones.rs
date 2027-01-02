@@ -1,13 +1,14 @@
 //! The "Explode mods" to "Legacy support" sections of `specialModList`
 //! (design note 0007 §7.4, M2-11).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 2324, 2327, 2330, 2333, 2336,
-// 2339, 2342, 2345, 2348, 2351, 2354, 2357, 2360, 2363, 2366, 2369, 2372, 2375, 2380, 2383, 2386,
-// 2389, 2392, 2395, 2400, 2401, 2402, 2407, 2411, 2412, 2417, 2440, 2441, 2442, 2456, 2457, 2458,
-// 2459, 2460, 2476, 2493, 2502, 2503, 2504, 2505, 2506, 2507, 2511, 2517, 2538, 2546, 2550, 2558,
-// 2561, 2577, 2593, 2601, 2602, 2606, 2608, 2611, 2615, 2623, 2633, 2638, 2639, 2640, 2641, 2642,
-// 2643, 2644, 2651, 2652, 2653, 2657, 2663, 2672, 2677, 2682, 2686, 2690, 2691, 2692, 2693, 2702),
-// explodeFunc (line 2290), parseLeechRateMod (line 2310) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 2394, 2397, 2400, 2403, 2406,
+// 2409, 2412, 2415, 2418, 2421, 2424, 2427, 2430, 2433, 2436, 2439, 2442, 2445, 2450, 2453, 2456,
+// 2459, 2462, 2465, 2470, 2471, 2472, 2477, 2481, 2482, 2487, 2510, 2512, 2513, 2514, 2528, 2529,
+// 2530, 2531, 2532, 2548, 2565, 2574, 2575, 2576, 2577, 2578, 2579, 2583, 2589, 2610, 2618, 2622,
+// 2630, 2633, 2649, 2666, 2674, 2675, 2679, 2681, 2684, 2688, 2696, 2706, 2711, 2712, 2713, 2714,
+// 2715, 2716, 2717, 2724, 2725, 2726, 2727, 2731, 2737, 2746, 2751, 2756, 2760, 2764, 2765, 2766,
+// 2767, 2781, 2788),
+// explodeFunc (line 2361), parseLeechRateMod (line 2380) @ 60e8e7c4
 
 use tc_core::ParseResult;
 use tc_core::calc::pob_math::lua::{Scalar, tonumber};
@@ -224,6 +225,14 @@ pub(super) const BINDINGS: &[Binding] = &[
         &Mods([stat("GuardFromLifeFlaskRecovery").base(num())]),
     ),
     Binding::special(
+        "^also grants (%d+) guard$",
+        "0758ae4245899c87",
+        &Mods([
+            stat("GuardAbsorbRate").base(lit(100.0)),
+            stat("GuardAbsorbLimit").max(num()),
+        ]),
+    ),
+    Binding::special(
         "^take (%d+)%% less damage from hits while dodge rolling$",
         "dea7f5b91428da6c",
         &Mods([stat("DamageTakenWhenHit")
@@ -234,6 +243,11 @@ pub(super) const BINDINGS: &[Binding] = &[
         "^(%d+)%% increased blind effect$",
         "fb35825d3b07cb57",
         &BLIND_EFFECT,
+    ),
+    Binding::special(
+        "^(%d+)%% global chance to blind enemies on hit$",
+        "5af4511df4b49a20",
+        &Mods([stat("BlindChance").base(num())]),
     ),
     Binding::special(
         "^%+?(%d+)%% of armour also applies to (%a+) damage$",
@@ -247,7 +261,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^leech ([%a ]+) (%d+)%% faster$",
-        "e1c1a806073bfde5",
+        "bf481ed55275b4c7",
         &LeechRate {
             of: StatName::inc,
             negate: false,
@@ -255,7 +269,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^leech ([%a ]+) (%d+)%% slower$",
-        "9906229883bde40d",
+        "888a866fd3924b87",
         &LeechRate {
             of: StatName::inc,
             negate: true,
@@ -263,7 +277,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^leech ([%a ]+) (%d+)%% more quickly$",
-        "062e25e85532f736",
+        "b8b64d78aec008b0",
         &LeechRate {
             of: StatName::more,
             negate: false,
@@ -271,7 +285,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^leech ([%a ]+) (%d+)%% less quickly$",
-        "6518013164af6585",
+        "0dbbabe4506379c1",
         &LeechRate {
             of: StatName::more,
             negate: true,
@@ -291,7 +305,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%d+) rage regenerated for every (%d+) mana regeneration per second$",
-        "9ca1505abab01093",
+        "d1e39d7adff0a908",
         &Mods([
             stat("RageRegen").base(num()).tag(table(&[
                 ("type", Str("PerStat")),
@@ -303,7 +317,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%w+) recovery from regeneration is not applied$",
-        "f58386be519da229",
+        "44e611a402ceccba",
         &Mods([stat_upper("UnaffectedBy", Cap(1), "Regen").flag()]),
     ),
     Binding::special(
@@ -322,7 +336,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^skills have %+(%d+) to rage cost$",
-        "78a89a3fa1c892b5",
+        "22d03339679541fe",
         &Mods([
             stat("RageCostBase").base(num()),
             flag("Condition:CanGainRage"),
@@ -372,7 +386,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^iron grip$",
-        "bf824f3f7ebb889a",
+        "7189f2372fb0d4c9",
         &Mods([
             stat("Damage")
                 .inc(lit(1.0))
@@ -387,7 +401,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^iron will$",
-        "8add34a8ac629063",
+        "deda285e21bae6f5",
         &Mods([
             stat("Damage")
                 .inc(lit(1.0))
@@ -402,7 +416,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%a+) damage from (%a+) spells contributes to flammability and ignite magnitudes$",
-        "5cf3fc1f07af0098",
+        "7857d2f520afdd18",
         &Mods([stat_upper("", Cap(1), "CanIgnite").flag().tags(&[
             skill_type("Spell"),
             table(&[
@@ -413,7 +427,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^ignite inflicted with (%a+) spells deals chaos damage instead of fire damage$",
-        "42383a573ffa4e22",
+        "9df4ccaeda84c469",
         &Mods([
             flag("IgniteToChaos").tags(&[
                 skill_type("Spell"),
@@ -437,53 +451,58 @@ pub(super) const BINDINGS: &[Binding] = &[
         ]),
     ),
     Binding::special(
+        "^hits treat (%a+) enemy monster elemental resistance values as inverted$",
+        "963c86443ca5812f",
+        &inverted_resistances,
+    ),
+    Binding::special(
         "^enemies you kill have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$",
-        "c9fa9e786b580f13",
+        "0db02790d90e77aa",
         &by_chance(&[]),
     ),
     Binding::special(
         "^enemies you kill with empowered attacks have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$",
-        "0b28270ab8bda99f",
+        "7ab65bc7ca83f627",
         &by_chance(&[]),
     ),
     Binding::special(
         "^cursed enemies killed by you, or by allies in your presence, have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$",
-        "7d9f96abb441c6b0",
+        "d5aecd4ad8b914f6",
         &by_chance(&[CURSED]),
     ),
     Binding::special(
         "^causes enemies to explode on critical kill, for (%d+)%% of their life as (.+) damage$",
-        "78c6b8baa1ac936c",
+        "b881d182ff7d1659",
         &always(&[]),
     ),
     Binding::special(
         "^enemies killed with attack or spell hits explode, dealing (%d+)%% of their life as (.+) damage$",
-        "298978ea69ea4dd0",
+        "1b41ee2449156a06",
         &always(&[]),
     ),
     Binding::special(
         "^shocked enemies you kill explode, dealing (%d+)%% of their life as (.+) damage which cannot shock$",
-        "b2a453ac217d65c3",
+        "56fd2b7fac87bbb4",
         &always(&[SHOCKED]),
     ),
     Binding::special(
         "^bleeding enemies you kill explode, dealing (%d+)%% of their maximum life as (.+) damage$",
-        "3b6fdc040db2ac1d",
+        "618df2c506c1a83c",
         &always(&[BLEEDING]),
     ),
     Binding::special(
         "^burning enemies you kill have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$",
-        "c36f577fad370ce8",
+        "dc5ad0599f38aaf4",
         &by_chance(&[BURNING]),
     ),
     Binding::special(
         "^warcries explode corpses dealing (%d+)%% of their life as (.+) damage$",
-        "cf728c332cd611d0",
+        "0d5d46767d8a42da",
         &always(&[]),
     ),
     Binding::special(
         "^(%d+)%% chance for enemies you kill to explode, dealing (%d+)%% of their maximum life as (.+) damage$",
-        "8f565ea043552144",
+        "07a93b3604eed331",
         &by_chance(&[]),
     ),
     Binding::special(
@@ -505,67 +524,67 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^enemies you kill have ?a? ?(%d+)%% chance to explode, dealing (%d+)%% of their maximum life as (.+) damage$",
-        "f4eb5a489f507a76",
+        "c79f79d27edac8d0",
         &by_chance(&[]),
     ),
     Binding::special(
         "^enemies you or your totems kill have (%d+)%% chance to explode, dealing (%d+)%% of their maximum life as (.+) damage$",
-        "ac2d015911afba62",
+        "7d41a5a9a1dd4d5a",
         &by_chance(&[]),
     ),
     Binding::special(
         "^enemies you kill while using pride have (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$",
-        "be85d4296956317d",
+        "0f11c1eb3e385b05",
         &by_chance(&[while_("AffectedByPride")]),
     ),
     Binding::special(
         "^enemies you kill during effect have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as damage of a random element$",
-        "728ef81113823246",
+        "28414f298b348c13",
         &random_element(&[while_("UsingFlask")]),
     ),
     Binding::special(
         "^enemies you kill while affected by glorious madness have a (%d+)%% chance to explode, dealing a (.+) of their life as (.+) damage$",
-        "dcbeeb46ec1ad695",
+        "67443de5bb81765d",
         &by_chance(&[while_("AffectedByGloriousMadness")]),
     ),
     Binding::special(
         "^enemies killed with wand hits have a (%d+)%% chance to explode, dealing a (.+) of their life as (.+) damage$",
-        "b7966d72db50e769",
+        "db940db6d3ec11dc",
         &by_chance(&[while_("UsingWand")]),
     ),
     Binding::special(
         "^cursed enemies you or your minions kill have a (%d+)%% chance to explode, dealing a (.+) of their maximum life as (.+) damage$",
-        "b54605c18b0ba820",
+        "c1dee1af53a8170d",
         &by_chance(&[CURSED]),
     ),
     Binding::special(
         "^enemies you kill explode, dealing (%d+)%% of their life as (.+) damage$",
-        "0f662244bb64c0d9",
+        "035874239e44982b",
         &always(&[]),
     ),
     Binding::special(
         "^enemies on fungal ground you kill explode, dealing (%d+)%% of their life as (.+) damage$",
-        "152d3204d275d97d",
+        "67889556fd5ddfa3",
         &always(&[ON_FUNGAL_GROUND]),
     ),
     Binding::special(
         "^enemies killed near corpses affected by your curses explode, dealing (%d+)%% of their life as (.+) damage$",
-        "54184c9b4186a9f1",
+        "b40fe611b497c207",
         &always(&[NEAR_CORPSE, CURSED]),
     ),
     Binding::special(
         "^enemies taunted by your warcries explode on death, dealing (%d+)%% of their maximum life as (.+) damage$",
-        "883e9c4e4f556cb0",
+        "c792ab9841e752a2",
         &always(&[TAUNTED, while_("UsedWarcryRecently")]),
     ),
     Binding::special(
         "^totems explode on death, dealing (%d+)%% of their life as (.+) damage$",
-        "05162a5454d99827",
+        "9df4922130288942",
         &always(&[]),
     ),
     Binding::special(
         "^nearby corpses explode when you warcry, dealing (%d+)%% of their life as (.+) damage$",
-        "0b562c4ec8456742",
+        "5c3656d711c251b1",
         &always(&[]),
     ),
     Binding::special(
@@ -583,7 +602,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^(%w+) recovery from non%-instant leech is not applied$",
-        "bdca1916ce4e8cec",
+        "98cb8674290ae849",
         &Mods([stat_upper("UnaffectedByNonInstant", Cap(1), "Leech").flag()]),
     ),
     Binding::special(
@@ -648,7 +667,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^hits that deal elemental damage remove exposure to those elements and inflict exposure to other elements exposure inflicted this way applies (%-%d+)%% to resistances$",
-        "e65ff62b85ebdecc",
+        "139dcae088d36900",
         &Mods([
             flag("ElementalEquilibrium"),
             stat("FireExposure")
@@ -667,7 +686,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^enemies you hit with elemental damage temporarily get (%+%d+)%% resistance to those elements and (%-%d+)%% resistance to other elements$",
-        "7650fad0df1bcfc1",
+        "730fa43e3979c458",
         &Mods([
             flag("ElementalEquilibrium"),
             flag("ElementalEquilibriumLegacy"),
@@ -704,7 +723,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^you can inflict bleeding on an enemy up to (%d+) times?$",
-        "bb394fbd7e576d0b",
+        "7e8b135eddc72f72",
         &Mods([
             stat("BleedStacksMax").override_(num()),
             flag("Condition:HaveCrimsonDance"),
@@ -712,7 +731,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^all damage inflicts poison against enemies affected by at least (%d+) grasping vines$",
-        "1b0c91726c1b285a",
+        "49d2f6be59f31910",
         &Mods([
             stat("PoisonChance").base(lit(100.0)).tag(GRASPING_VINES),
             flag("FireCanPoison").tag(GRASPING_VINES),
@@ -922,6 +941,32 @@ impl SpecialHandler for Explode {
             .reserve_bytes(mod_bytes(explode).saturating_sub(before))?;
         Ok(got)
     }
+}
+
+/// `function(_, word)`: `{ mod("HitsInvertEleResChance", "CHANCE", 100, { type =
+/// "ActorCondition", actor = "enemy", var = firstToUpper(word) }) }` when `statusToEffectMap` has
+/// `word`, `nil` otherwise.
+fn inverted_resistances(
+    args: &Args<'_>,
+    cx: &mut HandlerCx<'_>,
+) -> Result<ParseResult, HandlerError> {
+    let word = match args.cap(1) {
+        Arg::Text(word) => str::from_utf8(word).ok(),
+        Arg::Number(_) | Arg::Nil => None,
+    };
+    if word
+        .and_then(|word| cx.tables.status_effects.get(word))
+        .is_none()
+    {
+        return Ok(ParseResult {
+            mods: None,
+            extra: None,
+        });
+    }
+    Mods([stat("HitsInvertEleResChance")
+        .chance(lit(100.0))
+        .tag(table(&[ACTOR, ENEMY, ("var", Upper("", Cap(1), ""))]))])
+    .apply(args, cx)
 }
 
 /// The three `ArmourDefense` mods of "defend with double armour": `MAX` 100 under `ArmourMax`,
@@ -1156,6 +1201,30 @@ mod tests {
                 .map(|m| Modifier::try_from(m).unwrap())
                 .collect(),
         )
+    }
+
+    #[test]
+    fn inverted_resistances_tag_a_status_word_of_the_dumped_map_or_answer_nil() {
+        let (_, tables) = crate::testing::load(&crate::testing::committed_files());
+        let mut cx = HandlerCx {
+            budget: &mut RequestBudget::default(),
+            tables: &tables,
+            gems: &GemData::default(),
+        };
+        let mut answer = |word: &str| {
+            let captures = [Captured::Text(word.as_bytes().into())];
+            inverted_resistances(&Args::special(&captures), &mut cx).unwrap()
+        };
+        let want = pob(
+            r##"[{"flags":0,"keywordFlags":0,"name":"HitsInvertEleResChance","type":"CHANCE",
+            "value":100,"#1":{"type":"ActorCondition","actor":"enemy","var":"Frozen"}}]"##,
+        );
+        assert_eq!(answer("frozen").mods, want);
+        let nil = ParseResult {
+            mods: None,
+            extra: None,
+        };
+        assert_eq!(answer("burning"), nil);
     }
 
     #[test]

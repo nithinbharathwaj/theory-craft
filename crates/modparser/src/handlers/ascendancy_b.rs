@@ -1,8 +1,8 @@
 //! The "Three Dragons" to "Warrior - Smith of Kitava" sections of `specialModList`
 //! (design note 0007 §7.4, M2-14).
 
-// Behaviour reference: Modules/ModParser.lua specialModList (lines 3130, 3133, 3136, 3163, 3241,
-// 3248, 3250, 3261, 3268, 3318, 3320, 3364, 3380, 3383) @ 868135ae
+// Behaviour reference: Modules/ModParser.lua specialModList (lines 3229, 3232, 3235, 3262, 3340,
+// 3347, 3349, 3360, 3367, 3417, 3419, 3464, 3480, 3483) @ 60e8e7c4
 
 use tc_core::ParseResult;
 use tc_core::canon::IntKey;
@@ -19,12 +19,12 @@ use crate::pipeline::mod_bytes;
 pub(super) const BINDINGS: &[Binding] = &[
     Binding::special(
         "^all damage from hits contributes to (%a+) magnitude$",
-        "bc19e5d638c5203d",
+        "a5233a6b72b8f6c4",
         &Mods([stat_upper("Can", Cap(1), "").flag()]),
     ),
     Binding::special(
         "^all damage from hits with this weapon contributes to (%a+) magnitude$",
-        "d32b5484bf63ddc6",
+        "7a538557b75b2395",
         &Mods([stat_upper("Can", Cap(1), "")
             .flag()
             .tag(while_("{Hand}Attack"))
@@ -32,7 +32,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^all damage from hits against (%a+) targets contributes to (%a+) magnitude$",
-        "dc8b156a6fbf5ce3",
+        "d4311379d41c1d28",
         &Mods([stat_upper("Can", Cap(2), "").flag().tag(table(&[
             ("type", Str("ActorCondition")),
             ("actor", Str("enemy")),
@@ -89,7 +89,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^offerings created by culling enemies have (%d+)%% increased effect per power of culled enemy$",
-        "a562bde5b43975fd",
+        "997cc6e47514d5c7",
         &Mods([
             flag("UnwillingOffering"),
             stat("BuffEffect")
@@ -109,7 +109,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^spells for which this sacrifice was fully made deal (%d+)%% more damage$",
-        "8e0550e36cfd5c3a",
+        "15632715ca4f4ce5",
         &Mods([
             flag("EldritchEmpowerment"),
             stat("Damage")
@@ -120,7 +120,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^double the number of your poisons that targets can be affected by at the same time$",
-        "79f91bdef3a66002",
+        "38194c3ea2b97fd3",
         &Mods([
             flag("PoisonCanStack"),
             stat("PoisonStacks").more(lit(100.0)),
@@ -128,7 +128,7 @@ pub(super) const BINDINGS: &[Binding] = &[
     ),
     Binding::special(
         "^allies in your presence gain added attack damage equal to (%d+)%% of your main hand weapon's damage$",
-        "60416cb2055981f5",
+        "5a218668f7d3149f",
         &WrapperEntry {
             mods: Mods([
                 flag("GainMainHandDmgFromParent").inside("ExtraAura"),

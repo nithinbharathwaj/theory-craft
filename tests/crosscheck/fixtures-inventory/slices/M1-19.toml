@@ -50,7 +50,7 @@ keys = [
 ]
 exact_keys = [
   "/Life", "/Mana", "/Spirit", "/LowestOfMaximumLifeAndMaximumMana",
-  "/LifeHasOverride", "/ManaHasOverride", "/SpiritHasOverride",
+  "/LifeBeforeChaosInoculation", "/LifeHasOverride", "/ManaHasOverride", "/SpiritHasOverride",
 ]
 absent_keys = [
   "/Minion", "/ChaosInoculation", "/EnergyShieldHasOverride", "/LifeConvertToEnergyShield",

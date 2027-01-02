@@ -6,7 +6,6 @@
 
 // Behaviour reference: Data/Global.lua ModFlag, KeywordFlag (lines 231-306) @ 0ed218c5
 // Behaviour reference: Data/Global.lua ModFlag.Trap @ 868548716 (added after 0ed218c5)
-// Behaviour reference: Data/Global.lua ModFlag.Quarterstaff (line 265) @ 60e8e7c4
 
 use crate::canon::CanonValue;
 use crate::error::ModProblem;
@@ -72,9 +71,7 @@ bitflags::bitflags! {
         const FLAIL = 0x0000_0000_0800_0000;
         /// PoB `ModFlag.Spear`.
         const SPEAR = 0x0000_0000_1000_0000;
-        /// PoB `ModFlag.Warstaff`.
-        const WARSTAFF = 0x0000_0000_2000_0000;
-        /// PoB `ModFlag.Quarterstaff`, the name of [`ModFlags::WARSTAFF`] from PoB 60e8e7c4 on.
+        /// PoB `ModFlag.Quarterstaff`.
         const QUARTERSTAFF = 0x0000_0000_2000_0000;
         /// PoB `ModFlag.Talisman`.
         const TALISMAN = 0x0000_0000_4000_0000;
@@ -88,16 +85,10 @@ bitflags::bitflags! {
         const WEAPON_1H = 0x0000_0004_0000_0000;
         /// PoB `ModFlag.Weapon2H`.
         const WEAPON_2H = 0x0000_0008_0000_0000;
-        // PoB's mask leaves out WARSTAFF (0x20000000); copied as is, never "fixed".
+        // PoB's mask leaves out QUARTERSTAFF (0x20000000); copied as is, never "fixed".
         /// PoB `ModFlag.WeaponMask`.
         const WEAPON_MASK = 0x0000_000F_5FFF_0000;
     }
-}
-
-impl ModFlags {
-    /// The constants that name one bit by PoB's old and new names, `(old, new)`. PoB's table
-    /// holds one name of each pair.
-    pub const RENAMED: [(&'static str, &'static str); 1] = [("WARSTAFF", "QUARTERSTAFF")];
 }
 
 bitflags::bitflags! {
