@@ -12,6 +12,7 @@ fixtures = [
   "gear-jewellery-mods-mercenary-l50", "gear-requirements-witch-l50",
   "gear-shield-block-mods-warrior-l50", "gear-shield-block-warrior-l50",
   "gear-spell-block-warrior-l50", "gear-spirit-sceptre-sorceress-l50", "gear-ward-body-witch-l50",
+  "gear-wildwood-charms-warrior-l50",
   "port-defence-geofris-sanctuary-warrior-l50", "port-defence-resist-per-item-warrior-l50",
   "port-defence-ward-rune-flask-sorceress-l50", "port-defence-ward-rune-mana-regen-witch-l50",
   "port-itemmods-global-limit-armour-warrior-l50",

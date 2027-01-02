@@ -279,7 +279,7 @@ impl<'c> Reader<'_, 'c> {
             list.resize_with(limit, || Affix {
                 mod_id: "None".into(),
                 range: None,
-                fractured: false,
+                flags: BTreeSet::new(),
             });
             for affix in list.iter_mut().filter(|affix| &*affix.mod_id != "None") {
                 let tied = affixes.tied_names(base, &affix.mod_id);
