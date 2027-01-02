@@ -68,15 +68,16 @@ fn stat(state: &State, stat: OutStat) -> Option<f64> {
 }
 
 #[test]
-fn empty_charms_in_combat_is_the_charm_limit_at_most_three() {
+fn charm_slots_in_combat_are_the_charm_limit_at_most_six() {
     let limit = |value: &str| modifier("CharmLimit", "BASE", value, "");
     let cases = [
         ("no charm slot", vec![], Some(0.0)),
         ("one slot from the tree", vec![limit("1")], Some(1.0)),
+        ("six slots", vec![limit("2"), limit("4")], Some(6.0)),
         (
-            "more than three slots",
-            vec![limit("2"), limit("3")],
-            Some(3.0),
+            "more than six slots",
+            vec![limit("4"), limit("3")],
+            Some(6.0),
         ),
         (
             "an override replaces the sum",
@@ -84,15 +85,24 @@ fn empty_charms_in_combat_is_the_charm_limit_at_most_three() {
             Some(2.0),
         ),
     ];
-    for (name, mods, empty) in cases {
+    for (name, mods, slots) in cases {
         let state = run(mods, &["Combat"]);
-        assert_eq!(stat(&state, OutStat::EmptyCharms), empty, "{name}");
+        assert_eq!(stat(&state, OutStat::CharmLimit), slots, "{name}");
+        assert_eq!(stat(&state, OutStat::EmptyCharms), slots, "{name}");
     }
 }
 
 #[test]
-fn empty_charms_out_of_combat_is_not_written() {
+fn empty_charms_of_a_negative_charm_limit_is_zero() {
+    let state = run(vec![modifier("CharmLimit", "BASE", "-2", "")], &["Combat"]);
+    assert_eq!(stat(&state, OutStat::CharmLimit), Some(-2.0));
+    assert_eq!(stat(&state, OutStat::EmptyCharms), Some(0.0));
+}
+
+#[test]
+fn out_of_combat_only_the_charm_limit_is_written() {
     let state = run(vec![modifier("CharmLimit", "BASE", "1", "")], &[]);
+    assert_eq!(stat(&state, OutStat::CharmLimit), Some(1.0));
     assert_eq!(stat(&state, OutStat::EmptyCharms), None);
 }
 
@@ -112,5 +122,24 @@ fn spirit_per_empty_charm_slot_counts_the_slots_the_tree_grants() {
         &["Combat"],
     );
     assert_eq!(stat(&state, OutStat::Spirit), Some(140.0));
+    assert!(state.diagnostics().is_empty(), "{:?}", state.diagnostics());
+}
+
+#[test]
+fn spirit_per_charm_slot_reads_the_modelled_charm_limit() {
+    let state = run(
+        vec![
+            modifier("Spirit", "BASE", "100", ""),
+            modifier("CharmLimit", "BASE", "2", ""),
+            modifier(
+                "Spirit",
+                "BASE",
+                "10",
+                r##""#1":{"type":"PerStat","stat":"CharmLimit"},"##,
+            ),
+        ],
+        &[],
+    );
+    assert_eq!(stat(&state, OutStat::Spirit), Some(120.0));
     assert!(state.diagnostics().is_empty(), "{:?}", state.diagnostics());
 }
