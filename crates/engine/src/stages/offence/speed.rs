@@ -439,6 +439,8 @@ impl SkillInputs {
         }
     }
 
+    /// The hit time of a skill limited by detonation, from its use time `time`; `None` when no
+    /// limit applies. Reports `offence.detonation_limit` when the patch limit is not known.
     fn detonation_hit_time(
         self,
         ctx: &mut StageCtx<'_>,
@@ -455,7 +457,11 @@ impl SkillInputs {
         let Some(detonation) = detonation.filter(|&time| time > 0.0) else {
             return Ok(None);
         };
-        let Some(limit) = actor_number(ctx, actor, "ActiveEarthquakeLimit")? else {
+        let limit = ctx
+            .state()
+            .stats(actor)?
+            .get(OutStat::ActiveEarthquakeLimit);
+        let Some(limit) = limit else {
             ctx.diagnose(DiagnosticKind::Unsupported {
                 mechanic: DETONATION_LIMIT,
             })?;
@@ -724,6 +730,7 @@ impl Pass {
         Ok(cycle.speed)
     }
 
+    /// Caps a `PlagueBearerStored` pass at one use per charge time.
     fn plague_bearer_limit(&self, ctx: &mut StageCtx<'_>) -> Result<(), CalcError> {
         if pass_number(ctx, &self.at, "PlagueBearerStored")?.is_none() {
             return Ok(());
