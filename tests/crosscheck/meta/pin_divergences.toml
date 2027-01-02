@@ -127,7 +127,7 @@ diverging = [
   { id = "changed 26 sha256=0207fab5f29c3fdd", catch_up = ["C19"], reason = "ModParser.lua 0.28.1 changed the functions of 26 bindings" },
   { id = "stale 4 sha256=f9287e3e86c06ace", catch_up = ["C19"], reason = "the radius jewel bindings name jewelFuncList entries ModParser.lua 0.28.1 no longer has (ModParser.lua:7295-7632)" },
 ]
-counts = { answered = 4212, cache_rounded = 1 }
+counts = { answered = 4213, cache_rounded = 1 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
