@@ -74,7 +74,7 @@ exact_keys = [
   "/Str", "/Dex", "/Int", "/LowestAttribute", "/TotalAttr",
   "/PresenceRadius", "/SurroundedRadius",
   "/Life", "/Mana", "/Spirit", "/LowestOfMaximumLifeAndMaximumMana",
-  "/LifeHasOverride", "/ManaHasOverride", "/SpiritHasOverride",
+  "/LifeBeforeChaosInoculation", "/LifeHasOverride", "/ManaHasOverride", "/SpiritHasOverride",
   "/Armour", "/Evasion", "/EnergyShield", "/MaximumEnergyShield", "/Ward",
   "/LowestOfArmourAndEvasion",
   "/MeleeEvasion", "/ProjectileEvasion", "/SpellEvasion", "/SpellProjectileEvasion",
