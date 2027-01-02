@@ -66,7 +66,7 @@ diverging = [
   { id = 'port-ailments-fulminating-concoction-ranger-l50', catch_up = ["C7", "C14"], reason = "Fulminating Concoction replaces the unarmed attack with its own crit chance (CalcActiveSkill.lua:568-575, CalcOffence.lua:2789-2791)" },
   { id = "port-attacks-integrated-efficiency-crit-chance-mercenary-l50", reason = "the skill-data prelude adds the Integrated Efficiency CritChance INC mod (CalcOffence.lua:1014) after the offence.entry state the case starts from" },
 ]
-counts = { passed = 107, blocked = 2 }
+counts = { passed = 118, blocked = 3 }
 
 # Each problem of a run, as `<fixture> <offence.entry instance key>: <problem>`, blocked by what
 # the stage cannot read yet.
@@ -86,12 +86,6 @@ diverging = [
   { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|fulldps|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
   { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|skill|1: Unsupported offence.minion_data', reason = "the minion data of a summoning skill" },
   { id = 'pass-minion-fulldps-witch-l50 offence.entry|player|RaiseZombiePlayer|-|skill|1: /ActiveMinionLimit: Missing', reason = "the minion data of a summoning skill" },
-  { id = 'port-ailments-radiant-grief-firestorm-witch-l50 offence.entry|player|RadiancePlayer|-|skill|1: /AreaOfEffectMod: Fail', catch_up = ["C12"], reason = "Light Radius applies to Radiance's area (CalcOffence.lua:1246-1253)" },
-  { id = 'port-ailments-radiant-grief-firestorm-witch-l50 offence.entry|player|RadiancePlayer|-|skill|1: /AreaOfEffectRadius: Fail', catch_up = ["C12"], reason = "Light Radius applies to Radiance's area (CalcOffence.lua:1246-1253)" },
-  { id = 'port-ailments-radiant-grief-firestorm-witch-l50 offence.entry|player|RadiancePlayer|-|skill|1: /AreaOfEffectRadiusMetres: Fail', catch_up = ["C12"], reason = "Light Radius applies to Radiance's area (CalcOffence.lua:1246-1253)" },
-  { id = 'port-ailments-radiant-grief-radiance-witch-l50 offence.entry|player|RadiancePlayer|-|main|1: /AreaOfEffectMod: Fail', catch_up = ["C12"], reason = "Light Radius applies to Radiance's area (CalcOffence.lua:1246-1253)" },
-  { id = 'port-ailments-radiant-grief-radiance-witch-l50 offence.entry|player|RadiancePlayer|-|main|1: /AreaOfEffectRadius: Fail', catch_up = ["C12"], reason = "Light Radius applies to Radiance's area (CalcOffence.lua:1246-1253)" },
-  { id = 'port-ailments-radiant-grief-radiance-witch-l50 offence.entry|player|RadiancePlayer|-|main|1: /AreaOfEffectRadiusMetres: Fail', catch_up = ["C12"], reason = "Light Radius applies to Radiance's area (CalcOffence.lua:1246-1253)" },
   { id = 'port-attacks-integrated-efficiency-crit-chance-mercenary-l50 offence.entry|player|MeleeQuarterstaffPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
   { id = 'port-attacks-integrated-efficiency-crit-chance-mercenary-l50 offence.entry|player|FallingThunderPlayer|-|skill|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
   { id = 'port-attacks-integrated-efficiency-damage-mercenary-l50 offence.entry|player|MeleeQuarterstaffPlayer|-|main|1: Unsupported offence.skill_mod_conversion', reason = "the skill mod conversion of Integrated Efficiency" },
@@ -131,7 +125,7 @@ diverging = [
 name = "modparser.oracle_lines"
 owner = "crates/modparser/src/driver.rs"
 diverging = []
-counts = { answered = 4263, cache_rounded = 1 }
+counts = { answered = 4268, cache_rounded = 1 }
 
 # The L4 records that fail, as `<assertion>: <status>`, each `count` times: once per fixture.
 # baseline/oracle/L4.tsv names the fixtures.
@@ -196,6 +190,7 @@ name = "skills.main_group"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
   { id = "golden=RedbladeForgePlayer ours=MeleeUnarmedPlayer", catch_up = ["C6"], reason = "the tree grants RedbladeForgePlayer, PoB's main skill there (CalcSetup.lua:249-250)", items = ["tree-variant-conflict-duelist-l50"] },
+  { id = "golden=RadiancePlayer ours=MeleeUnarmedPlayer", catch_up = ["skills.item_granted"], reason = "Radiant Grief grants Radiance as socket group 1, PoB's main socket group (CalcSetup.lua:1102); skills granted by items are not modelled (Unsupported skills.item_granted)", items = ["port-ailments-radiant-grief-radiance-witch-l50"] },
 ]
 
 # Each traced player skill whose skill ModList differs from its base layer, as
@@ -220,8 +215,9 @@ name = "skills.calc"
 owner = "crates/engine/tests/skills.rs"
 diverging = [
   { id = 'TriggeredCorruptingCryPlayer: data: ours SkillData({"inheritsGemLevel": Bool(true)}), PoB SkillData({"ignoresTickRate": Bool(false), "inheritsGemLevel": Bool(true), "triggerRate": Number(0.12470382840753211), "triggerSourceUUID": Str("InfernalCry_NO_SLOT_1_1_WS1"), "triggered": Bool(true)})', items = ["offence-corrupted-blood-cry-warrior-l50"], reason = "the trigger rate and source a triggered skill's data holds (CalcTriggers.lua), which we do not calculate" },
+  { id = 'port-ailments-radiant-grief-radiance-witch-l50 RadiancePlayer: not set up', catch_up = ["skills.item_granted"], reason = "Radiant Grief grants Radiance; skills granted by items are not modelled, so it is not set up" },
 ]
-counts = { checked = 58 }
+counts = { checked = 66 }
 
 # Each node or option whose walked mods differ from the oracle's, as
 # `node <node> <option>: <the mod names that differ>`.
@@ -261,28 +257,28 @@ diverging = []
 [[check]]
 name = "offence.costs"
 owner = "crates/engine/tests/offence_costs.rs"
-counts = { passed = 96 }
+counts = { passed = 108 }
 
 # Each entry instance whose damage effects differ, as `<slice> <fixture> <entry>: <why>`, and how
 # many match in each slice.
 [[check]]
 name = "offence.damage_effects"
 owner = "crates/engine/tests/offence_damage_effects.rs"
-counts = { "M3-15-damage-effects-main-hand" = 32, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 6, "M3-15-damage-effects-skill" = 25 }
+counts = { "M3-15-damage-effects-main-hand" = 34, "M3-15-damage-effects-minion" = 1, "M3-15-damage-effects-off-hand" = 6, "M3-15-damage-effects-skill" = 31 }
 
 # Each entry instance whose hit damage differs, as `<slice> <fixture> <entry>: <why>`, and how many
 # match in each slice.
 [[check]]
 name = "offence.hit_damage"
 owner = "crates/engine/tests/offence_hit_damage.rs"
-counts = { "M3-12-main-hand" = 32, "M3-12-minion" = 1, "M3-12-off-hand" = 6, "M3-12-skill" = 25 }
+counts = { "M3-12-main-hand" = 34, "M3-12-minion" = 1, "M3-12-off-hand" = 6, "M3-12-skill" = 31 }
 
 # Each entry instance whose hand buffs differ, as `<slice> <fixture> <entry>: <why>`, and how many
 # match in each slice.
 [[check]]
 name = "offence.hand_buffs"
 owner = "crates/engine/tests/offence_hand_buffs.rs"
-counts = { "M3-15-hand-buffs-main-hand" = 32, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-off-hand" = 6, "M3-15-hand-buffs-skill" = 25 }
+counts = { "M3-15-hand-buffs-main-hand" = 34, "M3-15-hand-buffs-minion" = 1, "M3-15-hand-buffs-off-hand" = 6, "M3-15-hand-buffs-skill" = 31 }
 
 # Each entry instance whose average or combined DPS differs, as `<slice> <fixture> <entry>: <why>`,
 # and how many match in each slice.
@@ -290,14 +286,17 @@ counts = { "M3-15-hand-buffs-main-hand" = 32, "M3-15-hand-buffs-minion" = 1, "M3
 name = "offence.average_dps"
 owner = "crates/engine/tests/offence_average_dps.rs"
 diverging = []
-counts = { "M3-15-main-hand" = 25, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 6, "M3-15-minion" = 1, "M3-15-off-hand" = 6, "M3-15-skill" = 25, "M3-15-skill-dual-wield" = 3 }
+counts = { "M3-15-main-hand" = 27, "M3-15-main-hand-bifurcated" = 2, "M3-15-main-hand-dual-wield" = 6, "M3-15-minion" = 1, "M3-15-off-hand" = 6, "M3-15-skill" = 31, "M3-15-skill-dual-wield" = 3 }
 
 # Each traced skill with items whose hand or mod flags differ from PoB's or that we do not set
 # up, as `<fixture> <skill>: <differences>`, and how many skills it checks.
 [[check]]
 name = "weapons.flags"
 owner = "crates/engine/tests/weapons.rs"
-counts = { checked = 36 }
+diverging = [
+  { id = 'port-ailments-radiant-grief-radiance-witch-l50 RadiancePlayer: ["not set up"]', catch_up = ["skills.item_granted"], reason = "Radiant Grief grants Radiance; skills granted by items are not modelled, so it is not set up" },
+]
+counts = { checked = 38 }
 
 # Each path a golden writes under a declared table that is not declared.
 [[check]]
@@ -314,7 +313,12 @@ diverging = [
 [[check]]
 name = "projection.prefixes"
 owner = "xtask/tests/projection.rs"
-diverging = []
+diverging = [
+  { id = "/MainHand/BleedChance", catch_up = ["C18"], reason = "outputs.toml does not declare the hand bleed outputs PoB writes for an attack (CalcOffence.lua:5556-5557, 5622, 5932)" },
+  { id = "/MainHand/BleedDPS", catch_up = ["C18"], reason = "outputs.toml does not declare the hand bleed outputs PoB writes for an attack (CalcOffence.lua:5556-5557, 5622, 5932)" },
+  { id = "/MainHand/BleedPhysicalMax", catch_up = ["C18"], reason = "outputs.toml does not declare the hand bleed outputs PoB writes for an attack (CalcOffence.lua:5556-5557, 5622, 5932)" },
+  { id = "/MainHand/BleedPhysicalMin", catch_up = ["C18"], reason = "outputs.toml does not declare the hand bleed outputs PoB writes for an attack (CalcOffence.lua:5556-5557, 5622, 5932)" },
+]
 
 # The paths of each declared table the projection gets wrong, as `<fixture>: /<table>: ` and the
 # digest of their `<fixture>: <path>: ours <v>, PoB <v>` lines, and each declared table it leaves
