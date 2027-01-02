@@ -1,0 +1,23 @@
+# Earthquake's Aftershock stat set alone: its limit is the level 1 gem's base of 2, so the 4 s
+# detonation time over the limit, 2 s, caps the hit rate below the attack rate.
+# The Aftershock stat set sets the skill's radius twice, from its area radius (18 plus the gem
+# level's 6) and from its tertiary radius (18), and PoB keeps whichever its pairs() order over the
+# stats reaches last, which varies between processes (docs/design/crosscheck.md §7.6). 100%
+# reduced Area of Effect floors both to a radius of 0, so the goldens do not depend on that order.
+# Control: offence-detonation-limit-earthquake-warrior-l50.
+schema = "fixture-l4.v1"
+id = "offence-detonation-base-limit-earthquake-warrior-l50"
+description = "Level 50 Warrior with Earthquake's Aftershock on a Felled Greatclub"
+mechanics = ["offence.detonation_limit"]
+attribution = ""
+character = { class = "Warrior", ascendancy = "", level = 50 }
+tree = { nodes = [] }
+config = { custom_mods = "100% reduced Area of Effect\n", input = {} }
+
+[[items]]
+raw = "Rarity: NORMAL\nFelled Greatclub"
+
+[[skills]]
+paste = "Earthquake 1/0  1"
+main = true
+stat_set = 2

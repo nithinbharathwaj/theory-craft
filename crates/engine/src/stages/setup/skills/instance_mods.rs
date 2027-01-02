@@ -7,11 +7,12 @@
 // PoB visits the stats in `pairs` order, which LuaJIT's string hash seed varies per process;
 // the engine visits them ascending by stat.
 
+use std::collections::btree_map::Entry as Slot;
 use std::collections::{BTreeMap, BTreeSet};
 
 use tc_core::model::{
-    ActorConditionTag, ActorLink, HiddenTags, ModTemplate, ModValue, Modifier, Source, TableKey,
-    Tag, TagKind, TemplateValue, VarId,
+    ActorConditionTag, ActorLink, HiddenTags, ModName, ModTemplate, ModValue, Modifier, Source,
+    TableKey, Tag, TagKind, TemplateValue, VarId,
 };
 use tc_data::{Instance, MapPart, Scale, Skill, StatMap, StatMapping, StatSet};
 
@@ -21,6 +22,8 @@ use crate::CalcError;
 
 /// PoB's `SkillType.Buff`.
 const BUFF: f64 = 5.0;
+
+const STAT_SET_WRITE_ORDER: &str = "skills.stat_set_write_order";
 
 /// Where a skill instance's mods go: the skill mod list, which also answers the charge
 /// multipliers a `scalar` scales by.
@@ -126,6 +129,7 @@ struct Merger<'a, 'e> {
 /// A stat's entry: the stat set's own, or a copy of the skill stat map's, which takes the tag a
 /// `notMinionStat` adds to each of its parts.
 struct Entry<'s> {
+    stat: &'s str,
     mapping: &'s StatMapping,
     added_tag: Option<Tag>,
 }
@@ -153,6 +157,7 @@ impl<'a> Merger<'a, '_> {
             }
         }
         sink.charge(stats.len())?;
+        let mut writes = DataWrites::new();
         for (stat, value) in stats {
             let Some(entry) = self.entry(set, stat) else {
                 continue;
@@ -165,38 +170,49 @@ impl<'a> Merger<'a, '_> {
                 }
                 let wanted = !only_globals || global;
                 if wanted && !(only_globals && selected.contains(stat)) {
-                    self.apply(part, &entry, value, sink, unsupported)?;
+                    self.apply(part, &entry, value, sink, &mut writes, unsupported)?;
                 }
             }
+        }
+        if writes.order_dependent {
+            unsupported.add(STAT_SET_WRITE_ORDER);
         }
         Ok(())
     }
 
-    fn entry(&self, set: &'a StatSet, stat: &str) -> Option<Entry<'a>> {
+    fn entry(&self, set: &'a StatSet, stat: &'a str) -> Option<Entry<'a>> {
         if let Some(mapping) = set.stat_map.get(stat) {
             return Some(Entry {
+                stat,
                 mapping,
                 added_tag: None,
             });
         }
         let mapping = self.of.global.get(stat)?;
         let added_tag = self.not_minion.contains(stat).then(parent_absent_tag);
-        Some(Entry { mapping, added_tag })
+        Some(Entry {
+            stat,
+            mapping,
+            added_tag,
+        })
     }
 
     /// Adds the mods of `part` for a stat of `value`.
     fn apply(
         &self,
         part: &MapPart,
-        entry: &Entry<'_>,
+        entry: &Entry<'a>,
         value: f64,
         sink: &mut dyn ModSink,
+        writes: &mut DataWrites<'a>,
         unsupported: &mut Unsupported,
     ) -> Result<(), CalcError> {
+        let untagged = entry.added_tag.is_none();
         let (templates, scale) = match part {
-            MapPart::Mod(template) => (std::slice::from_ref(template), entry.mapping.scale),
-            MapPart::Group { mods, scale } if entry.added_tag.is_none() => (&**mods, *scale),
-            MapPart::Group { .. } | MapPart::Invalid { .. } => {
+            MapPart::Mod(template) => (std::slice::from_ref(template), Some(entry.mapping.scale)),
+            MapPart::Group { mods, scale } if untagged => (&**mods, Some(*scale)),
+            MapPart::FlagGroup { mods } if untagged => (&**mods, None),
+            MapPart::Group { .. } | MapPart::FlagGroup { .. } | MapPart::Invalid { .. } => {
                 unsupported.add("skills.stat_map");
                 return Ok(());
             }
@@ -206,13 +222,58 @@ impl<'a> Merger<'a, '_> {
                 Some(var) => 1.0 + sink.multiplier(var)? / 100.0,
                 None => 1.0,
             };
-            let scaled = scaled(scale, value, scalar);
-            match instantiate(template, scaled, self.source, entry.added_tag.as_ref()) {
-                Some(modifier) => sink.add(modifier)?,
+            let merged = scale.map_or(ModValue::Bool(true), |scale| {
+                ModValue::Number(scaled(scale, value, scalar))
+            });
+            match instantiate(template, merged, self.source, entry.added_tag.as_ref()) {
+                Some(modifier) => {
+                    writes.note(entry.stat, &modifier);
+                    sink.add(modifier)?;
+                }
                 None => unsupported.add("skills.stat_map"),
             }
         }
         Ok(())
+    }
+}
+
+struct DataWrites<'s> {
+    name: ModName,
+    by_key: BTreeMap<Box<str>, (&'s str, ModValue)>,
+    order_dependent: bool,
+}
+
+impl<'s> DataWrites<'s> {
+    fn new() -> Self {
+        Self {
+            name: ModName::from_pob("SkillData"),
+            by_key: BTreeMap::new(),
+            order_dependent: false,
+        }
+    }
+
+    fn note(&mut self, stat: &'s str, modifier: &Modifier) {
+        if modifier.name != self.name {
+            return;
+        }
+        let ModValue::Table(table) = &modifier.value else {
+            return;
+        };
+        let Some(ModValue::Str(key)) = table.get(&TableKey::Str("key".into())) else {
+            return;
+        };
+        let Some(value) = table.get(&TableKey::Str("value".into())) else {
+            return;
+        };
+        match self.by_key.entry(key.clone()) {
+            Slot::Vacant(slot) => {
+                slot.insert((stat, value.clone()));
+            }
+            Slot::Occupied(slot) => {
+                let (first, written) = slot.get();
+                self.order_dependent |= *first != stat && written != value;
+            }
+        }
     }
 }
 
@@ -243,16 +304,14 @@ fn scalar_var(template: &ModTemplate) -> Option<&str> {
 /// `source` and `added` after its tags. `None` for a template without a type.
 fn instantiate(
     template: &ModTemplate,
-    value: f64,
+    value: ModValue,
     source: &Source,
     added: Option<&Tag>,
 ) -> Option<Modifier> {
     let value = match &template.value {
         Some(TemplateValue::Value(ModValue::Table(table))) => {
             let mut table = table.clone();
-            table
-                .insert(TableKey::Str("value".into()), ModValue::Number(value))
-                .ok()?;
+            table.insert(TableKey::Str("value".into()), value).ok()?;
             ModValue::Table(table)
         }
         Some(TemplateValue::Nested { table, template }) => {
@@ -260,7 +319,7 @@ fn instantiate(
             table.set_nested_mod(Some(instantiate(template, value, source, None)?));
             ModValue::Table(table)
         }
-        Some(TemplateValue::Value(_)) | None => ModValue::Number(value),
+        Some(TemplateValue::Value(_)) | None => value,
     };
     Some(Modifier {
         name: template.name.clone(),
@@ -293,7 +352,7 @@ fn part_is_global(part: &MapPart) -> bool {
     let tags_global = |template: &ModTemplate| template.tags.iter().any(is_global_effect);
     match part {
         MapPart::Mod(template) => tags_global(template),
-        MapPart::Group { mods, .. } => mods.iter().any(tags_global),
+        MapPart::Group { mods, .. } | MapPart::FlagGroup { mods } => mods.iter().any(tags_global),
         MapPart::Invalid { .. } => false,
     }
 }
@@ -397,8 +456,8 @@ mod tests {
         let nested = template(
             r#"{"flags":0,"keywordFlags":0,"name":"MinionModifier","type":"LIST","value":{"mod":{"flags":0,"keywordFlags":0,"name":"Life","type":"INC"}}}"#,
         );
-        let got =
-            [flag, data, nested].map(|t| encode(&instantiate(&t, 2.5, &source, None).unwrap()));
+        let got = [flag, data, nested]
+            .map(|t| encode(&instantiate(&t, ModValue::Number(2.5), &source, None).unwrap()));
         assert_eq!(
             got,
             [
@@ -413,13 +472,22 @@ mod tests {
     fn instantiate_appends_the_added_tag_and_needs_a_type() {
         let source = Source::new("Skill:X");
         let life = template(r#"{"flags":0,"keywordFlags":0,"name":"Life","type":"BASE"}"#);
-        let tagged = instantiate(&life, 1.0, &source, Some(&parent_absent_tag())).unwrap();
+        let tagged = instantiate(
+            &life,
+            ModValue::Number(1.0),
+            &source,
+            Some(&parent_absent_tag()),
+        )
+        .unwrap();
         assert_eq!(
             encode(&tagged),
             r##"{"#1":{"actor":"parent","neg":true,"type":"ActorCondition"},"flags":0,"keywordFlags":0,"name":"Life","source":"Skill:X","type":"BASE","value":1}"##
         );
         let untyped = template(r#"{"flags":0,"keywordFlags":0,"name":"Life"}"#);
-        assert_eq!(instantiate(&untyped, 1.0, &source, None), None);
+        assert_eq!(
+            instantiate(&untyped, ModValue::Number(1.0), &source, None),
+            None
+        );
     }
 
     #[test]
@@ -480,6 +548,48 @@ mod tests {
     }
 
     #[test]
+    fn merge_gives_each_mod_of_a_flag_group_the_value_true() {
+        let parry = DATA.skill("ParryPlayer").unwrap().unwrap();
+        let mut sink = Kept::default();
+        let mut unsupported = Unsupported::default();
+        merge(
+            instance(&parry, 1.0),
+            Sets::All,
+            &[],
+            &mut sink,
+            &mut unsupported,
+        )
+        .unwrap();
+        assert_eq!(unsupported.0, Vec::<&str>::new());
+        let value = |name: &str| {
+            let name = ModName::from_pob(name);
+            let found = sink.mods.iter().find(|m| m.name == name).unwrap();
+            found.value.clone()
+        };
+        assert_eq!(value("CannotEvade"), ModValue::Bool(true));
+        assert_eq!(value("CanParry"), ModValue::Bool(true));
+        assert_eq!(value("DamageTaken"), ModValue::Number(50.0));
+        let mut beside = parry.clone();
+        let fireball = DATA.skill("FireballPlayer").unwrap().unwrap();
+        beside.stat_sets = Box::new([fireball.stat_sets[0].clone(), parry.stat_sets[0].clone()]);
+        let mut sink = Kept::default();
+        merge(
+            instance(&beside, 1.0),
+            Sets::Chosen(0),
+            &[],
+            &mut sink,
+            &mut unsupported,
+        )
+        .unwrap();
+        let names: Vec<_> = sink.mods.iter().map(|m| m.name.clone()).collect();
+        assert!(
+            names.contains(&ModName::from_pob("CannotEvade")),
+            "{names:?}"
+        );
+        assert!(!names.contains(&ModName::from_pob("CanParry")), "{names:?}");
+    }
+
+    #[test]
     fn merge_tags_a_copied_entry_of_a_not_minion_stat() {
         let armour = DATA.skill("ArcticArmourPlayer").unwrap().unwrap();
         let mut sink = Kept::default();
@@ -516,6 +626,27 @@ mod tests {
         let all = merged(Sets::All);
         assert!(all.contains(&local) && all.len() > first);
         assert_eq!(merged(Sets::Chosen(9)), all);
+    }
+
+    #[test]
+    fn merge_notes_two_stats_of_a_set_writing_different_skill_data_to_one_key() {
+        let earthquake = DATA.skill("EarthquakePlayer").unwrap().unwrap();
+        let noted = |extra: &[(Box<str>, f64)]| {
+            let mut unsupported = Unsupported::default();
+            let of = instance(&earthquake, 1.0);
+            merge(
+                of,
+                Sets::Chosen(1),
+                extra,
+                &mut Kept::default(),
+                &mut unsupported,
+            )
+            .unwrap();
+            unsupported.0
+        };
+        assert_eq!(noted(&[]), [STAT_SET_WRITE_ORDER]);
+        let equal = [("active_skill_base_area_of_effect_radius".into(), -6.0)];
+        assert_eq!(noted(&equal), [] as [&str; 0]);
     }
 
     #[test]
