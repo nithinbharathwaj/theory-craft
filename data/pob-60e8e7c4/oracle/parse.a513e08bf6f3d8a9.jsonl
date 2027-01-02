@@ -3102,6 +3102,7 @@
 {"line":"Grants Skill: Blood Reservoir","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"LeechBearerPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Blood of the Arena","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"WeaponmasterBloodLossReservationPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Bloodstalker","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"BloodstalkerPlayer"}}],"origin":"tree"}
+{"line":"Grants Skill: Burning Inscription","origin":"bindings"}
 {"line":"Grants Skill: Cadigan's Masterwork","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CadigansMasterworkPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Called Shots","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MetaDeadeyeMarksPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Conductive Runes","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"ConductiveRunesPlayer"}}],"origin":"tree"}
@@ -3141,6 +3142,8 @@
 {"line":"Grants Skill: Kelari's Judgement","origin":"tree"}
 {"line":"Grants Skill: Kelari's Malediction","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"CorpseBeetlesPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Kelari, the Tainted Sands","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"SummonSandDjinnPlayer"}}],"origin":"tree"}
+{"line":"Grants Skill: Level 1 Bone Shrapnel","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"TriggeredBoneShrapnelOnPinPlayer"}}],"origin":"bindings"}
+{"line":"Grants Skill: Level 11 Load Graven Stakes","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":11,"skillId":"GravenStakesAmmoPlayer"}}],"origin":"bindings"}
 {"line":"Grants Skill: Level 20 Malice","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":20,"skillId":"MalicePlayer"}}],"origin":"bindings"}
 {"line":"Grants Skill: Leylines","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"LeylinesPlayer"}}],"origin":"tree"}
 {"line":"Grants Skill: Liberator's Chariot","mods":[{"flags":0,"keywordFlags":0,"name":"ExtraSkill","type":"LIST","value":{"level":1,"skillId":"MountedChargePlayer"}}],"origin":"tree"}
