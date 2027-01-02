@@ -288,15 +288,6 @@ pub fn resolve_skills<'d>(
     let mut records = SkillRecords::new(data);
     let saved = &build.skills.groups;
     budget.charge_iter(Counter::Iterations, saved.len())?;
-    let item_source = |group: &SocketGroup| {
-        group
-            .source
-            .as_deref()
-            .is_some_and(|source| source.starts_with("Item:"))
-    };
-    if saved.iter().any(item_source) {
-        unsupported.add("skills.item_granted");
-    }
     if saved
         .iter()
         .any(|group| group.source.as_deref() == Some(THORNS_SOURCE))
